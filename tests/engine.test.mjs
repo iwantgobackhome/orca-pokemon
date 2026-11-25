@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { candyFor, captureChance, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions, nextLevelExp,
-  transition, validateGame } from '../src/engine/index.ts'
+import { candyFor, captureChance, COIN_RULES, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions,
+  nextLevelExp, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
 
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
 const now = new Date(2026, 0, 5, 12).getTime()
@@ -51,7 +51,7 @@ test('starter choice is mandatory, single-use and awards a buddy, dex mark and a
     assert.equal(s.box[s.buddy].speciesId, speciesId)
     assert.equal(s.box[s.buddy].level, 5)
     assert.deepEqual(s.party, [s.buddy])
-    assert.deepEqual(s.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1 })
+    assert.deepEqual(s.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1, masterBall: 0 })
     assert.equal(s.eggs.length, 1)
     assert.equal(s.dex[speciesId], 'caught')
     assert.ok(validateGame(s))
@@ -198,7 +198,7 @@ test('four ball rewards stack only on unique successful tasks at their exact mil
     state = step(failed, done)
     assert.strictEqual(step(state, done), state)
     assert.deepEqual(state.items, { ball: 5 + success, greatBall: Math.floor(success / 5),
-      quickBall: 1 + Math.floor(success / 10), ultraBall: Math.floor(success / 20) })
+      quickBall: 1 + Math.floor(success / 10), ultraBall: Math.floor(success / 20), masterBall: 0 })
   }
   assert.equal(state.counters.successes, 40)
   assert.equal(state.counters.failures, 40)
@@ -209,7 +209,7 @@ test('only a valid throw spends the first-toss bonus, regardless of which ball m
   for (const [event, kind] of [
     [toss(fresh, 'ultraBall'), 'empty'], [toss(fresh, 'greatBall'), 'empty'],
     [{ ...toss(fresh, 'quickBall'), encounterId: 'old-encounter' }, 'unavailable'],
-    [toss(fresh, '__proto__'), 'invalid'], [toss(fresh, 'masterBall'), 'invalid'],
+    [toss(fresh, '__proto__'), 'invalid'], [toss(fresh, 'masterBall'), 'empty'],
     ...[0.99, 1.501, Infinity, NaN].map(timing => [toss(fresh, 'quickBall', timing), 'invalid']),
   ]) {
     const rejected = step(fresh, event)
@@ -289,6 +289,158 @@ test('eggs use acquisition weights, hatch once at 200k with max three and worksp
   assert.ok(validateGame(s))
 })
 
+test('wallet uses its own daily token remainder, both exact tier boundaries and a hard cap', () => {
+  assert.deepEqual(COIN_RULES, { firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10000, dailyCap: 500 })
+  const midnight = new Date(2026, 0, 6).getTime()
+  const at = midnight - 1
+  const base = 9_000_000
+  let state = tokens(start(), base, at)
+  const baseline = state
+  for (const [delta, earned] of [[0, 0], [999, 0], [1000, 1], [99_999, 99], [100_000, 100], [109_999, 100],
+    [110_000, 101], [1_000_000, 190], [4_099_999, 499], [4_100_000, 500], [9_000_000, 500]]) {
+    state = tokens(state, base + delta, at)
+    assert.deepEqual(walletView(state, at), { balance: earned, earnedToday: earned, purchaseSeq: 0 })
+    assert.ok(validateGame(state))
+  }
+  assert.deepEqual(walletView(state, midnight), { balance: 500, earnedToday: 0, purchaseSeq: 0 })
+  state = tokens(state, base + 9_000_999, midnight)
+  assert.equal(walletView(state, midnight).balance, 500)
+  state = tokens(state, base + 9_001_000, midnight)
+  assert.deepEqual(walletView(state, midnight), { balance: 501, earnedToday: 1, purchaseSeq: 0 })
+  // A clock rollback cannot create an extra day of income or replay observed usage.
+  state = tokens(state, base + 10_001_000, at)
+  state = tokens(state, base + 10_001_000, midnight)
+  assert.deepEqual(walletView(state, midnight), { balance: 501, earnedToday: 1, purchaseSeq: 0 })
+  for (const prior of [999, 109_999]) {
+    const partial = tokens(baseline, base + prior, at)
+    const next = tokens(partial, base + prior + 1, midnight)
+    assert.equal(walletView(next, midnight).earnedToday, 0)
+    assert.equal(walletView(tokens(next, base + prior + 1000, midnight), midnight).earnedToday, 1)
+  }
+})
+
+test('each legacy session sets its own first wallet baseline and retains its peak through stale reads', () => {
+  const legacy = start()
+  legacy.tokenBaseline = { early: 8_000, delayed: 2_000, unchanged: 7_000 }
+  legacy.tokenRemainder = 999
+  legacy.daily.rawExp = 500_000
+  assert.deepEqual(walletView(legacy, now), { balance: 0, purchaseSeq: 0, earnedToday: 0 })
+  assert.strictEqual(step(legacy, { type: 'tokens', sessions: [] }), legacy)
+  let state = tokens(legacy, 7_000, now, 'unchanged')
+  const survey = sessions => { state = step(state, { type: 'tokens', sessions }) }
+  survey([{ id: 'early', total: 1_000 }, { id: 'early', total: 500 }, { id: 'new', total: 4_000 }])
+  survey([{ id: 'delayed', total: 4_000_000 }])
+  assert.equal(walletView(state, now).balance, 0)
+  for (const total of [2_000, 1_000, 7_999, 8_000]) {
+    state = tokens(state, total, now, 'early')
+    assert.equal(walletView(state, now).balance, 0)
+    assert.ok(validateGame(state))
+  }
+  assert.strictEqual(tokens(state, 8_000, now, 'early'), state)
+  survey([{ id: 'early', total: 8_500 }, { id: 'early', total: 8_200 }, { id: 'new', total: 4_500 }])
+  assert.equal(walletView(state, now).balance, 1)
+  state = tokens(state, 500, now, 'early')
+  const before = state.daily.rawExp
+  state = tokens(state, 8_500, now, 'early')
+  assert.equal(state.daily.rawExp - before, 8)
+  assert.equal(walletView(state, now).balance, 1)
+  state = tokens(state, 4_001_000, now, 'delayed')
+  assert.equal(walletView(state, now).balance, 2)
+  // A stable, increasing session retains the original compact numeric record.
+  assert.deepEqual(state.tokenBaseline, { early: 8500, delayed: 4_001_000, unchanged: 7000, new: 4500 })
+})
+
+test('purchases spend the host price for one ball, with a durable sequence and safe integer bounds', () => {
+  assert.deepEqual(SHOP_PRICES, { ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
+  const funded = tokens(tokens(start(), 0), 4_100_000)
+  const buy = (state, ball, expectedPurchaseSeq) => step(state, { type: 'buy', ball, expectedPurchaseSeq })
+  let state = funded
+  for (const ball of ['ball', 'greatBall', 'ultraBall', 'quickBall']) {
+    const { balance, purchaseSeq } = walletView(state, now)
+    const next = buy(state, ball, purchaseSeq)
+    assert.deepEqual(next.items, { ...state.items, [ball]: state.items[ball] + 1 })
+    assert.deepEqual(walletView(next, now), { balance: balance - SHOP_PRICES[ball], purchaseSeq: purchaseSeq + 1, earnedToday: 500 })
+    const duplicate = buy(next, ball, purchaseSeq)
+    assert.equal(duplicate.lastResult.kind, 'invalid')
+    assert.deepEqual(duplicate.wallet, next.wallet)
+    assert.deepEqual(duplicate.items, next.items)
+    state = next
+  }
+  const max = Number.MAX_SAFE_INTEGER
+  for (const [source, ball, seq] of [
+    [state, 'masterBall', 4], [state, '__proto__', 4], [start(), 'ball', 0],
+    [{ ...createGame(now), wallet: funded.wallet }, 'ball', 0],
+    [{ ...funded, items: { ...funded.items, ball: max } }, 'ball', 0],
+    [{ ...funded, items: { ...funded.items, masterBall: .5 }, wallet: { ...funded.wallet, balance: 50_000 } }, 'masterBall', 0],
+    [{ ...funded, wallet: { ...funded.wallet, balance: max + 1 } }, 'ball', 0],
+    [{ ...funded, wallet: { ...funded.wallet, purchaseSeq: max } }, 'ball', max],
+    ...[0, 5, -1, 4.5, '4', undefined, NaN, max + 1].map(seq => [state, 'ball', seq]),
+  ]) {
+    const rejected = buy(source, ball, seq)
+    assert.equal(rejected.lastResult.kind, 'invalid')
+    assert.deepEqual({ ...rejected, lastResult: source.lastResult }, source)
+  }
+  const full = { ...funded, items: Object.fromEntries(Object.keys(SHOP_PRICES).map(k => [k, max])),
+    counters: { ...funded.counters, successes: 19 }, wallet: { ...funded.wallet, balance: max - 1 } }
+  const credit = tokens(full, 6_000_000, now + 86_400_000)
+  assert.equal(credit.wallet.balance, max)
+  assert.equal(walletView(credit, now + 86_400_000).earnedToday, 1)
+  const reward = step(credit, { type: 'done', id: 'completed', outcome: 'success' })
+  assert.deepEqual(reward.items, full.items)
+  assert.ok(validateGame(reward))
+})
+
+test('Master Ball catches every species and form on any valid first or repeat throw', () => {
+  for (const species of catalog) {
+    for (const target of [species, ...(species.forms ?? [])]) {
+      assert.equal(speciesCaptureChance(target, 'masterBall', 1), 1)
+      assert.equal(speciesCaptureChance(target, 'masterBall', 1.5, true), 1)
+    }
+  }
+  for (const timing of [1, 1.27, 1.5]) {
+    for (const retry of [false, true]) {
+      let wild = meet(start(), 774, retry ? .9 : 0)
+      wild.items.masterBall = 1
+      if (retry) wild = step(wild, toss(wild, 'ball'), now, sequence(.99, .99))
+      for (const event of [toss(wild, 'masterBall', 1.51), { ...toss(wild, 'masterBall'), encounterId: 'stale' }]) {
+        const rejected = step(wild, event)
+        assert.deepEqual(rejected.items, wild.items)
+        assert.deepEqual(rejected.encounter, wild.encounter)
+      }
+      const expired = step(wild, toss(wild, 'masterBall'), wild.encounter.expiresAt)
+      assert.equal(expired.items.masterBall, 1)
+      const caught = step(wild, toss(wild, 'masterBall', timing))
+      assert.equal(caught.lastResult.kind, 'caught')
+      assert.equal(caught.lastResult.chance, 1)
+      assert.equal(caught.lastResult.timing, timing)
+      assert.equal(caught.lastResult.ball, 'masterBall')
+      assert.equal(caught.items.masterBall, 0)
+      assert.equal(caught.box[caught.party[1]].form, wild.encounter.form)
+      assert.ok(validateGame(caught))
+      for (const fields of [{ kind: 'missed' }, { kind: 'fled' }, { chance: .95 }, { ball: 'ball' }]) {
+        assert.equal(validateGame({ ...caught, lastResult: { ...caught.lastResult, ...fields } }), false)
+      }
+      assert.equal(step(caught, toss(wild, 'masterBall')).items.masterBall, 0)
+    }
+  }
+})
+
+test('signed wallet fields and compact session checkpoints require canonical ranges', () => {
+  const state = tokens(start(), 0)
+  for (const wallet of [null, undefined, [], {}, { ...state.wallet, date: '2026-02-30' },
+    { ...state.wallet, date: '2026-1-05' }, { ...state.wallet, dayTokens: 4_100_001 },
+    ...['purchaseSeq', 'balance', 'dayTokens'].flatMap(key =>
+      [-1, .5, '0', undefined, Number.MAX_SAFE_INTEGER + 1].map(value => ({ ...state.wallet, [key]: value })))]) {
+    assert.equal(validateGame({ ...state, wallet }), false)
+  }
+  for (const checkpoint of [[], [null], [0, 0], [1, 0], [0, .5], [0, 1, 2], [2 ** 53], '0', null]) {
+    assert.equal(validateGame({ ...state, tokenBaseline: { id: checkpoint } }), false)
+  }
+  const missingWallet = { ...state, tokenBaseline: { id: [10, 1000] } }
+  delete missingWallet.wallet
+  assert.equal(validateGame(missingWallet), false)
+})
+
 test('party membership, buddy switch and confirmation-only branched evolution retain identity and old dex', () => {
   const wild = meet(start(), 133)
   let s = step(wild, toss(wild), now, sequence(0))
@@ -330,11 +482,12 @@ test('new v1 ball fields are optional on disk and strictly validated whenever pr
   const legacy = meet(start(), 774)
   delete legacy.items.quickBall
   delete legacy.items.ultraBall
+  delete legacy.items.masterBall
   delete legacy.encounter.hasThrown
   const bytes = JSON.stringify(legacy)
   assert.ok(validateGame(legacy))
   assert.equal(JSON.stringify(legacy), bytes)
-  for (const key of ['quickBall', 'ultraBall']) {
+  for (const key of ['quickBall', 'ultraBall', 'masterBall']) {
     for (const count of [0, 1, Number.MAX_SAFE_INTEGER]) assert.ok(validateGame({ ...legacy, items: { ...legacy.items, [key]: count } }))
     for (const count of [-1, 1.5, 2 ** 53, '1', true, undefined, null]) {
       assert.equal(validateGame({ ...legacy, items: { ...legacy.items, [key]: count } }), false)

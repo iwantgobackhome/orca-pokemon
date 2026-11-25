@@ -13,6 +13,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOTS = Path(os.environ["PANEL_SHOTS"]) if os.getenv("PANEL_SHOTS") else None
+BALL_NAMES = {"ball":"몬스터볼", "greatBall":"슈퍼볼", "ultraBall":"하이퍼볼", "quickBall":"퀵볼", "masterBall":"마스터볼"}
 
 
 def screenshot(page, name):
@@ -122,21 +123,24 @@ def check_projectile(page, ball):
     x2, y2 = frame(.65)
     assert abs(x2 - x1) + abs(y2 - y1) > 8, (ball, x1, y1, x2, y2)
     image = Image.open(BytesIO(page.screenshot(clip=shell.bounding_box()))).convert("RGB")
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=SHOTS / f"flight-{ball}.png", clip=stage.bounding_box())
     # A rotated shell's rectangular crop includes the target Pokémon. Sample
     # inside the circle, clear of both the target and the shared dark rim.
-    radius = min(image.size) * .29
+    radius = min(image.size) * (.34 if ball == "masterBall" else .29)
     pixels = [image.getpixel((x, y)) for y in range(image.height) for x in range(image.width)
               if (x + .5 - image.width / 2)**2 + (y + .5 - image.height / 2)**2 <= radius**2]
     palette = {
         "ball": [(239,52,68)], "greatBall": [(36,92,192), (244,61,67)],
         "ultraBall": [(41,45,50), (255,211,68)], "quickBall": [(21,113,183), (255,226,81)],
+        "masterBall": [(104,59,174), (255,129,186)],
     }
     for color in palette[ball]:
         painted = sum(max(abs(a-b) for a, b in zip(rgb, color)) <= 2 for rgb in pixels)
         assert painted >= max(4, .02 * len(pixels)), (ball, color, painted, image.size)
-    if SHOTS:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=SHOTS / f"flight-{ball}.png", clip=stage.bounding_box())
+    if ball == "masterBall":
+        assert shell.evaluate("el => getComputedStyle(el,'::before').content") == '"M"'
     stage.evaluate("el => el.getAnimations({subtree:true}).filter(a => a.playState==='paused').forEach(a => a.play())")
 
 
@@ -172,7 +176,7 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     previous = outcomes.all_inner_texts()
     option = page.locator(f'.ball-option[data-ball="{ball}"]')
     expect(option).to_have_attribute("aria-pressed", "true")
-    ball_name = {"ball":"몬스터볼", "greatBall":"슈퍼볼", "ultraBall":"하이퍼볼", "quickBall":"퀵볼"}[ball]
+    ball_name = BALL_NAMES[ball]
     # Hold the committed result at the bridge while Chrome delivers both inputs.
     page.evaluate("""() => {
       const bridge = window.orca.plugin;
@@ -226,9 +230,13 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     assert result["kind"] == expected_kind, result
     assert result["ball"] == ball
     assert result["chance"] == snapshot["captureByTiming"][ball][round((result["timing"] - 1) * 100)]
-    base = {"ball":.14, "greatBall":.21, "ultraBall":.28,
-            "quickBall":.14 if initial["encounter"]["hasThrown"] else .42}[ball]
-    assert abs(result["chance"] - min(.95, base * result["timing"])) < 1e-9
+    if ball == "masterBall":
+        assert result["chance"] == 1 and expected_kind == "caught"
+        assert snapshot["captureByTiming"][ball] == [1] * 51
+    else:
+        base = {"ball":.14, "greatBall":.21, "ultraBall":.28,
+                "quickBall":.14 if initial["encounter"]["hasThrown"] else .42}[ball]
+        assert abs(result["chance"] - min(.95, base * result["timing"])) < 1e-9
     page.evaluate("window.releaseThrow()")
     if check_flight:
         check_capture_finish(page, result["kind"])
@@ -293,9 +301,44 @@ def check_capture_scenes(page, base):
     visit("last-only")
     expect(option("ball")).to_be_disabled()
     check_throw(page, "greatBall", "missed", reduced=True)
-    expect(page.locator(".ball-option:disabled")).to_have_count(4)
+    expect(page.locator(".ball-option:disabled")).to_have_count(5)
     expect(page.get_by_role("button", name="볼 던지기", exact=True)).to_be_disabled()
     page.emulate_media(reduced_motion="no-preference")
+
+    visit("shop-wild")
+    throw = page.get_by_role("button", name="볼 던지기", exact=True)
+    expect(throw).to_be_disabled()
+    shop_link = page.locator(".catch-card").get_by_role("button", name="상점", exact=False)
+    shop_link.click()
+    shop = page.get_by_role("region", name="상점", exact=True)
+    before = game_snapshot(page)
+    master_price = before["shop"]["prices"]["masterBall"]
+    buy_master = shop.get_by_role("article", name="마스터볼").get_by_role("button")
+    expect(buy_master).to_have_accessible_name(f"마스터볼 {master_price:,}P · 1개 구매")
+    buy_master.press("Enter")
+    expect(buy_master).to_be_disabled()
+    expect(shop.get_by_role("article", name="마스터볼")).to_contain_text("보유 1개")
+    page.locator("#wild-link").click()
+    expect(option("masterBall")).to_be_enabled()
+    expect(page.locator('.ball-option[aria-pressed="true"]')).to_have_count(0)
+    expect(throw).to_be_disabled()
+    expect(throw).to_contain_text("마스터볼을 선택하세요")
+    shop_link.click()
+    shop.get_by_role("article", name="몬스터볼").get_by_role("button").click()
+    expect(shop.locator(".wallet-balance strong")).to_have_text("0P")
+    page.locator("#wild-link").click()
+    expect(option("masterBall")).to_have_attribute("aria-pressed", "false")
+    check_throw(page, "ball", "missed")
+    expect(throw).to_be_disabled()
+    expect(option("masterBall")).to_contain_text("확정 100%")
+    expect(option("masterBall")).to_have_attribute("aria-pressed", "false")
+    option("masterBall").press("Space")
+    expect(throw).to_be_enabled()
+    expect(page.locator("#live-timing")).to_have_text("확정 100%")
+    check_throw(page, "masterBall", "caught", double_input=True, check_flight=True)
+    expect(page.locator(".capture-result")).to_contain_text("마스터볼")
+    expect(page.locator(".capture-result")).to_contain_text("적용 확률 100%")
+    assert game_snapshot(page)["shop"]["purchaseSeq"] == before["shop"]["purchaseSeq"] + 2
 
 
 def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
@@ -886,6 +929,95 @@ def check_discovery(page, base):
     expect(row).to_have_count(0)
 
 
+def check_shop(page, base):
+    page.goto(base + "?scene=shop")
+    nav = page.get_by_role("navigation")
+    nav.get_by_role("button", name="도감").focus()
+    page.keyboard.press("ArrowRight")
+    expect(nav.get_by_role("button", name="상점")).to_be_focused()
+    shop = page.get_by_role("region", name="상점", exact=True)
+    expect(shop.get_by_role("article")).to_have_count(5)
+    wallet = shop.locator(".wallet-balance strong")
+    today = shop.get_by_role("progressbar", name="오늘 포켓머니 적립")
+    expect(wallet).to_have_text("0P")
+    expect(today).to_have_attribute("max", "500")
+    expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
+    rules = shop.locator("details")
+    rules.locator("summary").press("Enter")
+    for term in ("첫 100P", "1,000토큰당 1P", "10,000토큰당 1P", "500P", "현지 자정", "새로 관측한 토큰 증가분"):
+        expect(rules).to_contain_text(term)
+    for total, earned in ((210_000, 0), (360_000, 105)):
+        page.evaluate("total => window.orca.plugin.request('fixture.tokens',{total})", total)
+        expect(wallet).to_have_text(f"{earned}P")
+        expect(today).to_have_attribute("value", str(earned))
+    expect(rules).to_have_attribute("open", "")
+    rules.locator("summary").click()
+    initial = game_snapshot(page)
+    prices = initial["shop"]["prices"]
+    assert prices == {"ball":20, "greatBall":35, "ultraBall":50, "quickBall":60, "masterBall":50_000}
+    for key, name in BALL_NAMES.items():
+        card = shop.get_by_role("article", name=name)
+        expect(card).to_contain_text(f'{prices[key]:,}P')
+        expect(card).to_contain_text(f'보유 {initial["state"]["items"][key]}개')
+    master = shop.get_by_role("article", name="마스터볼")
+    expect(master).to_contain_text("포획률 100%")
+    expect(master.get_by_role("button")).to_have_text("잔액 부족")
+    expect(master.get_by_role("button")).to_be_disabled()
+    expect(master.get_by_role("button")).to_have_css("opacity", "1")
+    master_icon = master.locator(".pokeball")
+    assert master_icon.evaluate("el => getComputedStyle(el,'::before').content") == '"M"'
+    for width in (320, 760):
+        page.set_viewport_size({"width":width, "height":760})
+        for dark in (False, True):
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
+            check_width(page)
+            assert shop.get_by_role("article").evaluate_all("""cards => cards.every(card => {
+              const [icon, info, order] = Array.from(card.children, el => el.getBoundingClientRect());
+              return icon.right < info.left && info.right < order.left && order.right <= innerWidth;
+            })""")
+            if SHOTS:
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=SHOTS / f"shop-{'dark' if dark else 'light'}-{width}.png", full_page=True)
+    page.set_viewport_size({"width":320,"height":760})
+    page.evaluate("document.documentElement.classList.remove('dark')")
+    great = shop.get_by_role("article", name="슈퍼볼")
+    buy = great.get_by_role("button")
+    page.evaluate("""() => {
+      const request = window.orca.plugin.request;
+      window.buyRequests = [];
+      window.orca.plugin.request = async (name,input) => {
+        if (name === 'game.action' && input.type === 'buy') {
+          window.buyRequests.push(input);
+          if (window.buyRequests.length === 1) await new Promise(resolve => { window.releaseBuy = resolve; });
+          if (window.replayBuy) input = window.buyRequests[0];
+        }
+        return request(name,input);
+      };
+    }""")
+    buy.press("Enter")
+    expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
+    shop.get_by_role("button").evaluate_all("buttons => buttons.forEach(b => b.click())")
+    packet = {"type":"buy", "ball":"greatBall", "expectedPurchaseSeq":initial["shop"]["purchaseSeq"]}
+    assert page.evaluate("window.buyRequests") == [packet]
+    page.evaluate("window.releaseBuy()")
+    expect(wallet).to_have_text("70P")
+    expect(today).to_have_attribute("value","105")
+    expect(buy).to_be_focused()
+    expect(great).to_contain_text("보유 4개")
+    expect(page.locator("#notice")).to_contain_text("슈퍼볼 1개")
+    page.evaluate("window.replayBuy = true")
+    buy.press("Enter")
+    expect(page.locator("#notice")).to_contain_text("다시")
+    assert game_snapshot(page)["shop"]["purchaseSeq"] == packet["expectedPurchaseSeq"] + 1
+    expect(wallet).to_have_text("70P")
+    expect(great).to_contain_text("보유 4개")
+    page.reload()
+    expect(page.locator("#home .bag-wallet")).to_contain_text("70P")
+    nav.get_by_role("button", name="상점").click()
+    expect(wallet).to_have_text("70P")
+    expect(great).to_contain_text("보유 4개")
+
+
 def check_themes(page, base):
     tabs = page.get_by_role("navigation")
     for scene in ("home","wild","dex"):
@@ -966,7 +1098,8 @@ def run(page, base):
     expect(dialog).to_contain_text("95%")
     for label, odds in (("하이퍼볼", ["61.5%", "28%", "95%"]),
                         ("퀵볼 · 첫 투구", ["68.5%", "42%", "95%"]),
-                        ("퀵볼 · 재시도", ["47.75%", "14%", "81.5%"])):
+                        ("퀵볼 · 재시도", ["47.75%", "14%", "81.5%"]),
+                        ("마스터볼", ["100%", "100%", "100%"])):
         expect(dialog.get_by_text(label, exact=True).locator("+ dd")).to_have_text(odds)
     expect(dialog.locator("dt", has_text="다음 도구 호출").locator("+ dd")).to_have_text("0%")
     assert dialog.locator("dt", has_text="조우 가능한 호출").locator("+ dd").inner_text() != "0%"
@@ -1073,6 +1206,7 @@ def run(page, base):
     expect(dialog.locator("dt", has_text="조우 가능한 호출").locator("+ dd")).to_have_text("0%")
     page.keyboard.press("Escape")
     check_themes(page, base)
+    check_shop(page, base)
     check_growth_meters(page, base)
     check_candy(page, base)
     page.add_init_script("""(() => {
@@ -1133,7 +1267,7 @@ if __name__ == "__main__":
                 capture.clock.install()
                 check_capture_scenes(capture, url)
                 assert not errors, errors
-                print("PASS: Four painted projectiles in flight, real capture outcomes, retries, counts, double input and reduced motion.")
+                print("PASS: Shop earnings, prices, guarded purchases, saved inventory and explicit Master Ball selection. Five painted projectiles, actual 100% Master catch, retries, double input and reduced motion.")
                 browser.close()
         finally:
             server.terminate()

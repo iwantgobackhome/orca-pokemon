@@ -1,12 +1,14 @@
 import type { GameEvent, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, isBall, pickForm, toolGroup, validThrowTiming } from './odds.ts'
-import { addEgg, addExp, addPokemon, ballInventory, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
+  encounterHasThrown, ENCOUNTER_MS, pickForm, toolGroup, validThrowTiming } from './odds.ts'
+import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
+import { ballInventory, buyBall, isBall } from './shop.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
-export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, isBall, speciesCaptureChance, validThrowTiming } from './odds.ts'
-export { ballInventory, candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
+export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, speciesCaptureChance, validThrowTiming } from './odds.ts'
+export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
+export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
 
 function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
@@ -48,7 +50,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
   inventory[event.ball]--
   Object.assign(state.items, inventory)
   wild.hasThrown = true
-  if (rng() < chance) {
+  if (chance === 1 || rng() < chance) {
     const family = familyById.get(wild.speciesId)
     let message = '잡았어요! ' + name
     if (state.dex[wild.speciesId] === 'caught' && family !== undefined) {
@@ -81,10 +83,10 @@ function onDone(state: GameState, id: string, outcome: string, now: number) {
   }
   state.counters.successes++
   const items = Object.assign(state.items, ballInventory(state.items))
-  items.ball++
-  if (state.counters.successes % 5 === 0) items.greatBall++
-  if (state.counters.successes % 10 === 0) items.quickBall++
-  if (state.counters.successes % 20 === 0) items.ultraBall++
+  items.ball = Math.min(Number.MAX_SAFE_INTEGER, items.ball + 1)
+  if (state.counters.successes % 5 === 0) items.greatBall = Math.min(Number.MAX_SAFE_INTEGER, items.greatBall + 1)
+  if (state.counters.successes % 10 === 0) items.quickBall = Math.min(Number.MAX_SAFE_INTEGER, items.quickBall + 1)
+  if (state.counters.successes % 20 === 0) items.ultraBall = Math.min(Number.MAX_SAFE_INTEGER, items.ultraBall + 1)
   if (state.buddy) {
     const member = state.box[state.buddy]
     member.friendship = Math.min(255, member.friendship + 2)
@@ -128,7 +130,12 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
-    if (event.type === 'tokens' && event.sessions.every(s => s && previous.tokenBaseline[s.id] === s.total)) return previous
+    if (event.type === 'tokens' && event.sessions.every(row => {
+      if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) return true
+      const baseline = previous.tokenBaseline[row.id]
+      if (Array.isArray(baseline)) return baseline.length === 2 && baseline[0] === row.total
+      return baseline === row.total && (!!previous.wallet || !previous.buddy)
+    })) return previous
   }
   const state = structuredClone(previous)
   const oldResult = state.lastResult
@@ -158,6 +165,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       break
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
+    case 'buy': buyBall(state, event.ball, event.expectedPurchaseSeq); break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break

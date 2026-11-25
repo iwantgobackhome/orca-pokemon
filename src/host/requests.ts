@@ -24,7 +24,7 @@ function identifier(value: unknown): string {
 export const speciesId = (value: unknown) => boundedInt(value, 1, 1025)
 
 export function playerAction(input: unknown): GameEvent {
-  const { type } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount'])
+  const { type } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq'])
   switch (type) {
     case 'starter': {
       const { speciesId: id } = fields(input, ['type', 'speciesId'])
@@ -38,6 +38,11 @@ export function playerAction(input: unknown): GameEvent {
     }
     case 'buddy':
       return { type, uid: identifier(fields(input, ['type','uid']).uid) }
+    case 'buy': {
+      const { ball, expectedPurchaseSeq } = fields(input, ['type','ball','expectedPurchaseSeq'])
+      if (!isBall(ball)) invalidRequest()
+      return { type, ball, expectedPurchaseSeq: boundedInt(expectedPurchaseSeq, 0, Number.MAX_SAFE_INTEGER) }
+    }
     case 'candy': {
       const { uid, expectedCount } = fields(input, ['type','uid','expectedCount'])
       return { type, uid: identifier(uid), expectedCount: boundedInt(expectedCount, 0, Number.MAX_SAFE_INTEGER) }

@@ -4,10 +4,10 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockHost, mountWorker } from 'orca/testing'
 import * as main from '../src/worker.ts'
-import { captureChance, createGame, nextLevelExp, transition } from '../src/engine/index.ts'
+import { captureChance, COIN_RULES, createGame, nextLevelExp, SHOP_PRICES, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
-import { connect, device, fakeGoogle } from './save-fixtures.mjs'
+import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 
 test('dex.page keeps numeric lookups and odds available while name searches follow discovery', async t => {
   t.mock.method(Math, 'random', () => 0)
@@ -36,9 +36,11 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   assert.equal(wildForms.seen, null)
   assert.ok(wildForms.encounterChance > 0)
   assert.equal(wildForms.encounterChance, wildForms.eligibleEncounterChance)
+  assert.equal(wildForms.masterBallChance, 1)
   for (const form of wildForms.forms) {
     assert.equal(form.ballChance, captureChance(form.captureRate, 'ball', 1))
     assert.equal(form.greatBallChance, captureChance(form.captureRate, 'greatBall', 1))
+    assert.equal(form.masterBallChance, 1)
   }
   await worker.hooks.fire('agent.tool.after', {agent:'claude', workspaceId:null, tool:'Read', input:{}})
   const encounter = await worker.request('game.get')
@@ -62,6 +64,8 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.deepEqual(await worker.request('buddy.sprite', {speciesId:1}), {url:null})
   assert.deepEqual(await worker.request('buddy.battle', {speciesId:1}), {url:null})
   assert.deepEqual(first.candyByMember, {})
+  assert.deepEqual(first.shop, { balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES })
+  assert.equal(first.state.items.masterBall, 0)
   assert.equal(first.sync.status, 'local')
   const starter = await worker.request('game.action', {type:'starter',speciesId:1})
   assert.equal(starter.buddySpecies.name, '이상해씨')
@@ -156,7 +160,7 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   t.after(() => worker.deactivate())
   const action = (event: unknown) => worker.request('game.action', event)
   const starter = await action({ type: 'starter', speciesId: 4 })
-  assert.deepEqual(starter.state.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1 })
+  assert.deepEqual(starter.state.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1, masterBall: 0 })
   for (let i = 1; i <= 20; i++) {
     const done = { workspaceId: null, paneKey: 'ball-task', state: 'done', receivedAt: i,
       mainAgent: { state: 'done', outcome: 'success', stateStartedAt: i } } as const
@@ -165,7 +169,7 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   }
   await worker.hooks.fire('agent.tool.after', { agent: 'codex', tool: 'exec_command', workspaceId: null, input: {} })
   const fresh = await worker.request('game.get')
-  assert.deepEqual(fresh.state.items, { ball: 25, greatBall: 4, ultraBall: 1, quickBall: 3 })
+  assert.deepEqual(fresh.state.items, { ball: 25, greatBall: 4, ultraBall: 1, quickBall: 3, masterBall: 0 })
   assert.equal(fresh.state.counters.successes, 20)
   assert.equal(fresh.state.encounter.hasThrown, false)
   const toss = { type: 'throw', encounterId: fresh.state.encounter.id, ball: 'ultraBall', timing: 1.3 }
@@ -179,6 +183,8 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   assert.equal(missed.state.encounter.hasThrown, true)
   assert.equal(missed.state.items.ultraBall, 0)
   const retry = await worker.request('game.get', { timing: 1.3 })
+  assert.equal(retry.capture.masterBall, 1)
+  assert.deepEqual(retry.captureByTiming.masterBall, Array(51).fill(1))
   assert.equal(retry.capture.quickBall, retry.captureByTiming.ball[30])
   assert.ok(retry.capture.quickBall < fresh.captureByTiming.quickBall[30])
   roll = 0
@@ -186,6 +192,85 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   assert.equal(caught.state.lastResult.kind, 'caught')
   assert.equal(caught.state.lastResult.chance, retry.capture.quickBall)
   assert.equal(caught.state.items.quickBall, 2)
+})
+
+test('mounted worker earns only new observed tokens on a signed legacy save and serializes shop requests', async t => {
+  const pc = legacyDevice(fakeGoogle())
+  t.after(() => pc.save.dispose())
+  t.mock.timers.enable({apis:['Date','setInterval'], now:1700049600000})
+  const usage = {agent:'codex', hostId:'test', sessionId:'wallet-test', totalTokens:500000, title:'테스트',
+    workspaceId:null, branch:null, createdAt:null, updatedAt:Date.now(), messageCount:2, running:true}
+  const host = mockHost({storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[usage], truncated:false}}})
+  const worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const get = () => worker.request('game.get')
+  const action = (event: unknown) => worker.request('game.action', event)
+  await t.waitFor(() => assert.ok(host.callsOf('storage.set').length))
+  const legacy = await get()
+  assert.deepEqual(legacy.shop, {balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES})
+  assert.ok(legacy.state.daily.rawExp > 10000)
+  assert.equal(legacy.state.items.masterBall, 0)
+  assert.equal(Object.hasOwn(legacy.state, 'wallet'), false)
+  assert.deepEqual(legacy.shop.prices, {ball:20, greatBall:35, ultraBall:50, quickBall:60, masterBall:50000})
+
+  host.respond('agent.listSessions', {sessions:[{...usage, totalTokens:600000}], truncated:false})
+  t.mock.timers.tick(60000)
+  await t.waitFor(async () => assert.equal((await get()).shop.balance, 100))
+  const intent = {type:'buy', ball:'greatBall', expectedPurchaseSeq:legacy.shop.purchaseSeq}
+  const writes = host.callsOf('storage.set').length
+  for (const forbidden of [{...intent, price:1}, {...intent, quantity:5}, {...intent, wallet:{balance:50000}},
+    {type:'wallet', balance:50000}, {type:'tokens', sessions:[{id:'x', total:100000}]}]) {
+    await assert.rejects(action(forbidden), /요청 값/)
+  }
+  const expensive = await action({...intent, ball:'masterBall'})
+  assert.equal(expensive.state.lastResult.kind, 'invalid')
+  assert.equal(host.callsOf('storage.set').length, writes)
+  const [bought, repeated] = await Promise.all([action(intent), action(intent)])
+  assert.notEqual(bought.state.lastResult.kind, 'invalid')
+  assert.equal(repeated.state.lastResult.kind, 'invalid')
+  for (const result of [bought, repeated, await get()]) {
+    assert.deepEqual(result.shop, {...legacy.shop, balance:65, earnedToday:100, purchaseSeq:1})
+    assert.equal(result.state.items.greatBall, 1)
+  }
+  assert.equal(host.callsOf('storage.set').length, writes + 1)
+})
+
+test('mounted worker spends a purchased Master Ball on the matching encounter and reloads the signed catch', async t => {
+  const pc = device(fakeGoogle()), catalog = await readCatalog(), now = Date.now()
+  t.after(() => pc.save.dispose())
+  const initial = createGame(now)
+  const started = transition(initial, {type:'starter', speciesId:4}, catalog, now, () => 0)
+  const funded = transition(started, {type:'tokens', sessions:[{id:'activity', total:0}]}, catalog, now, () => 0)
+  funded.wallet!.balance = SHOP_PRICES.masterBall
+  await pc.save.seed(initial)
+  await pc.save.write(funded, initial)
+  const host = mockHost({storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[], truncated:false}}})
+  const roll = t.mock.method(Math, 'random', () => 0)
+  let worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const action = (input: unknown) => worker.request('game.action', input)
+  const bought = await action({type:'buy', ball:'masterBall', expectedPurchaseSeq:0})
+  assert.equal(bought.state.lastResult.kind, 'buy')
+  assert.equal(bought.shop.balance, 0)
+  assert.equal(bought.state.items.masterBall, 1)
+  await worker.hooks.fire('agent.tool.after', {agent:'claude', tool:'Read', workspaceId:null, input:{}})
+  const wild = await worker.request('game.get')
+  const toss = {type:'throw', encounterId:wild.state.encounter.id, ball:'masterBall', timing:1}
+  await assert.rejects(action({...toss, timing:0}), /요청 값/)
+  assert.equal((await action({...toss, encounterId:'expired'})).state.items.masterBall, 1)
+  roll.mock.mockImplementation(() => .999999)
+  const caught = await action(toss)
+  assert.equal(caught.state.lastResult.kind, 'caught')
+  assert.equal(caught.state.lastResult.chance, 1)
+  assert.equal(caught.state.items.masterBall, 0)
+  assert.equal(caught.shop.purchaseSeq, 1)
+  await worker.deactivate()
+  worker = await mountWorker(main, {host})
+  const reloaded = await worker.request('game.get')
+  assert.deepEqual(reloaded.state, caught.state)
+  assert.deepEqual(reloaded.shop, caught.shop)
 })
 
 test('mounted worker serializes duplicate candy requests, reports actual EXP and preserves boxed branch choice', async t => {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { candyFor, transition } from '../src/engine/index.ts'
+import { candyFor, transition, walletView } from '../src/engine/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
@@ -69,6 +69,7 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     delete legacy.encounter.hasThrown
     delete legacy.items.quickBall
     delete legacy.items.ultraBall
+    delete legacy.items.masterBall
     legacy.candies = { 1: 7 }
     legacy.rewardedDone = Array.from({ length: 20 }, (_, i) => 'prior-' + i)
     legacy.counters.successes = 20
@@ -88,11 +89,11 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     const view = snapshot(read, catalog, await b.save.status())
     assert.deepEqual(read, legacy)
     assert.equal(view.state.encounter.hasThrown, hasThrown)
-    assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0 })
+    assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0, masterBall: 0 })
     assert.equal(b.host.data.get(primary), stored)
     assert.deepEqual(JSON.parse(signed).data.game, legacy)
     const done = await session.action({ type: 'done', id: 'next-success', outcome: 'success' }, true)
-    assert.deepEqual(done.items, { ...legacy.items, ball: legacy.items.ball + 1, quickBall: 1, ultraBall: 0 })
+    assert.deepEqual(done.items, { ...legacy.items, ball: legacy.items.ball + 1, quickBall: 1, ultraBall: 0, masterBall: 0 })
     assert.deepEqual(done.candies, legacy.candies)
     assert.deepEqual(done.party, legacy.party)
     assert.equal(done.encounter.hasThrown, hasThrown)
@@ -105,6 +106,72 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     const c = await connect(device(g), g)
     assert.deepEqual(await c.save.syncNow(), missed)
   })
+})
+
+test('a signed pre-shop save starts at zero, earns a Master in 100 capped days and restores purchase and throw on fresh PCs', async () => {
+  const g = fakeGoogle(), a = legacyDevice(g)
+  const originalBytes = a.host.data.get(primary)
+  const legacy = await a.save.load()
+  const at = new Date(2026, 0, 1, 12).getTime()
+  const session = 'session-1'
+  const next = (state, event, time, roll = .99) => transition(state, event, catalog, time, () => roll)
+  const poll = (state, total, time) => next(state, { type: 'tokens', sessions: [{ id: session, total }] }, time)
+  assert.deepEqual(walletView(legacy, at), { balance: 0, purchaseSeq: 0, earnedToday: 0 })
+  assert.equal(legacy.daily.rawExp, 20470)
+  assert.equal(Object.hasOwn(legacy, 'wallet'), false)
+  assert.equal(Object.hasOwn(legacy.items, 'masterBall'), false)
+  assert.equal(a.host.data.get(primary), originalBytes)
+
+  let total = legacy.tokenBaseline[session] + 10_000_000
+  let state = poll(legacy, total, at)
+  assert.equal(walletView(state, at).balance, 0)
+  let day = at
+  for (let i = 0; i < 100; i++) {
+    day = new Date(2026, 0, i + 1, 12).getTime()
+    total += 4_100_000
+    state = poll(state, total, day)
+    assert.equal(walletView(state, day).balance, 500 * (i + 1))
+  }
+  const buy = { type: 'buy', ball: 'masterBall', expectedPurchaseSeq: 0 }
+  const purchased = next(state, buy, day)
+  assert.equal(purchased.items.masterBall, 1)
+  assert.deepEqual(walletView(purchased, day), { balance: 0, purchaseSeq: 1, earnedToday: 500 })
+  const rollback = poll(purchased, 250, day)
+  await a.save.write(rollback, legacy)
+  assert.deepEqual(await device(g, a.host).save.load(), rollback)
+  await connect(a, g)
+  await a.save.syncNow()
+
+  const b = await connect(device(g), g)
+  const restored = await b.save.syncNow()
+  assert.deepEqual(restored, rollback)
+  day = new Date(2026, 0, 101, 12).getTime()
+  const rebound = poll(restored, total, day)
+  assert.deepEqual(walletView(rebound, day), { balance: 0, purchaseSeq: 1, earnedToday: 0 })
+  assert.equal(next(rebound, buy, day).lastResult.kind, 'invalid')
+  const wild = next(rebound, { type: 'tool', name: 'Read' }, day, 0)
+  const aim = { type: 'throw', encounterId: wild.encounter.id, timing: 1 }
+  const missed = next(wild, { ...aim, ball: 'ball' }, day)
+  assert.equal(missed.lastResult.kind, 'missed')
+  await b.save.write(missed, restored)
+  let failWrite = true
+  const throwing = gameSession({ ...b.save, async write(after, before) {
+    if (failWrite) { failWrite = false; throw Error('interrupted Master Ball save') }
+    return b.save.write(after, before)
+  } }, catalog, () => {}, () => day, () => .99)
+  const masterThrow = { ...aim, ball: 'masterBall' }
+  await assert.rejects(throwing.action(masterThrow), /interrupted Master Ball save/)
+  assert.deepEqual(await b.save.load(), missed)
+  const caught = await throwing.action(masterThrow)
+  assert.equal(caught.lastResult.chance, 1)
+  assert.equal(caught.lastResult.kind, 'caught')
+  assert.equal(caught.items.masterBall, 0)
+  assert.equal((await throwing.action(masterThrow)).lastResult.kind, 'unavailable')
+  assert.deepEqual(await b.save.load(), caught)
+  await b.save.syncNow()
+  const c = await connect(device(g), g)
+  assert.deepEqual(await c.save.syncNow(), caught)
+  assert.deepEqual(await device(g, c.host).save.load(), caught)
 })
 
 test('adding even default ball counts to a signed legacy envelope fails authentication before migration', async () => {
@@ -128,6 +195,8 @@ test('removing the used Quick Ball or changing its signed attempt flag cannot re
   for (const tamper of [
     state => { delete state.items.quickBall },
     state => { state.items.ultraBall++ },
+    state => { state.items.masterBall++ },
+    state => { state.wallet = { balance: 50000, purchaseSeq: 0, date: '2026-01-05', dayTokens: 0 } },
     state => { state.encounter.hasThrown = false },
     state => { delete state.encounter.hasThrown },
   ]) {
@@ -413,6 +482,8 @@ test('Drive refuses altered inventory or a malformed game with matching revision
     ['inserted Quick Ball default with stale digest', state => { state.items.quickBall = 1 }, false],
     ['fractional Ultra Ball count', state => { state.items.ultraBall = .5 }, true],
     ['negative Quick Ball count', state => { state.items.quickBall = -1 }, true],
+    ['negative Master Ball count', state => { state.items.masterBall = -1 }, true],
+    ['unsafe purchase sequence', state => { state.wallet = { balance: 0, purchaseSeq: 2 ** 53, date: '2026-01-05', dayTokens: 0 } }, true],
     ['unknown game version', state => { state.version = 90 }, true],
     ['negative candy balance', state => { state.candies = { 1: -1 } }, true],
     ['fractional candy balance', state => { state.candies = { 1: 0.5 } }, true],

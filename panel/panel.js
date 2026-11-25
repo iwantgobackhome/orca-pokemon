@@ -8,7 +8,9 @@ const typeNames = {
   ground:'땅', flying:'비행', psychic:'에스퍼', bug:'벌레', rock:'바위', ghost:'고스트', dragon:'드래곤',
   dark:'악', steel:'강철', fairy:'페어리',
 };
-const ballNames = { ball:'몬스터볼', greatBall:'슈퍼볼', ultraBall:'하이퍼볼', quickBall:'퀵볼' };
+const ballNames = { ball:'몬스터볼', greatBall:'슈퍼볼', ultraBall:'하이퍼볼', quickBall:'퀵볼', masterBall:'마스터볼' };
+const ballEffects = { ball:'기본 포획률', greatBall:'기본 포획률의 1.5배', ultraBall:'기본 포획률의 2배',
+  quickBall:'첫 투구 3배 · 이후 1배', masterBall:'모든 야생 포켓몬 포획률 100%' };
 const ballIcon = key => '<i aria-hidden="true" class="pokeball '+key+'"></i>';
 const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', error:'저장 확인' };
 const recordNames = { caught:'잡음', seen:'발견' };
@@ -27,6 +29,7 @@ let authUrl = '', modal = null, returnTo = null, ringStart = 0, animation = 0, l
 let freezeTiming = false;
 let pendingThrow = null, cancelCapture = null;
 let lastPointerThrow = -Infinity;
+let lastPointerBuy = null;
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
@@ -66,6 +69,7 @@ function showNotice(text, onPage = true) {
 // Keep focus on the same logical control when a live update replaces a card.
 function controlSelector(node) {
   if (!node?.dataset || (!node.dataset.action && !node.dataset.nav)) return null;
+  if (node.dataset.action==='buy') return 'button[data-action="buy"][data-ball="'+CSS.escape(node.dataset.ball)+'"]';
   return 'button' + Object.entries(node.dataset).map(([key,value]) =>
     '[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + '="' + CSS.escape(value) + '"]').join('');
 }
@@ -187,7 +191,7 @@ function catchView() {
   const options = Object.keys(ballNames).map(key => {
     const stock = state.items[key] ?? 0;
     const baseChance = game.captureByTiming?.[key]?.[0] ?? capture?.[key];
-    const chanceLabel = key==='quickBall' ? (state.encounter.hasThrown ? '재시도' : '첫 투구') : '기본';
+    const chanceLabel = key==='masterBall' ? '확정' : key==='quickBall' ? (state.encounter.hasThrown ? '재시도' : '첫 투구') : '기본';
     return '<button class="ball-option" type="button"' + attr('action','ball')+attr('ball',key) +
       ' aria-pressed="' + (ball===key) + '"' + disabled(!stock || pendingAction) +
       '><span class="ball-name">' + ballIcon(key) + ballNames[key] +
@@ -197,11 +201,12 @@ function catchView() {
     tagList(wild.types) + (state.encounter.form ? '<div class="minor">'+escapeHtml(state.encounter.form)+'</div>' : '')+
     '<span class="timer" id="wild-countdown"></span>',
     '<div class="ring-stage">' + art(wild.id) + '<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>','wild') +
-    '<div class="card stack catch-card"><h3>포획할 볼 선택</h3><div class="ball-options">'+options+'</div>' +
-    '<p class="minor">퀵볼은 만남의 첫 투구에서만 3배예요. 링이 작을 때 던지면 최대 1.50배예요. 실패하면 30% 확률로 도망가요.</p>' +
+    '<div class="card stack catch-card"><div class="row-between"><h3>포획할 볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
+    '<p class="minor">'+(ball==='masterBall' ? '마스터볼은 타이밍과 투구 횟수에 관계없이 포획률이 100%예요.' :
+      '퀵볼은 첫 투구에서만 3배예요. 링이 작을 때 던지면 최대 1.50배예요. 실패하면 30% 확률로 도망가요.')+'</p>' +
     '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="throw-ball-label throw-verb live-timing"' +
     (pendingThrow ? ' aria-disabled="true"' : '') + disabled(!ball || (pendingAction && !pendingThrow)) + '>' +
-    (ball ? ballIcon(ball) : '')+'<strong id="throw-ball-label">'+(ball ? ballNames[ball] : '보유한 볼 없음')+'</strong>'+
+    (ball ? ballIcon(ball) : '')+'<strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
     '<strong id="throw-verb">'+(ball ? (pendingThrow ? '던지는 중…' : '던지기') : '')+'</strong><span id="live-timing"></span></button></div>';
 }
 
@@ -287,8 +292,9 @@ function homeView() {
     '<div class="metric"><dt>'+label+'</dt><dd>'+num(n)+'</dd></div>').join('')+'</dl></div>' +
     '<div class="block">'+titleRow('다음 조우')+'<div class="card"><p>'+nextText+'</p><p class="subline">'+
     (active || wait ? '현재 호출 0% · 조우 가능한 호출 4%' : '최근 도구 20회에 따라 등장 타입이 달라져요.') +
-    '</p></div></div><div class="block">'+titleRow('내 가방')+'<div class="card ball-stock">'+
-    Object.entries(ballNames).map(([key,label]) => '<span class="ball-name">'+ballIcon(key)+label+' <strong>'+num(state.items[key] ?? 0)+'</strong></span>').join('') + '</div></div>';
+    '</p></div></div><div class="block">'+titleRow('내 가방',nav('상점','shop'))+'<div class="card ball-stock">'+
+    Object.entries(ballNames).map(([key,label]) => '<span class="ball-name">'+ballIcon(key)+label+' <strong>'+num(state.items[key] ?? 0)+'</strong></span>').join('') +
+    '<div class="bag-wallet">포켓머니 <strong>'+num(game.shop.balance)+'P</strong></div></div></div>';
   // The active battle animation stays mounted while counters, level and
   // friendship change, even if the worker publishes several updates per second.
   replace('home','<div class="home-layout"><div><div id="home-hero"></div><div id="home-party"></div></div>'+
@@ -307,6 +313,28 @@ function homeView() {
     if (active) void showBuddySheet(buddyArtwork);
     else void showBuddyBattle(buddyArtwork);
   }
+}
+
+function shopView() {
+  const {state,shop} = game;
+  const {balance,earnedToday,prices,rules} = shop;
+  replace('shop-wallet','<div class="wallet-balance"><span>포켓머니 잔액</span><strong>'+num(balance)+'<small>P</small></strong></div>'+
+    '<div class="wallet-today"><span>오늘 적립 <b>'+num(earnedToday)+' / '+num(rules.dailyCap)+'P</b></span>'+
+    '<progress value="'+earnedToday+'" max="'+rules.dailyCap+'" aria-label="오늘 포켓머니 적립"></progress></div>');
+  replace('shop-rules','<p>매일 첫 '+num(rules.firstCoins)+'P까지는 '+num(rules.firstTokensPerCoin)+'토큰당 1P, 이후에는 '+
+    num(rules.laterTokensPerCoin)+'토큰당 1P를 적립해요. 하루 한도는 '+num(rules.dailyCap)+'P이며 현지 자정에 새로 시작해요.</p>'+
+    '<p>첫 파트너를 고른 뒤, 업데이트 이후 새로 관측한 토큰 증가분부터 적립해요. 시작 잔액은 0P예요.</p>');
+  const focusedBall=$('shop-products').contains(document.activeElement) && document.activeElement.dataset.ball;
+  replace('shop-products',Object.entries(ballNames).map(([key,name])=>{
+    const price=prices[key], affordable=balance>=price && !!state.buddy;
+    const label=affordable ? '1개 구매' : '잔액 부족';
+    return '<article class="shop-item '+key+'" aria-labelledby="product-'+key+'"><div class="shop-art" aria-hidden="true">'+ballIcon(key)+'</div>'+
+      '<div class="shop-info"><h4 id="product-'+key+'" tabindex="-1">'+name+'</h4><p>'+ballEffects[key]+'</p><span>보유 '+num(state.items[key])+'개</span></div>'+
+      '<div class="shop-order"><strong>'+num(price)+'P</strong><button type="button" class="shop-buy" data-action="buy"'+
+      attr('ball',key)+attr('seq',shop.purchaseSeq)+' aria-label="'+name+' '+num(price)+'P · '+label+'"'+disabled(!affordable)+
+      (pendingAction && affordable ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
+  }).join(''));
+  if (focusedBall && document.activeElement===document.body) $('product-'+focusedBall)?.focus({preventScroll:true});
 }
 
 function partyView() {
@@ -364,6 +392,7 @@ function dexDetails(row) {
   const ballOdds = entry => [
     ['몬스터볼',percent(entry.ballChance)],['슈퍼볼',percent(entry.greatBallChance)],
     ['하이퍼볼',percent(entry.ultraBallChance)],['퀵볼 · 첫 투구',percent(entry.quickBallChance)],['퀵볼 · 재시도',percent(entry.quickBallRetryChance)],
+    ['마스터볼',percent(entry.masterBallChance)],
   ];
   const lock = row.special ? (game.state.counters.tools+1>=500 ? '특별 무리 · 해금' : '특별 무리 · 500번째 호출부터') : '일반 무리';
   const formList = forms.map((form,index) => '<h4>'+escapeHtml(recordNames[row.seen] ? form.name : '형태 '+(index+1))+'</h4>'+facts([
@@ -479,7 +508,7 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  if (!['home','party','dex','sync'].includes(next)) return;
+  if (!['home','party','dex','shop','sync'].includes(next)) return;
   if (page!==next) cancelCapture?.();
   if (page!==next) clearEvolutionScene();
   page=next;
@@ -500,6 +529,7 @@ function renderPage() {
   if (page==='sync') { stopRing(); return; }
   if (!game) return;
   if (page==='home') homeView();
+  if (page==='shop') shopView();
   if (page==='party') partyView();
   if (page==='dex') {
     const owned=Object.values(game.state.dex).filter(r=>r==='caught').length;
@@ -600,10 +630,11 @@ function setSnapshot(result, fromAction = false) {
   if (sync?.status!=='connecting') authUrl='';
   const id=result.state.encounter?.id ?? null;
   if (id!==wildId) { wildId=id; ball='ball'; ringStart=performance.now(); lastPointerThrow=-Infinity; }
-  if (!result.state.items[ball]) ball=Object.keys(ballNames).find(key=>result.state.items[key]>0) ?? null;
+  if (!result.state.items[ball]) ball=Object.keys(ballNames).find(key=>key!=='masterBall' && result.state.items[key]>0) ?? null;
   clearTimeout(dueTimer);
-  const now=Date.now(), next=[result.state.encounter?.expiresAt,result.state.cooldownUntil,result.state.bugBoostUntil].filter(time=>time>now);
-  if (next.length) dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
+  const now=Date.now(), midnight=new Date(now).setHours(24,0,0,0);
+  const next=[midnight,result.state.encounter?.expiresAt,result.state.cooldownUntil,result.state.bugBoostUntil].filter(time=>time>now);
+  dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
   renderPage();
   presentEvolution(previous,result);
   if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
@@ -643,6 +674,11 @@ function animateRing() {
   const ring=$('timing-ring'), live=$('live-timing');
   if (!ring || !live) return;
   if (!ball) { ring.hidden=true; return; }
+  if (ball==='masterBall') {
+    lastTiming=1; ring.hidden=true;
+    live.textContent='확정 '+percent(game.capture[ball]);
+    return;
+  }
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function frame(now) {
     const phase=Math.max(0,now-ringStart)%2400/2400;
@@ -728,6 +764,7 @@ async function act(event) {
   try {
     const finishCapture=isThrow ? beginCapture(event) : null;
     if (page==='home' && !isThrow) homeView();
+    if (page==='shop') shopView();
     if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
     const next=await request('game.action',event);
     const outcome=isThrow && captureOutcome(event,next.state);
@@ -736,6 +773,9 @@ async function act(event) {
     else if (event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     pendingThrow=null; pendingAction=false; setSnapshot(next,true);
+    if (event.type==='buy' && next.state.lastResult?.kind==='buy') {
+      showNotice(ballNames[event.ball]+' 1개를 구입했어요. 남은 포켓머니는 '+num(next.shop.balance)+'P예요.');
+    }
     if (throwFocused && document.activeElement===document.body) document.querySelector('#home .outcome')?.focus({preventScroll:true});
     if (isThrow && next.state.lastResult && (!outcome || page!=='home' || $('detail').open)) {
       showNotice(ballNames[event.ball]+' · '+next.state.lastResult.message);
@@ -796,7 +836,7 @@ function selectConflict(choice,index) {
     'confirm-resolve','','이 기록 사용',{kind:'conflict',selection});
 }
 document.addEventListener('keydown',event=>{
-  if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button')) event.preventDefault();
+  if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy')) event.preventDefault();
 });
 document.addEventListener('click',event => {
   const button=event.target.closest?.('button');
@@ -813,6 +853,15 @@ document.addEventListener('click',event => {
         'confirm-starter',attr('id',id),'함께 시작',{kind:'starter'}); break;
     }
     case 'confirm-starter': void act({type:'starter',speciesId:Number(id)}); break;
+    case 'buy': {
+      const key=button.dataset.ball, seq=Number(button.dataset.seq);
+      if (page!=='shop' || pendingAction || event.detail>1 || !state?.buddy || !Object.hasOwn(ballNames,key) ||
+          seq!==game.shop.purchaseSeq || game.shop.balance<game.shop.prices[key]) break;
+      if (event.detail && lastPointerBuy?.key===key && event.timeStamp-lastPointerBuy.at<400) break;
+      if (event.detail) lastPointerBuy={key,at:event.timeStamp};
+      void act({type:'buy',ball:key,expectedPurchaseSeq:seq});
+      break;
+    }
     case 'ball':
       if (!pendingAction && state?.items[button.dataset.ball]>0) { ball=button.dataset.ball; lastPointerThrow=-Infinity; renderPage(); }
       break;

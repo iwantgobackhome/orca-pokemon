@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { createGame, eligibleEncounterOdds, transition, validateGame } from '../src/engine/index.ts'
+import { createGame, eligibleEncounterOdds, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
@@ -12,7 +12,7 @@ import { pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
 const root = new URL('../', import.meta.url)
 const catalog = await readCatalog()
 const local = {status:'local',message:'이 PC에 저장하고 있습니다.',lastSyncedAt:null}
-const firstMissScenes=new Set(['miss','discovery','quick-retry','last-monster','last-only'])
+const firstMissScenes=new Set(['miss','discovery','quick-retry','last-monster','last-only','shop-wild'])
 function fixture(scene) {
   const now = Date.now()
   let state = createGame(now)
@@ -22,14 +22,14 @@ function fixture(scene) {
     state.box[state.buddy].level=15
     for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,now)
     state.party = state.party.slice(0,2)
-    state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3}
+    state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3,masterBall:0}
     state.counters.tools=527
     state.counters.successes=32
     state.recentTools=['read','shell','read','write','web']
     state.eggs[0].tokens=84500
     state.lastResult=null
   }
-  if (['wild','miss','flee','quick-retry','last-monster','last-only'].includes(scene)) {
+  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
@@ -42,6 +42,17 @@ function fixture(scene) {
   if (scene==='miss') state.items.greatBall=1
   if (scene==='last-monster') state.items={ball:1,greatBall:0,ultraBall:2,quickBall:3}
   if (scene==='last-only') state.items={ball:0,greatBall:1,ultraBall:0,quickBall:0}
+  if (scene==='shop') {
+    // Existing progression predates the shop. Only new observations can earn money.
+    delete state.wallet
+    state.eggs=[]
+    state.daily.rawExp=600
+    state.tokenBaseline={'shop-demo':200_000}
+  }
+  if (scene==='shop-wild') {
+    state.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:0}
+    state.wallet={balance:SHOP_PRICES.masterBall+SHOP_PRICES.ball,purchaseSeq:4,date:state.daily.date,dayTokens:0}
+  }
   if (scene==='branch') {
     addPokemon(state,79,36,now)
     const slowpoke=Object.values(state.box).find(p=>p.speciesId===79)
@@ -96,7 +107,7 @@ function bridge(session) {
               method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,input})});
             if (!response.ok) throw new Error('Fixture request failed');
             const result=await response.json();
-            if (['game.action','fixture.tool','fixture.done','fixture.restore','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.tool','fixture.done','fixture.tokens','fixture.restore','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -139,12 +150,16 @@ async function run(model,name,input) {
       if (!['wild','branch','wartortle','growth'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
+    case 'fixture.tokens':
+      if (model.scene!=='shop' || !Number.isSafeInteger(input?.total) || input.total<0) throw new Error('Invalid shop fixture usage')
+      state=await model.session.action({type:'tokens',sessions:[{id:'shop-demo',total:input.total}]},true)
+      break
     case 'game.action': {
       const action=playerAction(input)
       if (action.type==='throw') {
         // The first miss leaves this encounter available for a successful retry.
         const miss=firstMissScenes.has(model.scene) && model.throws++===0
-        model.rolls=miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
+        model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
       }
       state=await model.session.action(action)
       break

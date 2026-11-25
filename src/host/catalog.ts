@@ -1,8 +1,8 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import {
-  ballInventory, candyFor, captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
-  speciesCaptureChance, type Ball, type GameState, type Species,
+  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
+  SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
 import type { SyncStatus } from '../save/index.ts'
@@ -36,7 +36,8 @@ export async function sprite(id: number) {
 }
 
 function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
-  return { ball: value('ball'), greatBall: value('greatBall'), ultraBall: value('ultraBall'), quickBall: value('quickBall') }
+  return { ball: value('ball'), greatBall: value('greatBall'), ultraBall: value('ultraBall'),
+    quickBall: value('quickBall'), masterBall: value('masterBall') }
 }
 
 function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
@@ -46,6 +47,7 @@ function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
     ultraBallChance: speciesCaptureChance(species, 'ultraBall'),
     quickBallChance: speciesCaptureChance(species, 'quickBall'),
     quickBallRetryChance: speciesCaptureChance(species, 'quickBall', 1, true),
+    masterBallChance: speciesCaptureChance(species, 'masterBall'),
   }
 }
 
@@ -133,7 +135,7 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
   return { total: filtered.length, rows: page }
 }
 
-export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1) {
+export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
@@ -169,6 +171,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       daily: { date: daily.date, rawExp: daily.rawExp },
     },
     sync,
+    shop: { ...walletView(state, now), prices: SHOP_PRICES, rules: COIN_RULES },
     buddySpecies: member(buddy),
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),

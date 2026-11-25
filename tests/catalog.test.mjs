@@ -96,7 +96,7 @@ test('species capture examples, capped rates, and both separately selected Minio
   near(captureChance(255, 'ball', 1.5), .95)
 })
 
-test('all dex entries and each form publish all five capped first-throw and retry chances', () => {
+test('all dex entries and forms publish capped ball odds and a guaranteed Master Ball', () => {
   const state = createGame(0)
   const odds = { ballChance: 1, greatBallChance: 1.5, ultraBallChance: 2, quickBallChance: 3, quickBallRetryChance: 1 }
   let count = 0
@@ -104,6 +104,8 @@ test('all dex entries and each form publish all five capped first-throw and retr
     const page = dexPage(state, catalog, 0, pageQuery({ offset, limit: 100 }))
     for (const row of page.rows) {
       const forms = row.forms ?? [row]
+      assert.equal(row.masterBallChance, 1)
+      for (const form of forms) assert.equal(form.masterBallChance, 1)
       for (const [field, multiplier] of Object.entries(odds)) {
         let total = 0
         for (const form of forms) {
@@ -119,15 +121,16 @@ test('all dex entries and each form publish all five capped first-throw and retr
   assert.equal(count, 1025)
 })
 
-test('host odds match all four real throws at all 51 timing stops on fresh and missed Minior forms', () => {
+test('host odds match all five real throws at all 51 timing stops on fresh and missed Minior forms', () => {
   const status = { status: 'local', message: '로컬', lastSyncedAt: null }
   const started = transition(createGame(0), { type: 'starter', speciesId: 4 }, catalog, 0, () => 0)
   const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
+  const allBalls = [...Object.keys(multipliers), 'masterBall'].sort()
   for (const formRoll of [0, .5]) {
     const rolls = [0, 0, formRoll]
     const fresh = transition(started, { type: 'tool', name: 'Read' }, [at(774)], 0, () => rolls.shift())
     assert.equal(fresh.encounter.captureRate, formRoll === 0 ? 30 : 255)
-    Object.assign(fresh.items, { greatBall: 1, ultraBall: 1 })
+    Object.assign(fresh.items, { greatBall: 1, ultraBall: 1, masterBall: 1 })
     const attempt = (ball, timing) => playerAction({ type: 'throw', ball, timing, encounterId: fresh.encounter.id })
     const missed = transition(fresh, attempt('ball', 1), catalog, 0, () => .99)
     for (const state of [fresh, missed]) {
@@ -136,9 +139,9 @@ test('host odds match all four real throws at all 51 timing stops on fresh and m
       const retry = state === missed
       assert.equal(model.state.encounter.hasThrown, retry)
       assert.deepEqual(model.state.items, state.items)
-      assert.deepEqual(Object.keys(model.capture).sort(), Object.keys(multipliers).sort())
-      assert.deepEqual(Object.keys(model.captureByTiming).sort(), Object.keys(multipliers).sort())
-      for (const [ball, multiplier] of Object.entries(multipliers)) {
+      assert.deepEqual(Object.keys(model.capture).sort(), allBalls)
+      assert.deepEqual(Object.keys(model.captureByTiming).sort(), allBalls)
+      for (const ball of allBalls) {
         const ring = model.captureByTiming[ball]
         assert.equal(ring.length, 51)
         assert.equal(model.capture[ball], ring[0])
@@ -146,14 +149,15 @@ test('host odds match all four real throws at all 51 timing stops on fresh and m
         for (let i = 0; i <= 50; i++) {
           const timing = 1 + i / 100
           const base = .05 + .003 * state.encounter.captureRate
-          near(ring[i], Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multiplier) * timing))
+          const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing)
+          near(ring[i], expected)
           const outcome = transition(state, attempt(ball, timing), catalog, 0, () => 0)
           assert.equal(outcome.lastResult.kind, 'caught')
           assert.equal(outcome.lastResult.chance, ring[i])
         }
       }
     }
-    assert.throws(() => attempt('masterBall', 1), { code: 'invalid_params' })
+    assert.throws(() => attempt('unknownBall', 1), { code: 'invalid_params' })
     assert.throws(() => playerAction({ ...attempt('quickBall', 1), hasThrown: false }), { code: 'invalid_params' })
   }
 })

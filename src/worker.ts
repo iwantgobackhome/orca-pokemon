@@ -5,7 +5,7 @@ import { createSave, type SyncStatus } from './save/index.ts'
 import { SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
 import { conflictChoice, connectParams, invalidRequest, pageQuery, playerAction, spriteQuery } from './host/requests.ts'
-import { doneEvent, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
+import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
 
 let stop: (() => Promise<void>) | undefined
@@ -16,6 +16,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   const save = createSave(orca, validateGame)
   let syncState: SyncStatus = await save.status()
   let closed = false
+  let hasBuddy = false
   let pulse: NodeJS.Timeout | undefined
   let backup: NodeJS.Timeout | undefined
   let backupDue = Infinity
@@ -76,6 +77,7 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   function published(game: GameState, event?: GameEvent, _previous?: GameState, evolved = false) {
     if (closed) return
+    hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
     const label = game.encounter ? '야생 발견! · ' + catalog[game.encounter.speciesId - 1].name
       : buddy ? catalog[buddy.speciesId - 1].name + ' 레벨 ' + buddy.level : '첫 포켓몬을 선택하세요'
@@ -204,10 +206,14 @@ export default async function activate(orca: OrcaWorkerApi) {
   }
   orca.hooks.on('agent.tool.after', event => observe(toolEvent(event)))
   orca.events.on('workspace.created', event => observe(workspaceEvent(event)))
-  orca.events.on('agent.status.changed', event => observe(doneEvent(event)))
+  const completions = completionEvents(event => background(Promise.resolve(observe(event))))
+  orca.events.on('agent.status.changed', event => {
+    if (!closed) return observe(completions.observe(event, hasBuddy))
+  })
   const timer = setInterval(() => background(pollTokens()), 60000).unref()
   stop = async () => {
     closed = true
+    completions.dispose()
     clearInterval(timer)
     for (const timeout of [pulse, expiry, loginWatch, backup]) clearTimeout(timeout)
     save.dispose()

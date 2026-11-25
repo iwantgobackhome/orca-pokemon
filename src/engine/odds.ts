@@ -24,11 +24,7 @@ export function toolGroup(name: string): keyof typeof TOOL_TYPES {
   return 'other'
 }
 
-const ballMultipliers: Record<Ball, number> = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
-
-export function isBall(value: unknown): value is Ball {
-  return typeof value === 'string' && Object.hasOwn(ballMultipliers, value)
-}
+const ballMultipliers: Record<Exclude<Ball, 'masterBall'>, number> = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
 
 export function validThrowTiming(value: unknown): value is number {
   return typeof value === 'number' && value >= 1 && value <= 1.5
@@ -41,6 +37,7 @@ export function encounterHasThrown(wild: Encounter, lastResult: GameResult | nul
 }
 
 export function captureChance(rate: number, ball: Ball, timing: number, hasThrown = false): number {
+  if (ball === 'masterBall') return 1
   const bonus = Number.isFinite(timing) ? Math.min(1.5, Math.max(1, timing)) : 1
   const multiplier = ball === 'quickBall' && hasThrown ? 1 : ballMultipliers[ball]
   return Math.min(0.95, (0.05 + 0.003 * rate) * multiplier * bonus)

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate as defer } from 'node:timers/promises'
-import { createGame, nextLevelExp, transition } from '../src/engine/index.ts'
+import { createGame, nextLevelExp, SHOP_PRICES, transition, walletView } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL } from '../src/engine/progression.ts'
 import { gameSession } from '../src/host/game.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { playerAction, spriteQuery } from '../src/host/requests.ts'
+import { device, fakeGoogle } from './save-fixtures.mjs'
 
 const catalog = await readCatalog(), now = Date.now(), random = () => 0.99
 const initial = createGame(now)
@@ -23,6 +24,16 @@ test('public state omits unknown nested metadata and private session bookkeeping
   assert.ok(!JSON.stringify(view).includes(marker))
 })
 
+test('opening the shop after local midnight shows a fresh daily allowance and keeps the balance', () => {
+  const today = new Date(2026, 3, 7, 23, 59).getTime(), tomorrow = new Date(2026, 3, 8).getTime()
+  const spendable = {...started, wallet:{balance:35, purchaseSeq:4, dayTokens:105000, date:'2026-04-07'}}
+  const sync = {status:'local', message:'로컬', lastSyncedAt:null}
+  const before = snapshot(spendable, catalog, sync, 1, today).shop
+  assert.equal(before.earnedToday, 100)
+  assert.deepEqual(snapshot(spendable, catalog, sync, 1, tomorrow).shop,
+    {...before, balance:35, purchaseSeq:4, earnedToday:0})
+})
+
 test('party and boxed members expose the engine EXP threshold, including the level cap', () => {
   const game = structuredClone(started)
   for (const level of [MAX_LEVEL - 1, MAX_LEVEL]) addPokemon(game, 25, level, now)
@@ -34,11 +45,13 @@ test('party and boxed members expose the engine EXP threshold, including the lev
   }
 })
 
-test('the 51 ring positions for both balls advertise the exact probability of the subsequent throw', () => {
+test('the 51 ring positions for each ball advertise the exact probability of the subsequent throw', () => {
   const encountered = transition(started,tool,catalog,now,() => 0)
-  encountered.items.greatBall = 1
+  for (const ball of Object.keys(SHOP_PRICES)) encountered.items[ball] = 1
   const model = snapshot(encountered,catalog,{status:'local',message:'로컬',lastSyncedAt:null})
-  for (const ball of ['ball','greatBall']) for (let i=0; i<=50; i++) {
+  assert.equal(model.capture.masterBall, 1)
+  assert.deepEqual(model.captureByTiming.masterBall, Array(51).fill(1))
+  for (const ball of Object.keys(SHOP_PRICES)) for (let i=0; i<=50; i++) {
     const timing = 1 + i/100
     const outcome = transition(encountered,{type:'throw',encounterId:encountered.encounter.id,ball,timing},catalog,now,random)
     assert.equal(model.captureByTiming[ball][i], outcome.lastResult.chance)
@@ -48,16 +61,63 @@ test('the 51 ring positions for both balls advertise the exact probability of th
 test('only player commands and bounded numeric sprite IDs cross the frame bridge', () => {
   const candy = {type:'candy', uid:'p-1', expectedCount:2}
   assert.deepEqual(playerAction(candy), candy)
+  const buy = {type:'buy', ball:'masterBall', expectedPurchaseSeq:0}
+  assert.deepEqual(playerAction(buy), buy)
   for (const payload of [null, {type:'tool', name:'Edit'}, {type:'workspace', id:'x'}, {type:'tokens',sessions:[]},
     {type:'tick'}, {type:'done',outcome:'success'}, {type:'throw',encounterId:'x',ball:'ball',timing:Infinity},
     {type:'party',uids:['x','x']}, {type:'starter',speciesId:4,items:{}}, {type:'buddy',uid:'__proto__'},
     {type:'candy', uid:'p-1'}, {...candy, uid:'constructor'}, {...candy, expGain:500}, {...candy, familyId:4},
-    {...candy, value:1}, ...[-1, 1.5, '2', Infinity, 2**53].map(expectedCount => ({...candy, expectedCount}))]) {
+    {...candy, value:1}, ...[-1, 1.5, '2', Infinity, 2**53].map(expectedCount => ({...candy, expectedCount})),
+    {type:'buy', ball:'ball'}, {...buy, ball:'constructor'}, {...buy, price:0}, {...buy, quantity:2},
+    {...buy, balance:50000}, {...buy, items:{}}, {type:'wallet', balance:50000},
+    ...[-1, 0.5, '0', Infinity, 2**53].map(expectedPurchaseSeq => ({...buy, expectedPurchaseSeq}))]) {
     assert.throws(() => playerAction(payload), {code:'invalid_params'})
   }
   for (const speciesId of ['1', '../1', 0, 1026, 1.5]) assert.throws(() => spriteQuery({speciesId}))
   assert.equal(spriteQuery({speciesId:1}), 1)
 })
+
+for (const conflict of ['identical purchase', 'different purchase', 'lost response after rebase']) {
+  test('a signed purchase conflict charges exactly once: ' + conflict, async t => {
+    const { save } = device(fakeGoogle())
+    t.after(() => save.dispose())
+    await save.seed(initial)
+    const tokens = total => ({type:'tokens', sessions:[{id:'activity', total}]})
+    const baseline = transition(started, tokens(0), catalog, now, random)
+    const funded = transition(baseline, tokens(100000), catalog, now, random)
+    await save.write(funded, initial)
+    assert.deepEqual(walletView(funded, now), {balance:100, purchaseSeq:0, earnedToday:100})
+
+    const intent = {type:'buy', ball:'ball', expectedPurchaseSeq:0}
+    const purchasedBall = conflict === 'different purchase' ? 'greatBall' : 'ball'
+    let attempts = 0
+    const session = gameSession({
+      load: save.load, seed: save.seed,
+      async write(next, previous) {
+        attempts++
+        if (attempts === 1) {
+          const competing = conflict === 'lost response after rebase' ? tool : {...intent, ball:purchasedBall}
+          await save.write(transition(previous, competing, catalog, now, random), previous)
+        }
+        await save.write(next, previous) // The signed save compares against the actual durable game.
+        throw Error('응답 유실')
+      },
+    }, catalog, () => {}, () => now, random)
+    const response = await session.action(intent)
+    const persisted = await save.load()
+    assert.equal(response.lastResult.kind, 'invalid')
+    assert.deepEqual({...response, lastResult:persisted.lastResult}, persisted)
+    assert.deepEqual(walletView(persisted, now), {balance:100 - SHOP_PRICES[purchasedBall], purchaseSeq:1, earnedToday:100})
+    assert.deepEqual(persisted.items, {...funded.items, [purchasedBall]:funded.items[purchasedBall] + 1})
+    assert.equal(persisted.counters.tools, conflict === 'lost response after rebase' ? 1 : 0)
+
+    const retry = await session.action(intent)
+    assert.equal(retry.lastResult.kind, 'invalid')
+    assert.equal(attempts, conflict === 'lost response after rebase' ? 2 : 1)
+    assert.deepEqual(await session.get(), persisted)
+    assert.deepEqual(await save.load(), persisted)
+  })
+}
 
 test('a candy request racing an identical cloud spend reports the stale balance and grants no extra EXP', async () => {
   let record = structuredClone(started)

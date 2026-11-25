@@ -11,9 +11,10 @@ const cli = process.env.ORCA_CLI_COMMAND || (process.env.ORCA_DEV_REPO_ROOT ? 'o
   process.platform === 'linux' && !process.env.ORCA_TERMINAL_ID ? 'orca-ide' : 'orca')
 const io = createInterface({ input: process.stdin, output: process.stdout })
 const percent = value => (100 * value).toLocaleString('ko-KR', { maximumFractionDigits: 5 }) + '%'
+const money = value => value.toLocaleString('ko-KR') + 'P'
 const ask = async text => (await io.question(text + ' ')).trim()
 const balls = [
-  ['ball', '몬스터볼'], ['greatBall', '슈퍼볼'], ['ultraBall', '하이퍼볼'], ['quickBall', '퀵볼'],
+  ['ball', '몬스터볼'], ['greatBall', '슈퍼볼'], ['ultraBall', '하이퍼볼'], ['quickBall', '퀵볼'], ['masterBall', '마스터볼'],
 ]
 let lastSnapshotMessage, lastActionMessage
 
@@ -25,7 +26,7 @@ function inventoryText(items, chances) {
 function dexCaptureText(row) {
   return '몬스터볼 ' + percent(row.ballChance) + ' · 슈퍼볼 ' + percent(row.greatBallChance) +
     ' · 하이퍼볼 ' + percent(row.ultraBallChance) + ' · 퀵볼 첫 투구 ' + percent(row.quickBallChance) +
-    ' / 재시도 ' + percent(row.quickBallRetryChance)
+    ' / 재시도 ' + percent(row.quickBallRetryChance) + ' · 마스터볼 ' + percent(row.masterBallChance)
 }
 
 async function request(name, data) {
@@ -63,6 +64,11 @@ async function capture(game) {
   if (!selection) return
   const [ball] = selection
   if (state.items[ball] === 0) { console.log('선택한 볼이 없어요.'); return }
+  if (ball === 'masterBall') {
+    const confirm = await ask('마스터볼 1개로 ' + encounterSpecies.name + ' 포획 · 1 던지기 / 엔터 취소')
+    if (confirm === '1') await act({ type: 'throw', encounterId: wild.id, ball, timing: 1 })
+    return
+  }
   console.log('막대가 가운데에 닿을 때 엔터를 누르세요.')
   const start = performance.now()
   const phase = () => (1 - Math.cos((performance.now() - start) * Math.PI / 900)) / 2
@@ -78,6 +84,26 @@ async function capture(game) {
   try { await io.question('') }
   finally { clearInterval(timer); console.log() }
   await act({ type: 'throw', encounterId: wild.id, ball, timing })
+}
+
+async function shop(game) {
+  const { balance, earnedToday, purchaseSeq, prices, rules } = game.shop
+  console.log('포켓머니 ' + money(balance) + ' · 오늘 획득 ' + money(earnedToday) + ' / ' + money(rules.dailyCap))
+  console.log('하루 첫 ' + money(rules.firstCoins) + '까지 ' + rules.firstTokensPerCoin.toLocaleString('ko-KR') +
+    '토큰당 1P · 이후 ' + rules.laterTokensPerCoin.toLocaleString('ko-KR') + '토큰당 1P')
+  balls.forEach(([ball, name], i) => console.log((i + 1) + ' ' + name + ' · ' + money(prices[ball]) +
+    ' · 보유 ' + game.state.items[ball] + '개'))
+  const choice = await ask('1개 구매할 볼 번호 / 엔터 돌아가기')
+  const selection = balls.find((_, i) => String(i + 1) === choice)
+  if (!selection) return
+  const [ball] = selection
+  if (balance < prices[ball]) { console.log('포켓머니가 ' + money(prices[ball] - balance) + ' 부족해요.'); return }
+  try {
+    await act({ type: 'buy', ball, expectedPurchaseSeq: purchaseSeq })
+  } catch {
+    // The next game.get shows the durable inventory even if only the reply was lost.
+    console.log('구매 응답을 받지 못했어요. 잔액과 보유 수량을 다시 확인할게요.')
+  }
 }
 
 async function dex() {
@@ -139,9 +165,9 @@ try {
     lastSnapshotMessage = message
     lastActionMessage = undefined
     console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') +
-      ' · ' + inventoryText(game.state.items))
+      ' · 포켓머니 ' + money(game.shop.balance) + ' · ' + inventoryText(game.state.items))
     if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + ' 발견!')
-    const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 0 종료')
+    const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 6 상점 / 0 종료')
     if (choice === '0') break
     if (choice === '1' && !game.state.starterId) {
       const speciesId = Number(await ask('1 이상해씨 / 4 파이리 / 7 꼬부기'))
@@ -149,6 +175,7 @@ try {
     } else if (choice === '2') await capture(game)
     else if (choice === '3') await dex()
     else if (choice === '4') await party(game)
+    else if (choice === '6') await shop(game)
   }
 } catch (error) {
   if (error?.code !== 'ERR_USE_AFTER_CLOSE') {

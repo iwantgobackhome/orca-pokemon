@@ -1,22 +1,13 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { ballInventory, creditTokens, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
 
 export const EGG_TOKENS = 200_000
 export const FRIENDSHIP_MS = 30 * 60_000
 export const MAX_LEVEL = 50
 export const STARTERS = [1, 4, 7]
-
-export function localDay(now: number): string {
-  const date = new Date(now)
-  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0')].join('-')
-}
-
-export function ballInventory(items: GameState['items']) {
-  return { ball: items.ball, greatBall: items.greatBall, ultraBall: items.ultraBall ?? 0, quickBall: items.quickBall ?? 1 }
-}
 
 export function createGame(now: number): GameState {
   return {
@@ -111,15 +102,38 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) continue
     totals.set(row.id, Math.max(totals.get(row.id) ?? 0, row.total))
   }
-  for (const [id, total] of totals) {
-    const before = state.tokenBaseline[id]
-    if (before !== undefined && total > before) {
-      earned = Math.min(Number.MAX_SAFE_INTEGER - 1000, earned + total - before)
-    }
-    state.tokenBaseline[id] = total
-  }
-  if (!state.buddy || earned === 0) return
+  if (!totals.size) return
   const today = localDay(now)
+  if (state.buddy && !state.wallet) {
+    // A legacy EXP baseline can predate this upgrade by months. Each session's
+    // first wallet observation sets its own floor, even if absent from this poll.
+    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0 }
+    for (const [id, baseline] of Object.entries(state.tokenBaseline)) {
+      if (typeof baseline === 'number') state.tokenBaseline[id] = [baseline]
+    }
+  }
+  let coinTokens = 0
+  for (const [id, total] of totals) {
+    const baseline = state.tokenBaseline[id]
+    const before = Array.isArray(baseline) ? baseline[0] : baseline
+    if (before !== undefined && total > before) {
+      earned = Math.min(Number.MAX_SAFE_INTEGER - 1000, earned + (total - before))
+    }
+    if (state.wallet && state.buddy) {
+      // EXP and eggs still accept a reset. Money is paid only above the last
+      // known peak, with no second dictionary of session IDs or poll history.
+      const peak = Array.isArray(baseline) ? baseline[1] : baseline
+      if (peak !== undefined && total > peak) {
+        coinTokens = Math.min(MAX_DAY_TOKENS, coinTokens + (total - peak))
+      }
+      const floor = peak ?? before ?? total
+      state.tokenBaseline[id] = total < floor ? [total, floor] : total
+    } else {
+      state.tokenBaseline[id] = total
+    }
+  }
+  if (state.wallet && state.buddy) creditTokens(state.wallet, coinTokens, today)
+  if (!state.buddy || earned === 0) return
   if (state.daily.date !== today) state.daily = { date: today, rawExp: 0 }
   const tokens = state.tokenRemainder + earned
   const raw = Math.floor(tokens / 1000)

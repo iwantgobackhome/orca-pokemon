@@ -1,5 +1,6 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
-import { isBall, TOOL_TYPES, validThrowTiming } from './odds.ts'
+import { TOOL_TYPES, validThrowTiming } from './odds.ts'
+import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import type { GameState } from './types.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
@@ -38,10 +39,26 @@ function validResult(value: unknown) {
   if (value === null) return true
   if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length) return false
   if (['caught', 'fled', 'missed'].includes(value.kind)) {
+    if (value.ball === 'masterBall') {
+      return value.kind === 'caught' && value.chance === 1 && validThrowTiming(value.timing)
+    }
     return typeof value.chance === 'number' && value.chance >= 0 && value.chance <= 0.95 &&
       validThrowTiming(value.timing) && isBall(value.ball)
   }
   return true
+}
+
+function validWallet(value: unknown) {
+  if (!record(value) || !integer(value.balance) || !integer(value.purchaseSeq) || !integer(value.dayTokens, 0, MAX_DAY_TOKENS) ||
+      typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return false
+  const day = new Date(value.date + 'T00:00:00Z')
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value.date
+}
+
+function validBaseline(value: unknown, hasWallet: boolean) {
+  if (integer(value)) return true
+  return hasWallet && Array.isArray(value) && integer(value[0]) &&
+    (value.length === 1 || (value.length === 2 && integer(value[1]) && value[1] > value[0]))
 }
 
 export function validateGame(value: unknown): value is GameState {
@@ -53,7 +70,10 @@ export function validateGame(value: unknown): value is GameState {
       !record(value.items) || !integer(value.items.ball) || !integer(value.items.greatBall) ||
       (Object.hasOwn(value.items, 'ultraBall') && !integer(value.items.ultraBall)) ||
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
-      !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, total]) => validId(key) && integer(total)) ||
+      (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
+      (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, baseline]) =>
+        validId(key) && validBaseline(baseline, Object.hasOwn(value, 'wallet'))) ||
       !ids(value.rewardedDone) || !ids(value.visitedWorkspaces) || !Array.isArray(value.recentTools) || value.recentTools.length > 20 ||
       !value.recentTools.every(t => typeof t === 'string' && Object.hasOwn(TOOL_TYPES, t)) || !validResult(value.lastResult)) return false
 

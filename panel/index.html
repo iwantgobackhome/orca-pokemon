@@ -17,6 +17,7 @@
       <button type="button" data-nav="home" aria-current="page">탐험</button>
       <button type="button" data-nav="party">파티</button>
       <button type="button" data-nav="dex">도감</button>
+      <button type="button" data-nav="shop">상점</button>
       <button type="button" data-nav="sync">저장</button>
     </nav>
     <button type="button" id="wild-link" class="wild-link" data-nav="home" hidden></button>
@@ -33,6 +34,15 @@
         </div>
         <details class="explainer"><summary>등장 확률은 어떻게 정해지나요?</summary><p>조우 가능한 도구 호출마다 4% 확률로 포켓몬이 나타나요. 최근 도구 20회의 유형에 따라 등장 비율이 바뀌며, 일반 무리의 모든 타입에 기본 확률이 있어요.</p><p>도구 500회부터 조우의 1%가 특별한 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>
         <div id="dex-rows" aria-live="polite"></div>
+      </section>
+      <section id="shop" aria-label="상점" hidden>
+        <div class="section-head"><h2>상점</h2></div>
+        <div id="shop-wallet" class="wallet"></div>
+        <details class="explainer"><summary>포켓머니 적립 방법</summary><div id="shop-rules"></div></details>
+        <div class="block">
+          <div class="section-head"><h3>포획용 볼</h3></div>
+          <div id="shop-products" class="shop-grid"></div>
+        </div>
       </section>
       <section id="sync" aria-label="저장 및 계정" hidden>
         <div class="section-head"><h2>저장 및 계정</h2></div>

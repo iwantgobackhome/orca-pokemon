@@ -48,12 +48,16 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     // A fresh PC must remain eligible for automatic restore until a starter is chosen.
     if (fromHost && !previous.buddy) return previous
     const now = clock()
+    let lastWriteError: unknown
     for (let attempt = 0; ; attempt++) {
       const next = transition(previous, event, catalog, now, rng)
       if (previous === next || isDeepStrictEqual(previous, next)) return previous
       // Feedback for a rejected/repeated player action belongs to this response.
       // In particular, it must not turn a fresh PC into a nonempty cloud save.
       if (!fromHost && event.type !== 'tick' && isDeepStrictEqual(previous, { ...next, lastResult: previous.lastResult })) return next
+      // A lost response to the retry can still resolve to a stale purchase
+      // above. A further write would exceed the single rebase attempt.
+      if (attempt >= 2) throw lastWriteError
       try {
         await save.write(next, previous)
       } catch (error) {
@@ -63,9 +67,11 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         try { latest = await save.load() } catch { throw error }
         if (!latest || isDeepStrictEqual(latest, previous)) throw error
         use(latest)
-        // Another player can produce the identical candy result. Recheck the displayed balance.
-        if (event.type !== 'candy' && isDeepStrictEqual(latest, next)) return latest
-        if (attempt || (fromHost && !latest.buddy)) throw error
+        // A competing purchase or candy spend can produce the identical save.
+        // Recheck the original intent against the durable balance or purchase sequence.
+        if (event.type !== 'candy' && event.type !== 'buy' && isDeepStrictEqual(latest, next)) return latest
+        if ((attempt && event.type !== 'buy') || (fromHost && !latest.buddy)) throw error
+        lastWriteError = error
         previous = latest
         continue
       }

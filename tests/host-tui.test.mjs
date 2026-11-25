@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 
-async function playTui(t, steps, {setup = '', beforeAction = ''} = {}) {
+async function playTui(t, steps, {setup = '', beforeAction = '', afterAction = ''} = {}) {
   // Only the CLI boundary is replaced in this child. A real reducer and snapshot
   // answer the requests, and the normal readline entry consumes the test input.
   const engine = pathToFileURL(resolve('src/engine/index.ts')).href
@@ -35,6 +35,7 @@ async function playTui(t, steps, {setup = '', beforeAction = ''} = {}) {
       else if(args[4]==='game.action'){
         ${beforeAction}
         result=snapshot(await session.action(playerAction(payload)),rows,status)
+        ${afterAction}
         if(payload.type==='starter') await session.action({type:'tool',name:'Read'},true)
       } else if(args[4]==='dex.page') result=dexPage(state,rows,Date.now(),pageQuery(payload))
       else throw Error('unexpected CLI operation')
@@ -80,8 +81,8 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/야생 이상해씨 발견!/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)
-  assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14%/)
-  assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5%/)
+  assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14% · 마스터볼 100%/)
+  assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5% · 마스터볼 100%/)
   assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
   assert.match(output,/1 이상해씨 · 발견 ·/)
   assert.match(output,/잡았어요! 이상해씨/)
@@ -111,9 +112,56 @@ test('interactive TUI reopens a missed encounter, spends Ultra then Quick, and d
   assert.match(output,/선택한 볼이 없어요/)
   assert.equal(output.split('첫 투구 · 퀵볼의 포획 배율은 3배예요.').length - 1, 3)
   assert.match(output,/하이퍼볼 1개 \(37%\) · 퀵볼 1개 \(55\.5%\)/)
-  assert.match(output,/하이퍼볼 0개 \(37%\) · 퀵볼 1개 \(18\.5%\)\s+재시도/)
+  assert.match(output,/하이퍼볼 0개 \(37%\) · 퀵볼 1개 \(18\.5%\) · 마스터볼 0개 \(100%\)\s+재시도/)
   assert.match(output,/잡았어요! 이상해씨/)
   assert.match(output,/몬스터볼 5개 · 슈퍼볼 0개 · 하이퍼볼 0개 · 퀵볼 0개/)
+})
+
+test('interactive TUI submits the displayed purchase sequence and confirms Master Ball use', {timeout:10000}, async t => {
+  const output = await playTui(t, [
+    ['0 종료','6'], ['엔터 돌아가기','1'], // An identical purchase got there first.
+    ['0 종료','6'], ['엔터 돌아가기','5'],
+    ['0 종료','6'], ['엔터 돌아가기','2'], // Insufficient balance.
+    ['0 종료','2'], ['엔터 돌아가기',''], // Opening capture selects nothing.
+    ['0 종료','2'], ['엔터 돌아가기','5'], ['엔터 취소',''],
+    ['0 종료','2'], ['엔터 돌아가기','5'], ['엔터 취소','1'],
+    ['0 종료','0'],
+  ], {
+    setup: `
+      const at=Date.now()
+      state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+      state=transition(state,{type:'tokens',sessions:[{id:'activity',total:0}]},rows,at,()=>0)
+      state.wallet.balance=50020
+      state=transition(state,{type:'tool',name:'Read'},rows,at,()=>0)
+      state=transition(state,{type:'throw',encounterId:state.encounter.id,ball:'ball',timing:1},rows,at,()=>.99)
+      rng=()=>.999999
+      let masterRequests=0
+    `,
+    beforeAction: `
+      if(payload.type==='buy' && payload.ball==='ball') {
+        assert.deepEqual(payload,{type:'buy',ball:'ball',expectedPurchaseSeq:0})
+        await session.action(playerAction(payload))
+      } else if (payload.type==='buy') {
+        assert.deepEqual(payload,{type:'buy',ball:'masterBall',expectedPurchaseSeq:1})
+        assert.equal(++masterRequests,1)
+      } else {
+        assert.equal(masterRequests,1)
+        assert.deepEqual(payload,{type:'throw',encounterId:state.encounter.id,ball:'masterBall',timing:1})
+      }
+    `,
+    afterAction: `
+      if (payload.type==='buy' && payload.ball==='masterBall') throw Error('응답 유실')
+    `,
+  })
+  assert.match(output,/포켓머니 50,020P · 오늘 획득 0P \/ 500P/)
+  assert.match(output,/하루 첫 100P까지 1,000토큰당 1P · 이후 10,000토큰당 1P/)
+  assert.match(output,/5 마스터볼 · 50,000P · 보유 0개/)
+  assert.match(output,/상점 정보를 확인하고 다시 선택해 주세요/)
+  assert.match(output,/구매 응답을 받지 못했어요[\s\S]*?포켓머니 0P[^\n]*마스터볼 1개/)
+  assert.match(output,/포켓머니가 35P 부족해요/)
+  assert.equal(output.split('마스터볼 1개로 이상해씨 포획').length - 1, 2)
+  assert.match(output,/잡았어요! 이상해씨/)
+  assert.match(output,/포켓머니 0P · 몬스터볼 5개 · 슈퍼볼 0개 · 하이퍼볼 0개 · 퀵볼 1개 · 마스터볼 0개/)
 })
 
 test('interactive TUI reports a stale spend, actual EXP and evolution, and lets a boxed member choose its branch', {timeout:10000}, async t => {
