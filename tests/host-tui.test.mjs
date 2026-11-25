@@ -21,9 +21,9 @@ async function playTui(t, steps, {setup = '', beforeAction = ''} = {}) {
     import {gameSession} from ${JSON.stringify(pathToFileURL(resolve('src/host/game.ts')).href)}
     import {pageQuery,playerAction} from ${JSON.stringify(pathToFileURL(resolve('src/host/requests.ts')).href)}
     const rows=await readCatalog(), status={status:'local',lastSyncedAt:null,message:'로컬'}
-    let state=createGame(Date.now())
+    let state=createGame(Date.now()), rng=()=>0
     ${setup}
-    const session=gameSession({load:async()=>state, write:async next=>{state=next}},rows,()=>{},Date.now,()=>0)
+    const session=gameSession({load:async()=>state, write:async next=>{state=next}},rows,()=>{},Date.now,()=>rng())
     child.execFile=function(){}
     child.execFile[promisify.custom]=async (cli,args,opts)=>{
       assert.deepEqual(args.slice(0,3), ['plugin','dev','request'])
@@ -80,12 +80,40 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/야생 이상해씨 발견!/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)
-  assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21%/)
-  assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95%/)
+  assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14%/)
+  assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5%/)
   assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
   assert.match(output,/1 이상해씨 · 발견 ·/)
   assert.match(output,/잡았어요! 이상해씨/)
   assert.match(output,/1 이상해씨 · 잡음 ·/)
+})
+
+test('interactive TUI reopens a missed encounter, spends Ultra then Quick, and displays retry odds', {timeout:10000}, async t => {
+  const output = await playTui(t, [
+    ['0 종료','2'], ['엔터 돌아가기','2'], // Empty Great Ball.
+    ['0 종료','2'], ['엔터 돌아가기',''], // Close the encounter without throwing.
+    ['0 종료','2'], ['엔터 돌아가기','3'], ['] ',''],
+    ['0 종료','2'], ['엔터 돌아가기','4'], ['] ',''],
+    ['0 종료','0'],
+  ], {
+    setup: `
+      const at=Date.now()
+      state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+      state=transition(state,{type:'tool',name:'Read'},rows,at,()=>0)
+      state.items.ultraBall=1
+    `,
+    beforeAction: `
+      assert.equal(payload.type,'throw')
+      assert.equal(payload.ball,state.encounter.hasThrown ? 'quickBall' : 'ultraBall')
+      rng=()=>payload.ball==='ultraBall' ? .99 : 0
+    `,
+  })
+  assert.match(output,/선택한 볼이 없어요/)
+  assert.equal(output.split('첫 투구 · 퀵볼의 포획 배율은 3배예요.').length - 1, 3)
+  assert.match(output,/하이퍼볼 1개 \(37%\) · 퀵볼 1개 \(55\.5%\)/)
+  assert.match(output,/하이퍼볼 0개 \(37%\) · 퀵볼 1개 \(18\.5%\)\s+재시도/)
+  assert.match(output,/잡았어요! 이상해씨/)
+  assert.match(output,/몬스터볼 5개 · 슈퍼볼 0개 · 하이퍼볼 0개 · 퀵볼 0개/)
 })
 
 test('interactive TUI reports a stale spend, actual EXP and evolution, and lets a boxed member choose its branch', {timeout:10000}, async t => {

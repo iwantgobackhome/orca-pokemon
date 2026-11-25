@@ -1,5 +1,5 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
-import { TOOL_TYPES } from './odds.ts'
+import { isBall, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import type { GameState } from './types.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
@@ -39,8 +39,7 @@ function validResult(value: unknown) {
   if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length) return false
   if (['caught', 'fled', 'missed'].includes(value.kind)) {
     return typeof value.chance === 'number' && value.chance >= 0 && value.chance <= 0.95 &&
-      typeof value.timing === 'number' && value.timing >= 1 && value.timing <= 1.5 &&
-      (value.ball === 'ball' || value.ball === 'greatBall')
+      validThrowTiming(value.timing) && isBall(value.ball)
   }
   return true
 }
@@ -52,6 +51,8 @@ export function validateGame(value: unknown): value is GameState {
       !/^\d{4}-\d{2}-\d{2}$/.test(value.daily.date) || !integer(value.daily.rawExp) ||
       !record(value.counters) || !integer(value.counters.tools) || !integer(value.counters.successes) || !integer(value.counters.failures) ||
       !record(value.items) || !integer(value.items.ball) || !integer(value.items.greatBall) ||
+      (Object.hasOwn(value.items, 'ultraBall') && !integer(value.items.ultraBall)) ||
+      (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, total]) => validId(key) && integer(total)) ||
       !ids(value.rewardedDone) || !ids(value.visitedWorkspaces) || !Array.isArray(value.recentTools) || value.recentTools.length > 20 ||
       !value.recentTools.every(t => typeof t === 'string' && Object.hasOwn(TOOL_TYPES, t)) || !validResult(value.lastResult)) return false
@@ -79,6 +80,7 @@ export function validateGame(value: unknown): value is GameState {
       integer(egg.tokens, 0, EGG_TOKENS - 1) && validForm(egg)) ||
       new Set(eggs.map(egg => egg.id)).size !== eggs.length) return false
   if (encounter !== null && (!record(encounter) || !issuedId(encounter.id, 'wild-') || !speciesId(encounter.speciesId) ||
+      (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||
       !dex[encounter.speciesId] || !integer(encounter.expiresAt) || !integer(encounter.captureRate, 0, 255) || !validForm(encounter) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30)))) return false
   return true

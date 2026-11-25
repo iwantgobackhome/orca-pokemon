@@ -1,4 +1,4 @@
-export type Ball = 'ball' | 'greatBall'
+export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall'
 export type Species = {
   id: number
   name: string
@@ -27,7 +27,8 @@ export type Pokemon = {
 }
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
-export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; form?: string }
+// Older signed v1 saves may omit hasThrown and the two new inventory counts.
+export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string }
 export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball }
 export type GameState = {
   version: 1
@@ -35,7 +36,7 @@ export type GameState = {
   box: Record<string, Pokemon>
   party: string[]
   buddy: string | null
-  items: Record<Ball, number>
+  items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
   encounter: Encounter | null

@@ -12,6 +12,7 @@ import { pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
 const root = new URL('../', import.meta.url)
 const catalog = await readCatalog()
 const local = {status:'local',message:'이 PC에 저장하고 있습니다.',lastSyncedAt:null}
+const firstMissScenes=new Set(['miss','discovery','quick-retry','last-monster','last-only'])
 function fixture(scene) {
   const now = Date.now()
   let state = createGame(now)
@@ -20,15 +21,15 @@ function fixture(scene) {
     state.box[state.buddy].level=15
     for (const id of [25,133,7]) addPokemon(state,id,8,now)
     state.party = state.party.slice(0,2)
-    state.items={ball:12,greatBall:3}
+    state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3}
     state.counters.tools=527
     state.counters.successes=32
     state.recentTools=['read','shell','read','write','web']
     state.eggs[0].tokens=84500
     state.lastResult=null
   }
-  if (['wild','miss','flee'].includes(scene)) {
-    state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000}
+  if (['wild','miss','flee','quick-retry','last-monster','last-only'].includes(scene)) {
+    state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
@@ -37,6 +38,9 @@ function fixture(scene) {
     const eevee=Object.values(state.box).find(p=>p.speciesId===133)
     Object.assign(eevee,{level:19,exp:nextLevelExp(19)-1,friendship:80})
   }
+  if (scene==='miss') state.items.greatBall=1
+  if (scene==='last-monster') state.items={ball:1,greatBall:0,ultraBall:2,quickBall:3}
+  if (scene==='last-only') state.items={ball:0,greatBall:1,ultraBall:0,quickBall:0}
   if (scene==='branch') {
     addPokemon(state,79,36,now)
     const slowpoke=Object.values(state.box).find(p=>p.speciesId===79)
@@ -56,6 +60,7 @@ function fixture(scene) {
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:0,rolls:[]}
+  if (scene==='branch') model.alternateSave=structuredClone(state)
   // Use an in-memory save and the host's real action queue
   // so a rejected replay returns feedback without replacing durable progress.
   const save={
@@ -101,8 +106,13 @@ async function run(model,name,input) {
   let state
   switch (name) {
     case 'fixture.restore':
-      if (model.scene!=='discovery') throw new Error('This scene does not simulate a restore')
-      model.state=fixture('discovery').state
+      if (!['discovery','branch'].includes(model.scene)) throw new Error('This scene does not simulate a restore')
+      if (model.scene==='branch') {
+        // Restore both directions between real saves of the same individual.
+        const previous=model.state
+        model.state=model.alternateSave
+        model.alternateSave=previous
+      } else model.state=fixture('discovery').state
       await model.session.reload()
       break
     case 'fixture.tool': {
@@ -122,8 +132,11 @@ async function run(model,name,input) {
       break
     case 'game.action': {
       const action=playerAction(input)
-      const miss=model.scene==='miss' || (model.scene==='discovery' && action.type==='throw' && model.throws++===0)
-      model.rolls=miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
+      if (action.type==='throw') {
+        // The first miss leaves this encounter available for a successful retry.
+        const miss=firstMissScenes.has(model.scene) && model.throws++===0
+        model.rolls=miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
+      }
       state=await model.session.action(action)
       break
     }
@@ -143,7 +156,8 @@ async function run(model,name,input) {
     case 'sync.disconnect': model.sync={...local}; return model.sync
     default: throw new Error('Unregistered fixture handler')
   }
-  return snapshot(state ?? model.state,catalog,model.sync,input?.timing ?? 1)
+  const timing=name==='game.get' ? input?.timing : undefined
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing),evolution:model.session.evolution}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()

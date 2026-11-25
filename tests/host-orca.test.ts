@@ -107,6 +107,46 @@ test('restart on corrupt storage refuses gameplay without replacing the user sav
   assert.deepEqual(host.data().storage,{'pokemon.save.v1':'corrupt'})
 })
 
+test('mounted worker grants stacked milestone rewards and quotes the current Quick Ball multiplier after a miss', async t => {
+  let roll = 0
+  t.mock.method(Math, 'random', () => roll)
+  const host = mockHost({ results: { 'agent.listSessions': { sessions: [], truncated: false } } })
+  const worker = await mountWorker(main, { host })
+  t.after(() => worker.deactivate())
+  const action = (event: unknown) => worker.request('game.action', event)
+  const starter = await action({ type: 'starter', speciesId: 4 })
+  assert.deepEqual(starter.state.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1 })
+  for (let i = 1; i <= 20; i++) {
+    const done = { workspaceId: null, paneKey: 'ball-task', state: 'done', receivedAt: i,
+      mainAgent: { state: 'done', outcome: 'success', stateStartedAt: i } } as const
+    await worker.emit('agent.status.changed', done)
+    await worker.emit('agent.status.changed', done)
+  }
+  await worker.hooks.fire('agent.tool.after', { agent: 'codex', tool: 'exec_command', workspaceId: null, input: {} })
+  const fresh = await worker.request('game.get')
+  assert.deepEqual(fresh.state.items, { ball: 25, greatBall: 4, ultraBall: 1, quickBall: 3 })
+  assert.equal(fresh.state.counters.successes, 20)
+  assert.equal(fresh.state.encounter.hasThrown, false)
+  const toss = { type: 'throw', encounterId: fresh.state.encounter.id, ball: 'ultraBall', timing: 1.3 }
+  await assert.rejects(action({ ...toss, hasThrown: false }), /요청 값/)
+  await assert.rejects(action({ ...toss, timing: 1.51 }), /요청 값/)
+  assert.equal((await worker.request('game.get')).state.encounter.hasThrown, false)
+  roll = .99
+  const missed = await action(toss)
+  assert.equal(missed.state.lastResult.kind, 'missed')
+  assert.equal(missed.state.lastResult.chance, fresh.captureByTiming.ultraBall[30])
+  assert.equal(missed.state.encounter.hasThrown, true)
+  assert.equal(missed.state.items.ultraBall, 0)
+  const retry = await worker.request('game.get', { timing: 1.3 })
+  assert.equal(retry.capture.quickBall, retry.captureByTiming.ball[30])
+  assert.ok(retry.capture.quickBall < fresh.captureByTiming.quickBall[30])
+  roll = 0
+  const caught = await action({ ...toss, ball: 'quickBall' })
+  assert.equal(caught.state.lastResult.kind, 'caught')
+  assert.equal(caught.state.lastResult.chance, retry.capture.quickBall)
+  assert.equal(caught.state.items.quickBall, 2)
+})
+
 test('mounted worker serializes duplicate candy requests, reports actual EXP and preserves boxed branch choice', async t => {
   const source = device(fakeGoogle()), catalog = await readCatalog(), now = Date.now()
   t.after(() => source.save.dispose())

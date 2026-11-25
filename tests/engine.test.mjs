@@ -51,7 +51,7 @@ test('starter choice is mandatory, single-use and awards a buddy, dex mark and a
     assert.equal(s.box[s.buddy].speciesId, speciesId)
     assert.equal(s.box[s.buddy].level, 5)
     assert.deepEqual(s.party, [s.buddy])
-    assert.equal(s.items.ball, 5)
+    assert.deepEqual(s.items, { ball: 5, greatBall: 0, ultraBall: 0, quickBall: 1 })
     assert.equal(s.eggs.length, 1)
     assert.equal(s.dex[speciesId], 'caught')
     assert.ok(validateGame(s))
@@ -187,6 +187,61 @@ test('success rewards are idempotent, every fifth gives a usable Great Ball, fri
   assert.ok(validateGame(caught))
 })
 
+test('four ball rewards stack only on unique successful tasks at their exact milestones', () => {
+  let state = start()
+  for (let success = 1; success <= 40; success++) {
+    const failure = { type: 'done', id: 'failure-' + success, outcome: 'failure' }
+    const failed = step(state, failure)
+    assert.deepEqual(failed.items, state.items)
+    assert.strictEqual(step(failed, { ...failure, outcome: 'success' }), failed)
+    const done = { type: 'done', id: 'success-' + success, outcome: 'success' }
+    state = step(failed, done)
+    assert.strictEqual(step(state, done), state)
+    assert.deepEqual(state.items, { ball: 5 + success, greatBall: Math.floor(success / 5),
+      quickBall: 1 + Math.floor(success / 10), ultraBall: Math.floor(success / 20) })
+  }
+  assert.equal(state.counters.successes, 40)
+  assert.equal(state.counters.failures, 40)
+})
+
+test('only a valid throw spends the first-toss bonus, regardless of which ball misses', () => {
+  let fresh = meet(start(), 774)
+  for (const [event, kind] of [
+    [toss(fresh, 'ultraBall'), 'empty'], [toss(fresh, 'greatBall'), 'empty'],
+    [{ ...toss(fresh, 'quickBall'), encounterId: 'old-encounter' }, 'unavailable'],
+    [toss(fresh, '__proto__'), 'invalid'], [toss(fresh, 'masterBall'), 'invalid'],
+    ...[0.99, 1.501, Infinity, NaN].map(timing => [toss(fresh, 'quickBall', timing), 'invalid']),
+  ]) {
+    const rejected = step(fresh, event)
+    assert.equal(rejected.lastResult.kind, kind)
+    assert.equal(rejected.encounter.hasThrown, false)
+    assert.deepEqual(rejected.items, fresh.items)
+    fresh = rejected
+  }
+  const expired = step(fresh, toss(fresh, 'quickBall'), fresh.encounter.expiresAt)
+  assert.equal(expired.lastResult.kind, 'expired')
+  assert.deepEqual(expired.items, fresh.items)
+  Object.assign(fresh.items, { greatBall: 1, ultraBall: 1, quickBall: 2 })
+  const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
+  for (const [ball, multiplier] of Object.entries(multipliers)) {
+    const missed = step(fresh, toss(fresh, ball), now, sequence(.99, .99))
+    near(missed.lastResult.chance, .14 * multiplier)
+    assert.equal(missed.lastResult.kind, 'missed')
+    assert.equal(missed.encounter.hasThrown, true)
+    assert.deepEqual(missed.items, { ...fresh.items, [ball]: fresh.items[ball] - 1 })
+    assert.ok(validateGame(missed))
+    const reopened = step(JSON.parse(JSON.stringify(missed)), { type: 'buddy', uid: missed.buddy })
+    const retry = step(reopened, toss(reopened, 'quickBall'), now, sequence(.15, 0))
+    near(retry.lastResult.chance, .14)
+    assert.equal(retry.lastResult.kind, 'fled')
+    assert.equal(retry.items.quickBall, missed.items.quickBall - 1)
+    assert.ok(validateGame(retry))
+    const next = meet(retry, 774, 0, retry.cooldownUntil)
+    assert.notEqual(next.encounter.id, missed.encounter.id)
+    assert.equal(next.encounter.hasThrown, false)
+  }
+})
+
 test('per-session baselines, counter resets, duplicate rows, remainder, daily tiers and party EXP', () => {
   const wild = meet(start(), 4)
   let s = step(wild, toss(wild), now, sequence(0))
@@ -269,6 +324,29 @@ test('invalid and inconsistent save structures fail validation without throwing'
     { ...good, visitedWorkspaces: ['a', 'a'] }, { ...good, recentTools: ['__proto__'] }]) {
     assert.equal(validateGame(value), false)
   }
+})
+
+test('new v1 ball fields are optional on disk and strictly validated whenever present', () => {
+  const legacy = meet(start(), 774)
+  delete legacy.items.quickBall
+  delete legacy.items.ultraBall
+  delete legacy.encounter.hasThrown
+  const bytes = JSON.stringify(legacy)
+  assert.ok(validateGame(legacy))
+  assert.equal(JSON.stringify(legacy), bytes)
+  for (const key of ['quickBall', 'ultraBall']) {
+    for (const count of [0, 1, Number.MAX_SAFE_INTEGER]) assert.ok(validateGame({ ...legacy, items: { ...legacy.items, [key]: count } }))
+    for (const count of [-1, 1.5, 2 ** 53, '1', true, undefined, null]) {
+      assert.equal(validateGame({ ...legacy, items: { ...legacy.items, [key]: count } }), false)
+    }
+  }
+  for (const hasThrown of [true, false]) assert.ok(validateGame({ ...legacy, encounter: { ...legacy.encounter, hasThrown } }))
+  for (const hasThrown of [0, 1, 'false', null, undefined]) {
+    assert.equal(validateGame({ ...legacy, encounter: { ...legacy.encounter, hasThrown } }), false)
+  }
+  const missed = step(legacy, toss(legacy, 'quickBall'), now, sequence(.98, .9))
+  assert.ok(validateGame(missed))
+  assert.equal(validateGame({ ...missed, lastResult: { ...missed.lastResult, ball: 'constructor' } }), false)
 })
 
 test('only a successful repeat catch of the same species awards family candy, including other forms', () => {

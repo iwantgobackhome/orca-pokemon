@@ -1,7 +1,7 @@
 import { open, readFile } from 'node:fs/promises'
 import {
-  candyFor, captureChance, eligibleEncounterOdds, encounterOdds, evolutionOptions, speciesCaptureChance,
-  type GameState, type Species,
+  ballInventory, candyFor, captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
+  speciesCaptureChance, type Ball, type GameState, type Species,
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
 import type { SyncStatus } from '../save/index.ts'
@@ -34,8 +34,18 @@ export async function sprite(id: number) {
   } finally { await file.close() }
 }
 
-function chances(rate: number, timing = 1) {
-  return {ball: captureChance(rate, 'ball', timing), greatBall: captureChance(rate, 'greatBall', timing)}
+function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
+  return { ball: value('ball'), greatBall: value('greatBall'), ultraBall: value('ultraBall'), quickBall: value('quickBall') }
+}
+
+function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
+  return {
+    ballChance: speciesCaptureChance(species, 'ball'),
+    greatBallChance: speciesCaptureChance(species, 'greatBall'),
+    ultraBallChance: speciesCaptureChance(species, 'ultraBall'),
+    quickBallChance: speciesCaptureChance(species, 'quickBall'),
+    quickBallRetryChance: speciesCaptureChance(species, 'quickBall', 1, true),
+  }
 }
 
 /** The panel accepts data URLs. Only return artwork for the player's current companion. */
@@ -64,16 +74,12 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
   const actual = encounterOdds(game, rows, now)
   const eligible = eligibleEncounterOdds(game, rows, now)
   const page = filtered.slice(offset, offset + limit).map(row => {
-    const forms = row.forms?.map(form => {
-      const base = chances(form.captureRate)
-      return { ...form, ballChance: base.ball, greatBallChance: base.greatBall }
-    })
+    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form) }))
     return {
       ...row, seen: game.dex[String(row.id)] ?? null,
       encounterChance: actual[row.id] ?? 0,
       eligibleEncounterChance: eligible[row.id] ?? 0,
-      ballChance: speciesCaptureChance(row, 'ball'),
-      greatBallChance: speciesCaptureChance(row, 'greatBall'),
+      ...dexChances(row),
       ...(forms && { forms }),
     }
   })
@@ -91,7 +97,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   }]))
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
-    captureRate: encounter.captureRate, ...(encounter.form && { form: encounter.form }),
+    captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult),
+    ...(encounter.form && { form: encounter.form }),
   }
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
@@ -104,14 +111,11 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     const candy = candyFor(state, uid, catalog)
     if (candy) candyByMember[uid] = candy
   }
-  // The panel's timing ring has 51 stops. Use the reducer's exact function at each stop.
-  const ring = (ball: 'ball' | 'greatBall', rate: number) =>
-    Array.from({length: 51}, (_, i) => captureChance(rate, ball, 1 + i / 100))
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
       box: pokemon, encounter: wild, lastResult: result,
-      items: { ball: items.ball, greatBall: items.greatBall },
+      items: ballInventory(items),
       counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
@@ -122,10 +126,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     partySpecies: party.map(member),
     evolutionOptions: options,
     candyByMember,
-    capture: encounter ? chances(encounter.captureRate, timing) : null,
-    captureByTiming: encounter ? {
-      ball: ring('ball', encounter.captureRate),
-      greatBall: ring('greatBall', encounter.captureRate),
-    } : null,
+    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown)) : null,
+    // Each of the 51 ring stops uses the same uncapped base rate as a real throw.
+    captureByTiming: wild ? byBall(ball => Array.from({length: 51}, (_, i) =>
+      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown))) : null,
   }
 }

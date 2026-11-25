@@ -14,9 +14,13 @@ export function localDay(now: number): string {
     String(date.getDate()).padStart(2, '0')].join('-')
 }
 
+export function ballInventory(items: GameState['items']) {
+  return { ball: items.ball, greatBall: items.greatBall, ultraBall: items.ultraBall ?? 0, quickBall: items.quickBall ?? 1 }
+}
+
 export function createGame(now: number): GameState {
   return {
-    version: 1, starterId: null, box: {}, party: [], buddy: null, items: { ball: 5, greatBall: 0 },
+    version: 1, starterId: null, box: {}, party: [], buddy: null, items: ballInventory({ ball: 5, greatBall: 0 }),
     dex: {}, encounter: null, counters: { tools: 0, successes: 0, failures: 0 }, eggs: [],
     recentTools: [], cooldownUntil: 0, bugBoostUntil: 0, buddySince: now,
     tokenBaseline: {}, tokenRemainder: 0, daily: { date: localDay(now), rawExp: 0 },

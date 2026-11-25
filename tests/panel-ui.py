@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 from playwright.sync_api import sync_playwright, expect
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +25,268 @@ def check_width(page):
     for image in page.locator("main img:visible, dialog img:visible").all():
         expect(image).to_have_js_property("complete", True)
         assert image.evaluate("node => node.naturalWidth > 0")
+
+
+def game_snapshot(page):
+    return page.evaluate("() => window.orca.plugin.request('game.get')")
+
+
+def check_projectile(page, ball):
+    stage = page.locator(f'.ring-stage[data-capture-ball="{ball}"][data-capture-phase="throw"]')
+    shell = stage.locator(f".capture-projectile .pokeball.{ball}")
+    expect(shell).to_be_visible()
+    shell.evaluate("el => el.scrollIntoView({block:'center'})")
+    # Seek two frames of the shipped CSS animation. The panel's phase timer
+    # is paused separately so slow screenshot capture cannot miss the flight.
+    def frame(fraction):
+        return shell.evaluate("""(el, fraction) => {
+          for (let node = el; node; node = node.parentElement) {
+            for (const anim of node.getAnimations()) {
+              anim.pause();
+              const timing = anim.effect.getTiming();
+              anim.currentTime = timing.delay + timing.duration * fraction;
+            }
+            if (node.classList.contains('ring-stage')) break;
+          }
+          const box = el.getBoundingClientRect();
+          return [box.x + box.width / 2, box.y + box.height / 2];
+        }""", fraction)
+
+    x1, y1 = frame(.25)
+    x2, y2 = frame(.65)
+    assert abs(x2 - x1) + abs(y2 - y1) > 8, (ball, x1, y1, x2, y2)
+    image = Image.open(BytesIO(page.screenshot(clip=shell.bounding_box()))).convert("RGB")
+    # A rotated shell's rectangular crop includes the target Pokémon. Sample
+    # inside the circle, clear of both the target and the shared dark rim.
+    radius = min(image.size) * .29
+    pixels = [image.getpixel((x, y)) for y in range(image.height) for x in range(image.width)
+              if (x + .5 - image.width / 2)**2 + (y + .5 - image.height / 2)**2 <= radius**2]
+    palette = {
+        "ball": [(239,52,68)], "greatBall": [(36,92,192), (244,61,67)],
+        "ultraBall": [(41,45,50), (255,211,68)], "quickBall": [(21,113,183), (255,226,81)],
+    }
+    for color in palette[ball]:
+        painted = sum(max(abs(a-b) for a, b in zip(rgb, color)) <= 2 for rgb in pixels)
+        assert painted >= max(4, .02 * len(pixels)), (ball, color, painted, image.size)
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=SHOTS / f"flight-{ball}.png", clip=stage.bounding_box())
+    stage.evaluate("el => el.getAnimations({subtree:true}).filter(a => a.playState==='paused').forEach(a => a.play())")
+
+
+def check_capture_finish(page, kind):
+    stage = page.locator(f'.ring-stage[data-capture-phase="{kind}"]')
+    expect(stage).to_be_visible()
+    art = stage.locator(".art")
+    shells = stage.locator(".capture-projectile .pokeball")
+    if kind == "caught":
+        expect(shells).to_have_count(1)
+        glint = shells.locator("..").evaluate("el => getComputedStyle(el,'::after').clipPath")
+        assert glint.startswith("polygon("), glint
+    else:
+        expect(shells).to_have_count(2)
+        clips = shells.evaluate_all("els => els.map(el => getComputedStyle(el).clipPath)")
+        assert clips[0] != clips[1] and all(clip.startswith("inset(") for clip in clips), clips
+    # Seek the real end of each effect, including the delayed departure on flee.
+    stage.evaluate("""el => {
+      for (const anim of el.getAnimations({subtree:true})) {
+        anim.pause();
+        anim.currentTime = anim.effect.getComputedTiming().endTime;
+      }
+    }""")
+    expect(art).to_have_css("opacity", "1" if kind == "missed" else "0")
+    if SHOTS:
+        page.screenshot(path=SHOTS / f"outcome-{kind}.png", clip=stage.bounding_box())
+
+
+def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=False, reduced=False):
+    snapshot = game_snapshot(page)
+    initial = snapshot["state"]
+    outcomes = page.locator(".outcome")
+    previous = outcomes.all_inner_texts()
+    option = page.locator(f'.ball-option[data-ball="{ball}"]')
+    expect(option).to_have_attribute("aria-pressed", "true")
+    ball_name = {"ball":"몬스터볼", "greatBall":"슈퍼볼", "ultraBall":"하이퍼볼", "quickBall":"퀵볼"}[ball]
+    # Hold the committed result at the bridge while Chrome delivers both inputs.
+    page.evaluate("""() => {
+      const bridge = window.orca.plugin;
+      const request = bridge.request;
+      window.throwCalls = [];
+      window.capturePhases = [];
+      const stageObserver = new MutationObserver(() => {
+        const stage = document.querySelector('.ring-stage[data-capture-phase]');
+        const phase = stage?.dataset.capturePhase;
+        if (phase && window.capturePhases.at(-1) !== phase) window.capturePhases.push(phase);
+      });
+      stageObserver.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-capture-phase']});
+      let resume;
+      const gate = new Promise(resolve => { resume = resolve; });
+      bridge.request = async (name, input) => {
+        if (name === 'game.action' && input.type === 'throw') {
+          window.throwCalls.push(input);
+          const snapshot = await request(name, input);
+          await gate;
+          return snapshot;
+        }
+        return request(name, input);
+      };
+      window.releaseThrow = () => { resume(); };
+      window.restoreThrowBridge = () => { stageObserver.disconnect(); bridge.request = request; };
+    }""")
+    button = page.get_by_role("button", name="볼 던지기", exact=True)
+    expect(button.locator(f".pokeball.{ball}")).to_be_visible()
+    expect(button).to_contain_text(ball_name)
+    button.scroll_into_view_if_needed()
+    bounds = button.bounding_box()
+    button.focus()
+    if check_flight:
+        page.clock.pause_at(page.evaluate("new Date(Date.now() + 300).toISOString()"))
+    with page.expect_response(lambda res: res.request.method == "POST" and
+                              res.request.post_data_json["name"] == "game.action") as delivered:
+        page.keyboard.press("Enter")
+    if double_input:
+        page.mouse.click(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2)
+    if check_flight:
+        check_projectile(page, ball)
+        page.clock.run_for(1000)
+    if not reduced:
+        expect(page.locator(".ring-stage")).to_have_attribute("data-capture-phase", "wiggle")
+        expect(page.locator(".ring-stage .art")).to_have_css("opacity", "0")
+    assert outcomes.all_inner_texts() in ([], previous)
+    assert page.evaluate("window.throwCalls.length") == 1
+    assert not {"caught", "missed", "fled"}.intersection(page.evaluate("window.capturePhases"))
+    reply = delivered.value.json()["state"]
+    result = reply["lastResult"]
+    assert result["kind"] == expected_kind, result
+    assert result["ball"] == ball
+    assert result["chance"] == snapshot["captureByTiming"][ball][round((result["timing"] - 1) * 100)]
+    base = {"ball":.14, "greatBall":.21, "ultraBall":.28,
+            "quickBall":.14 if initial["encounter"]["hasThrown"] else .42}[ball]
+    assert abs(result["chance"] - min(.95, base * result["timing"])) < 1e-9
+    page.evaluate("window.releaseThrow()")
+    if check_flight:
+        check_capture_finish(page, result["kind"])
+        page.clock.resume()
+    expect(outcomes).to_contain_text(result["message"])
+    expect(outcomes).to_contain_text(ball_name)
+    expect(outcomes).to_contain_text("적용 확률")
+    phases = page.evaluate("window.capturePhases")
+    if reduced:
+        assert not {"throw", "absorb", "wiggle"}.intersection(phases), phases
+    else:
+        assert phases == ["throw", "absorb", "wiggle", expected_kind], phases
+    stock = {**initial["items"], ball: initial["items"][ball] - 1}
+    assert reply["items"] == stock
+    assert len(reply["box"]) == len(initial["box"]) + int(expected_kind == "caught")
+    expected_encounter = {**initial["encounter"], "hasThrown": True} if expected_kind == "missed" else None
+    assert reply["encounter"] == expected_encounter
+    assert page.evaluate("window.throwCalls") == [{
+        "type": "throw", "ball": ball, "encounterId": initial["encounter"]["id"], "timing": result["timing"],
+    }]
+    assert game_snapshot(page)["state"]["items"] == stock
+    page.evaluate("window.restoreThrowBridge()")
+
+
+def check_capture_scenes(page, base):
+    def visit(scene):
+        page.goto(base + "?scene=" + scene)
+        expect(page.locator(".hero-title")).to_have_text("메테노")
+
+    def option(ball):
+        return page.locator(f'.ball-option[data-ball="{ball}"]')
+
+    visit("miss")
+    for ball, chance in (("ball", 14), ("greatBall", 21), ("ultraBall", 28), ("quickBall", 42)):
+        expect(option(ball)).to_contain_text(f"{chance}%")
+    expect(option("quickBall")).to_contain_text("첫 투구 42%")
+    option("greatBall").click()
+    check_throw(page, "greatBall", "missed", double_input=True, check_flight=True)
+    expect(option("greatBall")).to_be_disabled()
+    expect(option("greatBall")).to_contain_text("0개")
+    expect(option("ball")).to_have_attribute("aria-pressed", "true")
+    expect(option("quickBall")).to_contain_text("재시도 14%")
+    option("quickBall").click()
+    check_throw(page, "quickBall", "caught", check_flight=True)
+
+    visit("quick-retry")
+    option("quickBall").click()
+    check_throw(page, "quickBall", "missed")
+    expect(option("quickBall")).to_contain_text("14%")
+    check_throw(page, "quickBall", "caught")
+
+    visit("last-monster")
+    check_throw(page, "ball", "missed")
+    expect(option("ball")).to_be_disabled()
+    # Throw again without selecting a ball: both original types are exhausted.
+    check_throw(page, "ultraBall", "caught", check_flight=True)
+    visit("flee")
+    check_throw(page, "ball", "fled", check_flight=True)
+    expect(page.locator(".ring-stage")).to_have_count(0)
+
+    page.emulate_media(reduced_motion="reduce")
+    visit("last-only")
+    expect(option("ball")).to_be_disabled()
+    check_throw(page, "greatBall", "missed", reduced=True)
+    expect(page.locator(".ball-option:disabled")).to_have_count(4)
+    expect(page.get_by_role("button", name="볼 던지기", exact=True)).to_be_disabled()
+    page.emulate_media(reduced_motion="no-preference")
+
+
+def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
+    scene = page.locator(".evolution-scene")
+    expect(scene).to_be_visible()
+    expect(scene).to_contain_text(names)
+    sprites = scene.locator(".evolution-sprites")
+    before, after = sprites.locator(".evolution-before"), sprites.locator(".evolution-after")
+    for art, species_id in ((before, old_id), (after, new_id)):
+        expect(art).to_have_attribute("data-sprite", str(species_id))
+        assert art.evaluate("img => img.complete && img.naturalWidth > 0")
+        assert b64decode(art.get_attribute("src").split(",")[1]) == (ROOT / f"sprites/dex/{species_id}.png").read_bytes()
+    if reduced:
+        expect(before).to_be_hidden()
+        expect(after).to_be_visible()
+        expect(after).to_have_css("opacity", "1")
+        assert sprites.evaluate("el => el.getAnimations({subtree:true}).length") == 0
+        screenshot(page, f"evolution-{old_id}-{new_id}-reduced")
+        return
+
+    frames = []
+    for label, progress in (("before", .1), ("after", .95)):
+        sprites.evaluate("""(el, progress) => {
+          for (const anim of el.getAnimations({subtree:true})) {
+            anim.pause();
+            anim.currentTime = progress * anim.effect.getTiming().duration;
+          }
+        }""", progress)
+        expect(before).to_have_css("opacity", "1" if label == "before" else "0")
+        expect(after).to_have_css("opacity", "0" if label == "before" else "1")
+        frames.append(Image.open(BytesIO(sprites.screenshot())).convert("RGB"))
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            scene.screenshot(path=SHOTS / f"evolution-{old_id}-{new_id}-{label}.png")
+    diff = ImageChops.difference(*frames)
+    assert sum(n for n, rgb in diff.getcolors(diff.width * diff.height) if max(rgb) > 25) > 40
+
+
+def check_evolution_replays(page):
+    scene = page.locator(".evolution-scene")
+    event = game_snapshot(page)["evolution"]["id"]
+    expect(scene).to_have_count(0, timeout=5000)
+    # Force the panel to consume the same published snapshot after its scene expired.
+    with page.expect_response(lambda res: res.request.method == "POST" and res.request.post_data_json["name"] == "game.get") as reread:
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert reread.value.json()["evolution"]["id"] == event
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert page.evaluate("window.evolutionAppearances") == [event]
+    page.reload()
+    expect(page.locator(".hero-title")).to_have_text("야도란")
+    assert game_snapshot(page)["evolution"]["id"] == event
+    for title in ("이상해씨", "야도란"):
+        restored = page.evaluate("() => window.orca.plugin.request('fixture.restore')")
+        assert restored["evolution"] is None
+        expect(page.locator(".hero-title")).to_have_text(title)
+    expect(scene).to_have_count(0)
+    assert page.evaluate("window.evolutionAppearances") == []
 
 
 def check_candy_themes(page, name):
@@ -46,10 +308,7 @@ def check_candy(page, base):
     spend = dialog.locator('[data-action="candy"]')
     card = dialog.locator(".candy")
 
-    def game():
-        return page.evaluate("() => window.orca.plugin.request('game.get')")
-
-    initial = game()
+    initial = game_snapshot(page)
     uid = next(p["uid"] for p in initial["state"]["box"].values() if p["speciesId"] == 25)
     capped = next(p["uid"] for p in initial["state"]["box"].values() if p["speciesId"] == 26)
     initial_size = len(initial["state"]["box"])
@@ -78,7 +337,7 @@ def check_candy(page, base):
         expect(result).to_contain_text("사탕")
         expect(result).to_contain_text("적용 확률")
         assert "피츄" not in result.inner_text()
-        after = game()
+        after = game_snapshot(page)
         assert after["candyByMember"][uid]["count"] == count
         assert len(after["state"]["box"]) == initial_size + count
     check_candy_themes(page, "duplicate-reward")
@@ -139,7 +398,7 @@ def check_candy(page, base):
         spend.click()
     expect(notice).to_contain_text("사탕 수량")
     assert page.evaluate("window.candyRequests") == [sent, sent]
-    replay = game()
+    replay = game_snapshot(page)
     assert replay["state"]["lastResult"]["kind"] == "candy"
     assert replay["state"]["box"][uid]["exp"] == 555 and replay["candyByMember"][uid]["count"] == 1
     expect(card).to_contain_text("보유 1개")
@@ -487,7 +746,7 @@ def run(page, base):
     expect(page.locator(".ring-stage .buddy-idle")).to_have_count(0)
     expect(page.locator("#wild-countdown")).to_contain_text("남음")
     expect(page.locator(".ball-option").first).to_contain_text("기본 14%")
-    expect(page.locator(".ball-option").last).to_contain_text("기본 21%")
+    expect(page.locator('.ball-option[data-ball="greatBall"]')).to_contain_text("기본 21%")
     check_width(page)
     screenshot(page, "wild-320")
     page.set_viewport_size({"width": 760, "height": 720})
@@ -502,6 +761,10 @@ def run(page, base):
     expect(dialog).to_contain_text("유성의 모습")
     expect(dialog).to_contain_text("코어의 모습")
     expect(dialog).to_contain_text("95%")
+    for label, odds in (("하이퍼볼", ["61.5%", "28%", "95%"]),
+                        ("퀵볼 · 첫 투구", ["68.5%", "42%", "95%"]),
+                        ("퀵볼 · 재시도", ["47.75%", "14%", "81.5%"])):
+        expect(dialog.get_by_text(label, exact=True).locator("+ dd")).to_have_text(odds)
     expect(dialog.locator("dt", has_text="다음 도구 호출").locator("+ dd")).to_have_text("0%")
     assert dialog.locator("dt", has_text="조우 가능한 호출").locator("+ dd").inner_text() != "0%"
     check_width(page)
@@ -544,6 +807,7 @@ def run(page, base):
     expect(dialog.locator('[data-action="evolve-preview"]')).to_have_count(0)
     page.evaluate("() => window.orca.plugin.request('fixture.done')")
     expect(dialog).to_have_accessible_name("이상해풀")
+    check_evolution_scene(page, 1, 2, "이상해씨 → 이상해풀")
     expect(dialog.locator("#companion-manifest")).to_have_value("pets/2.codex-pet/pet.json")
     expect(dialog.get_by_role("status")).to_contain_text("이상해풀")
     expect(dialog.get_by_role("status")).to_contain_text("진화")
@@ -598,12 +862,6 @@ def run(page, base):
     click("이 기록 사용")
     expect(page.locator("#sync-pill")).to_have_text("동기화 완료")
     check_width(page)
-    for scene, expected in [("miss", "다시 던질 수 있어요"), ("flee", "도망갔어요")]:
-        visit(scene)
-        click("볼 던지기")
-        expect(page.locator(".outcome")).to_contain_text(expected)
-        expect(page.locator(".outcome")).to_contain_text("적용 확률")
-        expect(page.locator(".ring-stage")).to_have_count(int(scene == "miss"))
     visit("locked")
     tab("도감")
     query.fill("150")
@@ -614,6 +872,14 @@ def run(page, base):
     page.keyboard.press("Escape")
     check_themes(page, base)
     check_candy(page, base)
+    page.add_init_script("""(() => {
+      window.evolutionAppearances = [];
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.matches?.('.evolution-scene')) window.evolutionAppearances.push(node.dataset.event);
+        }
+      }).observe(document, {childList:true, subtree:true});
+    })()""")
     visit("branch")
     tab("파티")
     click("야돈", False)
@@ -625,8 +891,12 @@ def run(page, base):
     expect(dialog.locator('[data-action="evolve-preview"]')).to_have_count(1)
     click("야도란 진화 보기")
     expect(dialog).to_contain_text("야돈 → 야도란")
+    page.emulate_media(reduced_motion="reduce")
     click("진화하기")
     expect(page.locator("#party .member", has_text="야도란")).to_contain_text("동행")
+    check_evolution_scene(page, 79, 80, "야돈 → 야도란", reduced=True)
+    check_evolution_replays(page)
+    page.emulate_media(reduced_motion="no-preference")
     check_discovery(page, base)
     # The same shipped panel recovers its local PNG through dex.sprite if the relative read fails.
     page.route("**/sprites/dex/*.png", lambda route: route.abort())
@@ -653,7 +923,13 @@ if __name__ == "__main__":
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 run(page, url)
+                page.close()
+                capture = browser.new_page(locale="ko-KR", viewport={"width":320, "height":760})
+                capture.on("pageerror", lambda exc: errors.append(str(exc)))
+                capture.clock.install()
+                check_capture_scenes(capture, url)
                 assert not errors, errors
+                print("PASS: Four painted projectiles in flight, real capture outcomes, retries, counts, double input and reduced motion.")
                 browser.close()
         finally:
             server.terminate()

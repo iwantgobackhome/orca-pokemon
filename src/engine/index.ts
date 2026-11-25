@@ -1,12 +1,12 @@
 import type { GameEvent, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  ENCOUNTER_MS, pickForm, toolGroup } from './odds.ts'
-import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
+  encounterHasThrown, ENCOUNTER_MS, isBall, pickForm, toolGroup, validThrowTiming } from './odds.ts'
+import { addEgg, addExp, addPokemon, ballInventory, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
-export { captureChance, eligibleEncounterOdds, encounterOdds, speciesCaptureChance } from './odds.ts'
-export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
+export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, isBall, speciesCaptureChance, validThrowTiming } from './odds.ts'
+export { ballInventory, candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { validateGame } from './validate.ts'
 
 function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
@@ -15,7 +15,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
     if (species) {
       const form = pickForm(species, rng)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
-        captureRate: form?.captureRate ?? species.captureRate, ...(form ? { form: form.name } : {}) }
+        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
@@ -31,20 +31,23 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
     state.lastResult = { kind: 'unavailable', message: '이 포켓몬과의 만남은 끝났어요.' }
     return
   }
-  if ((event.ball !== 'ball' && event.ball !== 'greatBall') || !Number.isFinite(event.timing)) {
+  if (!isBall(event.ball) || !validThrowTiming(event.timing)) {
     state.lastResult = { kind: 'invalid', message: '볼과 던지는 타이밍을 다시 선택해 주세요.' }
     return
   }
-  if (state.items[event.ball] <= 0) {
+  const inventory = ballInventory(state.items)
+  if (inventory[event.ball] <= 0) {
     state.lastResult = { kind: 'empty', message: '선택한 볼을 모두 사용했어요.' }
     return
   }
-  const timing = Math.max(1, Math.min(1.5, event.timing))
-  const chance = captureChance(wild.captureRate, event.ball, timing)
+  const timing = event.timing
+  const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown)
   const roll = { chance, timing, ball: event.ball }
   const { byId, familyById } = speciesIndex(catalog)
   const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
-  state.items[event.ball]--
+  inventory[event.ball]--
+  Object.assign(state.items, inventory)
+  wild.hasThrown = true
   if (rng() < chance) {
     const family = familyById.get(wild.speciesId)
     let message = '잡았어요! ' + name
@@ -77,8 +80,11 @@ function onDone(state: GameState, id: string, outcome: string, now: number) {
     return
   }
   state.counters.successes++
-  state.items.ball++
-  if (state.counters.successes % 5 === 0) state.items.greatBall++
+  const items = Object.assign(state.items, ballInventory(state.items))
+  items.ball++
+  if (state.counters.successes % 5 === 0) items.greatBall++
+  if (state.counters.successes % 10 === 0) items.quickBall++
+  if (state.counters.successes % 20 === 0) items.ultraBall++
   if (state.buddy) {
     const member = state.box[state.buddy]
     member.friendship = Math.min(255, member.friendship + 2)
@@ -126,6 +132,9 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   }
   const state = structuredClone(previous)
   const oldResult = state.lastResult
+  if (state.encounter && state.encounter.hasThrown === undefined) {
+    state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
+  }
   if (expired) {
     state.encounter = null
     state.lastResult = { kind: 'expired', message: '10분이 지나 야생 포켓몬이 떠났어요.' }

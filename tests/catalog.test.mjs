@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { inflateSync } from 'node:zlib'
-import { captureChance, speciesCaptureChance } from '../src/engine/index.ts'
+import { captureChance, createGame, speciesCaptureChance, transition } from '../src/engine/index.ts'
+import { dexPage, snapshot } from '../src/host/catalog.ts'
+import { pageQuery, playerAction } from '../src/host/requests.ts'
 
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
 const at = id => catalog[id - 1]
@@ -92,4 +94,66 @@ test('species capture examples, capped rates, and both separately selected Minio
   near(speciesCaptureChance(at(774), 'greatBall'), (.21 + .95) / 2)
   near(captureChance(3, 'greatBall', 1.5), .13275)
   near(captureChance(255, 'ball', 1.5), .95)
+})
+
+test('all dex entries and each form publish all five capped first-throw and retry chances', () => {
+  const state = createGame(0)
+  const odds = { ballChance: 1, greatBallChance: 1.5, ultraBallChance: 2, quickBallChance: 3, quickBallRetryChance: 1 }
+  let count = 0
+  for (let offset = 0; offset < catalog.length; offset += 100) {
+    const page = dexPage(state, catalog, 0, pageQuery({ offset, limit: 100 }))
+    for (const row of page.rows) {
+      const forms = row.forms ?? [row]
+      for (const [field, multiplier] of Object.entries(odds)) {
+        let total = 0
+        for (const form of forms) {
+          const expected = Math.min(.95, (.05 + .003 * form.captureRate) * multiplier)
+          near(form[field], expected)
+          total += expected
+        }
+        near(row[field], total / forms.length)
+      }
+      count++
+    }
+  }
+  assert.equal(count, 1025)
+})
+
+test('host odds match all four real throws at all 51 timing stops on fresh and missed Minior forms', () => {
+  const status = { status: 'local', message: '로컬', lastSyncedAt: null }
+  const started = transition(createGame(0), { type: 'starter', speciesId: 4 }, catalog, 0, () => 0)
+  const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
+  for (const formRoll of [0, .5]) {
+    const rolls = [0, 0, formRoll]
+    const fresh = transition(started, { type: 'tool', name: 'Read' }, [at(774)], 0, () => rolls.shift())
+    assert.equal(fresh.encounter.captureRate, formRoll === 0 ? 30 : 255)
+    Object.assign(fresh.items, { greatBall: 1, ultraBall: 1 })
+    const attempt = (ball, timing) => playerAction({ type: 'throw', ball, timing, encounterId: fresh.encounter.id })
+    const missed = transition(fresh, attempt('ball', 1), catalog, 0, () => .99)
+    for (const state of [fresh, missed]) {
+      const model = snapshot(state, catalog, status)
+      const timed = snapshot(state, catalog, status, 1.23)
+      const retry = state === missed
+      assert.equal(model.state.encounter.hasThrown, retry)
+      assert.deepEqual(model.state.items, state.items)
+      assert.deepEqual(Object.keys(model.capture).sort(), Object.keys(multipliers).sort())
+      assert.deepEqual(Object.keys(model.captureByTiming).sort(), Object.keys(multipliers).sort())
+      for (const [ball, multiplier] of Object.entries(multipliers)) {
+        const ring = model.captureByTiming[ball]
+        assert.equal(ring.length, 51)
+        assert.equal(model.capture[ball], ring[0])
+        assert.equal(timed.capture[ball], ring[23])
+        for (let i = 0; i <= 50; i++) {
+          const timing = 1 + i / 100
+          const base = .05 + .003 * state.encounter.captureRate
+          near(ring[i], Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multiplier) * timing))
+          const outcome = transition(state, attempt(ball, timing), catalog, 0, () => 0)
+          assert.equal(outcome.lastResult.kind, 'caught')
+          assert.equal(outcome.lastResult.chance, ring[i])
+        }
+      }
+    }
+    assert.throws(() => attempt('masterBall', 1), { code: 'invalid_params' })
+    assert.throws(() => playerAction({ ...attempt('quickBall', 1), hasThrown: false }), { code: 'invalid_params' })
+  }
 })

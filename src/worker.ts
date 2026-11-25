@@ -74,7 +74,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     })), Math.min(boundary - now, 2147483647)).unref()
   }
 
-  function published(game: GameState, event?: GameEvent, previous?: GameState) {
+  function published(game: GameState, event?: GameEvent, _previous?: GameState, evolved = false) {
     if (closed) return
     const buddy = game.buddy ? game.box[game.buddy] : undefined
     const label = game.encounter ? '야생 ' + catalog[game.encounter.speciesId - 1].name + ' 발견!'
@@ -89,8 +89,7 @@ export default async function activate(orca: OrcaWorkerApi) {
       if (syncState.status === 'synced') {
         syncState = { ...syncState, status: 'pending', message: '이 PC에 저장했습니다. 다음 Google 백업을 기다립니다.' }
       }
-      const priority = event.type === 'starter' || (event.type === 'throw' && game.lastResult?.kind === 'caught') ||
-        (previous && Object.values(previous.box).some(member => game.box[member.uid]?.speciesId !== member.speciesId))
+      const priority = evolved || event.type === 'starter' || (event.type === 'throw' && game.lastResult?.kind === 'caught')
       scheduleBackup(priority ? 2500 : CLOUD_INTERVAL)
     }
     notify()
@@ -154,13 +153,13 @@ export default async function activate(orca: OrcaWorkerApi) {
         timing = input.timing
       }
     }
-    return snapshot(await session.get(), catalog, syncState, timing)
+    return { ...snapshot(await session.get(), catalog, syncState, timing), evolution: session.evolution }
   })
   handle('game.action', async input => {
     const event = playerAction(input)
     const state = await session.action(event)
     if (event.type === 'starter' && state.buddy) background(pollTokens())
-    return snapshot(state, catalog, syncState)
+    return { ...snapshot(state, catalog, syncState), evolution: session.evolution }
   })
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
   handle('dex.sprite', input => sprite(spriteQuery(input)))

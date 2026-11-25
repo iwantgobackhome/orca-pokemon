@@ -1,4 +1,4 @@
-import type { GameEvent } from '../engine/index.ts'
+import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
 
 export function invalidRequest(): never {
   throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
@@ -32,8 +32,8 @@ export function playerAction(input: unknown): GameEvent {
     }
     case 'throw': {
       const { encounterId, ball, timing } = fields(input, ['type','encounterId','ball','timing'])
-      if (ball !== 'ball' && ball !== 'greatBall') invalidRequest()
-      if (typeof timing !== 'number' || !Number.isFinite(timing) || timing < 1 || timing > 1.5) invalidRequest()
+      if (!isBall(ball)) invalidRequest()
+      if (!validThrowTiming(timing)) invalidRequest()
       return { type, encounterId: identifier(encounterId), ball, timing }
     }
     case 'buddy':

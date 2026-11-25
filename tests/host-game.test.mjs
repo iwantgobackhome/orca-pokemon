@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate as defer } from 'node:timers/promises'
-import { createGame, transition } from '../src/engine/index.ts'
+import { createGame, nextLevelExp, transition } from '../src/engine/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { playerAction, spriteQuery } from '../src/host/requests.ts'
@@ -68,6 +68,37 @@ test('a candy request racing an identical cloud spend reports the stale balance 
   assert.equal(stale.box[uid].exp, 66)
   assert.deepEqual(await session.get(), record)
   assert.equal(record.lastResult.kind, 'candy')
+})
+
+test('only a committed local evolution gets a presentation, and restore clears it even for the same member', async () => {
+  let record = structuredClone(started)
+  const uid = record.buddy
+  Object.assign(record.box[uid], {level:15, exp:nextLevelExp(15)-1})
+  record.candies = {4:1}
+  const save = { load:async () => record, write:async next => { record = next } }
+  const session = gameSession(save,catalog,() => {},() => now,random)
+  await session.get()
+  assert.equal(session.evolution,null)
+  const candy = {type:'candy',uid,expectedCount:1}
+  await session.action(candy)
+  const cue = session.evolution
+  assert.ok(cue.id)
+  assert.deepEqual(cue.changes,[{uid,from:4,to:5}])
+  await session.action(candy)
+  await session.get()
+  assert.deepEqual(session.evolution,cue)
+  assert.equal(Object.hasOwn(record,'evolution'),false)
+
+  const remote = structuredClone(record)
+  remote.box[uid].level = 36
+  record = transition(remote,{type:'evolve',uid,to:6},catalog,now,random)
+  assert.equal(record.lastResult.kind,'evolved')
+  await session.reload()
+  assert.equal((await session.get()).box[uid].speciesId,6)
+  assert.equal(session.evolution,null)
+  const cold = gameSession(save,catalog,() => {},() => now,random)
+  await cold.get()
+  assert.equal(cold.evolution,null)
 })
 
 test('host events, starter and local writes run in order, and stale actions do not turn a seed into a backup', async () => {

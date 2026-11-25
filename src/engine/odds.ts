@@ -1,4 +1,4 @@
-import type { Ball, GameState, Species } from './types.ts'
+import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
 export const COOLDOWN_MS = 180_000
@@ -24,15 +24,32 @@ export function toolGroup(name: string): keyof typeof TOOL_TYPES {
   return 'other'
 }
 
-export function captureChance(rate: number, ball: Ball, timing: number): number {
+const ballMultipliers: Record<Ball, number> = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
+
+export function isBall(value: unknown): value is Ball {
+  return typeof value === 'string' && Object.hasOwn(ballMultipliers, value)
+}
+
+export function validThrowTiming(value: unknown): value is number {
+  return typeof value === 'number' && value >= 1 && value <= 1.5
+}
+
+export function encounterHasThrown(wild: Encounter, lastResult: GameResult | null): boolean {
+  // In older saves 'encounter' proves the encounter is fresh. A miss, or a later
+  // result that obscures the throw history, uses retry odds.
+  return wild.hasThrown ?? (lastResult?.kind !== 'encounter')
+}
+
+export function captureChance(rate: number, ball: Ball, timing: number, hasThrown = false): number {
   const bonus = Number.isFinite(timing) ? Math.min(1.5, Math.max(1, timing)) : 1
-  return Math.min(0.95, (0.05 + 0.003 * rate) * (ball === 'greatBall' ? 1.5 : 1) * bonus)
+  const multiplier = ball === 'quickBall' && hasThrown ? 1 : ballMultipliers[ball]
+  return Math.min(0.95, (0.05 + 0.003 * rate) * multiplier * bonus)
 }
 
 // Before a form is revealed, each listed form has the same selection probability.
-export function speciesCaptureChance(species: Species, ball: Ball, timing = 1): number {
-  if (!species.forms?.length) return captureChance(species.captureRate, ball, timing)
-  const total = species.forms.reduce((sum, form) => sum + captureChance(form.captureRate, ball, timing), 0)
+export function speciesCaptureChance(species: Pick<Species, 'captureRate' | 'forms'>, ball: Ball, timing = 1, hasThrown = false): number {
+  if (!species.forms?.length) return captureChance(species.captureRate, ball, timing, hasThrown)
+  const total = species.forms.reduce((sum, form) => sum + captureChance(form.captureRate, ball, timing, hasThrown), 0)
   return total / species.forms.length
 }
 

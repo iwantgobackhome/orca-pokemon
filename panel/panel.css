@@ -42,6 +42,11 @@ p,li {line-height:1.65}
 .brand-ball {width:30px;height:30px}
 .pokeball.greatBall {--upper:#245cc0}
 .pokeball.greatBall:before {content:"";position:absolute;inset:-1px 0 57%;background:linear-gradient(62deg,transparent 19%,#f43d43 20% 37%,transparent 38%),linear-gradient(-62deg,transparent 19%,#f43d43 20% 37%,transparent 38%)}
+.pokeball.ultraBall {--upper:#292d32}
+.pokeball.quickBall {--upper:#1571b7}
+.pokeball.ultraBall:before,.pokeball.quickBall:before {content:"";position:absolute;inset:0 0 calc(50% + 1px)}
+.pokeball.ultraBall:before {background:linear-gradient(90deg,transparent 18%,#ffd344 18% 36%,transparent 36% 64%,#ffd344 64% 82%,transparent 82%)}
+.pokeball.quickBall:before {background:linear-gradient(36deg,transparent 38%,#ffe251 39% 56%,transparent 57%),linear-gradient(-36deg,transparent 38%,#ffe251 39% 56%,transparent 57%)}
 .status-pill,.counter,.badge,.timer,.type {font-size:.77rem;font-weight:700}
 .status-pill {display:flex;align-items:center;gap:5px;background:var(--surface);color:var(--secondary);min-height:28px;border-radius:20px;padding:3px 9px}
 .status-pill i {width:7px;height:7px;background:var(--edge);border-radius:50%}
@@ -124,16 +129,55 @@ main {padding-top:16px}
 .ring-stage:before {background:var(--plate)}
 .timing-ring {border:2px solid var(--red-text);z-index:1;pointer-events:none;will-change:transform}
 .ring-stage .art {position:relative;width:77%;height:77%}
+.ring-stage[data-capture-phase] .timing-ring {visibility:hidden}
+.capture-projectile {position:absolute;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}
+.capture-projectile .pokeball {grid-area:1/1;width:clamp(28px,9vw,38px);height:auto;aspect-ratio:1;box-shadow:0 2px 3px #18213855,0 0 0 1px #ffffffa0}
+@media(prefers-reduced-motion:no-preference) {
+  [data-capture-phase="throw"] .capture-projectile {animation:capture-arc 285ms linear both}
+  [data-capture-phase="throw"] .capture-projectile .pokeball {animation:capture-spin 285ms ease-out both}
+  [data-capture-phase="absorb"] .art {animation:capture-absorb 155ms ease-in both}
+  [data-capture-phase="absorb"] .capture-projectile {animation:capture-settle 155ms ease-in both}
+  [data-capture-phase="wiggle"] .art,[data-capture-phase="caught"] .art {opacity:0}
+  :is([data-capture-phase="wiggle"],[data-capture-phase="caught"],[data-capture-phase="missed"],[data-capture-phase="fled"]) .capture-projectile {transform:translateY(17%)}
+  [data-capture-phase="wiggle"] .capture-projectile .pokeball {transform-origin:50% 90%;animation:capture-wiggle 300ms ease-in-out both}
+  [data-capture-phase="caught"] .capture-projectile .pokeball:after {background:#ffe686;box-shadow:0 0 6px #fff4b0}
+  [data-capture-phase="caught"] .capture-projectile:after {content:"";position:absolute;left:calc(50% + 10px);top:calc(50% - 27px);width:18px;height:18px;background:#ffcf3b;clip-path:polygon(50% 0,62% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 36%);animation:capture-glint 250ms ease-out both}
+  :is([data-capture-phase="missed"],[data-capture-phase="fled"]) .capture-projectile .pokeball:first-child {clip-path:inset(0 0 47% 0);animation:capture-open-top 190ms ease-out both}
+  :is([data-capture-phase="missed"],[data-capture-phase="fled"]) .capture-projectile .pokeball:last-child {clip-path:inset(53% 0 0 0);animation:capture-open-bottom 190ms ease-out both}
+  [data-capture-phase="missed"] .art {animation:capture-return 210ms ease-out both}
+  [data-capture-phase="fled"] .art {animation:capture-return 150ms ease-out both,capture-depart 190ms 150ms ease-in forwards}
+}
+@keyframes capture-arc {
+  0% {transform:translate(-63%,30%) scale(.7)}
+  28% {transform:translate(-47%,-12%) scale(.85)}
+  52% {transform:translate(-30%,-22%) scale(.94)}
+  74% {transform:translate(-16%,-18%)}
+  100% {transform:translate(0,0)}
+}
+@keyframes capture-spin {from {transform:rotate(-215deg)} to {transform:rotate(0)}}
+@keyframes capture-absorb {from {opacity:1;transform:scale(1)} to {opacity:0;transform:translateY(12%) scale(.08);filter:brightness(2)}}
+@keyframes capture-settle {from {transform:translateY(0)} to {transform:translateY(17%)}}
+@keyframes capture-wiggle {0%,100% {transform:rotate(0)} 22% {transform:rotate(-21deg)} 52% {transform:rotate(17deg)} 79% {transform:rotate(-8deg)}}
+@keyframes capture-glint {from {opacity:0;transform:scale(.25)} 55%,100% {opacity:1;transform:scale(1)}}
+@keyframes capture-open-top {to {opacity:0;transform:translate(-35%,-65%) rotate(-32deg)}}
+@keyframes capture-open-bottom {to {opacity:0;transform:translate(28%,45%) rotate(19deg)}}
+@keyframes capture-return {from {opacity:0;transform:translateY(18%) scale(.14);filter:brightness(1.7)} to {opacity:1;transform:scale(1);filter:brightness(1)}}
+@keyframes capture-depart {to {opacity:0;transform:translate(58%,-13%) scale(.7)}}
 .catch-card {margin-top:8px}
 .ball-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .ball-option {display:grid;align-content:start;gap:6px;text-align:left;padding:10px}
 .ball-option[aria-pressed="true"] {border:2px solid var(--red-text);padding:9px;background:var(--red-wash)}
+.ball-option[aria-pressed="true"]:hover:enabled {background:var(--red-wash);border-color:var(--red-text)}
 .ball-name {gap:5px;flex-wrap:wrap}
+.ball-stock {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 7px}
+.ball-stock .ball-name {font-size:.86rem}
 .ball-meta {display:flex;align-items:center;justify-content:space-between;gap:2px 5px;flex-wrap:wrap}
 .chances,.ball-meta small {font-size:.8rem;color:var(--secondary)}
 .ball-meta small {font-weight:600}
-.catch-button {width:100%;display:flex;align-items:center;justify-content:center;gap:9px;min-height:41px}
+.catch-button {width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 5px;min-height:41px}
+.catch-button[aria-disabled="true"] {cursor:wait}
 .catch-button span {font-size:.82rem;color:inherit;font-variant-numeric:tabular-nums}
+.capture-result .pokeball {width:16px;height:16px;margin-right:5px;vertical-align:-3px}
 .outcome,.notice {background:var(--surface);border:1px solid var(--line);border-inline-start:3px solid var(--edge);border-radius:9px;padding:10px 12px;font-size:.91rem;line-height:1.5}
 .notice {margin-top:10px}
 .wild-link {width:100%;margin-top:9px;text-align:left;color:var(--red-text);border-color:var(--red-edge);background:var(--red-wash)}
@@ -192,6 +236,38 @@ dialog::backdrop {background:#101723a6}
 .dialog-top h2 {font-size:1.35rem}
 .dialog-top button {font-size:.8rem;min-height:28px}
 #dialog-notice {margin:0 0 12px;border-inline-start-color:var(--brand)}
+.evolution-scene {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px;
+  padding:7px;background:var(--surface);border:1px solid var(--red-edge);border-radius:12px;pointer-events:none
+}
+.shell > .evolution-scene {
+  position:fixed;z-index:4;inset:auto 10px 10px;max-width:420px;margin-inline:auto;
+  box-shadow:0 4px 20px #10172329
+}
+dialog > .evolution-scene {margin-bottom:10px}
+.evolution-scene figure {display:flex;align-items:center;gap:8px;margin:0;min-width:0}
+.evolution-scene figcaption {display:grid;gap:3px;min-width:0}
+.evolution-scene figcaption strong {color:var(--red-text)}
+.evolution-scene figcaption span {font-size:.86rem}
+.evolution-sprites {
+  display:grid;place-items:center;flex:none;width:clamp(48px,15vw,66px);aspect-ratio:1;
+  border-radius:8px;background:radial-gradient(ellipse at center,var(--red-wash),var(--plate))
+}
+.evolution-sprites .art {grid-area:1/1;width:100%;height:100%}
+.evolution-before {display:none;filter:var(--silhouette-filter)}
+@media (prefers-reduced-motion:no-preference) {
+  .evolution-before {display:block;animation:evolution-before 1.4s ease-in-out both}
+  .evolution-after {animation:evolution-after 1.4s ease-out both}
+}
+@keyframes evolution-before {
+  0%,30% {opacity:1;transform:scale(1)}
+  53%,100% {opacity:0;transform:scale(1.12)}
+}
+@keyframes evolution-after {
+  0%,34% {opacity:0;filter:var(--silhouette-filter);transform:scale(.9)}
+  54% {opacity:1;filter:var(--silhouette-filter)}
+  83%,100% {opacity:1;filter:brightness(1) invert(0);transform:scale(1)}
+}
 body:has(#detail[open]) #notice {visibility:hidden}
 .candy {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px;background:var(--red-wash);border:1px solid var(--red-edge);border-radius:9px}
 .candy h3 {font-size:1rem}

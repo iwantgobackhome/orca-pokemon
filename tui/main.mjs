@@ -12,7 +12,21 @@ const cli = process.env.ORCA_CLI_COMMAND || (process.env.ORCA_DEV_REPO_ROOT ? 'o
 const io = createInterface({ input: process.stdin, output: process.stdout })
 const percent = value => (100 * value).toLocaleString('ko-KR', { maximumFractionDigits: 5 }) + '%'
 const ask = async text => (await io.question(text + ' ')).trim()
+const balls = [
+  ['ball', '몬스터볼'], ['greatBall', '슈퍼볼'], ['ultraBall', '하이퍼볼'], ['quickBall', '퀵볼'],
+]
 let lastSnapshotMessage, lastActionMessage
+
+function inventoryText(items, chances) {
+  return balls.map(([ball, name]) => name + ' ' + items[ball] + '개' +
+    (chances ? ' (' + percent(chances[ball]) + ')' : '')).join(' · ')
+}
+
+function dexCaptureText(row) {
+  return '몬스터볼 ' + percent(row.ballChance) + ' · 슈퍼볼 ' + percent(row.greatBallChance) +
+    ' · 하이퍼볼 ' + percent(row.ultraBallChance) + ' · 퀵볼 첫 투구 ' + percent(row.quickBallChance) +
+    ' / 재시도 ' + percent(row.quickBallRetryChance)
+}
 
 async function request(name, data) {
   const args = ['plugin', 'dev', 'request', root, name, '--json']
@@ -42,11 +56,12 @@ async function capture(game) {
   const wild = state.encounter
   if (!wild) { console.log('아직 야생 포켓몬이 없어요.'); return }
   console.log('야생 ' + encounterSpecies.name + (wild.form ? ' · ' + wild.form : ''))
-  console.log('몬스터볼 ' + state.items.ball + '개 (' + percent(game.capture.ball) + ') · 슈퍼볼 ' +
-    state.items.greatBall + '개 (' + percent(game.capture.greatBall) + ')')
-  const choice = await ask('1 몬스터볼 / 2 슈퍼볼 / 엔터 돌아가기')
-  if (!['1','2'].includes(choice)) return
-  const ball = choice === '1' ? 'ball' : 'greatBall'
+  console.log(inventoryText(state.items, game.capture))
+  console.log(wild.hasThrown ? '재시도 · 퀵볼은 몬스터볼과 같은 확률이에요.' : '첫 투구 · 퀵볼의 포획 배율은 3배예요.')
+  const choice = await ask(balls.map(([, name], i) => (i + 1) + ' ' + name).join(' / ') + ' / 엔터 돌아가기')
+  const selection = balls.find((_, i) => String(i + 1) === choice)
+  if (!selection) return
+  const [ball] = selection
   if (state.items[ball] === 0) { console.log('선택한 볼이 없어요.'); return }
   console.log('막대가 가운데에 닿을 때 엔터를 누르세요.')
   const start = performance.now()
@@ -56,7 +71,7 @@ async function capture(game) {
     const p = phase(), position = Math.round(p * 20), bar = Array.from('----------│----------')
     bar[position] = '●'
     timing = 1.5 - Math.abs(p - 0.5)
-    process.stdout.write('\r[' + bar.join('') + '] ' + percent(captureChance(wild.captureRate, ball, timing)).padEnd(11))
+    process.stdout.write('\r[' + bar.join('') + '] ' + percent(captureChance(wild.captureRate, ball, timing, wild.hasThrown)).padEnd(11))
   }
   render()
   const timer = setInterval(render, 50)
@@ -73,11 +88,10 @@ async function dex() {
       const status = { seen: '발견', caught: '잡음' }[item.seen] ?? '미발견'
       const name = item.seen ? item.name : '???'
       console.log(item.id + ' ' + name + ' · ' + status + ' · 다음 호출 ' + percent(item.encounterChance) +
-        ' · 조우 가능 시 ' + percent(item.eligibleEncounterChance) +
-        ' · 몬스터볼 ' + percent(item.ballChance) + ' · 슈퍼볼 ' + percent(item.greatBallChance))
+        ' · 조우 가능 시 ' + percent(item.eligibleEncounterChance) + ' · ' + dexCaptureText(item))
       item.forms?.forEach((form, index) => {
         const label = item.seen ? form.name : '형태 ' + (index + 1)
-        console.log('  ' + label + ' · 몬스터볼 ' + percent(form.ballChance) + ' · 슈퍼볼 ' + percent(form.greatBallChance))
+        console.log('  ' + label + ' · ' + dexCaptureText(form))
       })
     }
     if (!rows.length) console.log('검색 결과가 없어요.')
@@ -125,7 +139,7 @@ try {
     lastSnapshotMessage = message
     lastActionMessage = undefined
     console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') +
-      ' · 몬스터볼 ' + game.state.items.ball + '개 · 슈퍼볼 ' + game.state.items.greatBall + '개')
+      ' · ' + inventoryText(game.state.items))
     if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + ' 발견!')
     const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 0 종료')
     if (choice === '0') break

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { candyFor, transition } from '../src/engine/index.ts'
+import { gameSession } from '../src/host/game.ts'
+import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
 
 const primary = 'pokemon.save.v1'
@@ -51,6 +53,93 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   assert.equal(await restarted.save.syncNow(), null)
   assert.equal((await restarted.save.status()).status, 'synced')
   assert.equal(files.length, 1)
+})
+
+test('signed v1 encounters retain old items and progress, infer the first toss, and survive restart after use', async t => {
+  for (const [kind, hasThrown] of [['encounter', false], ['missed', true], ['buddy', true]]) await t.test(kind, async () => {
+    const g = fakeGoogle(), a = legacyDevice(g)
+    const original = await a.save.load(), now = original.cooldownUntil
+    let legacy = transition(original, { type: 'tool', name: 'Read' }, catalog, now, () => 0)
+    if (kind !== 'encounter') {
+      const event = { type: 'throw', encounterId: legacy.encounter.id, ball: 'ball', timing: 1 }
+      legacy = transition(legacy, event, catalog, now, () => .99)
+      if (kind === 'buddy') legacy = transition(legacy, { type: 'buddy', uid: legacy.buddy }, catalog, now, () => 0)
+    }
+    assert.equal(legacy.lastResult.kind, kind)
+    delete legacy.encounter.hasThrown
+    delete legacy.items.quickBall
+    delete legacy.items.ultraBall
+    legacy.candies = { 1: 7 }
+    legacy.rewardedDone = Array.from({ length: 20 }, (_, i) => 'prior-' + i)
+    legacy.counters.successes = 20
+    legacy.items.ball += 20
+    legacy.items.greatBall += 4
+    await a.save.write(legacy, original)
+
+    const signed = a.host.data.get(primary)
+    await connect(a, g)
+    await a.save.syncNow()
+    assert.deepEqual(g.drive('A').files[0].content.game, legacy)
+    const b = await connect(device(g), g)
+    assert.deepEqual(await b.save.syncNow(), legacy)
+    const stored = b.host.data.get(primary)
+    const session = gameSession(b.save, catalog, () => {}, () => now, () => .99)
+    const read = await session.get()
+    const view = snapshot(read, catalog, await b.save.status())
+    assert.deepEqual(read, legacy)
+    assert.equal(view.state.encounter.hasThrown, hasThrown)
+    assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0 })
+    assert.equal(b.host.data.get(primary), stored)
+    assert.deepEqual(JSON.parse(signed).data.game, legacy)
+    const done = await session.action({ type: 'done', id: 'next-success', outcome: 'success' }, true)
+    assert.deepEqual(done.items, { ...legacy.items, ball: legacy.items.ball + 1, quickBall: 1, ultraBall: 0 })
+    assert.deepEqual(done.candies, legacy.candies)
+    assert.deepEqual(done.party, legacy.party)
+    assert.equal(done.encounter.hasThrown, hasThrown)
+    const missed = await session.action({ type: 'throw', encounterId: done.encounter.id, ball: 'quickBall', timing: 1 })
+    assert.equal(missed.lastResult.chance, (.05 + .003 * done.encounter.captureRate) * (hasThrown ? 1 : 3))
+    assert.equal(missed.encounter.hasThrown, true)
+    assert.equal(missed.items.quickBall, 0)
+    assert.deepEqual(await device(g, b.host).save.load(), missed)
+    await b.save.syncNow()
+    const c = await connect(device(g), g)
+    assert.deepEqual(await c.save.syncNow(), missed)
+  })
+})
+
+test('adding even default ball counts to a signed legacy envelope fails authentication before migration', async () => {
+  const g = fakeGoogle(), a = legacyDevice(g)
+  const envelope = JSON.parse(a.host.data.get(primary))
+  Object.assign(envelope.data.game.items, { quickBall: 1, ultraBall: 0 })
+  const tampered = JSON.stringify(envelope)
+  a.host.data.set(primary, tampered)
+  await assert.rejects(a.save.load(), /로컬 저장의 서명/)
+  await assert.rejects(a.save.write(envelope.data.game), /로컬 저장의 서명/)
+  assert.equal(a.host.data.get(primary), tampered)
+})
+
+test('removing the used Quick Ball or changing its signed attempt flag cannot restore a first toss', async () => {
+  const g = fakeGoogle(), a = legacyDevice(g)
+  const original = await a.save.load(), now = original.cooldownUntil
+  const wild = transition(original, { type: 'tool', name: 'Read' }, catalog, now, () => 0)
+  const missed = transition(wild, { type: 'throw', encounterId: wild.encounter.id, ball: 'quickBall', timing: 1 }, catalog, now, () => .99)
+  await a.save.write(missed, original)
+  const signed = a.host.data.get(primary)
+  for (const tamper of [
+    state => { delete state.items.quickBall },
+    state => { state.items.ultraBall++ },
+    state => { state.encounter.hasThrown = false },
+    state => { delete state.encounter.hasThrown },
+  ]) {
+    const envelope = JSON.parse(signed)
+    tamper(envelope.data.game)
+    const tampered = JSON.stringify(envelope)
+    a.host.data.set(primary, tampered)
+    const restart = device(g, a.host)
+    await assert.rejects(restart.save.load(), /로컬 저장의 서명/)
+    await assert.rejects(restart.save.write(missed), /로컬 저장의 서명/)
+    assert.equal(a.host.data.get(primary), tampered)
+  }
 })
 
 test('earned family candy and the evolved individual survive local restarts and fresh Drive restores', async () => {
@@ -317,10 +406,13 @@ test('idle sync reads only the Drive change feed after revision verification; ch
   assert.equal((await b.save.status()).status, 'error')
 })
 
-test('Drive refuses a changed candy balance or a malformed game with matching revision hashes', async t => {
+test('Drive refuses altered inventory or a malformed game with matching revision hashes', async t => {
   const {digest} = await import('../src/save/format.ts')
   for (const [name, corrupt, rehash] of [
     ['valid count with stale digest', state => { state.candies = { 1: 8 } }, false],
+    ['inserted Quick Ball default with stale digest', state => { state.items.quickBall = 1 }, false],
+    ['fractional Ultra Ball count', state => { state.items.ultraBall = .5 }, true],
+    ['negative Quick Ball count', state => { state.items.quickBall = -1 }, true],
     ['unknown game version', state => { state.version = 90 }, true],
     ['negative candy balance', state => { state.candies = { 1: -1 } }, true],
     ['fractional candy balance', state => { state.candies = { 1: 0.5 } }, true],

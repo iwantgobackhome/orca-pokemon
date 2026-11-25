@@ -1,13 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
+import { randomUUID } from 'node:crypto'
 import { createGame, transition, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
+type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
-export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState) => void,
+export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean) => void,
     clock: () => number = Date.now, rng: () => number = Math.random) {
   let game: GameState | null = null
+  let evolution: Evolution | null = null
   let tail: Promise<void> = Promise.resolve()
   function serial<T>(job: () => Promise<T>) {
     const result = tail.then(job)
@@ -17,8 +20,19 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   function use(state: GameState, event?: GameEvent) {
     if (!validateGame(state)) throw new Error('저장된 게임의 형식을 확인해 주세요.')
     const previous = game ?? undefined
+    // A restored save can contain the same uid and a real evolution message.
+    // Only a committed reducer event in this session can start a presentation.
+    const changes: Evolution['changes'] = []
+    if (event && previous) {
+      for (const member of Object.values(previous.box)) {
+        const to = state.box[member.uid]?.speciesId
+        if (to && to !== member.speciesId) changes.push({ uid: member.uid, from: member.speciesId, to })
+      }
+    }
+    if (!event) evolution = null
+    else if (changes.length) evolution = { id: randomUUID(), changes }
     game = state
-    changed(state, event, previous)
+    changed(state, event, previous, changes.length > 0)
     return state
   }
   async function current() {
@@ -59,6 +73,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     }
   }
   return {
+    get evolution() { return evolution },
     action: (event: GameEvent, fromHost = false) => serial(() => apply(event, fromHost)),
     get: () => serial(() => apply({type: 'tick'}, false)),
     // The restore result can already be older than a local action by this point.
