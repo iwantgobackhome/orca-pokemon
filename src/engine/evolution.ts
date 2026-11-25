@@ -1,0 +1,76 @@
+import type { GameState, Pokemon, Species } from './types.ts'
+
+type SpeciesIndex = {
+  byId: Map<number, Species>
+  familyById: Map<number, number>
+}
+
+// Catalogs are immutable for a game session. Baby species can have a higher ID
+// than their descendants, so derive family roots from edges, not national order.
+const indexes = new WeakMap<Species[], SpeciesIndex>()
+
+export function speciesIndex(catalog: Species[]): SpeciesIndex {
+  const cached = indexes.get(catalog)
+  if (cached) return cached
+  const byId = new Map(catalog.map(species => [species.id, species]))
+  const descendants = new Set(catalog.flatMap(species => (species.evolvesTo ?? []).map(rule => rule.to)))
+  const familyById = new Map<number, number>()
+  function visit(id: number, root: number) {
+    if (familyById.has(id) || !byId.has(id)) return
+    familyById.set(id, root)
+    for (const rule of byId.get(id)!.evolvesTo ?? []) visit(rule.to, root)
+  }
+  for (const species of catalog) {
+    if (!descendants.has(species.id)) visit(species.id, species.id)
+  }
+  const index = { byId, familyById }
+  indexes.set(catalog, index)
+  return index
+}
+
+function eligible(member: Pokemon, rule: { level: number; friendship: number }) {
+  return member.level >= rule.level && member.friendship >= rule.friendship
+}
+
+export function evolutionOptions(state: GameState, uid: string, catalog: Species[]): number[] {
+  if (!Object.hasOwn(state.box, uid)) return []
+  const member = state.box[uid]
+  const { byId } = speciesIndex(catalog)
+  const rules = byId.get(member.speciesId)?.evolvesTo ?? []
+  return [...new Set(rules.filter(rule => byId.has(rule.to) && eligible(member, rule)).map(rule => rule.to))]
+}
+
+function changeSpecies(state: GameState, member: Pokemon, target: Species) {
+  member.speciesId = target.id
+  delete member.form
+  state.dex[target.id] = 'caught'
+}
+
+export function evolve(state: GameState, uid: string, to: number, catalog: Species[]) {
+  const target = speciesIndex(catalog).byId.get(to)
+  if (!target || !evolutionOptions(state, uid, catalog).includes(to)) {
+    state.lastResult = { kind: 'invalid', message: '지금은 이 포켓몬으로 진화할 수 없어요.' }
+    return
+  }
+  changeSpecies(state, state.box[uid], target)
+  state.lastResult = { kind: 'evolved', message: '진화했어요! ' + target.name }
+}
+
+export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[]): string[] {
+  const { byId } = speciesIndex(catalog)
+  let species = byId.get(member.speciesId)
+  const path: string[] = []
+  const visited = new Set<number>()
+  while (species?.evolvesTo?.length && !visited.has(species.id)) {
+    visited.add(species.id)
+    const rules = species.evolvesTo
+    const target = byId.get(rules[0].to)
+    if (!target || visited.has(target.id) || rules.some(rule => rule.to !== target.id) ||
+        !rules.some(rule => eligible(member, rule))) break
+    if (!path.length) path.push(species.name)
+    changeSpecies(state, member, target)
+    path.push(target.name)
+    species = target
+  }
+  return path
+}

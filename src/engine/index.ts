@@ -1,0 +1,190 @@
+import type { GameEvent, GameState, Species } from './types.ts'
+import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
+  ENCOUNTER_MS, pickForm, toolGroup } from './odds.ts'
+import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
+import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
+
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
+export { captureChance, eligibleEncounterOdds, encounterOdds, speciesCaptureChance } from './odds.ts'
+export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
+export { validateGame } from './validate.ts'
+
+function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
+  if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
+    const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
+    if (species) {
+      const form = pickForm(species, rng)
+      state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
+        captureRate: form?.captureRate ?? species.captureRate, ...(form ? { form: form.name } : {}) }
+      state.dex[species.id] ??= 'seen'
+      state.cooldownUntil = now + COOLDOWN_MS
+      state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
+    }
+  }
+  state.counters.tools++
+  state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+}
+
+function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number) {
+  const wild = state.encounter
+  if (!wild || wild.id !== event.encounterId) {
+    state.lastResult = { kind: 'unavailable', message: '이 포켓몬과의 만남은 끝났어요.' }
+    return
+  }
+  if ((event.ball !== 'ball' && event.ball !== 'greatBall') || !Number.isFinite(event.timing)) {
+    state.lastResult = { kind: 'invalid', message: '볼과 던지는 타이밍을 다시 선택해 주세요.' }
+    return
+  }
+  if (state.items[event.ball] <= 0) {
+    state.lastResult = { kind: 'empty', message: '선택한 볼을 모두 사용했어요.' }
+    return
+  }
+  const timing = Math.max(1, Math.min(1.5, event.timing))
+  const chance = captureChance(wild.captureRate, event.ball, timing)
+  const roll = { chance, timing, ball: event.ball }
+  const { byId, familyById } = speciesIndex(catalog)
+  const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
+  state.items[event.ball]--
+  if (rng() < chance) {
+    const family = familyById.get(wild.speciesId)
+    let message = '잡았어요! ' + name
+    if (state.dex[wild.speciesId] === 'caught' && family !== undefined) {
+      const inventory = state.candies ??= {}
+      const count = inventory[family] ?? 0
+      if (count < Number.MAX_SAFE_INTEGER) {
+        inventory[family] = count + 1
+        message += ' 같은 계열의 사탕 1개를 얻었어요.'
+      }
+    }
+    addPokemon(state, wild.speciesId, 1, now, wild.form)
+    state.encounter = null
+    state.lastResult = { kind: 'caught', message, ...roll }
+  } else if (rng() < 0.3) {
+    state.encounter = null
+    state.lastResult = { kind: 'fled', message: '볼에서 빠져나와 도망갔어요.', ...roll }
+  } else {
+    state.lastResult = { kind: 'missed', message: '볼에서 빠져나왔어요. 다시 던질 수 있어요.', ...roll }
+  }
+}
+
+function onDone(state: GameState, id: string, outcome: string, now: number) {
+  if (!validId(id) || state.rewardedDone.includes(id)) return
+  if (outcome !== 'success' && outcome !== 'failure') return
+  state.rewardedDone.push(id)
+  if (outcome === 'failure') {
+    state.counters.failures++
+    state.bugBoostUntil = now + ENCOUNTER_MS
+    return
+  }
+  state.counters.successes++
+  state.items.ball++
+  if (state.counters.successes % 5 === 0) state.items.greatBall++
+  if (state.buddy) {
+    const member = state.box[state.buddy]
+    member.friendship = Math.min(255, member.friendship + 2)
+    addExp(member, 5)
+  }
+}
+
+function setBuddy(state: GameState, uid: string, now: number) {
+  if (!Object.hasOwn(state.box, uid)) {
+    state.lastResult = { kind: 'invalid', message: '동행할 포켓몬을 보관함에서 골라 주세요.' }
+    return
+  }
+  if (!state.party.includes(uid)) {
+    if (state.party.length < 6) state.party.push(uid)
+    else state.party[state.party.indexOf(state.buddy!)] = uid
+  }
+  if (state.buddy !== uid) state.buddySince = now
+  state.buddy = uid
+  state.lastResult = { kind: 'buddy', message: '동행 포켓몬을 선택했어요.' }
+}
+
+function setParty(state: GameState, uids: string[], now: number) {
+  if (!Array.isArray(uids) || !uids.length || uids.length > 6 || new Set(uids).size !== uids.length ||
+      !uids.every(uid => typeof uid === 'string' && Object.hasOwn(state.box, uid))) {
+    state.lastResult = { kind: 'invalid', message: '보관함의 포켓몬을 1~6마리 골라 주세요.' }
+    return
+  }
+  state.party = [...uids]
+  if (!state.buddy || !state.party.includes(state.buddy)) {
+    state.buddy = state.party[0]
+    state.buddySince = now
+  }
+  state.lastResult = { kind: 'party', message: '파티를 편성했어요.' }
+}
+
+export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
+  const expired = !!previous.encounter && now >= previous.encounter.expiresAt
+  const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
+    previous.box[previous.buddy].friendship < 255
+  if (!expired && !friendshipDue) {
+    if (event.type === 'tick') return previous
+    if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
+    if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
+    if (event.type === 'tokens' && event.sessions.every(s => s && previous.tokenBaseline[s.id] === s.total)) return previous
+  }
+  const state = structuredClone(previous)
+  const oldResult = state.lastResult
+  if (expired) {
+    state.encounter = null
+    state.lastResult = { kind: 'expired', message: '10분이 지나 야생 포켓몬이 떠났어요.' }
+  }
+  if (friendshipDue && state.buddy) {
+    const periods = Math.floor((now - state.buddySince) / FRIENDSHIP_MS)
+    state.box[state.buddy].friendship = Math.min(255, state.box[state.buddy].friendship + periods)
+    state.buddySince += periods * FRIENDSHIP_MS
+  }
+  switch (event.type) {
+    case 'starter': {
+      const species = speciesIndex(catalog).byId.get(event.speciesId)
+      if (state.starterId !== null || !species || !STARTERS.includes(species.id)) {
+        state.lastResult = { kind: 'invalid', message: '처음 함께할 포켓몬은 한 번 선택할 수 있어요.' }
+        break
+      }
+      state.starterId = species.id
+      addPokemon(state, species.id, 5, now)
+      addEgg(state, catalog, now, rng)
+      state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
+      break
+    }
+    case 'tool': onTool(state, catalog, now, rng, event.name); break
+    case 'throw':
+      if (!expired) onThrow(state, event, catalog, now, rng)
+      break
+    case 'done': onDone(state, event.id, event.outcome, now); break
+    case 'tokens': collectTokens(state, event.sessions, catalog, now); break
+    case 'workspace':
+      if (validId(event.id) && !state.visitedWorkspaces.includes(event.id)) {
+        state.visitedWorkspaces.push(event.id)
+        if (state.starterId !== null && addEgg(state, catalog, now, rng)) {
+          state.lastResult = { kind: 'egg', message: '새 작업 공간에서 알을 발견했어요!' }
+        }
+      }
+      break
+    case 'buddy': setBuddy(state, event.uid, now); break
+    case 'party': setParty(state, event.uids, now); break
+    case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
+    case 'evolve': evolve(state, event.uid, event.to, catalog); break
+    case 'tick': break
+  }
+  // Only the previous party and a candy recipient can have earned growth.
+  // Comparing the actual stats also excludes zero EXP shares and capped gains.
+  const candidates = new Set(previous.party)
+  if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
+  const evolutions: string[] = []
+  for (const uid of candidates) {
+    const before = previous.box[uid]
+    const after = state.box[uid]
+    if (after.level > before.level || after.exp > before.exp || after.friendship > before.friendship) {
+      const path = autoEvolve(state, after, catalog)
+      if (path.length) evolutions.push(path.join(' → ') + ' (' + uid + ')')
+    }
+  }
+  if (evolutions.length) {
+    const message = '진화했어요! ' + evolutions.join(', ')
+    if (state.lastResult && state.lastResult !== oldResult) state.lastResult.message += ' ' + message
+    else state.lastResult = { kind: 'evolved', message }
+  }
+  return state
+}

@@ -1,0 +1,68 @@
+export type Ball = 'ball' | 'greatBall'
+export type Species = {
+  id: number
+  name: string
+  en: string
+  generation: number
+  types: string[]
+  captureRate: number
+  special: boolean
+  sublegendary?: boolean
+  legendary?: boolean
+  mythical?: boolean
+  forms?: { name: string; captureRate: number }[]
+  baseStage?: boolean
+  evolvesTo?: { to: number; level: number; friendship: number }[]
+}
+
+export type Pokemon = {
+  uid: string
+  speciesId: number
+  level: number
+  exp: number
+  friendship: number
+  caughtAt: number
+  partyExpRemainder: number
+  form?: string
+}
+
+export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
+export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; form?: string }
+export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball }
+export type GameState = {
+  version: 1
+  starterId: number | null
+  box: Record<string, Pokemon>
+  party: string[]
+  buddy: string | null
+  items: Record<Ball, number>
+  candies?: Record<string, number>
+  dex: Record<string, 'seen' | 'caught'>
+  encounter: Encounter | null
+  counters: { tools: number; successes: number; failures: number }
+  eggs: Egg[]
+  recentTools: string[]
+  cooldownUntil: number
+  bugBoostUntil: number
+  buddySince: number
+  tokenBaseline: Record<string, number>
+  tokenRemainder: number
+  daily: { date: string; rawExp: number }
+  rewardedDone: string[]
+  visitedWorkspaces: string[]
+  nextId: number
+  lastResult: GameResult | null
+}
+
+export type GameEvent =
+  | { type: 'starter'; speciesId: number }
+  | { type: 'tool'; name: string }
+  | { type: 'done'; id: string; outcome: string }
+  | { type: 'tokens'; sessions: { id: string; total: number }[] }
+  | { type: 'workspace'; id: string }
+  | { type: 'throw'; encounterId: string; ball: Ball; timing: number }
+  | { type: 'buddy'; uid: string }
+  | { type: 'party'; uids: string[] }
+  | { type: 'candy'; uid: string; expectedCount: number }
+  | { type: 'evolve'; uid: string; to: number }
+  | { type: 'tick' }

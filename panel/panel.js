@@ -1,0 +1,596 @@
+'use strict';
+
+// Orca's frame facade unwraps the worker response and preserves user gestures for shell calls.
+const $ = id => document.getElementById(id);
+const request = (name, input) => window.orca.plugin.request(name, input);
+const typeNames = {
+  normal:'노말', fire:'불꽃', water:'물', electric:'전기', grass:'풀', ice:'얼음', fighting:'격투', poison:'독',
+  ground:'땅', flying:'비행', psychic:'에스퍼', bug:'벌레', rock:'바위', ghost:'고스트', dragon:'드래곤',
+  dark:'악', steel:'강철', fairy:'페어리',
+};
+const ballNames = { ball:'몬스터볼', greatBall:'슈퍼볼' };
+const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', error:'저장 확인' };
+const recordNames = { caught:'잡음', seen:'발견' };
+const starters = [1,4,7];
+const pageSize = 16;
+const boxSize = 10;
+const species = new Map();
+const pendingSpecies = new Map();
+const spriteFallbacks = new Map();
+let game = null, sync = null, page = 'home', ball = 'ball', wildId = null;
+let snapshotSeq = 0, dexSeq = 0, detailSeq = 0, pendingAction = false, pendingSync = false;
+let dexOffset = 0, boxOffset = 0, searchTimer = 0, refreshTimer = 0, dueTimer = 0;
+let authUrl = '', modal = null, returnTo = null, ringStart = 0, animation = 0, lastTiming = 1;
+let freezeTiming = false;
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
+})[char]);
+const num = n => Number(n).toLocaleString('ko-KR');
+const percentFormat = new Intl.NumberFormat('ko-KR', {
+  style:'percent', maximumSignificantDigits:4,
+});
+const percent = n => Number.isFinite(n) ? percentFormat.format(n) : '확인 중';
+const numberTag = id => '#' + String(id).padStart(4, '0');
+const sName = id => species.get(id)?.name ?? '도감 ' + numberTag(id);
+const disabled = condition => condition ? ' disabled' : '';
+const attr = (key, value) => ' data-' + key + '="' + escapeHtml(value) + '"';
+const btn = (label, action, attrs = '', css = '', off = false) =>
+  '<button type="button" class="' + css + '"' + attr('action',action) + attrs + disabled(off) + '>' + escapeHtml(label) + '</button>';
+const nav = (label,target) => '<button class="text-button" type="button"' + attr('nav',target) + '>' + escapeHtml(label) + ' ›</button>';
+const art = (id, css = '') => '<img class="art ' + css + '" alt="" draggable="false" src="../sprites/dex/' +
+  Number(id) + '.png"' + attr('sprite', Number(id)) + '>';
+const tagList = types => '<span class="tags">' + (types ?? []).map(t =>
+  '<span class="type ' + escapeHtml(t) + '">' + escapeHtml(typeNames[t] ?? '기타') + '</span>').join('') + '</span>';
+const titleRow = (title, suffix = '') => '<div class="section-head"><h3>' + title + '</h3>' + suffix + '</div>';
+const countTag = label => '<span class="counter">' + label + '</span>';
+const badge = label => '<span class="badge">' + label + '</span>';
+const facts = rows => '<dl class="data-grid">' + rows.map(([label,value]) =>
+  '<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd>').join('') + '</dl>';
+const pager = (kind,start,total,size) => '<div class="pager">' +
+  btn('이전',kind+'-prev','','',start===0) + '<span>' + num(start+1) + '–' + num(Math.min(start+size,total)) +
+  ' / ' + num(total) + '</span>' + btn('다음',kind+'-next','','',start+size>=total) + '</div>';
+
+function showNotice(text, onPage = true) {
+  for (const [node,visible] of [[$('notice'),onPage],[$('dialog-notice'),$('detail').open]]) {
+    node.textContent = visible ? text : '';
+    node.hidden = !node.textContent;
+  }
+}
+
+// Keep focus on the same logical control when a live update replaces a card.
+function controlSelector(node) {
+  if (!node?.dataset || (!node.dataset.action && !node.dataset.nav)) return null;
+  return 'button' + Object.entries(node.dataset).map(([key,value]) =>
+    '[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + '="' + CSS.escape(value) + '"]').join('');
+}
+const previousHtml = new WeakMap();
+function replace(id, html) {
+  const node = $(id);
+  if (previousHtml.get(node) === html) return;
+  const focus = node.contains(document.activeElement) && controlSelector(document.activeElement);
+  node.innerHTML = html;
+  previousHtml.set(node,html);
+  if (focus) node.querySelector(focus)?.focus({preventScroll:true});
+}
+
+function remember(row) { if (row) species.set(row.id,row); }
+function loadSpecies(id) {
+  if (species.has(id)) return Promise.resolve(species.get(id));
+  if (!pendingSpecies.has(id)) {
+    const job = request('dex.page',{query:String(id),limit:1}).then(result => {
+      const row = result.rows.find(item => item.id === id);
+      remember(row);
+      return row;
+    }).finally(() => pendingSpecies.delete(id));
+    pendingSpecies.set(id,job);
+  }
+  return pendingSpecies.get(id);
+}
+
+// Older opaque frames allow only data: images. Load individual visible failures over the same worker bridge.
+document.addEventListener('error', async event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.dataset.sprite || image.dataset.retried) return;
+  image.dataset.retried = 'true';
+  const id = Number(image.dataset.sprite);
+  let job = spriteFallbacks.get(id);
+  if (!job) {
+    job = request('dex.sprite',{speciesId:id}).then(value => {
+      if (!value.url?.startsWith('data:image/png;base64,')) throw new Error();
+      return value.url;
+    });
+    spriteFallbacks.set(id,job);
+    if (spriteFallbacks.size > 64) spriteFallbacks.delete(spriteFallbacks.keys().next().value);
+  }
+  try { image.src = await job; }
+  catch { spriteFallbacks.delete(id); image.alt = '그림 없음'; }
+},true);
+
+function renderStatus() {
+  $('sync-pill').dataset.state = sync?.status ?? '';
+  $('sync-pill').querySelector('span').textContent = syncNames[sync?.status] ?? '저장 상태';
+  const last = sync?.lastSyncedAt;
+  const code = sync?.status;
+  const conflict = sync?.conflict;
+  const choices = conflict ? '<div class="card stack"><h3>이어갈 저장본 선택</h3><p class="muted">선택한 진행을 이 PC와 클라우드에 적용해요.</p>' +
+    (conflict.localAvailable ? btn('이 PC의 진행 선택','resolve',attr('choice','local')) : '') +
+    conflict.heads.map((head,index) => btn('클라우드 · '+head.label,'resolve',attr('choice','cloud')+attr('index',index))).join('') + '</div>' : '';
+  replace('sync-state','<div class="card stack"><div class="row-between"><h3>진행 저장</h3>' +
+    badge(syncNames[code] ?? '확인 중') + '</div><p>' + escapeHtml(sync?.message ?? '저장 상태를 확인하고 있어요.') +
+    '</p><p class="minor">최근 동기화 · ' + (last ? new Date(last).toLocaleString('ko-KR') : '기록 없음') +
+    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !code || code==='local' || code==='connecting' || code==='conflict') +
+    (code && code!=='local' ? btn('연결 해제','disconnect','','',pendingSync) : '') + btn('상태 새로고침','sync-status') +
+    '</div></div>' + choices);
+  $('account-form').hidden = code && !['local','error','connecting'].includes(code);
+  $('sign-in').hidden = !authUrl || code !== 'connecting';
+  $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
+}
+
+function memberRow(uid) {
+  const {state,evolutionOptions} = game;
+  const member = state.box[uid];
+  const ready=evolutionOptions[uid]?.length && species.has(member.speciesId);
+  return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + '>' +
+    art(member.speciesId) + '<span class="member-info"><strong>' + escapeHtml(sName(member.speciesId)) + '</strong>' +
+    (uid===state.buddy ? badge('동행') : '') + '<span class="minor">레벨 ' + member.level + ' · 친밀도 ' + member.friendship +
+    (ready ? hasEvolutionChoice(member.speciesId) ? ' · 진화 선택 가능' : ' · 성장 시 자동 진화' : '') + '</span></span><span class="arrow" aria-hidden="true">›</span></button>';
+}
+
+function hero(info, title, subtitle, image, css = '') {
+  return '<div class="hero ' + css + '"><div class="hero-info">' + info + '<h2 class="hero-title">' +
+    escapeHtml(title) + '</h2>' + subtitle + '</div>' + image + '</div>';
+}
+const kicker = label => '<div class="kicker"><i aria-hidden="true"></i>' + label + '</div>';
+function starterView() {
+  const names = ['이상해씨','파이리','꼬부기'];
+  const types = ['grass','fire','water'];
+  return hero(kicker('첫 만남'),'첫 파트너를 골라요','<p class="subline">함께 일하며 전국도감을 채워 보세요.</p>','') +
+    '<div class="start-grid block">' + starters.map((id,index) => '<button type="button" class="starter"' +
+      attr('action','starter')+attr('id',id)+'>' + art(id) + '<strong>' + names[index] + '</strong>' + tagList([types[index]]) + '</button>').join('') +
+    '</div><div class="card stack block"><h3>다른 PC에서 이어 하기</h3><p class="minor">첫 파트너를 고르기 전에 기존 Google 백업을 연결하면 저장한 모험을 복원할 수 있어요.</p>' +
+    nav('저장 및 계정','sync') + '</div>';
+}
+
+function catchView() {
+  const {state, encounterSpecies:wild, capture} = game;
+  const twoBalls = Object.keys(ballNames).map(key => {
+    const stock = state.items[key];
+    return '<button class="ball-option" type="button"' + attr('action','ball')+attr('ball',key) +
+      ' aria-pressed="' + (ball===key) + '"' + disabled(!stock || pendingAction) +
+      '><span class="ball-name"><i aria-hidden="true" class="pokeball ' + key + '"></i>' + ballNames[key] +
+      '</span><span class="ball-meta"><span class="chances">기본 ' + percent(capture?.[key]) + '</span><small>' + num(stock) + '개</small></span></button>';
+  }).join('');
+  return hero(kicker('야생 포켓몬 발견')+'<span class="number">'+numberTag(wild.id)+'</span>',wild.name,
+    tagList(wild.types) + (state.encounter.form ? '<div class="minor">'+escapeHtml(state.encounter.form)+'</div>' : '')+
+    '<span class="timer" id="wild-countdown"></span>',
+    '<div class="ring-stage">' + art(wild.id) + '<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>','wild') +
+    '<div class="card stack catch-card"><h3>포획할 볼 선택</h3><div class="ball-options">'+twoBalls+'</div>' +
+    '<p class="minor">링이 작을 때 던지면 최대 1.50배예요. 실패하면 30% 확률로 도망가요.</p>' +
+    '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="live-timing"' + disabled(pendingAction || !state.items[ball]) +
+    '>볼 던지기 <span id="live-timing"></span></button></div>';
+}
+
+function homeView() {
+  const { state, buddySpecies:buddy } = game;
+  if (!state.buddy) { replace('home',starterView()); return; }
+  const member = state.box[state.buddy];
+  const active = !!state.encounter;
+  const mainHero = active ? catchView() : hero(kicker('동행 포켓몬')+'<span class="number">'+numberTag(buddy.id)+'</span>',
+    buddy.name,tagList(buddy.types)+'<p class="subline">레벨 '+member.level+' · 친밀도 '+member.friendship+'</p>',art(buddy.id,'hero-art'));
+  const result = state.lastResult;
+  const outcome = result ? '<div class="outcome" role="status"><strong>'+escapeHtml(result.message)+'</strong>' +
+    (Number.isFinite(result.chance) ? '<p class="minor">'+escapeHtml(ballNames[result.ball])+' · 타이밍 '+result.timing.toFixed(2)+'배 · 적용 확률 '+percent(result.chance)+'</p>' : '') + '</div>' : '';
+  const caught = Object.values(state.dex).filter(value => value==='caught').length;
+  const stats = [['잡은 종',caught],['도구 호출',state.counters.tools],['작업 성공',state.counters.successes]];
+  const wait = Date.now() < state.cooldownUntil;
+  const nextText = active ? '야생 포켓몬과 만나는 중이에요.' : wait ? '다음 조우까지 <strong id="cooldown"></strong> 남았어요.' :
+    '다음 도구 호출에서 4% 확률로 야생 포켓몬을 만나요.';
+  const side = '<div class="block">'+titleRow('탐험 기록',nav('전국도감','dex'))+'<dl class="stats">'+stats.map(([label,n]) =>
+    '<div class="metric"><dt>'+label+'</dt><dd>'+num(n)+'</dd></div>').join('')+'</dl></div>' +
+    '<div class="block">'+titleRow('다음 조우')+'<div class="card"><p>'+nextText+'</p><p class="subline">'+
+    (active || wait ? '현재 호출 0% · 조우 가능한 호출 4%' : '최근 도구 20회에 따라 등장 타입이 달라져요.') +
+    '</p></div></div><div class="block">'+titleRow('내 가방')+'<div class="card row-between">'+
+    Object.entries(ballNames).map(([key,label]) => '<span class="ball-name"><i class="pokeball '+key+'" aria-hidden="true"></i>'+label+' <strong>'+num(state.items[key])+'</strong></span>').join('') + '</div></div>';
+  replace('home','<div class="home-layout"><div>'+mainHero+outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
+    '<div class="member-list">'+state.party.map(memberRow).join('')+'</div></div></div><div class="home-side">'+side+'</div></div>');
+}
+
+function partyView() {
+  const {state} = game;
+  const boxed = Object.keys(state.box).filter(uid => !state.party.includes(uid));
+  boxOffset = Math.min(boxOffset, Math.max(0, Math.floor((boxed.length-1)/boxSize)*boxSize));
+  const visible = boxed.slice(boxOffset,boxOffset+boxSize);
+  const missing = visible.map(uid => state.box[uid].speciesId).filter(id => !species.has(id));
+  if (missing.length) Promise.all([...new Set(missing)].map(loadSpecies)).then(rows => {
+    if (page==='party' && rows.every(Boolean)) partyView();
+  }).catch(() => showNotice('일부 포켓몬 정보를 불러오지 못했어요. 다시 열어 주세요.'));
+  const members = (uids,empty) => uids.length ? '<div class="member-list">'+uids.map(memberRow).join('')+'</div>' : '<p class="empty">'+empty+'</p>';
+  const eggs = state.eggs.map((egg,index) => '<div class="egg"><div class="row-between"><strong>포켓몬 알 '+(index+1)+'</strong><span class="minor">'+
+    num(egg.tokens)+' / 200,000 토큰</span></div><progress value="'+Number(egg.tokens)+'" max="200000" aria-label="알 '+(index+1)+' 부화 진행"></progress></div>').join('');
+  replace('party','<div class="section-head"><h2>내 포켓몬</h2>'+countTag('총 '+num(Object.keys(state.box).length)+'마리')+
+    '</div><div class="roster-layout"><div class="block">'+titleRow('파티',countTag(state.party.length+' / 6'))+members(state.party,'첫 파트너를 고르면 이곳에서 만날 수 있어요.')+
+    '<p class="subline">동행은 경험치의 100%, 다른 파티원은 30%를 받아요.</p></div><div class="block">'+titleRow('보관함',countTag(num(boxed.length)+'마리'))+
+    members(visible,'보관 중인 포켓몬이 없어요.')+(boxed.length>boxSize ? pager('box',boxOffset,boxed.length,boxSize) : '')+
+    '</div></div><div class="block">'+titleRow('부화 중인 알',countTag(state.eggs.length+' / 3'))+
+    '<div class="card">'+(eggs || '<p class="minor">새 작업 공간을 만들면 알을 발견할 수 있어요.</p>')+'</div></div>');
+}
+
+function dexName(row) { return recordNames[row.seen] ? row.name : '???'; }
+function dexArt(row) {
+  // Only the transparent sprite is filtered. Its neutral tile stays visible, even
+  // when an isolated frame replaces the source with a data URL from dex.sprite.
+  return '<span class="sprite-tile">'+art(row.id,recordNames[row.seen] ? '' : 'silhouette')+'</span>';
+}
+function dexStatus(row) {
+  const status = recordNames[row.seen] ? row.seen : 'unknown';
+  return '<span class="discovery '+status+'">'+(recordNames[row.seen] ?? '미발견')+'</span>';
+}
+function dexItem(row) {
+  return '<button type="button" class="dex-item"'+attr('action','dex-detail')+attr('id',row.id)+'>'+dexArt(row)+
+    '<span class="dex-info"><span class="number">'+numberTag(row.id)+'</span> <strong>'+escapeHtml(dexName(row))+'</strong><span class="minor">'+
+    dexStatus(row)+' · '+row.types.map(t => escapeHtml(typeNames[t])).join(' · ')+'</span></span><span class="odds">'+
+    percent(row.encounterChance)+'<small>다음 호출</small></span></button>';
+}
+async function loadDex() {
+  const seq = ++dexSeq;
+  const input = {query:$('query').value.trim(),type:$('type-filter').value,generation:Number($('gen-filter').value),offset:dexOffset,limit:pageSize};
+  try {
+    const result = await request('dex.page',input);
+    if (seq!==dexSeq || page!=='dex') return;
+    result.rows.forEach(remember);
+    replace('dex-rows','<div class="section-head"><h3>도감 목록</h3>'+countTag(num(result.total)+'종')+'</div>'+
+      (result.rows.length ? '<div class="dex-list">'+result.rows.map(dexItem).join('')+'</div>'+pager('dex',dexOffset,result.total,pageSize) :
+        '<p class="empty">조건에 맞는 포켓몬이 없어요. 이름이나 필터를 바꿔 보세요.</p>'));
+  } catch {
+    if (seq===dexSeq) replace('dex-rows','<div class="card stack"><p>도감을 불러오지 못했어요.</p>'+btn('다시 불러오기','dex-retry')+'</div>');
+  }
+}
+function dexDetails(row) {
+  const forms = row.forms ?? [];
+  const lock = row.special ? (game.state.counters.tools+1>=500 ? '특별 무리 · 해금' : '특별 무리 · 500번째 호출부터') : '일반 무리';
+  const formList = forms.map((form,index) => '<h4>'+escapeHtml(recordNames[row.seen] ? form.name : '형태 '+(index+1))+'</h4>'+facts([
+    ['포획 수치',form.captureRate], ['몬스터볼',percent(form.ballChance)],['슈퍼볼',percent(form.greatBallChance)],
+  ])).join('');
+  return '<div class="portrait">'+dexArt(row)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(row.types)+
+    '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+facts([
+      ['등장 조건',lock],['다음 도구 호출',percent(row.encounterChance)],['조우 가능한 호출',percent(row.eligibleEncounterChance)],
+    ])+'<p class="minor">두 확률 모두 도구 한 번당 이 종을 만날 확률이에요. 현재의 최근 도구 분포를 기준으로 해요.</p>'+
+    '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">타이밍 1.00배 기준'+(forms.length ? ' · 형태를 만나기 전에는 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
+    facts([['몬스터볼',percent(row.ballChance)],['슈퍼볼',percent(row.greatBallChance)],...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList;
+}
+async function freshDetail(id) {
+  const seq = ++detailSeq;
+  try {
+    const {rows} = await request('dex.page',{query:String(id),limit:1});
+    const row = rows.find(item => item.id===id);
+    if (modal?.kind==='dex' && seq===detailSeq && row) {
+      remember(row); $('dialog-title').textContent=dexName(row); replace('dialog-content',dexDetails(row));
+    }
+  } catch {
+    if (modal?.kind==='dex' && seq===detailSeq) replace('dialog-content','<p>도감 정보를 불러오지 못했어요.</p>'+btn('다시 시도','dex-detail',attr('id',id)));
+  }
+}
+
+function showModal(title,html,info) {
+  if (!$('detail').open) returnTo = controlSelector(document.activeElement);
+  if (!$('detail').open || modal?.kind!==info.kind || modal?.uid!==info.uid) {
+    $('dialog-notice').textContent='';
+    $('dialog-notice').hidden=true;
+  }
+  stopRing();
+  detailSeq++;
+  modal=info; $('dialog-title').textContent=title; replace('dialog-content',html);
+  const guide=$('companion-guide');
+  const id=info.companionId ?? null;
+  guide.hidden=id===null;
+  if (!$('detail').open || guide.dataset.species!==String(id)) guide.open=false;
+  guide.dataset.species=String(id);
+  if (id!==null) {
+    $('companion-folder').textContent='pets/'+id+'.codex-pet';
+    $('companion-build').hidden=id<=9;
+    $('companion-command').textContent=id>9 ? 'py -X utf8 scripts/build-buddy.py --species '+id : '';
+  }
+  if (!$('detail').open) $('detail').showModal();
+}
+function closeModal() {
+  detailSeq++; modal=null;
+  if ($('detail').open) $('detail').close();
+}
+$('detail').addEventListener('close',() => {
+  if ($('detail').open) return;
+  detailSeq++; modal=null;
+  // Chromium already returns focus to a surviving opener. A deferred close event
+  // must not pull focus back from a search field the user has since selected.
+  if (document.activeElement===document.body || $('detail').contains(document.activeElement)) {
+    const candidate = returnTo && document.querySelector('#'+page+' '+returnTo);
+    (candidate || document.querySelector('.tabs [aria-current]')).focus({preventScroll:true});
+  }
+  returnTo=null;
+  if (page==='home' && game?.state.encounter && !document.hidden) { stopRing(); animateRing(); }
+});
+function candyControls(uid,candy) {
+  if (!candy) return '';
+  const {familyId,count,expGain}=candy;
+  const familyName=game.state.dex[familyId] && species.get(familyId)?.name;
+  const title=familyName ? familyName+' 계열 사탕' : '계열 사탕';
+  const label=expGain===0 ? '최고 레벨' : count===0 ? '사탕 없음' : '사탕 1개 사용';
+  return '<section class="candy"><div><h3>'+escapeHtml(title)+'</h3><p class="minor">'+
+    '보유 '+num(count)+'개 · <strong>+'+num(expGain)+' EXP</strong></p></div>'+
+    btn(label,'candy',attr('uid',uid)+attr('count',count),'primary',pendingAction || count===0 || expGain===0)+'</section>';
+}
+function hasEvolutionChoice(id) {
+  const routes=species.get(id)?.evolvesTo ?? [];
+  return routes.some(route=>route.to!==routes[0].to);
+}
+function memberDialog(uid) {
+  const {state,evolutionOptions} = game;
+  const member = state.box[uid];
+  if (!member) { closeModal(); return; }
+  const inside = state.party.includes(uid), full=state.party.length===6, buddy=state.buddy===uid;
+  const eligible=evolutionOptions[uid] ?? [];
+  const toIds=hasEvolutionChoice(member.speciesId) ? eligible : [];
+  const candy=game.candyByMember?.[uid];
+  const ids=[member.speciesId,...toIds];
+  if (candy && state.dex[candy.familyId]) ids.push(candy.familyId);
+  const missing=[...new Set(ids)].filter(id=>!species.has(id));
+  if (missing.length) Promise.all(missing.map(loadSpecies)).then(rows=>{
+    if (modal?.kind==='member' && modal.uid===uid && rows.every(Boolean)) memberDialog(uid);
+  }).catch(()=>showNotice('포켓몬 상세 정보를 불러오지 못했어요.'));
+  const data=attr('uid',uid);
+  const actionButtons = (buddy ? '' : btn('동행으로 선택','buddy',data,'primary')) +
+    (inside ? btn('보관함으로 보내기','remove',data,'',state.party.length===1) : btn('파티에 넣기','add',data,'',full));
+  const hint = !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' :
+    (buddy && state.party.length>1 ? '동행을 보관함으로 보내면 다음 파티원이 동행해요.' : '');
+  const evolutions = toIds.length ? '<hr class="divider"><h3>진화할 포켓몬 선택</h3><div class="actions">'+
+    toIds.map(id=>btn(sName(id)+' 진화 보기','evolve-preview',data+attr('id',id))).join('')+'</div>' :
+    (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');
+  showModal(sName(member.speciesId),'<div class="portrait">'+art(member.speciesId)+'<div><span class="number">'+numberTag(member.speciesId)+
+    '</span>'+tagList(species.get(member.speciesId)?.types)+'<p class="minor">'+(buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함')+
+    (member.form ? ' · '+escapeHtml(member.form) : '')+'</p></div></div>'+facts([['레벨',member.level],['경험치',num(member.exp)],['친밀도',member.friendship+' / 255']])+
+    candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? member.speciesId : null});
+}
+function confirmModal(title,description,action,attrs,confirmLabel,info) {
+  showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
+}
+function navigate(next) {
+  if (!['home','party','dex','sync'].includes(next)) return;
+  page=next;
+  for (const section of document.querySelectorAll('main > section')) section.hidden=section.id!==next;
+  for (const tab of document.querySelectorAll('.tabs button')) {
+    if (tab.dataset.nav===next) tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
+  window.scrollTo(0,0);
+  renderPage();
+  if (page==='sync') refreshSync();
+}
+function renderPage() {
+  renderStatus();
+  const encountered = game?.encounterSpecies;
+  $('wild-link').hidden = page==='home' || !encountered;
+  if (encountered) $('wild-link').textContent = '야생 '+encountered.name+' 발견 · 포획하러 가기 ›';
+  if (page==='sync') { stopRing(); return; }
+  if (!game) return;
+  if (page==='home') homeView();
+  if (page==='party') partyView();
+  if (page==='dex') {
+    const owned=Object.values(game.state.dex).filter(r=>r==='caught').length;
+    $('dex-progress').textContent='잡은 종 '+num(owned)+' / 1,025';
+    void loadDex();
+    if (modal?.kind==='dex') void freshDetail(modal.id);
+  }
+  if (modal?.kind==='member') memberDialog(modal.uid);
+  updateClock();
+  stopRing();
+  if (page==='home' && game.state.encounter && !$('detail').open && !document.hidden) animateRing();
+}
+function setSnapshot(result, fromAction = false) {
+  const last=result.state.lastResult;
+  // Report new catches, hatches and evolutions even with a member dialog open.
+  // A refresh of the same roster must leave transient action feedback readable.
+  const newSpecies=game && Object.values(result.state.box).some(member=>
+    game.state.box[member.uid]?.speciesId!==member.speciesId);
+  // A restore can take the player back to an earlier Pokédex. Drop the old
+  // identity immediately, even if its tab is hidden or a new page is in flight.
+  const lostEntries=game && Object.keys(game.state.dex).some(id=>!result.state.dex[id]);
+  if (lostEntries) {
+    dexSeq++;
+    replace('dex-rows','<p class="empty">도감을 불러오는 중…</p>');
+    if (modal?.kind==='dex' && !result.state.dex[modal.id]) {
+      detailSeq++;
+      $('dialog-title').textContent='???';
+      replace('dialog-content','<p>도감 정보를 불러오는 중…</p>');
+    }
+  }
+  game=result; sync=result.sync;
+  [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
+  if (sync?.status!=='connecting') authUrl='';
+  const id=result.state.encounter?.id ?? null;
+  if (id!==wildId) { wildId=id; ball='ball'; ringStart=performance.now(); }
+  if (!result.state.items[ball]) ball=result.state.items.ball ? 'ball' : 'greatBall';
+  clearTimeout(dueTimer);
+  const now=Date.now(), next=[result.state.encounter?.expiresAt,result.state.cooldownUntil,result.state.bugBoostUntil].filter(time=>time>now);
+  if (next.length) dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
+  renderPage();
+  if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
+}
+
+async function refresh() {
+  const seq=++snapshotSeq;
+  try {
+    const next=await request('game.get');
+    if (seq===snapshotSeq && !pendingAction) setSnapshot(next);
+  } catch {
+    if (seq===snapshotSeq && !game) replace('home','<div class="card stack"><h2>모험 기록을 열 수 없어요</h2><p>Orca 플러그인 연결과 저장 상태를 확인해 주세요.</p>'+
+      btn('다시 불러오기','refresh')+nav('저장 상태 보기','sync')+'</div>');
+  }
+}
+function queueRefresh() {
+  // Coalesce rapid tool posts without postponing a read indefinitely.
+  if (refreshTimer) return;
+  refreshTimer=setTimeout(()=>{ refreshTimer=0; if (!pendingAction) void refresh(); },150);
+}
+function clockText(until) {
+  const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+function updateClock() {
+  if (page!=='home' || !game) return;
+  const wild=game.state.encounter;
+  if (wild && $('wild-countdown')) {
+    $('wild-countdown').textContent=clockText(wild.expiresAt)+' 남음';
+    if (Date.now()>=wild.expiresAt) document.querySelector('[data-action="throw"]').disabled=true;
+  }
+  if ($('cooldown')) $('cooldown').textContent=clockText(game.state.cooldownUntil);
+}
+function stopRing() { cancelAnimationFrame(animation); animation=0; }
+function animateRing() {
+  const ring=$('timing-ring'), live=$('live-timing');
+  if (!ring || !live) return;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function frame(now) {
+    const phase=Math.max(0,now-ringStart)%2400/2400;
+    if (!freezeTiming) lastTiming=1+Math.round(phase*50)/100;
+    ring.hidden=reduced;
+    if (!reduced) ring.style.transform='scale('+(1-(lastTiming-1)*1.08)+')';
+    const chance=game.captureByTiming?.[ball]?.[Math.round((lastTiming-1)*100)];
+    const text='×'+lastTiming.toFixed(2)+(Number.isFinite(chance) ? ' · '+percent(chance) : '');
+    if (live.textContent!==text) live.textContent=text;
+    animation=requestAnimationFrame(frame);
+  }
+  frame(performance.now());
+}
+
+async function act(event) {
+  if (pendingAction || !game) return;
+  pendingAction=true; snapshotSeq++; freezeTiming=true;
+  if (page==='home') homeView();
+  if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
+  try {
+    const next=await request('game.action',event);
+    if (event.type!=='candy') closeModal();
+    pendingAction=false; setSnapshot(next,true);
+  } catch { showNotice('동작을 완료하지 못했어요. 현재 기록을 다시 확인해 주세요.'); }
+  finally { pendingAction=false; freezeTiming=false; renderPage(); queueRefresh(); }
+}
+
+let syncSeq=0;
+async function refreshSync() {
+  const seq=++syncSeq;
+  try {
+    const result=await request('sync.status');
+    if (seq!==syncSeq) return;
+    sync=result;
+    if (sync.status!=='connecting') authUrl='';
+    renderStatus();
+  } catch {
+    if (page==='sync' && seq===syncSeq) showNotice('저장 상태를 불러오지 못했어요. 상태 새로고침을 눌러 주세요.');
+  }
+}
+async function syncAction(action,input) {
+  if (pendingSync) return;
+  pendingSync=true; syncSeq++; renderStatus();
+  try {
+    const result=await request(action,input);
+    if (action==='sync.connect') {
+      const parsed=new URL(result.url);
+      if (parsed.origin!=='https://accounts.google.com' || parsed.username || parsed.password) throw new Error();
+      authUrl=result.url;
+      sync=await request('sync.status');
+    } else { sync=result; authUrl=''; }
+    showNotice('');
+    closeModal();
+    if (action==='sync.now' || action==='sync.resolve') await refresh();
+  } catch {
+    closeModal();
+    showNotice(action==='sync.connect' ? '연결을 준비하지 못했어요. 데스크톱 앱의 클라이언트 설정과 Orca 보안 저장소를 확인해 주세요.' :
+      '저장 요청을 완료하지 못했어요. 최신 저장 상태를 확인하고 다시 시도해 주세요.');
+    await refreshSync();
+  } finally { pendingSync=false; renderStatus(); }
+}
+async function openExternal(url) {
+  try {
+    const result=await window.orca.shell.openExternal(url);
+    if (!result?.opened) showNotice('브라우저가 열리지 않았어요. Orca 창에서 다시 눌러 주세요.');
+  } catch { showNotice('기본 브라우저를 열지 못했어요. Orca 창에서 다시 눌러 주세요.'); }
+}
+function selectConflict(choice,index) {
+  const c=sync?.conflict;
+  if (!c || (choice==='local' && !c.localAvailable) || (choice==='cloud' && !c.heads[index])) return;
+  const head=choice==='cloud' ? c.heads[index] : null;
+  const selection=head ? {token:c.token,choice:'cloud',head:head.id} : {token:c.token,choice:'local'};
+  confirmModal('이 저장본으로 이어갈까요?',(head ? head.label : '이 PC의 진행')+' 기록을 이 PC와 클라우드에 적용해요.',
+    'confirm-resolve','','이 기록 사용',{kind:'conflict',selection});
+}
+document.addEventListener('click',event => {
+  const button=event.target.closest?.('button');
+  if (!button || button.disabled) return;
+  const {action,nav:target,id,uid,choice,index}=button.dataset;
+  if (target) { navigate(target); return; }
+  const state=game?.state;
+  switch (action) {
+    case 'close': closeModal(); break;
+    case 'refresh': void refresh(); break;
+    case 'starter': {
+      const name=({1:'이상해씨',4:'파이리',7:'꼬부기'})[id];
+      confirmModal('첫 파트너 선택',name+'와 함께 모험을 시작할까요? 첫 파트너는 한 번 선택할 수 있어요.',
+        'confirm-starter',attr('id',id),'함께 시작',{kind:'starter'}); break;
+    }
+    case 'confirm-starter': void act({type:'starter',speciesId:Number(id)}); break;
+    case 'ball': ball=button.dataset.ball; renderPage(); break;
+    case 'throw':
+      if (state?.encounter && state.encounter.expiresAt>Date.now()) void act({type:'throw',encounterId:state.encounter.id,ball,timing:lastTiming});
+      else { showNotice('만남이 끝났어요. 기록을 새로 불러올게요.'); queueRefresh(); }
+      break;
+    case 'member': memberDialog(uid); break;
+    case 'candy': void act({type:'candy',uid,expectedCount:Number(button.dataset.count)}); break;
+    case 'add': if (state && !state.party.includes(uid) && state.party.length<6) void act({type:'party',uids:[...state.party,uid]}); break;
+    case 'remove': if (state?.party.includes(uid) && state.party.length>1) void act({type:'party',uids:state.party.filter(key=>key!==uid)}); break;
+    case 'buddy': if (state?.box[uid]) void act({type:'buddy',uid}); break;
+    case 'evolve-preview': if (state?.box[uid]) confirmModal('진화할까요?',sName(state.box[uid].speciesId)+' → '+sName(Number(id)),
+      'evolve',attr('uid',uid)+attr('id',id),'진화하기',{kind:'evolve'}); break;
+    case 'evolve': void act({type:'evolve',uid,to:Number(id)}); break;
+    case 'dex-detail':
+      showModal(button.querySelector('.dex-info strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id)});
+      void freshDetail(Number(id)); break;
+    case 'dex-prev': case 'dex-next': dexOffset=Math.max(0,dexOffset+(action==='dex-next' ? pageSize : -pageSize)); void loadDex(); break;
+    case 'dex-retry': void loadDex(); break;
+    case 'box-prev': case 'box-next': boxOffset=Math.max(0,boxOffset+(action==='box-next' ? boxSize : -boxSize)); partyView(); break;
+    case 'sync-status': void refreshSync(); break;
+    case 'sync-now': void syncAction('sync.now'); break;
+    case 'connect': {
+      const input={clientId:$('client-id').value.trim(),clientSecret:$('client-secret').value.trim()};
+      $('client-secret').value=''; void syncAction('sync.connect',input); break;
+    }
+    case 'open-auth': if (authUrl) void openExternal(authUrl); break;
+    case 'cloud-console': void openExternal('https://console.cloud.google.com/auth/clients'); break;
+    case 'disconnect': confirmModal('이 PC의 연결을 해제할까요?','로컬 진행은 이 PC에 보관해요. Google 자동 백업은 연결을 다시 설정할 때까지 멈춰요.',
+      'confirm-disconnect','','연결 해제',{kind:'disconnect'}); break;
+    case 'confirm-disconnect': void syncAction('sync.disconnect'); break;
+    case 'resolve': selectConflict(choice,Number(index)); break;
+    case 'confirm-resolve': if (modal?.kind==='conflict') void syncAction('sync.resolve',modal.selection); break;
+  }
+});
+function filterChanged() {
+  dexOffset=0; dexSeq++; clearTimeout(searchTimer);
+  searchTimer=setTimeout(loadDex,130);
+}
+$('query').addEventListener('input',filterChanged);
+$('type-filter').innerHTML='<option value="">모든 타입</option>'+Object.entries(typeNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
+$('gen-filter').innerHTML='<option value="0">모든 세대</option>'+Array.from({length:9},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'세대</option>').join('');
+for (const id of ['type-filter','gen-filter']) $(id).addEventListener('change',filterChanged);
+document.querySelector('.tabs').addEventListener('keydown',event=>{
+  if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  const tabs=[...document.querySelectorAll('.tabs button')], index=tabs.indexOf(document.activeElement);
+  if (index<0) return;
+  const next=event.key==='Home' ? 0 : event.key==='End' ? tabs.length-1 : (index+(event.key==='ArrowLeft' ? -1 : 1)+tabs.length)%tabs.length;
+  event.preventDefault(); tabs[next].focus(); navigate(tabs[next].dataset.nav);
+});
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) stopRing(); else { renderPage(); queueRefresh(); }
+});
+document.documentElement.lang='ko';
+window.orca?.plugin?.on('game.changed',queueRefresh);
+setInterval(updateClock,500);
+void refresh();

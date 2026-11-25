@@ -1,0 +1,117 @@
+import { open, readFile } from 'node:fs/promises'
+import {
+  candyFor, captureChance, eligibleEncounterOdds, encounterOdds, evolutionOptions, speciesCaptureChance,
+  type GameState, type Species,
+} from '../engine/index.ts'
+import type { pageQuery } from './requests.ts'
+import type { SyncStatus } from '../save/index.ts'
+
+// Orca imports the trusted worker from its real path inside the plugin folder.
+const root = new URL('../../', import.meta.url)
+
+export async function readCatalog(): Promise<Species[]> {
+  const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
+  if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
+    row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
+    throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
+  }
+  return rows
+}
+
+export async function sprite(id: number) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 1025) throw new Error('도감 번호를 확인해 주세요.')
+  const file = await open(new URL('sprites/dex/' + id + '.png', root))
+  try {
+    const { size } = await file.stat()
+    if (size < 8 || size > 96 * 1024) throw new Error('포켓몬 그림 크기를 확인해 주세요.')
+    const bytes = Buffer.alloc(size)
+    const { bytesRead } = await file.read(bytes, 0, size, 0)
+    if (bytesRead !== size || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+      throw new Error('포켓몬 그림을 읽을 수 없습니다.')
+    }
+    return { url: 'data:image/png;base64,' + bytes.toString('base64') }
+  } finally { await file.close() }
+}
+
+function chances(rate: number, timing = 1) {
+  return {ball: captureChance(rate, 'ball', timing), greatBall: captureChance(rate, 'greatBall', timing)}
+}
+
+export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
+  const {query: text, type, generation, offset, limit} = query
+  const number = /^#?\d+$/.test(text) ? Number(text.replace('#','')) : null
+  const filtered = rows.filter(row => {
+    if ((type && !row.types.includes(type)) || (generation && row.generation !== generation)) return false
+    if (!text) return true
+    if (number !== null) return row.id === number
+    return Boolean(game.dex[row.id]) && (row.name.includes(text) || row.en.toLowerCase().includes(text))
+  })
+  const actual = encounterOdds(game, rows, now)
+  const eligible = eligibleEncounterOdds(game, rows, now)
+  const page = filtered.slice(offset, offset + limit).map(row => {
+    const forms = row.forms?.map(form => {
+      const base = chances(form.captureRate)
+      return { ...form, ballChance: base.ball, greatBallChance: base.greatBall }
+    })
+    return {
+      ...row, seen: game.dex[String(row.id)] ?? null,
+      encounterChance: actual[row.id] ?? 0,
+      eligibleEncounterChance: eligible[row.id] ?? 0,
+      ballChance: speciesCaptureChance(row, 'ball'),
+      greatBallChance: speciesCaptureChance(row, 'greatBall'),
+      ...(forms && { forms }),
+    }
+  })
+  return { total: filtered.length, rows: page }
+}
+
+export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1) {
+  // Host accounting and replay keys are private to the reducer and the signed save.
+  const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
+    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
+  const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
+    uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+    caughtAt: p.caughtAt, ...(p.form && { form: p.form }),
+  }]))
+  const wild = encounter && {
+    id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
+    captureRate: encounter.captureRate, ...(encounter.form && { form: encounter.form }),
+  }
+  const result = lastResult && {
+    kind: lastResult.kind, message: lastResult.message,
+    ...(lastResult.chance !== undefined && {chance: lastResult.chance, timing: lastResult.timing, ball: lastResult.ball}),
+  }
+  const options: Record<string, number[]> = {}
+  const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
+  for (const uid of Object.keys(box)) {
+    options[uid] = evolutionOptions(state, uid, catalog)
+    const candy = candyFor(state, uid, catalog)
+    if (candy) candyByMember[uid] = candy
+  }
+  // The panel's timing ring has 51 stops. Use the reducer's exact function at each stop.
+  const ring = (ball: 'ball' | 'greatBall', rate: number) =>
+    Array.from({length: 51}, (_, i) => captureChance(rate, ball, 1 + i / 100))
+  return {
+    state: {
+      version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
+      box: pokemon, encounter: wild, lastResult: result,
+      items: { ball: items.ball, greatBall: items.greatBall },
+      counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },
+      eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
+      daily: { date: daily.date, rawExp: daily.rawExp },
+    },
+    sync,
+    buddySpecies: member(buddy),
+    encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
+    partySpecies: party.map(member),
+    evolutionOptions: options,
+    candyByMember,
+    capture: encounter ? chances(encounter.captureRate, timing) : null,
+    captureByTiming: encounter ? {
+      ball: ring('ball', encounter.captureRate),
+      greatBall: ring('greatBall', encounter.captureRate),
+    } : null,
+  }
+}

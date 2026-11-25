@@ -1,0 +1,72 @@
+import { isDeepStrictEqual } from 'node:util'
+import { createGame, transition, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
+import type { createSave } from '../save/index.ts'
+
+type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
+
+/** All reducer calls and publication pass through this queue, including cloud restores. */
+export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState) => void,
+    clock: () => number = Date.now, rng: () => number = Math.random) {
+  let game: GameState | null = null
+  let tail: Promise<void> = Promise.resolve()
+  function serial<T>(job: () => Promise<T>) {
+    const result = tail.then(job)
+    tail = result.then(() => {}, () => {})
+    return result
+  }
+  function use(state: GameState, event?: GameEvent) {
+    if (!validateGame(state)) throw new Error('저장된 게임의 형식을 확인해 주세요.')
+    const previous = game ?? undefined
+    game = state
+    changed(state, event, previous)
+    return state
+  }
+  async function current() {
+    if (game) return game
+    const saved = await save.load()
+    if (saved !== null) return use(saved)
+    const initial = createGame(clock())
+    await save.seed(initial)
+    return use(initial)
+  }
+  async function apply(event: GameEvent, fromHost: boolean) {
+    let previous = await current()
+    // A fresh PC must remain eligible for automatic restore until a starter is chosen.
+    if (fromHost && !previous.buddy) return previous
+    const now = clock()
+    for (let attempt = 0; ; attempt++) {
+      const next = transition(previous, event, catalog, now, rng)
+      if (previous === next || isDeepStrictEqual(previous, next)) return previous
+      // Feedback for a rejected/repeated player action belongs to this response.
+      // In particular, it must not turn a fresh PC into a nonempty cloud save.
+      if (!fromHost && event.type !== 'tick' && isDeepStrictEqual(previous, { ...next, lastResult: previous.lastResult })) return next
+      try {
+        await save.write(next, previous)
+      } catch (error) {
+        // A remote restore may have committed just before this write. Read only the
+        // verified durable state; retry the event once against that newer basis.
+        let latest: GameState | null
+        try { latest = await save.load() } catch { throw error }
+        if (!latest || isDeepStrictEqual(latest, previous)) throw error
+        use(latest)
+        // Another player can produce the identical candy result. Recheck the displayed balance.
+        if (event.type !== 'candy' && isDeepStrictEqual(latest, next)) return latest
+        if (attempt || (fromHost && !latest.buddy)) throw error
+        previous = latest
+        continue
+      }
+      return use(next, event)
+    }
+  }
+  return {
+    action: (event: GameEvent, fromHost = false) => serial(() => apply(event, fromHost)),
+    get: () => serial(() => apply({type: 'tick'}, false)),
+    // The restore result can already be older than a local action by this point.
+    reload: () => serial(async () => {
+      const latest = await save.load()
+      if (!latest) throw new Error('복원된 게임을 읽을 수 없습니다.')
+      if (!isDeepStrictEqual(game, latest)) use(latest)
+    }),
+    settled: () => tail,
+  }
+}

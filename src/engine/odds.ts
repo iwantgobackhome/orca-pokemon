@@ -1,0 +1,113 @@
+import type { Ball, GameState, Species } from './types.ts'
+
+export const ENCOUNTER_CHANCE = 0.04
+export const COOLDOWN_MS = 180_000
+export const ENCOUNTER_MS = 600_000
+export const TOOL_TYPES = {
+  shell: ['fire', 'electric', 'fighting'],
+  write: ['steel', 'ground', 'rock'],
+  read: ['grass', 'psychic', 'bug'],
+  web: ['water', 'flying', 'ice'],
+  agent: ['ghost', 'dark', 'dragon'],
+  other: [],
+}
+
+export function toolGroup(name: string): keyof typeof TOOL_TYPES {
+  const normalized = name.toLowerCase()
+  const segments = normalized.split(/__|[./:]/)
+  const tool = segments.at(-1) ?? ''
+  if (segments.includes('web') || /^(websearch|webfetch|web_search|web_fetch|web_run|fetch|browse)$/.test(tool)) return 'web'
+  if (/^(bash|shell|powershell|exec|exec_command|run_command|terminal)$/.test(tool)) return 'shell'
+  if (/^(edit|write|write_file|edit_file|replace|apply_patch|notebookedit|multiedit)$/.test(tool)) return 'write'
+  if (/^(read|read_file|grep|glob|find|list_files|list_directory|search_files)$/.test(tool)) return 'read'
+  if (/^(task|agent|spawn_agent|wait_agent|send_message|followup_task)$/.test(tool)) return 'agent'
+  return 'other'
+}
+
+export function captureChance(rate: number, ball: Ball, timing: number): number {
+  const bonus = Number.isFinite(timing) ? Math.min(1.5, Math.max(1, timing)) : 1
+  return Math.min(0.95, (0.05 + 0.003 * rate) * (ball === 'greatBall' ? 1.5 : 1) * bonus)
+}
+
+// Before a form is revealed, each listed form has the same selection probability.
+export function speciesCaptureChance(species: Species, ball: Ball, timing = 1): number {
+  if (!species.forms?.length) return captureChance(species.captureRate, ball, timing)
+  const total = species.forms.reduce((sum, form) => sum + captureChance(form.captureRate, ball, timing), 0)
+  return total / species.forms.length
+}
+
+export function pickForm(species: Species, rng: () => number) {
+  if (species.forms?.length) return species.forms[Math.floor(rng() * species.forms.length)]
+  return undefined
+}
+
+function typeWeights(state: GameState, now: number) {
+  const weights = new Map<string, number>()
+  for (const group of state.recentTools) {
+    for (const type of TOOL_TYPES[group as keyof typeof TOOL_TYPES]) {
+      weights.set(type, (weights.get(type) ?? 1) + 1)
+    }
+  }
+  if (state.bugBoostUntil > now) weights.set('bug', 3 * (weights.get('bug') ?? 1))
+  return weights
+}
+
+function speciesWeight(species: Species, weights: Map<string, number>): number {
+  return species.types.reduce((sum, type) => sum + (weights.get(type) ?? 1), 0) / species.types.length
+}
+
+// Unconditional per tool call. A call uses the PRECEDING 20 names and only then
+// records its own group. This makes the displayed odds exact for any next name.
+export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number): Record<number, number> {
+  const table: Record<number, number> = {}
+  const weights = typeWeights(state, now)
+  let ordinary = 0
+  let special = 0
+  for (const species of catalog) {
+    const weight = speciesWeight(species, weights)
+    table[species.id] = weight
+    if (species.special) special += weight
+    else ordinary += weight
+  }
+  const specialShare = state.counters.tools + 1 >= 500 && special > 0 ? (ordinary ? 0.01 : 1) : 0
+  for (const species of catalog) {
+    const share = species.special ? specialShare : 1 - specialShare
+    const subtotal = species.special ? special : ordinary
+    table[species.id] = state.starterId === null ? 0 : ENCOUNTER_CHANCE * share * table[species.id] / subtotal
+  }
+  return table
+}
+
+export function canEncounter(state: GameState, now: number) {
+  return state.starterId !== null && now >= state.cooldownUntil && (!state.encounter || now >= state.encounter.expiresAt)
+}
+
+export function encounterOdds(state: GameState, catalog: Species[], now: number): Record<number, number> {
+  if (canEncounter(state, now)) return eligibleEncounterOdds(state, catalog, now)
+  return Object.fromEntries(catalog.map(species => [species.id, 0]))
+}
+
+// Input units can be probabilities or arbitrary positive weights.
+export function drawSpecies(catalog: Species[], weights: Record<number, number>, rng: () => number): Species | undefined {
+  const total = catalog.reduce((sum, s) => sum + weights[s.id], 0)
+  if (total <= 0) return undefined
+  let target = rng() * total
+  let last: Species | undefined
+  for (const species of catalog) {
+    const weight = weights[species.id]
+    if (weight <= 0) continue
+    last = species
+    target -= weight
+    if (target < 0) return species
+  }
+  return last // Floating-point rounding at the last boundary.
+}
+
+export function eggSpecies(state: GameState, catalog: Species[], now: number, rng: () => number) {
+  const pool = catalog.filter(species => !species.special && species.baseStage !== false)
+  const weights = typeWeights(state, now)
+  const table = Object.fromEntries(pool.map(species => [
+    species.id, speciesWeight(species, weights) * (species.captureRate <= 45 ? 2 : 1),
+  ]))
+  return drawSpecies(pool, table, rng)
+}

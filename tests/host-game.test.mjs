@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { setImmediate as defer } from 'node:timers/promises'
+import { createGame, transition } from '../src/engine/index.ts'
+import { gameSession } from '../src/host/game.ts'
+import { readCatalog, snapshot } from '../src/host/catalog.ts'
+import { playerAction, spriteQuery } from '../src/host/requests.ts'
+
+const catalog = await readCatalog(), now = Date.now(), random = () => 0.99
+const initial = createGame(now)
+const started = transition(initial, {type:'starter', speciesId:4}, catalog, now, random)
+const tool = {type:'tool', name:'Read'}
+
+test('public state omits unknown nested metadata and private session bookkeeping', () => {
+  const game = structuredClone(started)
+  const marker = '진행 화면에 포함되지 않는 자료'
+  for (const object of [game, game.box[game.buddy], game.counters, game.items, game.daily, game.eggs[0], game.lastResult]) {
+    object.accountMetadata = marker
+  }
+  game.tokenBaseline[marker] = 10
+  const view = snapshot(game,catalog,{status:'local',message:'로컬',lastSyncedAt:null})
+  assert.ok(!JSON.stringify(view).includes(marker))
+})
+
+test('the 51 ring positions for both balls advertise the exact probability of the subsequent throw', () => {
+  const encountered = transition(started,tool,catalog,now,() => 0)
+  encountered.items.greatBall = 1
+  const model = snapshot(encountered,catalog,{status:'local',message:'로컬',lastSyncedAt:null})
+  for (const ball of ['ball','greatBall']) for (let i=0; i<=50; i++) {
+    const timing = 1 + i/100
+    const outcome = transition(encountered,{type:'throw',encounterId:encountered.encounter.id,ball,timing},catalog,now,random)
+    assert.equal(model.captureByTiming[ball][i], outcome.lastResult.chance)
+  }
+})
+
+test('only player commands and bounded numeric sprite IDs cross the frame bridge', () => {
+  const candy = {type:'candy', uid:'p-1', expectedCount:2}
+  assert.deepEqual(playerAction(candy), candy)
+  for (const payload of [null, {type:'tool', name:'Edit'}, {type:'workspace', id:'x'}, {type:'tokens',sessions:[]},
+    {type:'tick'}, {type:'done',outcome:'success'}, {type:'throw',encounterId:'x',ball:'ball',timing:Infinity},
+    {type:'party',uids:['x','x']}, {type:'starter',speciesId:4,items:{}}, {type:'buddy',uid:'__proto__'},
+    {type:'candy', uid:'p-1'}, {...candy, uid:'constructor'}, {...candy, expGain:500}, {...candy, familyId:4},
+    {...candy, value:1}, ...[-1, 1.5, '2', Infinity, 2**53].map(expectedCount => ({...candy, expectedCount}))]) {
+    assert.throws(() => playerAction(payload), {code:'invalid_params'})
+  }
+  for (const speciesId of ['1', '../1', 0, 1026, 1.5]) assert.throws(() => spriteQuery({speciesId}))
+  assert.equal(spriteQuery({speciesId:1}), 1)
+})
+
+test('a candy request racing an identical cloud spend reports the stale balance and grants no extra EXP', async () => {
+  let record = structuredClone(started)
+  record.candies = {4:2}
+  const uid = record.buddy, event = {type:'candy', uid, expectedCount:2}
+  let attempts = 0
+  const save = {
+    load: async () => structuredClone(record),
+    seed: async () => assert.fail(),
+    write: async () => {
+      assert.equal(++attempts, 1)
+      record = transition(record, event, catalog, now, random)
+      throw Error('기준 변경')
+    },
+  }
+  const session = gameSession(save,catalog,() => {},() => now,random)
+  const stale = await session.action(event)
+  assert.equal(stale.lastResult.kind, 'invalid')
+  assert.equal(stale.candies[4], 1)
+  assert.equal(stale.box[uid].exp, 66)
+  assert.deepEqual(await session.get(), record)
+  assert.equal(record.lastResult.kind, 'candy')
+})
+
+test('host events, starter and local writes run in order, and stale actions do not turn a seed into a backup', async () => {
+  let record = null, writes = 0, inFlight = 0
+  const commit = async (next, previous) => {
+    assert.equal(++inFlight, 1)
+    await defer()
+    assert.deepEqual(record, previous)
+    record = structuredClone(next)
+    writes++; inFlight--
+  }
+  const save = { load: async () => record, seed: s => commit(s,null), write: commit }
+  const session = gameSession(save, catalog, s => assert.deepEqual(s, record), () => now, random)
+  await Promise.all([session.get(), session.action(tool, true), session.action({type:'starter',speciesId:25}), session.get()])
+  assert.equal(writes, 1)
+  await session.action({type:'starter',speciesId:4})
+  await Promise.all(Array.from({length:20}, () => session.action(tool, true)))
+  await session.action({type:'starter',speciesId:4})
+  await session.get()
+  assert.equal(writes, 22)
+  assert.equal(record.counters.tools, 20)
+})
+
+test('write failure publishes no new state and an unreadable save is never overwritten', async () => {
+  let record = structuredClone(started), failRead = false, writes = 0
+  const save = {
+    load: async () => { if (failRead) throw Error('서명 오류'); return record },
+    seed: async () => assert.fail('unexpected seed'),
+    write: async () => { writes++; throw Error('저장 실패') },
+  }
+  const published = []
+  const session = gameSession(save, catalog, s => published.push(s), () => now, random)
+  await assert.rejects(session.action(tool), /저장 실패/)
+  assert.equal(writes, 1)
+  assert.deepEqual(published, [record])
+  assert.equal((await session.get()).counters.tools, 0)
+  failRead = true
+  const restart = gameSession(save, catalog, () => assert.fail('unexpected publish'))
+  await assert.rejects(restart.get(), /서명 오류/)
+  assert.equal(writes, 1)
+})
+
+test('a restore racing a player event rebases the event and never reinstalls an older returned snapshot', async () => {
+  let record = structuredClone(started), remoteCommitted = false
+  const restored = transition(started,{type:'done', id:'job',outcome:'success'},catalog,now,random)
+  const save = {
+    load: async () => structuredClone(record),
+    seed: async () => assert.fail(),
+    write: async (next, previous) => {
+      if (!remoteCommitted) { record = restored; remoteCommitted = true }
+      if (JSON.stringify(record) !== JSON.stringify(previous)) throw Error('기준 변경')
+      record = structuredClone(next)
+    },
+  }
+  const session = gameSession(save,catalog,() => {},() => now,random)
+  await session.get()
+  await Promise.all([session.action(tool,true), session.reload()])
+  const final = await session.get()
+  assert.deepEqual(final, record)
+  assert.equal(final.counters.tools, 1)
+  assert.equal(final.counters.successes, 1)
+})

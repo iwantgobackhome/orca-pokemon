@@ -1,0 +1,448 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { candyFor, captureChance, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions, nextLevelExp,
+  transition, validateGame } from '../src/engine/index.ts'
+
+const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
+const now = new Date(2026, 0, 5, 12).getTime()
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, actual + ' ≠ ' + expected)
+const sum = values => values.reduce((a, b) => a + b, 0)
+function sequence(...rolls) {
+  return () => {
+    assert.ok(rolls.length > 0, 'unexpected RNG call')
+    return rolls.shift()
+  }
+}
+function seeded(seed) {
+  let state = seed
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0
+    return state / 2 ** 32
+  }
+}
+const step = (s, e, at = now, rng = sequence()) => transition(s, e, catalog, at, rng)
+const start = () => step(createGame(now), { type: 'starter', speciesId: 1 }, now, sequence(0))
+const odds = state => encounterOdds(state, catalog, now)
+const toss = (s, ball = 'ball', timing = 1) => ({ type: 'throw', encounterId: s.encounter.id, ball, timing })
+function aim(id, table) {
+  const preceding = sum(catalog.filter(s => s.id < id).map(s => table[s.id]))
+  return (preceding + table[id] / 2) / sum(Object.values(table))
+}
+function meet(s, id, form = 0, at = now) {
+  return step(s, { type: 'tool', name: 'Read' }, at, sequence(0, aim(id, encounterOdds(s, catalog, at)), form))
+}
+function catchWild(s, id, form = 0) {
+  const at = Math.max(now, s.cooldownUntil)
+  const wild = meet(s, id, form, at)
+  return step(wild, toss(wild), at, sequence(0))
+}
+const tokens = (state, total, at = now, id = 'session') => step(state, { type: 'tokens', sessions: [{ id, total }] }, at)
+const expSinceOne = member => member.exp + sum(Array.from({ length: member.level - 1 }, (_, i) => nextLevelExp(i + 1)))
+
+test('starter choice is mandatory, single-use and awards a buddy, dex mark and an egg', () => {
+  const original = createGame(now)
+  assert.ok(validateGame(original))
+  assert.equal(sum(Object.values(odds(original))), 0)
+  const rejected = step(original, { type: 'starter', speciesId: 25 })
+  assert.equal(rejected.starterId, null)
+  for (const speciesId of [1, 4, 7]) {
+    const s = step(original, { type: 'starter', speciesId }, now, sequence(0))
+    assert.equal(s.box[s.buddy].speciesId, speciesId)
+    assert.equal(s.box[s.buddy].level, 5)
+    assert.deepEqual(s.party, [s.buddy])
+    assert.equal(s.items.ball, 5)
+    assert.equal(s.eggs.length, 1)
+    assert.equal(s.dex[speciesId], 'caught')
+    assert.ok(validateGame(s))
+    assert.equal(Object.keys(step(s, { type: 'starter', speciesId: 4 }).box).length, 1)
+  }
+  assert.deepEqual(original, createGame(now))
+})
+
+test('probability mass, 500th call boundary, recent history and failure boost', () => {
+  let s = start()
+  const base = odds(s)
+  near(sum(Object.values(base)), .04)
+  assert.ok(catalog.every(row => row.special ? base[row.id] === 0 : base[row.id] > 0))
+  for (let i = 0; i < 20; i++) s = step(s, { type: 'tool', name: 'functions.exec_command' }, now, sequence(.04))
+  const heated = odds(s)
+  assert.ok(heated[4] > heated[7] && heated[4] > base[4])
+  assert.ok(catalog.every(row => row.special || heated[row.id] > 0))
+  for (let i = 0; i < 20; i++) s = step(s, { type: 'tool', name: 'unknown tool' }, now, sequence(.04))
+  assert.deepEqual(odds(s), base)
+  assert.deepEqual(s.recentTools, Array(20).fill('other'))
+  const failed = step(s, { type: 'done', id: 'fail', outcome: 'failure' })
+  assert.ok(odds(failed)[10] > base[10])
+  assert.deepEqual(encounterOdds(failed, catalog, now + 600_000), base)
+  s.counters.tools = 498
+  assert.equal(odds(s)[150], 0)
+  s = step(s, { type: 'tool', name: 'Read' }, now, sequence(.9))
+  const unlocked = odds(s)
+  near(sum(Object.values(unlocked)), .04)
+  near(sum(catalog.filter(row => row.special).map(row => unlocked[row.id])), .0004)
+  assert.equal(meet(s, 150).encounter.speciesId, 150)
+})
+
+test('every displayed species interval produces that encounter before the new tool changes history', () => {
+  const s = start()
+  s.counters.tools = 600
+  s.recentTools = ['shell', 'shell', 'read', 'agent', 'other']
+  const table = odds(s)
+  const total = sum(Object.values(table))
+  let preceding = 0
+  for (const row of catalog) {
+    const draw = (preceding + table[row.id] / 2) / total
+    const actual = step(s, { type: 'tool', name: 'Write' }, now, sequence(.039999, draw, .75))
+    assert.equal(actual.encounter.speciesId, row.id)
+    assert.ok(validateGame(actual), row.id)
+    preceding += table[row.id]
+  }
+  assert.equal(s.encounter, null)
+  assert.equal(s.recentTools.length, 5)
+  assert.equal(step(s, { type: 'tool', name: 'Write' }, now, sequence(.04)).encounter, null)
+})
+
+test('seeded encounters match expected 4% frequency and reproduce exactly', () => {
+  const pool = [catalog[0], catalog[3], catalog[6], catalog[149]]
+  const s = start()
+  s.counters.tools = 500
+  function run() {
+    const rng = seeded(0xBADF00D)
+    const counts = { total: 0, special: 0 }
+    for (let i = 0; i < 24_000; i++) {
+      const wild = transition(s, { type: 'tool', name: 'Read' }, pool, now, rng).encounter
+      if (wild) counts.total++
+      if (wild?.speciesId === 150) counts.special++
+    }
+    return counts
+  }
+  const result = run()
+  assert.deepEqual(run(), result)
+  assert.ok(result.total > 840 && result.total < 1080)
+  assert.ok(result.special > 1 && result.special < 25)
+})
+
+test('timers, spent inventory, form-specific roll, seen/caught and repeated throws', () => {
+  for (const [form, name, rate] of [[0, '유성의 모습', 30], [.5, '코어의 모습', 255]]) {
+    const s = meet(start(), 774, form)
+    assert.deepEqual([s.encounter.form, s.encounter.captureRate, s.dex[774]], [name, rate, 'seen'])
+    assert.equal(sum(Object.values(odds(s))), 0)
+    near(sum(Object.values(eligibleEncounterOdds(s, catalog, now))), .04)
+    assert.equal(step(s, { type: 'tool', name: 'Read' }, now + 180_000).encounter.id, s.encounter.id)
+    assert.equal(step(s, toss(s, 'greatBall')).items.greatBall, 0)
+    const empty = step(s, { ...toss(s), encounterId: 'stale' })
+    assert.equal(empty.items.ball, 5)
+    const chance = captureChance(rate, 'ball', 1.2)
+    const missed = step(s, toss(s, 'ball', 1.2), now, sequence(chance, .3))
+    assert.deepEqual([missed.lastResult.kind, missed.lastResult.chance, missed.lastResult.timing],
+      ['missed', chance, 1.2])
+    assert.equal(missed.items.ball, 4)
+    assert.equal(missed.encounter.id, s.encounter.id)
+    const caught = step(missed, toss(s), now, sequence(0))
+    assert.equal(caught.items.ball, 3)
+    assert.equal(caught.dex[774], 'caught')
+    assert.equal(caught.box[caught.party[1]].form, name)
+    assert.equal(caught.encounter, null)
+    assert.ok(validateGame(caught))
+    assert.equal(step(caught, toss(s)).items.ball, 3)
+    assert.equal(sum(Object.values(encounterOdds(caught, catalog, now + 179_999))), 0)
+    near(sum(Object.values(encounterOdds(caught, catalog, now + 180_000))), .04)
+    const fled = step(s, toss(s), now, sequence(.99, .29999))
+    assert.equal(fled.lastResult.kind, 'fled')
+    assert.equal(fled.dex[774], 'seen')
+    assert.equal(fled.encounter, null)
+    assert.equal(fled.items.ball, 4)
+    assert.equal(fled.lastResult.chance, captureChance(rate, 'ball', 1))
+  }
+  const s = meet(start(), 1)
+  assert.equal(s.dex[1], 'caught')
+  assert.equal(step(s, { type: 'tick' }, now + 599_999).encounter.id, s.encounter.id)
+  const expired = step(s, toss(s), now + 600_000)
+  assert.equal(expired.lastResult.kind, 'expired')
+  assert.equal(expired.encounter, null)
+  assert.equal(expired.items.ball, 5)
+  near(sum(Object.values(encounterOdds(s, catalog, now + 600_000))), .04)
+})
+
+test('success rewards are idempotent, every fifth gives a usable Great Ball, friendship caps', () => {
+  let s = start()
+  for (let i = 0; i < 5; i++) {
+    const done = { type: 'done', id: 'success-' + i, outcome: 'success' }
+    s = step(s, done)
+    assert.strictEqual(step(s, done), s)
+  }
+  assert.equal(s.items.ball, 10)
+  assert.equal(s.items.greatBall, 1)
+  assert.equal(s.box[s.buddy].friendship, 80)
+  assert.equal(s.box[s.buddy].exp, 25)
+  const wild = meet(s, 129)
+  const caught = step(wild, toss(wild, 'greatBall', 1.5), now, sequence(.94999))
+  assert.equal(caught.items.greatBall, 0)
+  assert.equal(caught.lastResult.chance, .95)
+  assert.equal(caught.lastResult.timing, 1.5)
+  assert.equal(caught.lastResult.kind, 'caught')
+  assert.equal(step(s, { type: 'tick' }, now + 1_800_000).box[s.buddy].friendship, 81)
+  assert.equal(step(s, { type: 'tick' }, now + 500 * 1_800_000).box[s.buddy].friendship, 255)
+  assert.ok(validateGame(caught))
+})
+
+test('per-session baselines, counter resets, duplicate rows, remainder, daily tiers and party EXP', () => {
+  const wild = meet(start(), 4)
+  let s = step(wild, toss(wild), now, sequence(0))
+  const [buddy, ally] = s.party
+  const startExp = expSinceOne(s.box[buddy])
+  s = tokens(s, 10_000_000)
+  assert.equal(s.box[buddy].exp, 0)
+  assert.strictEqual(tokens(s, 10_000_000), s)
+  s = tokens(s, 4)
+  s = tokens(s, 1003)
+  assert.equal(s.tokenRemainder, 999)
+  s = step(s, { type: 'tokens', sessions: [{ id: 'session', total: 1004 }, { id: 'session', total: 1003 },
+    { id: 'new', total: 1_000_000 }, { id: '__proto__', total: 500 }] })
+  assert.equal(s.box[buddy].exp, 1)
+  assert.equal(s.tokenRemainder, 0)
+  s = tokens(s, 650_004)
+  assert.equal(s.daily.rawExp, 650)
+  assert.equal(expSinceOne(s.box[buddy]) - startExp, 460)
+  assert.equal(expSinceOne(s.box[ally]), 138)
+  s = tokens(s, 651_004, now + 86_400_000)
+  assert.equal(s.daily.rawExp, 1)
+  assert.equal(expSinceOne(s.box[buddy]) - startExp, 461)
+  assert.ok(validateGame(s))
+})
+
+test('eggs use acquisition weights, hatch once at 200k with max three and workspace replay protection', () => {
+  let s = start()
+  for (let i = 0; i < 4; i++) {
+    const event = { type: 'workspace', id: 'work-' + i }
+    s = step(s, event, now, sequence(.99, .9))
+    assert.strictEqual(step(s, event), s)
+  }
+  assert.equal(s.eggs.length, 3)
+  const speciesIds = s.eggs.map(egg => egg.speciesId)
+  assert.ok(speciesIds.every(id => catalog[id - 1].baseStage && !catalog[id - 1].special))
+  s = tokens(s, 900)
+  s = tokens(s, 200_899)
+  assert.ok(s.eggs.every(egg => egg.tokens === 199_999))
+  s = tokens(s, 200_900)
+  assert.equal(s.eggs.length, 0)
+  assert.deepEqual(Object.values(s.box).slice(1).map(m => m.speciesId), speciesIds)
+  assert.ok(speciesIds.every(id => s.dex[id] === 'caught'))
+  assert.equal(step(s, { type: 'workspace', id: 'work-3' }).eggs.length, 0)
+  assert.strictEqual(tokens(s, 200_900), s)
+  assert.ok(validateGame(s))
+})
+
+test('party membership, buddy switch and confirmation-only branched evolution retain identity and old dex', () => {
+  const wild = meet(start(), 133)
+  let s = step(wild, toss(wild), now, sequence(0))
+  const [old, uid] = s.party
+  assert.deepEqual(step(s, { type: 'party', uids: [uid, uid] }).party, [old, uid])
+  s = step(s, { type: 'party', uids: [uid] })
+  assert.equal(s.buddy, uid)
+  s = step(s, { type: 'buddy', uid: old })
+  assert.deepEqual(s.party, [uid, old])
+  s = step(s, { type: 'buddy', uid })
+  assert.deepEqual(evolutionOptions(s, uid, catalog), [])
+  assert.equal(step(s, { type: 'evolve', uid, to: 134 }).box[uid].speciesId, 133)
+  s = tokens(tokens(s, 0), 500_000_000)
+  s = step(s, { type: 'tick' }, now + 100 * 1_800_000)
+  assert.equal(s.box[uid].level, 50)
+  assert.equal(s.box[uid].exp, 0)
+  assert.equal(s.box[uid].speciesId, 133)
+  assert.deepEqual(evolutionOptions(s, uid, catalog), [134, 135, 136, 196, 197, 470, 471, 700])
+  s = step(s, { type: 'evolve', uid, to: 700 })
+  assert.equal(s.box[uid].speciesId, 700)
+  assert.equal(s.box[uid].level, 50)
+  assert.equal(s.buddy, uid)
+  assert.equal(s.dex[133], 'caught')
+  assert.equal(s.dex[700], 'caught')
+  assert.ok(validateGame(JSON.parse(JSON.stringify(s))))
+})
+
+test('invalid and inconsistent save structures fail validation without throwing', () => {
+  const good = meet(start(), 774, .7)
+  for (const value of [null, [], 1, {}, { ...good, version: 2 }, { ...good, party: ['__proto__'] },
+    { ...good, items: { ball: -1, greatBall: 0 } }, { ...good, nextId: 1 }, { ...good, dex: {} },
+    { ...good, encounter: { ...good.encounter, captureRate: 30 } }, { ...good, eggs: [null] },
+    { ...good, visitedWorkspaces: ['a', 'a'] }, { ...good, recentTools: ['__proto__'] }]) {
+    assert.equal(validateGame(value), false)
+  }
+})
+
+test('only a successful repeat catch of the same species awards family candy, including other forms', () => {
+  const started = start()
+  const first = catchWild(started, 2) // Ivysaur is new even though the starter belongs to its family.
+  assert.equal(Object.hasOwn(first, 'candies'), false)
+  const wild = meet(first, 1, 0, first.cooldownUntil)
+  const missed = step(wild, toss(wild), first.cooldownUntil, sequence(.99, .99))
+  assert.equal(Object.hasOwn(missed, 'candies'), false)
+  const duplicate = step(missed, toss(wild), first.cooldownUntil, sequence(0))
+  assert.deepEqual(duplicate.candies, { 1: 1 })
+  assert.deepEqual(Object.values(duplicate.box).map(m => m.speciesId), [1, 2, 1])
+  assert.equal(duplicate.lastResult.kind, 'caught')
+  assert.match(duplicate.lastResult.message, /이상해씨.*사탕 1개/)
+  assert.deepEqual(step(duplicate, toss(wild), first.cooldownUntil).candies, { 1: 1 })
+
+  const meteor = catchWild(duplicate, 774, 0)
+  const core = catchWild(meteor, 774, .9)
+  assert.deepEqual(core.candies, { 1: 1, 774: 1 })
+  assert.deepEqual(Object.values(core.box).slice(-2).map(m => m.form), ['유성의 모습', '코어의 모습'])
+  assert.ok(validateGame(core))
+})
+
+test('session EXP evolves each growing party member through eligible stages, alongside a hatch', () => {
+  const legacy = catchWild(start(), 10)
+  const [buddy, ally] = legacy.party
+  Object.assign(legacy.box[buddy], { level: 31, exp: nextLevelExp(31) - 1 })
+  Object.assign(legacy.box[ally], { level: 9, exp: nextLevelExp(9) - 1 })
+  Object.assign(legacy.eggs[0], { speciesId: 4, tokens: EGG_TOKENS - 4000 })
+  const bytes = JSON.stringify(legacy)
+  assert.ok(validateGame(legacy))
+  assert.deepEqual(candyFor(legacy, ally, catalog), { familyId: 10, count: 0, expGain: 168 })
+  assert.strictEqual(step(legacy, { type: 'tick' }), legacy)
+  assert.equal(JSON.stringify(legacy), bytes)
+
+  const baseline = tokens(legacy, 0)
+  assert.equal(baseline.box[buddy].speciesId, 1)
+  assert.equal(tokens(baseline, 1000).box[ally].speciesId, 10) // 0 whole party EXP
+  const grown = tokens(baseline, 4000)
+  assert.deepEqual(grown.box[buddy], { ...legacy.box[buddy], speciesId: 3, level: 32, exp: 3 })
+  assert.deepEqual(grown.box[ally], { ...legacy.box[ally], speciesId: 12, level: 10, exp: 0, partyExpRemainder: 2 })
+  assert.deepEqual(grown.party.slice(0, 2), [buddy, ally])
+  assert.equal(grown.buddy, buddy)
+  assert.equal(grown.lastResult.kind, 'hatch')
+  assert.match(grown.lastResult.message, /파이리/)
+  assert.ok(grown.lastResult.message.includes('이상해씨 → 이상해풀 → 이상해꽃 (' + buddy + ')'))
+  assert.ok(grown.lastResult.message.includes('캐터피 → 단데기 → 버터플 (' + ally + ')'))
+  assert.equal(grown.eggs.length, 0)
+  assert.equal(grown.box[grown.party[2]].speciesId, 4)
+  for (const id of [1, 2, 3, 10, 11, 12, 4]) assert.equal(grown.dex[id], 'caught')
+  assert.equal(Object.hasOwn(grown, 'candies'), false)
+  const captures = catchWild(catchWild(grown, 2), 4)
+  assert.deepEqual(captures.candies, { 1: 1, 4: 1 }) // Both earlier dex marks count without a prior wild catch.
+  assert.equal(JSON.stringify(legacy), bytes)
+  assert.ok(validateGame(captures))
+})
+
+test('friendship from a completed task or elapsed time evolves the buddy and retains a concurrent catch roll', () => {
+  const owned = catchWild(start(), 172)
+  const uid = owned.party[1]
+  const buddy = step(owned, { type: 'buddy', uid })
+  buddy.box[uid].friendship = 218
+  const done = step(buddy, { type: 'done', id: 'success', outcome: 'success' })
+  assert.deepEqual(done.box[uid], { ...buddy.box[uid], speciesId: 25, friendship: 220, exp: 5 })
+  assert.equal(done.lastResult.kind, 'evolved')
+  assert.match(done.lastResult.message, /피츄 → 피카츄/)
+  assert.equal(Object.hasOwn(done, 'candies'), false)
+  assert.strictEqual(step(done, { type: 'done', id: 'success', outcome: 'success' }), done)
+
+  buddy.box[uid].friendship = 219
+  const at = owned.cooldownUntil
+  buddy.buddySince = at - 1_800_000 + 1
+  const wild = meet(buddy, 1, 0, at)
+  assert.equal(wild.box[uid].speciesId, 172)
+  const caught = step(wild, toss(wild, 'ball', 1.2), at + 1, sequence(0))
+  assert.deepEqual(caught.box[uid], { ...buddy.box[uid], speciesId: 25, friendship: 220 })
+  const { message, ...roll } = caught.lastResult
+  assert.deepEqual(roll, { kind: 'caught', chance: captureChance(45, 'ball', 1.2), timing: 1.2, ball: 'ball' })
+  assert.match(message, /이상해씨.*사탕 1개.*피츄 → 피카츄/)
+  assert.deepEqual(caught.candies, { 1: 1 })
+  assert.ok(validateGame(caught))
+})
+
+test('boxed candy uses the whole-level threshold, carries EXP, triggers evolution and rejects stale retries', () => {
+  let s = catchWild(catchWild(catchWild(start(), 25), 25), 25)
+  const [starter, uid, other] = s.party
+  s = step(s, { type: 'party', uids: [starter] })
+  Object.assign(s.box[uid], { level: 19, friendship: 80, exp: nextLevelExp(19) - 2 })
+  assert.equal(s.dex[172], undefined)
+  assert.doesNotMatch(s.lastResult.message, /피츄/)
+  assert.deepEqual(candyFor(s, uid, catalog), { familyId: 172, count: 2, expGain: 556 })
+  assert.deepEqual(candyFor(s, starter, catalog), { familyId: 1, count: 0, expGain: 66 })
+  assert.equal(candyFor(s, '__proto__', catalog), null)
+  const action = { type: 'candy', uid, expectedCount: 2 }
+  const grown = step(s, action)
+  assert.deepEqual(grown.box[uid], { ...s.box[uid], speciesId: 26, level: 20, exp: 554 })
+  assert.deepEqual(grown.candies, { 172: 1 })
+  assert.equal(candyFor(grown, other, catalog).count, 1)
+  assert.deepEqual(grown.party, [starter])
+  assert.equal(grown.lastResult.kind, 'candy')
+  assert.match(grown.lastResult.message, /사탕 1개.*556.*피카츄 → 라이츄/)
+  assert.doesNotMatch(grown.lastResult.message, /피츄/)
+  assert.equal(grown.dex[26], 'caught')
+  assert.equal(grown.dex[172], undefined)
+  for (const event of [action, { ...action, uid: other }, { ...action, uid: starter, expectedCount: 1 },
+    { ...action, uid: 'unknown', expectedCount: 1 }, ...[0, -1, 1.5, '1', undefined, NaN].map(expectedCount => ({ ...action, expectedCount }))]) {
+    const rejected = step(grown, event)
+    assert.equal(rejected.lastResult.kind, 'invalid')
+    assert.deepEqual({ ...rejected, lastResult: grown.lastResult }, grown)
+  }
+  Object.assign(grown.box[uid], { level: 49, exp: nextLevelExp(49) - 1 })
+  const capped = step(grown, { ...action, expectedCount: 1 })
+  assert.deepEqual([capped.box[uid].level, capped.box[uid].exp], [50, 0])
+  assert.deepEqual(candyFor(capped, uid, catalog), { familyId: 172, count: 0, expGain: 0 })
+  capped.candies[172] = 2
+  const refused = step(capped, action)
+  assert.equal(refused.lastResult.kind, 'invalid')
+  assert.deepEqual({ ...refused, lastResult: capped.lastResult }, capped)
+  assert.ok(validateGame(refused))
+})
+
+test('catalog forks always require a choice, including Eevee with partial eligibility and Nincada with one eligible path', () => {
+  for (const [id, friendship, eligible, unavailable] of [
+    [133, 80, [134, 135, 136, 470, 471], 700],
+    [290, 70, [291], 292],
+  ]) {
+    const owned = catchWild(start(), id)
+    const uid = owned.party[1]
+    Object.assign(owned.box[uid], { level: 19, friendship, exp: nextLevelExp(19) - 1 })
+    owned.candies = { [id]: 1 }
+    const ready = step(owned, { type: 'candy', uid, expectedCount: 1 })
+    assert.equal(ready.box[uid].speciesId, id)
+    assert.deepEqual(evolutionOptions(ready, uid, catalog), eligible)
+    assert.equal(step(ready, { type: 'evolve', uid, to: unavailable }).box[uid].speciesId, id)
+    const chosen = step(ready, { type: 'evolve', uid, to: eligible[0] })
+    assert.deepEqual(chosen.box[uid], { ...ready.box[uid], speciesId: eligible[0] })
+    assert.equal(candyFor(chosen, uid, catalog).familyId, id)
+    assert.deepEqual(chosen.candies, { [id]: 0 })
+    if (id === 133) {
+      const sibling = catchWild(chosen, 135)
+      const refill = catchWild(sibling, 135)
+      assert.deepEqual(refill.candies, { 133: 1 })
+      assert.equal(step(refill, { type: 'candy', uid, expectedCount: 1 }).box[uid].speciesId, 134)
+    }
+  }
+})
+
+test('a chain stops at a catalog fork and duplicate rules for one destination still permit automatic evolution', () => {
+  const oddish = catchWild(start(), 43)
+  const uid = oddish.party[1]
+  Object.assign(oddish.box[uid], { level: 21, friendship: 80 })
+  oddish.candies = { 43: 1 }
+  const gloom = step(oddish, { type: 'candy', uid, expectedCount: 1 })
+  assert.equal(gloom.box[uid].speciesId, 44)
+  assert.deepEqual(evolutionOptions(gloom, uid, catalog), [45, 182])
+  const duplicateRules = [
+    { ...catalog[0], evolvesTo: [{ to: 2, level: 5, friendship: 100 }, { to: 2, level: 5, friendship: 70 }] },
+    catalog[1],
+  ]
+  const started = start()
+  const done = transition(started, { type: 'done', id: 'test', outcome: 'success' }, duplicateRules, now, sequence())
+  assert.equal(done.box[done.buddy].speciesId, 2)
+  assert.equal(step(started, { type: 'done', id: 'test', outcome: 'success' }).box[started.buddy].speciesId, 1)
+})
+
+test('optional v1 candy balances require canonical root IDs and nonnegative safe integers', () => {
+  const s = start()
+  assert.ok(validateGame(s))
+  for (const candies of [{}, { 1: 0, 172: 12 }, { 774: Number.MAX_SAFE_INTEGER }]) {
+    assert.ok(validateGame({ ...s, candies }))
+  }
+  for (const candies of [null, undefined, [], '1', new Map(), { 172: '1' }, { 172: NaN }, { 172: Infinity },
+    { 172: -1 }, { 172: .5 }, { 172: Number.MAX_SAFE_INTEGER + 1 }, { '01': 1 }, { '1.0': 1 }, { '': 1 },
+    { 0: 1 }, { 1026: 1 }, { 25: 1 }, { 135: 1 }, { constructor: 1 }, JSON.parse('{"__proto__":1}')]) {
+    assert.equal(validateGame({ ...s, candies }), false)
+  }
+})

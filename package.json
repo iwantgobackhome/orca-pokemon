@@ -1,0 +1,22 @@
+{
+  "name": "personal-orca-pokemon",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=24" },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "test": "orca plugin test . --json",
+    "validate": "orca plugin validate . --json",
+    "check": "orca plugin check . --json",
+    "test:ui": "python tests/panel-ui.py",
+    "types": "orca plugin types . --json",
+    "typecheck": "npm run types && tsc -p .",
+    "verify": "npm run validate && npm run check && npm test",
+    "verify:all": "npm run typecheck && npm run verify && npm run test:ui",
+    "play": "node tui/main.mjs"
+  }
+}

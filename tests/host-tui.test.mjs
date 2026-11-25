@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { test } from 'node:test'
+
+async function playTui(t, steps, {setup = '', beforeAction = ''} = {}) {
+  // Only the CLI boundary is replaced in this child. A real reducer and snapshot
+  // answer the requests, and the normal readline entry consumes the test input.
+  const engine = pathToFileURL(resolve('src/engine/index.ts')).href
+  const host = pathToFileURL(resolve('src/host/catalog.ts')).href
+  const preload = `
+    import child from 'node:child_process'
+    import {syncBuiltinESMExports} from 'node:module'
+    import {promisify} from 'node:util'
+    import assert from 'node:assert/strict'
+    import {createGame,nextLevelExp,transition} from ${JSON.stringify(engine)}
+    import {addPokemon} from ${JSON.stringify(pathToFileURL(resolve('src/engine/progression.ts')).href)}
+    import {snapshot,readCatalog,dexPage} from ${JSON.stringify(host)}
+    import {gameSession} from ${JSON.stringify(pathToFileURL(resolve('src/host/game.ts')).href)}
+    import {pageQuery,playerAction} from ${JSON.stringify(pathToFileURL(resolve('src/host/requests.ts')).href)}
+    const rows=await readCatalog(), status={status:'local',lastSyncedAt:null,message:'로컬'}
+    let state=createGame(Date.now())
+    ${setup}
+    const session=gameSession({load:async()=>state, write:async next=>{state=next}},rows,()=>{},Date.now,()=>0)
+    child.execFile=function(){}
+    child.execFile[promisify.custom]=async (cli,args,opts)=>{
+      assert.deepEqual(args.slice(0,3), ['plugin','dev','request'])
+      assert.equal(args[5],'--json')
+      assert.equal(opts.windowsHide,true)
+      const payload=args[6]==='--data' ? JSON.parse(args[7]) : null
+      let result
+      if(args[4]==='game.get') result=snapshot(await session.get(),rows,status)
+      else if(args[4]==='game.action'){
+        ${beforeAction}
+        result=snapshot(await session.action(playerAction(payload)),rows,status)
+        if(payload.type==='starter') await session.action({type:'tool',name:'Read'},true)
+      } else if(args[4]==='dex.page') result=dexPage(state,rows,Date.now(),pageQuery(payload))
+      else throw Error('unexpected CLI operation')
+      return {stdout:JSON.stringify({ok:true,result:{result}})}
+    }
+    syncBuiltinESMExports()
+  `
+  const child = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(preload), 'tui/main.mjs'],
+    {stdio:['pipe','pipe','pipe'], windowsHide:true})
+  t.after(() => { if (child.exitCode === null) child.kill() })
+  let output = '', cursor = 0, error = ''
+  child.stderr.setEncoding('utf8').on('data', s => {error += s})
+  child.stdout.setEncoding('utf8').on('data', s => {
+    output += s
+    const step = steps[0]
+    if (!step) return
+    const index = output.indexOf(step[0], cursor)
+    if (index < 0) return
+    steps.shift()
+    cursor = index + step[0].length
+    child.stdin.write(step[1] + '\n')
+  })
+  const [code] = await once(child,'exit')
+  assert.equal(code,0,error)
+  assert.deepEqual(steps,[])
+  return output
+}
+
+test('interactive TUI masks unknown dex entries, identifies seen and caught species, and plays a wild encounter', {timeout:10000}, async t => {
+  const output = await playTui(t, [
+    ['0 종료','3'], ['엔터는 전체','피카츄'],
+    ['0 종료','1'], ['7 꼬부기','7'],
+    ['0 종료','3'], ['엔터는 전체','#0025'],
+    ['0 종료','3'], ['엔터는 전체','774'],
+    ['0 종료','3'], ['엔터는 전체','Bulba'],
+    ['0 종료','2'], ['엔터 돌아가기','1'], ['] ',''],
+    ['0 종료','3'], ['엔터는 전체','이상해'],
+    ['0 종료','0'],
+  ])
+  assert.match(output,/검색 결과가 없어요\./)
+  assert.match(output,/1 이상해씨 \/ 4 파이리 \/ 7 꼬부기/)
+  assert.match(output,/함께 모험을 시작해요! 꼬부기/)
+  assert.match(output,/야생 이상해씨 발견!/)
+  assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
+  assert.match(output,/774 \?\?\? · 미발견/)
+  assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21%/)
+  assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95%/)
+  assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
+  assert.match(output,/1 이상해씨 · 발견 ·/)
+  assert.match(output,/잡았어요! 이상해씨/)
+  assert.match(output,/1 이상해씨 · 잡음 ·/)
+})
+
+test('interactive TUI reports a stale spend, actual EXP and evolution, and lets a boxed member choose its branch', {timeout:10000}, async t => {
+  const chooseMember = (choice, uid) => [['0 종료','4'], ['엔터 돌아가기',choice], ['포켓몬 식별자',uid]]
+  const output = await playTui(t, [
+    ...chooseMember('4','p-1'),
+    ...chooseMember('4','p-3'),
+    ...chooseMember('3','p-3'), ['진화할 도감 번호 (291, 292)','292'],
+    ...chooseMember('4','p-4'),
+    ['0 종료','0'],
+  ], {
+    setup: `
+      const now=Date.now()
+      state=transition(state,{type:'starter',speciesId:4},rows,now,()=>0)
+      Object.assign(state.box[state.buddy], {level:15,exp:nextLevelExp(15)-1})
+      addPokemon(state,290,19,now)
+      Object.assign(state.box[state.party.pop()], {exp:nextLevelExp(19)-1,friendship:80})
+      addPokemon(state,26,50,now)
+      state.party.pop()
+      state.candies={4:2,290:1,172:1}
+    `,
+    beforeAction: `
+      if(payload.type==='candy' && payload.uid===state.buddy){
+        assert.deepEqual(payload,{type:'candy',uid:state.buddy,expectedCount:2})
+        await session.action(playerAction(payload)) // Another player spent this snapshot's candy first.
+      }
+    `,
+  })
+  assert.match(output,/p-1 · 도감 4번 · 레벨 15 · 동행 · 계열 사탕 2개 · 1개 사용 시 경험치 \+381/)
+  assert.match(output,/사탕 수량을 확인하고 다시 선택해 주세요\.[\s\S]*?p-1 · 레벨 16 · 경험치 380 · 남은 계열 사탕 1개/)
+  assert.match(output,/최근 소식 · [^\n]*파이리[^\n]*리자드/)
+  assert.match(output,/p-3 · 도감 290번 · 레벨 19 · 보관함 · 계열 사탕 1개 · 1개 사용 시 경험치 \+556/)
+  assert.match(output,/토중몬[^\n]*556/)
+  assert.match(output,/p-3 · 레벨 20 · 경험치 555 · 남은 계열 사탕 0개/)
+  assert.match(output,/p-3 · 도감 290번 · 레벨 20/)
+  assert.match(output,/진화했어요! 껍질몬/)
+  assert.match(output,/p-3 · 도감 292번 · 레벨 20/)
+  assert.match(output,/최고 레벨이라 사탕을 사용할 수 없어요/)
+  assert.doesNotMatch(output,/피츄/)
+})

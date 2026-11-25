@@ -1,0 +1,24 @@
+{
+  "manifestVersion": 2,
+  "id": "pokemon",
+  "name": "포켓몬 도감",
+  "version": "0.1.0",
+  "description": "Orca에서 일하며 만나는 포켓몬을 기록하는 개인용 도감입니다.",
+  "engines": { "orca": ">=1.4.274" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "pokedex", "title": "포켓몬 도감", "icon": "book", "entry": "panel/index.html", "ui": "html" }],
+    "statusBarItems": [{ "id": "buddy", "icon": "star", "text": "포켓몬 도감", "tooltip": "오른쪽 사이드바에서 포켓몬 도감을 여세요." }],
+    "events": [{ "on": "agent.status.changed" }, { "on": "workspace.created" }],
+    "hooks": [{ "event": "agent.tool.after" }]
+  },
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "secrets:own" },
+    { "kind": "history:read" },
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" }
+  ]
+}

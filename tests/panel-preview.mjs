@@ -1,0 +1,179 @@
+// Local visual fixture. Run with Node 24; the printed loopback URL is test-only.
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { randomUUID } from 'node:crypto'
+import { createGame, eligibleEncounterOdds, transition, validateGame } from '../src/engine/index.ts'
+import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
+import { dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { gameSession } from '../src/host/game.ts'
+import { pageQuery, playerAction } from '../src/host/requests.ts'
+
+const root = new URL('../', import.meta.url)
+const catalog = await readCatalog()
+const local = {status:'local',message:'이 PC에 저장하고 있습니다.',lastSyncedAt:null}
+function fixture(scene) {
+  const now = Date.now()
+  let state = createGame(now)
+  if (scene !== 'starter') {
+    state = transition(state,{type:'starter',speciesId:1},catalog,now,()=>0.1)
+    state.box[state.buddy].level=15
+    for (const id of [25,133,7]) addPokemon(state,id,8,now)
+    state.party = state.party.slice(0,2)
+    state.items={ball:12,greatBall:3}
+    state.counters.tools=527
+    state.counters.successes=32
+    state.recentTools=['read','shell','read','write','web']
+    state.eggs[0].tokens=84500
+    state.lastResult=null
+  }
+  if (['wild','miss','flee'].includes(scene)) {
+    state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000}
+    state.dex[774]='seen'
+    state.cooldownUntil=now+120000
+  }
+  if (scene==='wild') {
+    state.box[state.buddy].exp=nextLevelExp(15)-1
+    const eevee=Object.values(state.box).find(p=>p.speciesId===133)
+    Object.assign(eevee,{level:19,exp:nextLevelExp(19)-1,friendship:80})
+  }
+  if (scene==='branch') {
+    addPokemon(state,79,36,now)
+    const slowpoke=Object.values(state.box).find(p=>p.speciesId===79)
+    slowpoke.exp=nextLevelExp(36)-1
+  }
+  if (scene==='candy') {
+    const pikachu=Object.values(state.box).find(p=>p.speciesId===25)
+    Object.assign(pikachu,{level:19,exp:nextLevelExp(19)-1,friendship:80})
+    addPokemon(state,26,MAX_LEVEL,now)
+    state.party=state.party.filter(uid=>uid!==pikachu.uid)
+  }
+  if (scene==='locked') state.counters.tools=320
+  if (scene==='companions') {
+    for (const id of [2,3,4,5,6,8,9]) addPokemon(state,id,16,now)
+  }
+  const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
+    conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
+  if (!validateGame(state)) throw new Error('Invalid panel fixture')
+  const model={state,sync,scene,throws:0,clockOffset:0,rolls:[]}
+  // Use an in-memory save and the host's real action queue
+  // so a rejected replay returns feedback without replacing durable progress.
+  const save={
+    load:async()=>model.state,
+    write:async next=>{model.state=next},
+    seed:async next=>{model.state=next},
+  }
+  model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
+  return model
+}
+function bridge(session) {
+  // Exposes the exact *frame* facade, including an explicit second click for external opens.
+  return `<script>
+    (() => {
+      const listeners=new Map();
+      window.orca={
+        plugin:{
+          on(name,callback) {listeners.set(name,callback); return {dispose:()=>listeners.delete(name)}},
+          async request(name,input) {
+            const response=await fetch('/fixture/'+${JSON.stringify(session)},{
+              method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,input})});
+            if (!response.ok) throw new Error('Fixture request failed');
+            const result=await response.json();
+            if (['game.action','fixture.tool','fixture.done','fixture.restore','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
+            return result;
+          }},
+        shell:{openExternal:async () => {
+          document.body.dataset.openedByGesture=String(navigator.userActivation.isActive);
+          return {opened:true};
+        }}
+      };
+    })();
+  </script>`
+}
+async function run(model,name,input) {
+  // Each scripted duplicate encounter takes place after the real cooldown.
+  if (model.scene==='candy' && name==='fixture.tool')
+    model.clockOffset=Math.max(model.clockOffset,model.state.cooldownUntil-Date.now())
+  const now=Date.now()+model.clockOffset
+  let state
+  switch (name) {
+    case 'fixture.restore':
+      if (model.scene!=='discovery') throw new Error('This scene does not simulate a restore')
+      model.state=fixture('discovery').state
+      await model.session.reload()
+      break
+    case 'fixture.tool': {
+      if (!['discovery','candy'].includes(model.scene)) throw new Error('This scene does not simulate tool calls')
+      const target=model.scene==='discovery' ? 774 : 25
+      // Pick the middle of the species interval; let the engine handle the encounter.
+      const weights=eligibleEncounterOdds(model.state,catalog,now)
+      const sum=Object.values(weights).reduce((a,b)=>a+b,0)
+      const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
+      model.rolls=[0,(before+weights[target]/2)/sum,0]
+      state=await model.session.action({type:'tool',name:'read'},true)
+      break
+    }
+    case 'fixture.done':
+      if (!['wild','branch'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
+      break
+    case 'game.action': {
+      const action=playerAction(input)
+      const miss=model.scene==='miss' || (model.scene==='discovery' && action.type==='throw' && model.throws++===0)
+      model.rolls=miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
+      state=await model.session.action(action)
+      break
+    }
+    case 'game.get': state=await model.session.get(); break
+    case 'dex.page': return dexPage(model.state,catalog,now,pageQuery(input))
+    case 'dex.sprite': return sprite(input.speciesId)
+    case 'sync.status': return model.sync
+    case 'sync.connect':
+      model.sync={status:'connecting',message:'Google에서 인증을 기다리고 있어요.',lastSyncedAt:null}
+      return {url:'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'}
+    case 'sync.resolve':
+      if (input.token!==model.sync.conflict?.token) throw new Error('Stale choice')
+      model.sync={status:'synced',message:'선택한 기록을 저장했습니다.',lastSyncedAt:now}
+      return model.sync
+    case 'sync.now': return model.sync
+    case 'sync.disconnect': model.sync={...local}; return model.sync
+    default: throw new Error('Unregistered fixture handler')
+  }
+  return snapshot(state ?? model.state,catalog,model.sync,input?.timing ?? 1)
+}
+export async function startPanelPreview(port = 0) {
+  const models=new Map()
+  const server=createServer(async (req,res)=>{
+    const url=new URL(req.url,'http://127.0.0.1')
+    try {
+      if (req.method==='GET' && url.pathname==='/panel/index.html') {
+        const session=randomUUID()
+        models.set(session,fixture(url.searchParams.get('scene') ?? 'wild'))
+        const html=await readFile(new URL('panel/index.html',root),'utf8')
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8',
+          'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"})
+        res.end(html.replace('<script src="./panel.js"',bridge(session)+'<script src="./panel.js"'))
+        return
+      }
+      if (req.method==='POST' && url.pathname.startsWith('/fixture/')) {
+        const model=models.get(url.pathname.slice('/fixture/'.length))
+        if (!model) throw new Error('Unknown fixture')
+        let body=''
+        for await (const part of req) { body+=part; if (body.length>4000) throw new Error('Oversized request') }
+        const {name,input}=JSON.parse(body)
+        const output=await run(model,name,input)
+        res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(output)); return
+      }
+      const file=url.pathname.slice(1)
+      if (!/^(panel\/panel\.(css|js)|sprites\/dex\/\d{1,4}\.png)$/.test(file)) { res.writeHead(404); res.end(); return }
+      const type=file.endsWith('png') ? 'image/png' : file.endsWith('css') ? 'text/css' : 'text/javascript'
+      res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
+    } catch { if (!res.headersSent) res.writeHead(400); res.end() }
+  })
+  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve))
+  return server
+}
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const server=await startPanelPreview(Number(process.argv[2] ?? 0))
+  console.log('http://127.0.0.1:'+server.address().port+'/panel/index.html?scene=wild')
+}
