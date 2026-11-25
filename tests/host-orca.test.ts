@@ -104,6 +104,39 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.deepEqual(worker.refusals,[])
 })
 
+for (const outcome of ['caught', 'fled', 'expired'] as const) {
+  test(`mounted worker restores the buddy status bar after an encounter ends (${outcome})`, async t => {
+    const random = t.mock.method(Math, 'random', () => 0)
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2025, 0, 1) })
+    const host = mockHost({ results: { 'agent.listSessions': { sessions: [], truncated: false } } })
+    const worker = await mountWorker(main, { host })
+    t.after(() => worker.deactivate())
+    const latestBar = () => host.callsOf('statusBar.update').at(-1)
+    const buddyBar = { id: 'buddy', icon: 'star', tone: 'neutral', text: '꼬부기 레벨 5' }
+    const encounterBar = { id: 'buddy', icon: 'zap', tone: 'warning', text: '야생 발견! · 이상해씨' }
+
+    await worker.request('game.action', { type: 'starter', speciesId: 7 })
+    assert.partialDeepStrictEqual(latestBar(), buddyBar)
+    await worker.hooks.fire('agent.tool.after', { agent: 'claude', tool: 'Read', workspaceId: null, input: {} })
+    assert.partialDeepStrictEqual(latestBar(), encounterBar)
+    const { state: { encounter } } = await worker.request('game.get')
+
+    if (outcome === 'expired') {
+      t.mock.timers.tick(encounter.expiresAt - Date.now())
+      // Observe the timer's update before a panel read can itself expire the encounter.
+      await t.waitFor(() => assert.partialDeepStrictEqual(latestBar(), buddyBar))
+    } else {
+      if (outcome === 'fled') random.mock.mockImplementationOnce(() => 0.99)
+      await worker.request('game.action', { type: 'throw', encounterId: encounter.id, ball: 'ball', timing: 1 })
+      assert.partialDeepStrictEqual(latestBar(), buddyBar)
+    }
+    const { state } = await worker.request('game.get')
+    assert.equal(state.lastResult.kind, outcome)
+    assert.equal(state.encounter, null)
+    assert.deepEqual(worker.refusals, [])
+  })
+}
+
 test('restart on corrupt storage refuses gameplay without replacing the user save', async t => {
   const host = mockHost({storage:{'pokemon.save.v1':'corrupt'}})
   const worker = await mountWorker(main,{host})

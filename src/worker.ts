@@ -77,12 +77,16 @@ export default async function activate(orca: OrcaWorkerApi) {
   function published(game: GameState, event?: GameEvent, _previous?: GameState, evolved = false) {
     if (closed) return
     const buddy = game.buddy ? game.box[game.buddy] : undefined
-    const label = game.encounter ? '야생 ' + catalog[game.encounter.speciesId - 1].name + ' 발견!'
+    const label = game.encounter ? '야생 발견! · ' + catalog[game.encounter.speciesId - 1].name
       : buddy ? catalog[buddy.speciesId - 1].name + ' 레벨 ' + buddy.level : '첫 포켓몬을 선택하세요'
     if (barText !== label) {
       barText = label
-      background(orca.host.call('statusBar.update', {id: 'buddy', text: label,
-        tone: game.encounter ? 'accent' : 'neutral', tooltip: '오른쪽 사이드바에서 포켓몬 도감을 여세요.'}))
+      background(orca.host.call('statusBar.update', {
+        id: 'buddy', text: label,
+        icon: game.encounter ? 'zap' : 'star',
+        tone: game.encounter ? 'warning' : 'neutral',
+        tooltip: '오른쪽 사이드바에서 포켓몬 도감을 여세요.',
+      }))
     }
     scheduleBoundary(game)
     if (event) {
