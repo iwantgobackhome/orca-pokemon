@@ -18,6 +18,7 @@ const species = new Map();
 const pendingSpecies = new Map();
 const spriteFallbacks = new Map();
 let game = null, sync = null, page = 'home', ball = 'ball', wildId = null;
+let buddyArtwork = null;
 let snapshotSeq = 0, dexSeq = 0, detailSeq = 0, pendingAction = false, pendingSync = false;
 let dexOffset = 0, boxOffset = 0, searchTimer = 0, refreshTimer = 0, dueTimer = 0;
 let authUrl = '', modal = null, returnTo = null, ringStart = 0, animation = 0, lastTiming = 1;
@@ -127,12 +128,17 @@ function renderStatus() {
   $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
 }
 
-function memberRow(uid) {
+function buddyArt(id) {
+  return '<span id="buddy-art" role="img" aria-label="'+escapeHtml(sName(id))+'의 대기 모습">'+art(id)+'</span>';
+}
+
+function memberRow(uid, showIdle = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
   const ready=evolutionOptions[uid]?.length && species.has(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + '>' +
-    art(member.speciesId) + '<span class="member-info"><strong>' + escapeHtml(sName(member.speciesId)) + '</strong>' +
+    (showIdle ? '<span class="buddy-thumb">'+buddyArt(member.speciesId)+'</span>' : art(member.speciesId)) +
+    '<span class="member-info"><strong>' + escapeHtml(sName(member.speciesId)) + '</strong>' +
     (uid===state.buddy ? badge('동행') : '') + '<span class="minor">레벨 ' + member.level + ' · 친밀도 ' + member.friendship +
     (ready ? hasEvolutionChoice(member.speciesId) ? ' · 진화 선택 가능' : ' · 성장 시 자동 진화' : '') + '</span></span><span class="arrow" aria-hidden="true">›</span></button>';
 }
@@ -171,13 +177,49 @@ function catchView() {
     '>볼 던지기 <span id="live-timing"></span></button></div>';
 }
 
+function currentBuddyId({state,buddySpecies}) {
+  const id=buddySpecies?.id;
+  return state.box[state.buddy]?.speciesId===id && state.dex[id]==='caught' ? id : null;
+}
+
+async function loadBuddySheet(id) {
+  // The native panel only accepts data: images. The worker reads the idle row of
+  // this buddy's local atlas, sized for the panel and retaining all eight columns.
+  const {url}=await request('buddy.sprite',{speciesId:id});
+  if (!url?.startsWith('data:image/webp;base64,')) return null;
+  const sheet=new Image();
+  sheet.className='buddy-idle';
+  sheet.alt='';
+  sheet.draggable=false;
+  sheet.src=url;
+  await sheet.decode();
+  return sheet.naturalWidth*208===sheet.naturalHeight*192*8 ? sheet : null;
+}
+
+async function showBuddySheet(id) {
+  const slot=$('buddy-art');
+  if (!slot) return;
+  if (buddyArtwork?.id!==id) buddyArtwork={id,sheet:loadBuddySheet(id).catch(()=>null)};
+  const sheet=await buddyArtwork.sheet;
+  if (sheet && slot.isConnected && buddyArtwork?.id===id && slot.firstElementChild!==sheet) {
+    // Live tool events can replace the hero more often than its first frame advances.
+    const now=performance.now();
+    buddyArtwork.started??=now;
+    sheet.style.animationDelay=(buddyArtwork.started-now)+'ms';
+    slot.replaceChildren(sheet);
+  }
+}
+
 function homeView() {
   const { state, buddySpecies:buddy } = game;
   if (!state.buddy) { replace('home',starterView()); return; }
   const member = state.box[state.buddy];
   const active = !!state.encounter;
+  const id=currentBuddyId(game);
+  if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
   const mainHero = active ? catchView() : hero(kicker('동행 포켓몬')+'<span class="number">'+numberTag(buddy.id)+'</span>',
-    buddy.name,tagList(buddy.types)+'<p class="subline">레벨 '+member.level+' · 친밀도 '+member.friendship+'</p>',art(buddy.id,'hero-art'));
+    buddy.name,tagList(buddy.types)+'<p class="subline">레벨 '+member.level+' · 친밀도 '+member.friendship+'</p>',
+    buddyArt(id));
   const result = state.lastResult;
   const outcome = result ? '<div class="outcome" role="status"><strong>'+escapeHtml(result.message)+'</strong>' +
     (Number.isFinite(result.chance) ? '<p class="minor">'+escapeHtml(ballNames[result.ball])+' · 타이밍 '+result.timing.toFixed(2)+'배 · 적용 확률 '+percent(result.chance)+'</p>' : '') + '</div>' : '';
@@ -193,7 +235,9 @@ function homeView() {
     '</p></div></div><div class="block">'+titleRow('내 가방')+'<div class="card row-between">'+
     Object.entries(ballNames).map(([key,label]) => '<span class="ball-name"><i class="pokeball '+key+'" aria-hidden="true"></i>'+label+' <strong>'+num(state.items[key])+'</strong></span>').join('') + '</div></div>';
   replace('home','<div class="home-layout"><div>'+mainHero+outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
-    '<div class="member-list">'+state.party.map(memberRow).join('')+'</div></div></div><div class="home-side">'+side+'</div></div>');
+    '<div class="member-list">'+state.party.map(uid=>memberRow(uid,active && uid===state.buddy && id!==null)).join('')+
+    '</div></div></div><div class="home-side">'+side+'</div></div>');
+  if (id!==null) void showBuddySheet(id);
 }
 
 function partyView() {
@@ -205,7 +249,7 @@ function partyView() {
   if (missing.length) Promise.all([...new Set(missing)].map(loadSpecies)).then(rows => {
     if (page==='party' && rows.every(Boolean)) partyView();
   }).catch(() => showNotice('일부 포켓몬 정보를 불러오지 못했어요. 다시 열어 주세요.'));
-  const members = (uids,empty) => uids.length ? '<div class="member-list">'+uids.map(memberRow).join('')+'</div>' : '<p class="empty">'+empty+'</p>';
+  const members = (uids,empty) => uids.length ? '<div class="member-list">'+uids.map(uid=>memberRow(uid)).join('')+'</div>' : '<p class="empty">'+empty+'</p>';
   const eggs = state.eggs.map((egg,index) => '<div class="egg"><div class="row-between"><strong>포켓몬 알 '+(index+1)+'</strong><span class="minor">'+
     num(egg.tokens)+' / 200,000 토큰</span></div><progress value="'+Number(egg.tokens)+'" max="200000" aria-label="알 '+(index+1)+' 부화 진행"></progress></div>').join('');
   replace('party','<div class="section-head"><h2>내 포켓몬</h2>'+countTag('총 '+num(Object.keys(state.box).length)+'마리')+
@@ -286,13 +330,18 @@ function showModal(title,html,info) {
   guide.hidden=id===null;
   if (!$('detail').open || guide.dataset.species!==String(id)) guide.open=false;
   guide.dataset.species=String(id);
-  if (id!==null) {
-    $('companion-folder').textContent='pets/'+id+'.codex-pet';
-    $('companion-build').hidden=id<=9;
-    $('companion-command').textContent=id>9 ? 'py -X utf8 scripts/build-buddy.py --species '+id : '';
-  }
+  const path=id===null ? '' : 'pets/'+id+'.codex-pet/pet.json';
+  if (manifestField.value!==path) manifestField.value=path;
   if (!$('detail').open) $('detail').showModal();
 }
+const manifestField=$('companion-manifest');
+manifestField.addEventListener('focus',()=>manifestField.select());
+manifestField.addEventListener('mousedown',event=>{
+  if (event.button!==0) return;
+  event.preventDefault();
+  manifestField.focus();
+  manifestField.select();
+});
 function closeModal() {
   detailSeq++; modal=null;
   if ($('detail').open) $('detail').close();
@@ -348,7 +397,7 @@ function memberDialog(uid) {
   showModal(sName(member.speciesId),'<div class="portrait">'+art(member.speciesId)+'<div><span class="number">'+numberTag(member.speciesId)+
     '</span>'+tagList(species.get(member.speciesId)?.types)+'<p class="minor">'+(buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함')+
     (member.form ? ' · '+escapeHtml(member.form) : '')+'</p></div></div>'+facts([['레벨',member.level],['경험치',num(member.exp)],['친밀도',member.friendship+' / 255']])+
-    candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? member.speciesId : null});
+    candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
 }
 function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
@@ -402,6 +451,10 @@ function setSnapshot(result, fromAction = false) {
       $('dialog-title').textContent='???';
       replace('dialog-content','<p>도감 정보를 불러오는 중…</p>');
     }
+  }
+  if (buddyArtwork && buddyArtwork.id!==currentBuddyId(result)) {
+    buddyArtwork=null;
+    if ($('buddy-art')) replace('home','');
   }
   game=result; sync=result.sync;
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);

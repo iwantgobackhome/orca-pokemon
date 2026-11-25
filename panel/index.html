@@ -71,16 +71,14 @@
     <div id="dialog-content"></div>
     <details id="companion-guide" class="explainer" hidden>
       <summary>Orca 동행 펫으로 가져오는 방법</summary>
-      <div id="companion-build" hidden>
-        <p>먼저 WebP를 지원하는 Python용 Pillow를 준비하고, 프로젝트 폴더에서 이 명령으로 펫을 만드세요.</p>
-        <code id="companion-command"></code>
-        <p>생성 도구의 자세한 사용법은 프로젝트의 <code>docs/companion.md</code>에 있어요.</p>
-      </div>
       <ol>
         <li>Orca 상태 표시줄의 <strong>애완동물 메뉴</strong>를 여세요. 메뉴가 안 보이면 <strong>설정 → 실험적 → 애완 동물</strong>을 켜세요.</li>
         <li><strong>애완동물 선택 → .codex-pet 번들 가져오기…</strong>를 누르세요.</li>
-        <li>프로젝트의 <code id="companion-folder"></code> 폴더를 고르세요. 파일을 고르는 창에서는 그 안의 <code>pet.json</code>을 선택하세요.</li>
+        <li>프로젝트 폴더에서 아래 파일을 선택하세요.</li>
       </ol>
+      <label for="companion-manifest">가져올 파일 경로</label>
+      <input id="companion-manifest" type="text" readonly spellcheck="false" dir="ltr">
+      <p>동행이 바뀌거나 진화하면 새 동행의 파일을 가져오세요. 이미 가져온 펫은 <strong>애완동물 선택</strong>에서 고르세요.</p>
     </details>
   </dialog>
 </body>

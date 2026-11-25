@@ -98,7 +98,21 @@ main {padding-top:16px}
 .hero .number {display:block;margin-top:5px;color:var(--secondary)}
 .hero .subline {color:var(--secondary)}
 .art {display:block;object-fit:contain;flex:none;width:52px;height:52px}
-.hero-art {width:clamp(74px,30vw,142px);height:clamp(96px,34vw,148px);filter:drop-shadow(0 5px 2px #11182724)}
+#buddy-art {position:relative;display:block;flex:none;width:96px;aspect-ratio:192/208;overflow:hidden}
+#buddy-art .art {width:100%;height:100%}
+.buddy-idle {position:absolute;top:0;left:0;width:800%;height:100%;image-rendering:pixelated}
+/* Native idle holds (ms): 1680, 660, 660, 840, 840, 1920. Each cell is 1/8 of the strip. */
+@keyframes buddy-idle {
+  0% {transform:translateX(0)}
+  25.4545% {transform:translateX(-12.5%)}
+  35.4545% {transform:translateX(-25%)}
+  45.4545% {transform:translateX(-37.5%)}
+  58.1818% {transform:translateX(-50%)}
+  70.9091%,100% {transform:translateX(-62.5%)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .buddy-idle {animation:buddy-idle 6.6s step-end infinite}
+}
 .hero .tags {margin-top:8px}
 .wild {border-inline-start:3px solid var(--brand);padding-inline-start:15px}
 .wild:after,.wild .kicker i {background:var(--brand)}
@@ -137,6 +151,8 @@ main {padding-top:16px}
 .member-info,.dex-info {flex:1;min-width:0}
 .member .art,.sprite-tile {background:var(--faint);border-radius:7px;flex:none}
 .member .art,.dex-item .sprite-tile,.dex-item .art {width:43px;height:43px}
+.buddy-thumb {flex:none;display:grid;place-items:center;overflow:hidden;width:43px;height:43px;border-radius:7px;background:var(--faint)}
+.buddy-thumb #buddy-art {width:40px}
 .sprite-tile {display:grid;place-items:center}
 .art.silhouette {filter:var(--silhouette-filter)}
 .discovery {font-weight:700;color:var(--secondary)}
@@ -160,8 +176,8 @@ main {padding-top:16px}
 .explainer p,.explainer ol {margin-top:8px}
 .explainer ol {padding-left:20px}
 #companion-guide li+li {margin-top:6px}
-#companion-guide code {user-select:text;overflow-wrap:anywhere;font-size:.86rem}
-#companion-command {display:block;margin-top:6px;padding:7px 8px;background:var(--faint);border-radius:5px}
+#companion-guide label {display:block;margin:8px 0 4px;font-size:.86rem;font-weight:700}
+#companion-manifest {width:100%;padding:5px 8px;font: .86rem ui-monospace,Consolas,monospace;background:var(--faint)}
 .pager {justify-content:space-between;margin-top:10px;font-size:.85rem}
 .pager button {min-height:32px;font-size:.84rem}
 .egg {padding:9px 0}
@@ -189,6 +205,7 @@ body:has(#detail[open]) #notice {visibility:hidden}
 .data-grid dt {color:var(--secondary)} .data-grid dd {font-weight:700;text-align:right}
 .divider {border:0;border-top:1px solid var(--line);margin:12px 0}
 @media(min-width:560px) {
+  #buddy-art {width:144px}
   .mast {min-height:65px}
   .home-layout {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(225px,.85fr);gap:16px;align-items:start}
   .home-side>.block:first-child {margin-top:0}

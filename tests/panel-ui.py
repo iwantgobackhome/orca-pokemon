@@ -1,6 +1,7 @@
 """Run with Python Playwright, Pillow, and local Chrome. Set PANEL_SHOTS to save screenshots."""
 import os
 import json
+from base64 import b64decode
 from io import BytesIO
 from pathlib import Path
 import re
@@ -158,20 +159,76 @@ def check_candy(page, base):
     page.keyboard.press("Escape")
 
 
+def expect_buddy_art(page, number, name):
+    stage = page.get_by_role("img", name=name + "의 대기 모습", exact=True)
+    sheet = stage.locator(".buddy-idle")
+    expect(sheet).to_be_visible()
+    expect(sheet).to_have_attribute("src", re.compile(r"^data:image/webp;base64,"))
+    assert sheet.evaluate("img => getComputedStyle(img).imageRendering") == "pixelated"
+    expected = (ROOT / f"pets/panel-idle/{number}.webp").read_bytes()
+    assert b64decode(sheet.get_attribute("src").split(",")[1]) == expected
+    return stage, sheet
+
+
+def check_idle_frames(page):
+    stage, sheet = expect_buddy_art(page, 1, "이상해씨")
+    bounds = stage.bounding_box()
+    assert (bounds["width"], bounds["height"]) == (96, 104)
+    with Image.open(ROOT / "pets/1.codex-pet/spritesheet.webp") as atlas:
+        strip = atlas.crop((0, 0, 1536, 208)).resize((768, 104), Image.Resampling.NEAREST).convert("RGBA")
+
+    def check_frame(index):
+        assert stage.bounding_box() == bounds
+        bitmap = Image.open(BytesIO(stage.screenshot())).convert("RGB")
+        expected = strip.crop((index*96, 0, (index+1)*96, 104))
+        interior = expected.getchannel("A").filter(ImageFilter.MinFilter(3))
+        colors = [(expected.getpixel((x,y)), bitmap.getpixel((x,y))) for y in range(104)
+                  for x in range(96) if interior.getpixel((x,y)) == 255]
+        assert len(colors) > 100
+        assert sum(all(abs(a-b) <= 2 for a,b in zip(src,actual)) for src,actual in colors) >= .99*len(colors)
+
+    # Seek through every native hold, including the first frame of the next cycle.
+    captures = []
+    for index, moment in enumerate([1, 1681, 2341, 3001, 3841, 4681, 6601]):
+        sheet.evaluate("""(img, ms) => {
+          const anim=img.getAnimations()[0]; anim.pause(); anim.currentTime=ms;
+        }""", moment)
+        check_frame(index % 6)
+        if SHOTS and index < 6:
+            captures.append(Image.open(BytesIO(page.locator("#home .hero").screenshot())).convert("RGB"))
+    if captures:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        captures[0].save(SHOTS / "companion-exploration-idle.webp", save_all=True,
+                         append_images=captures[1:], duration=[1680,660,660,840,840,1920], loop=0, lossless=True)
+    page.emulate_media(reduced_motion="reduce")
+    assert sheet.evaluate("img => img.getAnimations().length") == 0
+    for theme in ("light", "dark"):
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+        check_frame(0)
+        check_width(page)
+        screenshot(page, f"companion-idle-{theme}-320")
+    page.evaluate("document.documentElement.classList.remove('dark')")
+    page.emulate_media(reduced_motion="no-preference")
+
+
 def check_companion_guides(page, base):
-    page.goto(base + "?scene=companions")
-    page.get_by_role("navigation").get_by_role("button", name="파티", exact=True).click()
+    page.goto(base + "?scene=companions&images=data")
+    tabs = page.get_by_role("navigation")
+    check_idle_frames(page)
+    tabs.get_by_role("button", name="파티", exact=True).click()
     dialog = page.get_by_role("dialog")
     guide = dialog.locator("#companion-guide")
     summary = guide.locator("summary")
     catalog = json.loads((ROOT / "data/pokedex.json").read_text(encoding="utf-8"))
 
-    for number in [*range(1, 10), 133]:
+    path = guide.locator("#companion-manifest")
+    for number in [*range(1, 10), 133, 1025]:
         name = catalog[number - 1]["name"]
         member = page.locator("#party .member").filter(has=page.get_by_text(name, exact=True))
         member.click()
         if number != 1:
             expect(guide).to_be_hidden()
+            expect(path).to_have_value("")
             dialog.get_by_role("button", name="동행으로 선택").click()
             expect(member).to_contain_text("동행")
             member.click()
@@ -182,27 +239,91 @@ def check_companion_guides(page, base):
         expect(summary).to_be_focused()
         expect(guide).to_have_js_property("open", True)
         expect(guide).to_contain_text("애완동물 선택 → .codex-pet 번들 가져오기")
-        expect(guide).to_contain_text("pet.json")
-        relative = guide.locator("#companion-folder").inner_text()
-        assert relative == f"pets/{number}.codex-pet"
-        if number <= 9:
-            expect(guide.locator("#companion-build")).to_be_hidden()
-            bundle = ROOT / relative
-            assert sorted(item.name for item in bundle.iterdir()) == ["pet.json", "spritesheet.webp"]
-            manifest = json.loads((bundle / "pet.json").read_text(encoding="utf-8"))
-            assert manifest["displayName"] == name and (bundle / manifest["spritesheetPath"]).is_file()
-        else:
-            expect(guide.locator("#companion-command")).to_have_text(f"py -X utf8 scripts/build-buddy.py --species {number}")
-            assert (ROOT / "scripts/build-buddy.py").is_file()
-            docs = guide.get_by_text("docs/companion.md", exact=True).inner_text()
-            assert (ROOT / docs).is_file()
+        expect(guide).not_to_contain_text(re.compile(r"Python|Pillow|build-buddy"))
+        relative = f"pets/{number}.codex-pet/pet.json"
+        expect(path).to_have_accessible_name("가져올 파일 경로")
+        expect(path).to_have_value(relative)
+        page.keyboard.press("Tab")
+        expect(path).to_be_focused()
+        path.click()
+        assert path.evaluate("input => input.value.slice(input.selectionStart,input.selectionEnd)") == relative
+        manifest = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+        assert manifest["displayName"] == name and ((ROOT / relative).parent / manifest["spritesheetPath"]).is_file()
         assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
-        if number in (4,133):
+        if number in (4,1025):
+            dialog.evaluate("node => node.scrollTop=node.scrollHeight")
             screenshot(page, f"companion-{number}-320")
+        summary.focus()
         page.keyboard.press("Space")
         expect(guide).to_have_js_property("open", False)
         page.keyboard.press("Escape")
         expect(member).to_be_focused()
+        if number in (4, 133, 1025):
+            tabs.get_by_role("button", name="탐험").click()
+            expect_buddy_art(page, number, name)
+            if number == 1025:
+                page.reload()
+                expect(page.locator(".hero-title")).to_have_text(name)
+                expect_buddy_art(page, number, name)
+                screenshot(page, "companion-1025-reload-320")
+            tabs.get_by_role("button", name="파티").click()
+
+
+def check_buddy_updates(page, base):
+    page.goto(base + "?scene=companions")
+    expect_buddy_art(page, 1, "이상해씨")
+    # A delayed strip from an earlier buddy must never land on the new hero.
+    page.evaluate("""() => {
+      const request=window.orca.plugin.request;
+      window.stripReads=[];
+      window.orca.plugin.request=async (name,input) => {
+        const result=await request(name,input);
+        if (name==='buddy.sprite') {
+          window.stripReads.push(input.speciesId);
+          if (input.speciesId===4) await new Promise(resolve => {
+            window.releaseStrip=resolve;
+            document.body.dataset.heldStrip='4';
+          });
+        }
+        return result;
+      };
+      window.switchBuddy=async id => {
+        const {state}=await request('game.get');
+        const {uid}=Object.values(state.box).find(member => member.speciesId===id);
+        await request('game.action',{type:'buddy',uid});
+      };
+    }""")
+    page.evaluate("window.switchBuddy(4)")
+    expect(page.locator("body")).to_have_attribute("data-held-strip", "4")
+    expect(page.locator("#buddy-art .art")).to_have_attribute("data-sprite", "4")
+    page.evaluate("window.switchBuddy(1025)")
+    expect_buddy_art(page, 1025, "복숭악동")
+    page.evaluate("window.releaseStrip()")
+    page.emulate_media(reduced_motion="reduce")
+    for tab in ("파티", "탐험"):
+        page.get_by_role("navigation").get_by_role("button", name=tab).click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "game.get"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect_buddy_art(page, 1025, "복숭악동")
+    assert page.evaluate("window.stripReads") == [4, 1025]
+    page.emulate_media(reduced_motion="no-preference")
+
+    # A missing strip or a WebP that fails decoding must leave the normal species image in place.
+    for url in (None, "data:image/webp;base64,YmFk"):
+        def simulate_failure(route):
+            if route.request.post_data_json["name"] == "buddy.sprite":
+                route.fulfill(json={"url": url})
+            else:
+                route.continue_()
+
+        page.route("**/fixture/*", simulate_failure)
+        with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "buddy.sprite"):
+            page.reload()
+        stage = page.get_by_role("img", name="복숭악동의 대기 모습")
+        expect(stage.locator(".art")).to_have_attribute("data-sprite", "1025")
+        expect(stage.locator(".buddy-idle")).to_have_count(0)
+        check_width(page)
+        page.unroute("**/fixture/*", simulate_failure)
 
 
 def check_silhouette(image, dark):
@@ -289,7 +410,7 @@ def check_discovery(page, base):
     for status in ["발견", "잡음"]:
         tabs.get_by_role("button", name="탐험").click()
         expect(page.locator(".hero-title")).to_have_text("메테노")
-        assert page.locator(".ring-stage img").evaluate("img => getComputedStyle(img).filter") == "none"
+        expect(page.locator(".ring-stage img")).to_have_css("filter", "none")
         page.get_by_role("button", name="볼 던지기").click()
         expect(page.locator(".outcome")).to_contain_text("다시 던질 수 있어요" if status=="발견" else "잡았어요")
         tabs.get_by_role("button", name="도감").click()
@@ -353,8 +474,17 @@ def run(page, base):
     click("함께 시작")
     expect(page.locator(".hero-title")).to_have_text("파이리")
 
+    idle_reads = []
+    def count_strips(req):
+        if req.method == "POST" and req.post_data_json["name"] == "buddy.sprite":
+            idle_reads.append(req.post_data_json["input"]["speciesId"])
+    page.on("request", count_strips)
     visit("wild")
     expect(page.locator(".hero-title")).to_have_text("메테노")
+    expect(page.locator(".ring-stage img")).to_have_attribute("data-sprite", "774")
+    expect_buddy_art(page, 1, "이상해씨")
+    expect(page.locator("#home .member .buddy-idle")).to_have_count(1)
+    expect(page.locator(".ring-stage .buddy-idle")).to_have_count(0)
     expect(page.locator("#wild-countdown")).to_contain_text("남음")
     expect(page.locator(".ball-option").first).to_contain_text("기본 14%")
     expect(page.locator(".ball-option").last).to_contain_text("기본 21%")
@@ -402,6 +532,11 @@ def run(page, base):
     before = page.locator("body").get_attribute("data-at-throw")
     assert list(map(float, re.findall(r"[\d.]+", before))) == [timing,percent], before
     expect(page.locator("#home")).to_contain_text("슈퍼볼 2")
+    expect_buddy_art(page, 1, "이상해씨")
+    expect(page.locator("#home .hero .buddy-idle")).to_have_count(1)
+    assert page.locator("#home .hero .buddy-idle").evaluate("img => parseFloat(img.style.animationDelay)") < 0
+    assert idle_reads == [1]
+    page.remove_listener("request", count_strips)
     tab("파티")
     expect(page.get_by_role("progressbar")).to_have_attribute("value", "84500")
     click("이상해씨", False)
@@ -409,10 +544,14 @@ def run(page, base):
     expect(dialog.locator('[data-action="evolve-preview"]')).to_have_count(0)
     page.evaluate("() => window.orca.plugin.request('fixture.done')")
     expect(dialog).to_have_accessible_name("이상해풀")
+    expect(dialog.locator("#companion-manifest")).to_have_value("pets/2.codex-pet/pet.json")
     expect(dialog.get_by_role("status")).to_contain_text("이상해풀")
     expect(dialog.get_by_role("status")).to_contain_text("진화")
     page.keyboard.press("Escape")
     expect(page.locator("#notice")).to_contain_text("이상해풀")
+    tab("탐험")
+    expect_buddy_art(page, 2, "이상해풀")
+    tab("파티")
     click("이브이", False)
     click("파티에 넣기")
     expect(page.locator(".roster-layout > div").first).to_contain_text("이브이")
@@ -498,6 +637,8 @@ def run(page, base):
     screenshot(page, "dark-320")
     check_discovery(page, base)
     check_companion_guides(page, base)
+    check_buddy_updates(page, base)
+    print("PASS: Native buddy idle frames, Korean import paths, selection, evolution, reload, reduced motion, missing/corrupt strips, stale responses and image caching.")
     print("PASS: duplicate catches, shared candy spending in party and box, actual EXP, cap/empty states, double-click and stale replay, undiscovered family masking, automatic evolution and explicit branches, 320px light/dark. Existing starter, capture odds, dex, silhouette, party, companion, sync and keyboard flows passed.")
 
 

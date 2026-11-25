@@ -1,0 +1,53 @@
+# 동행 포켓몬 그림의 원작자와 이용 조건
+
+이 자료는 개인용 Orca 동행 펫에 사용한다. 포켓몬 캐릭터와 원작 게임의 그림은 각 권리자에게 귀속된다. 종별 작가, 원본 주소, 기본 폼, 형태별 가공 방법은 인터넷 연결 없이 확인할 수 있다. [도감 번호별 원본과 작가](../companion-sources.json)
+
+| 채택한 원본 | 종 수 | 확인한 내용 |
+| --- | ---: | --- |
+| PMDCollab 기본 모습 | 974 | 같은 디렉터리 안의 Idle과 Walk에서 실제 그림과 프레임 정보를 확인했다. |
+| codex-pokepets 2D | 14 | 514, 516, 520, 522, 523, 538, 558, 564, 565, 591, 592, 616, 618, 626번. 원작 흑백 GIF와 완성 시트를 대조했다. |
+| Pokémon Showdown 2D | 14 | 668, 732, 733, 735, 756, 839, 866, 870, 999, 1001, 1002, 1003, 1008, 1020번. 각 GIF에는 서로 다른 포즈가 있으며 프레임 수는 17~130이다. |
+| PMDCollab 기본 모습의 Idle | 5 | 683, 929, 945, 990, 1021번. Idle을 바탕으로 아홉 동작을 만든다. |
+| codex-pokepets 3D | 14 | 765, 838, 893, 931, 942, 943, 944, 947, 949, 950, 954, 956, 973, 986번. Showdown의 기본 3D GIF에서 만든 시트다. |
+| PokéAPI 3D | 4 | 스칼렛·바이올렛의 기본 앞모습으로 993번 318프레임, 1014번 40프레임, 1022·1023번 각 379프레임이다. |
+
+도감의 1~1025번을 기존 종 CSV와 대조하고 PokéAPI의 `is_default=1` 행에서 기본 포켓몬을 확인했다. 예를 들어 592번 탱그릴과 668번 화염레오는 수컷, 931번 시비꼬는 그린 페더, 999번 모으령은 상자폼이다. PMDCollab은 기본 종 디렉터리를 사용하고, codex-pokepets는 `category=pokemon`, 도감 번호, 스타일, 슬러그를 함께 확인했다. 한 종의 모든 동작은 같은 원본에서 온다. [PokéAPI 기본 모습 표](https://github.com/PokeAPI/pokeapi/blob/de6760be38b60a3024f1d9054330ff265f0dc619/data/v2/csv/pokemon.csv) · [프로젝트의 종 표](../source/pokemon_species.csv)
+
+PMD에서 Walk를 채택한 974종 모두 실제로 둘 이상의 보행 포즈를 가진다. Idle을 채택한 종 중 53, 59, 185, 510, 677, 683, 812, 879, 929, 945, 948, 990, 995, 1021번은 각 방향의 원본 대기 자세가 한 가지다. 여기에는 Walk가 없는 다섯 종이 모두 포함된다. 618, 733, 1003, 1020번은 PMD에 Idle만 있으나 우선순위가 높은 2D 전투 애니메이션을 사용했다.
+
+## PMDCollab / SpriteCollab
+
+각 종의 `artists`와 `artistIds`는 트래커의 주·보조 작가와 원본 `credits.txt`의 현재 기여자 전체를 포함한다. 원본에 등록 이름을 기입하지 않은 작가는 등록 ID로 표시한다. 각 기여 기록의 날짜, 작가 ID, 현재·이전 구분(`CUR`·`OLD`), 당시 이용 조건, 해당 동작 목록을 보존했다. 979종에서 기여 기록 1,728건을 수록했다. 작가 연락처는 원본 등록 명단에서 ID로 찾을 수 있다. [기여 기록](pmd-history.tsv) · [공개 작가 명단](credit_names.txt) · [고정한 원본 저장소](https://github.com/PMDCollab/SpriteCollab/tree/e99daf618e6667c80bad4f2f873ecc78b1d17459)
+
+| 원본 기록의 표기 | 원본이 명시한 조건 |
+| --- | --- |
+| `CC_BY-NC_4` | 저작자 표시, 비영리 이용, 변경 사실 표시. [CC BY-NC 4.0 전문](LICENSE.CC_BY-NC_4.md) |
+| `PMDCollab_1` | 원작자 표시를 유지한다. [당시 약관](LICENSE.PMDCollab_1.md) |
+| `PMDCollab_2` | 원작자를 표시하고 비영리로 사용한다. [당시 약관](LICENSE.PMDCollab_2.md) |
+| `Unspecified` | 개별 제출 기록에 이용 조건 표기가 없다. CHUNSOFT의 원작 게임 그림도 이 표기로 수록돼 있다. |
+
+원래 동작의 방향별 프레임을 골라 Orca의 셀에 맞춰 크기·위치·재생 순서를 조정한다. PMDCollab의 제출 정책은 비영리 사용과 적절한 원작자 표시를 요구한다. [PMDCollab 제출 정책](https://github.com/PMDCollab/SpriteCollab/blob/e99daf618e6667c80bad4f2f873ecc78b1d17459/README.md#submission-and-use-policy) · [원본 라이선스 이력](https://github.com/PMDCollab/SpriteCollab/tree/e99daf618e6667c80bad4f2f873ecc78b1d17459/license_history)
+
+## codex-pokepets
+
+Danny Nguyen의 codex-pokepets가 PokéAPI의 5세대 흑백 앞모습 GIF와 Pokémon Showdown의 3D GIF를 펫 시트로 구성했다. 각 항목에 원본 GIF의 주소·프레임 수·SHA-256과 사용한 시트의 커밋 주소·SHA-256이 있다. Orca용 시트는 필요할 때 모든 프레임의 여백을 함께 조정한다. 원작 게임 그림은 Nintendo, Game Freak, Creatures Inc.에 귀속되며 시트에는 원본 약관 2부의 개인·비영리 팬 이용 조건이 적용된다. [라이선스](codex-pokepets-LICENSE.txt) · [원본 레지스트리](https://github.com/dnnyngyen/codex-pokepets/blob/3bff0e1def268a3504f9cba1bec467a5d901d20b/pets.json)
+
+3D 원본의 개별 렌더러가 확인되는 종은 `artists`에 이름을, `renderCredits`에 발표글을 수록했다. 개별 작가가 확인되지 않은 종에는 원본 게임과 프로젝트 단위의 크레디트를 표시했다. [Pokémon Showdown 제작진](https://play.pokemonshowdown.com/credits) · [Smogon 3D 렌더 프로젝트](https://www.smogon.com/forums/threads/custom-3d-animated-renders.3526922/)
+
+## Pokémon Showdown / Smogon Sprite Project
+
+원본 `gen5ani` GIF에서 프레임을 추출해 Orca의 동작에 맞춘다. 각 종의 `projectCredits`에 작화, 애니메이션, 검수와 원본 크레디트 표에서 제공한 링크를 기록했다. 원본 표에 적힌 담당 구분과 예약 표기도 보존했다. 프로젝트는 비영리 사용과 작가 또는 프로젝트의 크레디트 표기를 안내한다. [X/Y 프로젝트](https://www.smogon.com/forums/threads/x-y-sprite-project.3486712/) · [썬/문 프로젝트](https://www.smogon.com/forums/threads/sun-moon-sprite-project.3577711/) · [8·9세대 프로젝트](https://www.smogon.com/forums/threads/smogon-sprite-project.3647722/)
+
+14개 GIF 모두 실제 사용한 바이트의 SHA-256을 고정했다. 이 중 7개는 동일한 바이트를 가진 PokéAPI 커밋의 `pinnedMirror`로도 받을 수 있다. 5개의 `sameFramesMirror`는 인코딩이 다르지만 전체 프레임의 RGBA 픽셀과 표시 시간이 같은 참고 사본이다. 나머지 732번과 870번은 Showdown에서 확인한 파일을 기준으로 한다. [원본 GIF 목록](https://play.pokemonshowdown.com/sprites/gen5ani/) · [고정한 PokéAPI 스프라이트 저장소](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd)
+
+## PokéAPI
+
+스칼렛·바이올렛 3D 애니메이션은 FallenDeity가 원작 게임 자료를 렌더링한 결과다. 기본 앞모습의 WebP에서 프레임을 골라 Orca의 시트로 재배치한다. [PokéAPI 원작자 표시](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks)
+
+## 원본 캐시 재현
+
+빌드 도구는 선택된 원본만 받는다. 개별 파일 캐시의 키는 전체 URL의 SHA-256이다. 고정한 SpriteCollab 전체 압축본을 이미 받았다면, 아래 명령으로 979종의 모든 기본 PMD 동작과 메타데이터를 캐시에 한 번에 채울 수 있다. 도구가 압축본의 SHA-256을 확인한다. 이후 같은 경로를 빌드 도구의 `--cache`에 지정한다. [고정한 SpriteCollab 압축본](https://codeload.github.com/PMDCollab/SpriteCollab/tar.gz/e99daf618e6667c80bad4f2f873ecc78b1d17459)
+
+```powershell
+py -X utf8 scripts/buddy_sources.py --prime-pmd C:/art/SpriteCollab.tar.gz --cache C:/art/orca-cache
+```

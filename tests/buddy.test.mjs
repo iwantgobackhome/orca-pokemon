@@ -1,29 +1,112 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 
 const root = new URL('../', import.meta.url)
+const pets = new URL('pets/', root)
 const catalog = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8'))
+const numbers = Array.from({ length: 1025 }, (_, i) => i + 1)
 
-test('nine Korean starter family bundles have regular files, the native preset manifest and an 8 × 9 WebP sheet', async () => {
-  for (const species of catalog.slice(0, 9)) {
-    const bundle = new URL('pets/' + species.id + '.codex-pet/', root)
-    assert.deepEqual((await readdir(bundle)).sort(), ['pet.json', 'spritesheet.webp'])
-    for (const name of ['pet.json', 'spritesheet.webp']) assert.ok((await lstat(new URL(name, bundle))).isFile())
-    const json = await readFile(new URL('pet.json', bundle))
-    assert.ok(json.length <= 65536)
-    assert.deepEqual(JSON.parse(json), {
+// Audited exceptions to default PMD Idle + Walk for this snapshot. Some species
+// have PMD Idle only but also have a higher-priority 2D battle animation.
+const exceptions = {
+  'pokepets-2d': [514, 516, 520, 522, 523, 538, 558, 564, 565, 591, 592, 616, 618, 626],
+  'showdown-2d': [668, 732, 733, 735, 756, 839, 866, 870, 999, 1001, 1002, 1003, 1008, 1020],
+  'pmd-idle': [683, 929, 945, 990, 1021],
+  'pokepets-3d': [765, 838, 893, 931, 942, 943, 944, 947, 949, 950, 954, 956, 973, 986],
+  'pokeapi-3d': [993, 1014, 1022, 1023],
+}
+
+test('each national number selects one credited source with the correct provider, style and species path', async () => {
+  const index = JSON.parse(await readFile(new URL('data/companion-sources.json', root), 'utf8'))
+  assert.deepEqual(Object.keys(index.species), numbers.map(String))
+  const csv = await readFile(new URL('data/source/pokemon_species.csv', root), 'utf8')
+  const slugs = new Map(csv.trim().split(/\r?\n/).slice(1).map(line => line.split(',').slice(0, 2)))
+  const assigned = new Map(Object.entries(exceptions).flatMap(([kind, ids]) => ids.map(id => [id, kind])))
+  const bases = new Set()
+  const counts = {}
+  for (const id of numbers) {
+    const entry = index.species[id]
+    const kind = assigned.get(id) ?? 'pmd'
+    const slug = slugs.get(String(id))
+    assert.equal(entry.species, slug, '#' + id)
+    assert.equal(entry.kind, kind, '#' + id)
+    assert.ok(entry.artists.length && entry.artists.every(artist => typeof artist === 'string' && artist.trim()), '#' + id)
+    const url = new URL(entry.base)
+    assert.equal(url.href, 'https://' + url.hostname + url.pathname, entry.base)
+    assert.ok(!bases.has(url.href), entry.base)
+    bases.add(url.href)
+    counts[kind] = (counts[kind] ?? 0) + 1
+    if (kind === 'showdown-2d') {
+      assert.equal(url.href, 'https://play.pokemonshowdown.com/sprites/gen5ani/' + slug.replaceAll('-', '') + '.gif')
+    } else {
+      assert.equal(url.hostname, 'raw.githubusercontent.com', entry.base)
+      const [, owner, repo, revision, ...dirs] = url.pathname.split('/')
+      assert.match(revision, /^[0-9a-f]{40}$/, entry.base)
+      if (kind.startsWith('pmd')) {
+        assert.deepEqual([owner, repo, ...dirs], ['PMDCollab', 'SpriteCollab', 'sprite', String(id).padStart(4, '0')])
+        assert.equal(entry.creditsUrl, url.href + '/credits.txt')
+        assert.ok(entry.licenses.length > 0, entry.base)
+      } else if (kind.startsWith('pokepets-')) {
+        const name = kind === 'pokepets-3d' ? slug + '-3d' : slug
+        assert.deepEqual([owner, repo, ...dirs], ['dnnyngyen', 'codex-pokepets', 'pets', name, 'spritesheet.webp'])
+      } else {
+        assert.deepEqual([owner, repo, ...dirs], ['PokeAPI', 'sprites', 'sprites', 'pokemon', 'versions',
+          'generation-ix', 'scarlet-violet', id + '.webp'])
+      }
+    }
+    if (!kind.startsWith('pmd')) assert.match(entry.sha256, /^[0-9a-f]{64}$/, entry.base)
+    if (kind === 'showdown-2d' || kind === 'pokeapi-3d') assert.ok(entry.frames > 1, entry.base)
+  }
+  assert.deepEqual(index.counts, counts)
+  for (const [id, form] of [[592, 'frillish-male'], [668, 'pyroar-male'], [931, 'squawkabilly-green-plumage']]) {
+    assert.equal(index.species[id].defaultPokemon, form)
+  }
+})
+
+function assertNativeSheet(b, label) {
+  assert.equal(b.toString('ascii', 0, 4), 'RIFF', label)
+  assert.equal(b.readUInt32LE(4) + 8, b.length, label)
+  assert.equal(b.toString('ascii', 8, 12), 'WEBP', label)
+  const type = b.toString('ascii', 12, 16)
+  if (type === 'VP8L') {
+    assert.ok(b.readUInt32LE(16) >= 5, label)
+    assert.equal(b[20], 0x2f, label)
+    const bits = b.readUInt32LE(21)
+    assert.equal(bits >>> 28, 1, label + ' must have alpha and version 0')
+    assert.deepEqual([(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1], [1536, 1872], label)
+  } else {
+    assert.equal(type, 'VP8X', label)
+    assert.equal(b.readUInt32LE(16), 10, label)
+    assert.equal(b[20] & 0x12, 0x10, label + ' must have alpha and be static')
+    assert.deepEqual([b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1], [1536, 1872], label)
+  }
+}
+
+test('all 1,025 offline bundles have a Korean native preset manifest and a distinct static alpha WebP atlas', async () => {
+  assert.deepEqual(catalog.map(s => s.id), numbers)
+  const dirs = (await readdir(pets, { withFileTypes: true })).filter(d => d.name.endsWith('.codex-pet'))
+  assert.deepEqual(new Set(dirs.map(d => d.name)), new Set(numbers.map(id => id + '.codex-pet')))
+  assert.ok(dirs.every(d => d.isDirectory()))
+  const images = new Map()
+  for (const species of catalog) {
+    const label = species.id + '.codex-pet'
+    const bundle = new URL(label + '/', pets)
+    assert.deepEqual((await readdir(bundle)).sort(), ['pet.json', 'spritesheet.webp'], label)
+    const manifest = new URL('pet.json', bundle)
+    const sheet = new URL('spritesheet.webp', bundle)
+    const [manifestInfo, imageInfo] = await Promise.all([lstat(manifest), lstat(sheet)])
+    assert.ok(manifestInfo.isFile() && manifestInfo.size <= 65536, label)
+    assert.ok(imageInfo.isFile() && imageInfo.size <= 64 * 1024 * 1024, label)
+    assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), {
       id: 'orca-pokemon-' + species.id, displayName: species.name,
       description: '포켓몬 도감 동행 · ' + species.name, spritesheetPath: 'spritesheet.webp',
-    })
-    const b = await readFile(new URL('spritesheet.webp', bundle))
-    assert.equal(b.toString('ascii', 0, 4), 'RIFF')
-    assert.equal(b.readUInt32LE(4) + 8, b.length)
-    assert.equal(b.toString('ascii', 8, 12), 'WEBP')
-    assert.ok(b.length <= 64 * 1024 * 1024)
-    assert.equal(b.toString('ascii', 12, 16), 'VP8X')
-    assert.equal(b[20] & 0x12, 0x10, 'static spritesheet with alpha')
-    assert.equal(b.readUIntLE(24, 3) + 1, 8 * 192)
-    assert.equal(b.readUIntLE(27, 3) + 1, 9 * 208)
+    }, label)
+    const bytes = await readFile(sheet)
+    assertNativeSheet(bytes, label)
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    assert.ok(!images.has(digest), label + ' duplicates ' + images.get(digest))
+    images.set(digest, label)
   }
 })

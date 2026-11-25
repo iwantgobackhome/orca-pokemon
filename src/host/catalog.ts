@@ -38,6 +38,20 @@ function chances(rate: number, timing = 1) {
   return {ball: captureChance(rate, 'ball', timing), greatBall: captureChance(rate, 'greatBall', timing)}
 }
 
+/** The panel accepts data URLs. Only return artwork for the player's current companion. */
+export async function buddySprite(game: GameState, id: number) {
+  if (!game.buddy || game.box[game.buddy]?.speciesId !== id || game.dex[id] !== 'caught') return { url: null }
+  try {
+    const bytes = await readFile(new URL(`pets/panel-idle/${id}.webp`, root))
+    if (bytes.length > 96 * 1024 || bytes.toString('ascii', 0, 4) !== 'RIFF' ||
+        bytes.toString('ascii', 8, 12) !== 'WEBP') return { url: null }
+    return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
+    throw error
+  }
+}
+
 export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
   const {query: text, type, generation, offset, limit} = query
   const number = /^#?\d+$/.test(text) ? Number(text.replace('#','')) : null

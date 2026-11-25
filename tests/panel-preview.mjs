@@ -5,9 +5,9 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { createGame, eligibleEncounterOdds, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
-import { dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
-import { pageQuery, playerAction } from '../src/host/requests.ts'
+import { pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
 
 const root = new URL('../', import.meta.url)
 const catalog = await readCatalog()
@@ -50,7 +50,7 @@ function fixture(scene) {
   }
   if (scene==='locked') state.counters.tools=320
   if (scene==='companions') {
-    for (const id of [2,3,4,5,6,8,9]) addPokemon(state,id,16,now)
+    for (const id of [2,3,4,5,6,8,9,1025]) addPokemon(state,id,16,now)
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
@@ -71,6 +71,9 @@ function bridge(session) {
   return `<script>
     (() => {
       const listeners=new Map();
+      const url=new URL(location.href);
+      url.searchParams.set('session',${JSON.stringify(session)});
+      history.replaceState(null,'',url);
       window.orca={
         plugin:{
           on(name,callback) {listeners.set(name,callback); return {dispose:()=>listeners.delete(name)}},
@@ -127,6 +130,7 @@ async function run(model,name,input) {
     case 'game.get': state=await model.session.get(); break
     case 'dex.page': return dexPage(model.state,catalog,now,pageQuery(input))
     case 'dex.sprite': return sprite(input.speciesId)
+    case 'buddy.sprite': return buddySprite(await model.session.get(),spriteQuery(input))
     case 'sync.status': return model.sync
     case 'sync.connect':
       model.sync={status:'connecting',message:'Google에서 인증을 기다리고 있어요.',lastSyncedAt:null}
@@ -147,11 +151,14 @@ export async function startPanelPreview(port = 0) {
     const url=new URL(req.url,'http://127.0.0.1')
     try {
       if (req.method==='GET' && url.pathname==='/panel/index.html') {
-        const session=randomUUID()
-        models.set(session,fixture(url.searchParams.get('scene') ?? 'wild'))
+        const scene=url.searchParams.get('scene') ?? 'wild'
+        const previous=url.searchParams.get('session')
+        const session=models.get(previous)?.scene===scene ? previous : randomUUID()
+        if (!models.has(session)) models.set(session,fixture(scene))
         const html=await readFile(new URL('panel/index.html',root),'utf8')
+        const imageSources=url.searchParams.get('images')==='data' ? 'data:' : "'self' data: blob:"
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8',
-          'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"})
+          'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src "+imageSources+"; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"})
         res.end(html.replace('<script src="./panel.js"',bridge(session)+'<script src="./panel.js"'))
         return
       }
