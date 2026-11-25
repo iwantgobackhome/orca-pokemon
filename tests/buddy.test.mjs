@@ -1,12 +1,55 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { lstat, readFile, readdir } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
+import { buddyBattle } from '../src/host/catalog.ts'
 
 const root = new URL('../', import.meta.url)
 const pets = new URL('pets/', root)
 const catalog = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8'))
 const numbers = Array.from({ length: 1025 }, (_, i) => i + 1)
+
+test('battle artwork follows the current, caught member even when other species are owned', async () => {
+  const game = {
+    buddy: 'a', box: { a: {speciesId:8}, b: {speciesId:1025} },
+    dex: {8:'caught', 1025:'caught'},
+  }
+  assert.deepEqual(await buddyBattle(game, 1025), {url:null})
+  for (const [uid, id] of [['a', 8], ['b', 1025]]) {
+    game.buddy = uid
+    const bytes = await readFile(new URL('sprites/battle/' + id + '.webp', root))
+    const {url} = await buddyBattle(game, id)
+    assert.ok(url === 'data:image/webp;base64,' + bytes.toString('base64'), '#' + id)
+  }
+  game.dex[1025] = 'seen'
+  assert.deepEqual(await buddyBattle(game, 1025), {url:null})
+  game.buddy = 'missing'
+  assert.deepEqual(await buddyBattle(game, 8), {url:null})
+})
+
+test('an isolated host returns no battle URL for an absent or truncated local WebP', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pokemon-battle-host-'))
+  t.after(() => rm(dir, {recursive:true, force:true}))
+  await cp(new URL('src/', root), join(dir, 'src'), {recursive:true})
+  await mkdir(join(dir, 'data'))
+  await cp(new URL('data/pokedex.json', root), join(dir, 'data/pokedex.json'))
+  await cp(new URL('package.json', root), join(dir, 'package.json'))
+  const {buddyBattle} = await import(pathToFileURL(join(dir, 'src/host/catalog.ts')).href)
+  const game = {buddy:'a', box:{a:{speciesId:8}}, dex:{8:'caught'}}
+  const battle = join(dir, 'sprites/battle')
+  await mkdir(battle, {recursive:true})
+  assert.deepEqual(await buddyBattle(game, 8), {url:null})
+  const bytes = await readFile(new URL('sprites/battle/8.webp', root))
+  for (const bad of [Buffer.from('bad'), bytes.subarray(0, bytes.length - 1)]) {
+    await writeFile(join(battle, '8.webp'), bad)
+    assert.deepEqual(await buddyBattle(game, 8), {url:null})
+  }
+  await writeFile(join(battle, '8.webp'), bytes)
+  assert.ok((await buddyBattle(game, 8)).url === 'data:image/webp;base64,' + bytes.toString('base64'))
+})
 
 // Audited exceptions to default PMD Idle + Walk for this snapshot. Some species
 // have PMD Idle only but also have a higher-priority 2D battle animation.

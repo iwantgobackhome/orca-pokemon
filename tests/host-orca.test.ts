@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockHost, mountWorker } from 'orca/testing'
@@ -59,6 +60,7 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   const first = await worker.request('game.get')
   assert.equal(first.state.buddy, null)
   assert.deepEqual(await worker.request('buddy.sprite', {speciesId:1}), {url:null})
+  assert.deepEqual(await worker.request('buddy.battle', {speciesId:1}), {url:null})
   assert.deepEqual(first.candyByMember, {})
   assert.equal(first.sync.status, 'local')
   const starter = await worker.request('game.action', {type:'starter',speciesId:1})
@@ -66,6 +68,12 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.match((await worker.request('buddy.sprite', {speciesId:1})).url, /^data:image\/webp;base64,UklGR/)
   assert.deepEqual(await worker.request('buddy.sprite', {speciesId:7}), {url:null})
   await assert.rejects(worker.request('buddy.sprite', {speciesId:'1'}))
+  const battle = await worker.request('buddy.battle', {speciesId:1})
+  const offline = await readFile(new URL('../sprites/battle/1.webp', import.meta.url))
+  assert.ok(battle.url === 'data:image/webp;base64,' + offline.toString('base64'))
+  assert.deepEqual(await worker.request('buddy.battle', {speciesId:7}), {url:null})
+  for (const input of [{speciesId:'1'}, {speciesId:0}, {speciesId:1026}, {speciesId:1, path:'custom'}])
+    await assert.rejects(worker.request('buddy.battle', input))
   assert.deepEqual(starter.candyByMember[starter.state.buddy], {familyId:1, count:0, expGain:66})
   await worker.hooks.fire('agent.tool.after',{agent:'claude',workspaceId:null,tool:'Read',input:{file_path:'개인-파일'}})
   await worker.hooks.fire('agent.tool.after',{agent:'codex',workspaceId:null,tool:'exec_command',input:{cmd:'개인-명령'},callId:'call-test'})

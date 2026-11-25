@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
+import time
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image, ImageChops, ImageFilter
 
@@ -24,11 +25,76 @@ def check_width(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     for image in page.locator("main img:visible, dialog img:visible").all():
         expect(image).to_have_js_property("complete", True)
-        assert image.evaluate("node => node.naturalWidth > 0")
+        expect(image).not_to_have_js_property("naturalWidth", 0)
 
 
 def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
+
+
+def expect_member_meters(container, member):
+    expect(container.get_by_text(f"레벨 {member['level']}", exact=True)).to_be_visible()
+    for label, value, maximum in (("경험치", member["exp"], member["nextLevelExp"]),
+                                  ("친밀도", member["friendship"], 255)):
+        meter = container.get_by_role("meter", name=label, exact=True)
+        at_cap = maximum is None
+        readout = "최고 레벨" if at_cap else f"{value:,} / {maximum:,}"
+        expect(meter).to_be_visible()
+        expect(meter).to_have_js_property("value", 1 if at_cap else value)
+        expect(meter).to_have_js_property("max", 1 if at_cap else maximum)
+        expect(meter).to_have_attribute("aria-valuetext", readout if at_cap else f"{maximum:,} 중 {value:,}")
+        expect(meter.locator("..").get_by_text(readout, exact=True)).to_be_visible()
+
+
+def check_growth_meters(page, base):
+    page.set_viewport_size({"width": 320, "height": 760})
+    page.goto(base + "?scene=growth")
+    hero, dialog = page.locator(".buddy-hero"), page.get_by_role("dialog")
+    state = game_snapshot(page)["state"]
+    uid = state["buddy"]
+    expect_member_meters(hero, state["box"][uid])
+    art = hero.locator("#buddy-art img.buddy-battle")
+    expect(art).to_be_visible()
+    art.evaluate("img => {window.growthArt = img; window.growthSlot = img.parentElement}")
+    for dark in (False, True):
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
+        check_width(page)
+        assert hero.evaluate("""el => {
+          const rect = sel => el.querySelector(sel).getBoundingClientRect();
+          const title = rect('.hero-title'), art = rect('#buddy-art'), meters = rect('.growth-meters');
+          return title.right <= art.left && art.bottom <= meters.top && title.bottom <= meters.top &&
+            Array.from(el.querySelectorAll('.growth-row')).every(row => {
+              const [label, bar, value] = Array.from(row.children, e => e.getBoundingClientRect());
+              return label.left >= meters.left && label.right < bar.left && bar.width > 60 &&
+                bar.right < value.left && value.right <= meters.right + 1;
+            });
+        }""")
+        screenshot(page, "growth-hero-" + ("dark" if dark else "light") + "-320")
+    updated = page.evaluate("() => window.orca.plugin.request('fixture.done')")["state"]["box"][uid]
+    assert updated["friendship"] == 255 and updated["exp"] == state["box"][uid]["exp"] + 5
+    expect_member_meters(hero, updated)
+    page.locator(f'#home button[data-uid="{uid}"]').click()
+    expect_member_meters(dialog, updated)
+    for index, level in enumerate((49, 49, 50)):
+        with page.expect_response(lambda r: r.request.method == "POST" and
+                                  r.request.post_data_json["name"] == "game.action") as change:
+            dialog.get_by_role("button", name="사탕 1개 사용").click()
+        member = change.value.json()["state"]["box"][uid]
+        assert member["level"] == level
+        expect_member_meters(dialog, member)
+        if index == 0:
+            check_candy_themes(page, "growth-detail-level-up")
+    assert member["exp"] == 0 and member["nextLevelExp"] is None
+    expect(dialog.get_by_role("button", name="최고 레벨")).to_be_disabled()
+    check_candy_themes(page, "growth-detail-cap")
+    page.keyboard.press("Escape")
+    expect_member_meters(hero, member)
+    assert art.evaluate("img => img === window.growthArt && img.parentElement === window.growthSlot")
+    screenshot(page, "growth-hero-cap-320")
+    page.emulate_media(reduced_motion="reduce")
+    expect_member_meters(hero, member)
+    assert not hero.locator(".growth-meters").evaluate("el => el.getAnimations({subtree:true}).length")
+    page.emulate_media(reduced_motion="no-preference")
 
 
 def check_projectile(page, ball):
@@ -281,10 +347,12 @@ def check_evolution_replays(page):
     page.reload()
     expect(page.locator(".hero-title")).to_have_text("야도란")
     assert game_snapshot(page)["evolution"]["id"] == event
-    for title in ("이상해씨", "야도란"):
+    expect_battle_art(page, 80, "야도란", reduced=True)
+    for number, title in ((1, "이상해씨"), (80, "야도란")):
         restored = page.evaluate("() => window.orca.plugin.request('fixture.restore')")
         assert restored["evolution"] is None
         expect(page.locator(".hero-title")).to_have_text(title)
+        expect_battle_art(page, number, title, reduced=True)
     expect(scene).to_have_count(0)
     assert page.evaluate("window.evolutionAppearances") == []
 
@@ -378,7 +446,7 @@ def check_candy(page, base):
     for content in ("사탕", "피카츄", "라이츄", "진화"):
         expect(notice).to_contain_text(content)
     assert "피츄" not in notice.inner_text()
-    expect(dialog.locator("dt", has_text="경험치").locator("+ dd")).to_have_text("555")
+    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "555")
     check_candy_themes(page, "candy-evolution")
 
     # The transport replays the first packet on the next click. The actual panel
@@ -409,7 +477,7 @@ def check_candy(page, base):
     spend.click()
     expect(card).to_contain_text("보유 0개")
     expect(spend).to_be_disabled()
-    expect(dialog.locator("dt", has_text="경험치").locator("+ dd")).to_have_text("5")
+    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "5")
     check_candy_themes(page, "candy-empty")
     page.keyboard.press("Escape")
     boxed.click()
@@ -418,7 +486,7 @@ def check_candy(page, base):
     page.keyboard.press("Escape")
 
 
-def expect_buddy_art(page, number, name):
+def expect_idle_art(page, number, name):
     stage = page.get_by_role("img", name=name + "의 대기 모습", exact=True)
     sheet = stage.locator(".buddy-idle")
     expect(sheet).to_be_visible()
@@ -429,43 +497,159 @@ def expect_buddy_art(page, number, name):
     return stage, sheet
 
 
+def expect_battle_art(page, number, name, *, reduced=False):
+    stage = page.locator("#home .hero #buddy-art[role=img]")
+    expect(stage).to_have_accessible_name(name + "의 전투 모습")
+    art = stage.locator("canvas.buddy-battle" if reduced else "img.buddy-battle")
+    expect(art).to_be_visible()
+    expect(art).to_have_css("opacity", "1")
+    path = ROOT / f"sprites/battle/{number}.webp"
+    if reduced:
+        # Independently decode the first WebP frame. Converting the captured
+        # canvas back through PNG can round premultiplied channels by one.
+        png = art.evaluate("canvas => canvas.toDataURL()").split(",")[1]
+        pixels = Image.open(BytesIO(b64decode(png))).convert("RGBa")
+        with Image.open(path) as source:
+            expected = source.convert("RGBA").resize(pixels.size).convert("RGBa")
+        extrema = ImageChops.difference(expected, pixels).getextrema()
+        assert max(high for low, high in extrema) <= 1, (number, pixels.size, extrema)
+    else:
+        expect(art).to_have_attribute("src", re.compile(r"^data:image/webp;base64,"))
+        assert b64decode(art.get_attribute("src").split(",")[1]) == path.read_bytes(), number
+        expect(art).not_to_have_js_property("naturalWidth", 0)
+    return stage, art
+
+
+def painted_difference(first, second):
+    return ImageChops.difference(first, second).convert("L").point(lambda value: 255 if value > 12 else 0)
+
+
+def painted_motion(stage, *, record_card=False):
+    # Take real compositor screenshots with the native image clock running.
+    # Only the sprite slot contributes to the movement assertion.
+    card = stage.locator("..") if record_card else stage
+    card_bounds, bounds = card.bounding_box(), stage.bounding_box()
+    scroll_x, scroll_y = card.page.evaluate("[scrollX, scrollY]")
+    clip = {**card_bounds, "x":card_bounds["x"] + scroll_x, "y":card_bounds["y"] + scroll_y}
+    x, y = round(bounds["x"] - card_bounds["x"]), round(bounds["y"] - card_bounds["y"])
+    crop = (x, y, x + round(bounds["width"]), y + round(bounds["height"]))
+    frames, times = [], []
+    first = None
+    changed = 0
+    start = time.monotonic()
+    while time.monotonic() - start < 7:
+        image = Image.open(BytesIO(card.page.screenshot(clip=clip, animations="allow"))).convert("RGB")
+        pixels = image.crop(crop)
+        if first is None:
+            first = pixels
+        else:
+            changed = max(changed, painted_difference(first, pixels).histogram()[255])
+        if record_card:
+            frames.append(image)
+            times.append(time.monotonic())
+        if changed >= 32 and (not record_card or times[-1] - times[0] >= 2.5):
+            break
+        time.sleep(.025 if record_card else .065)
+    assert changed >= 32, ("no visible battle movement", changed)
+    if record_card and SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        durations = [round((b - a) * 1000) for a, b in zip(times, times[1:])]
+        frames[0].save(SHOTS / "wartortle-real-card.gif", save_all=True, append_images=frames[1:],
+                       loop=0, duration=[*durations, durations[-1]])
+    return changed
+
+
+def check_battle_hero(page, base):
+    response = page.goto(base + "?scene=wartortle&images=data")
+    assert "img-src data:;" in response.headers["content-security-policy"]
+    expect_battle_art(page, 7, "꼬부기")
+    outcome = page.evaluate("() => window.orca.plugin.request('fixture.done')")
+    assert outcome["buddySpecies"]["id"] == 8
+    stage, battle = expect_battle_art(page, 8, "어니부기")
+    expect(page.locator(".evolution-scene")).to_have_count(0, timeout=5000)
+    reads = []
+    def count_battles(req):
+        if req.method == "POST" and req.post_data_json["name"] == "buddy.battle":
+            reads.append(req.post_data_json["input"]["speciesId"])
+    page.on("request", count_battles)
+    battle.evaluate("img => {window.firstBattle = img}")
+    for width in (320, 432, 1024):
+        page.set_viewport_size({"width":width, "height":800})
+        check_width(page)
+        stage.scroll_into_view_if_needed()
+        box, info = stage.bounding_box(), page.locator("#home .hero-info").bounding_box()
+        assert box["x"] >= info["x"] + info["width"] - 1
+        animated = Image.open(BytesIO(stage.screenshot())).convert("RGB")
+        blank = Image.open(BytesIO(stage.screenshot(style="#buddy-art > * {visibility:hidden!important}"))).convert("RGB")
+        left, top, right, bottom = painted_difference(animated, blank).getbbox()
+        size = right - left, bottom - top
+        assert min(size) >= 76, (width, size, "previous PMD body was 42px")
+        changed = painted_motion(stage, record_card=width == 432 and SHOTS is not None)
+        print(f"Wartortle at {width}px: painted body {size[0]}×{size[1]}, {changed} changed sprite pixels.")
+        screenshot(page, f"wartortle-{width}")
+    # Actual host refresh and navigation reuse the already-decoded image.
+    tick = page.evaluate("() => window.orca.plugin.request('fixture.done')")
+    buddy = tick["state"]["buddy"]
+    assert tick["state"]["box"][buddy]["exp"] > outcome["state"]["box"][buddy]["exp"]
+    for tab in ("파티", "탐험"):
+        page.get_by_role("navigation").get_by_role("button", name=tab).click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "game.get"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect_battle_art(page, 8, "어니부기")
+    assert battle.evaluate("img => img === window.firstBattle")
+    for width in (320, 432, 1024):
+        page.set_viewport_size({"width":width, "height":800})
+        page.emulate_media(reduced_motion="reduce")
+        stage, canvas = expect_battle_art(page, 8, "어니부기", reduced=True)
+        before, box = canvas.evaluate("node => node.toDataURL()"), canvas.bounding_box()
+        time.sleep(.4)
+        assert canvas.evaluate("node => node.toDataURL()") == before and canvas.bounding_box() == box
+        assert canvas.evaluate("node => node.getAnimations().length") == 0
+        check_width(page)
+        page.emulate_media(reduced_motion="no-preference")
+        expect_battle_art(page, 8, "어니부기")
+        assert battle.evaluate("img => img === window.firstBattle")
+        painted_motion(stage)
+    assert reads == [], reads
+    page.emulate_media(reduced_motion="reduce")
+    page.reload()
+    expect_battle_art(page, 8, "어니부기", reduced=True)
+    assert reads == [8], reads
+    page.remove_listener("request", count_battles)
+    page.emulate_media(reduced_motion="no-preference")
+    page.set_viewport_size({"width":320, "height":760})
+
+
 def check_idle_frames(page):
-    stage, sheet = expect_buddy_art(page, 1, "이상해씨")
+    stage, sheet = expect_idle_art(page, 1, "이상해씨")
     bounds = stage.bounding_box()
-    assert (bounds["width"], bounds["height"]) == (96, 104)
+    assert 36 <= bounds["width"] <= 43
     with Image.open(ROOT / "pets/1.codex-pet/spritesheet.webp") as atlas:
         strip = atlas.crop((0, 0, 1536, 208)).resize((768, 104), Image.Resampling.NEAREST).convert("RGBA")
 
     def check_frame(index):
         assert stage.bounding_box() == bounds
-        bitmap = Image.open(BytesIO(stage.screenshot())).convert("RGB")
         expected = strip.crop((index*96, 0, (index+1)*96, 104))
-        interior = expected.getchannel("A").filter(ImageFilter.MinFilter(3))
-        colors = [(expected.getpixel((x,y)), bitmap.getpixel((x,y))) for y in range(104)
-                  for x in range(96) if interior.getpixel((x,y)) == 255]
-        assert len(colors) > 100
-        assert sum(all(abs(a-b) <= 2 for a,b in zip(src,actual)) for src,actual in colors) >= .99*len(colors)
+        # Confirm the exact PMD pose used by the thumbnail and the native hold
+        # offset actually reached on the narrow, clipped panel strip.
+        with Image.open(ROOT / "pets/panel-idle/1.webp") as shipped:
+            assert shipped.convert("RGBA").crop((index*96, 0, (index+1)*96, 104)).tobytes() == expected.tobytes()
+        offset = sheet.evaluate("img => new DOMMatrix(getComputedStyle(img).transform).m41")
+        assert abs(offset + index * bounds["width"]) < .1
 
     # Seek through every native hold, including the first frame of the next cycle.
-    captures = []
     for index, moment in enumerate([1, 1681, 2341, 3001, 3841, 4681, 6601]):
         sheet.evaluate("""(img, ms) => {
           const anim=img.getAnimations()[0]; anim.pause(); anim.currentTime=ms;
         }""", moment)
         check_frame(index % 6)
-        if SHOTS and index < 6:
-            captures.append(Image.open(BytesIO(page.locator("#home .hero").screenshot())).convert("RGB"))
-    if captures:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        captures[0].save(SHOTS / "companion-exploration-idle.webp", save_all=True,
-                         append_images=captures[1:], duration=[1680,660,660,840,840,1920], loop=0, lossless=True)
     page.emulate_media(reduced_motion="reduce")
     assert sheet.evaluate("img => img.getAnimations().length") == 0
     for theme in ("light", "dark"):
         page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
         check_frame(0)
         check_width(page)
-        screenshot(page, f"companion-idle-{theme}-320")
+        screenshot(page, f"encounter-thumb-{theme}-320")
     page.evaluate("document.documentElement.classList.remove('dark')")
     page.emulate_media(reduced_motion="no-preference")
 
@@ -473,7 +657,6 @@ def check_idle_frames(page):
 def check_companion_guides(page, base):
     page.goto(base + "?scene=companions&images=data")
     tabs = page.get_by_role("navigation")
-    check_idle_frames(page)
     tabs.get_by_role("button", name="파티", exact=True).click()
     dialog = page.get_by_role("dialog")
     guide = dialog.locator("#companion-guide")
@@ -481,7 +664,7 @@ def check_companion_guides(page, base):
     catalog = json.loads((ROOT / "data/pokedex.json").read_text(encoding="utf-8"))
 
     path = guide.locator("#companion-manifest")
-    for number in [*range(1, 10), 133, 1025]:
+    for number in [*range(1, 10), 133, 597, 1025]:
         name = catalog[number - 1]["name"]
         member = page.locator("#party .member").filter(has=page.get_by_text(name, exact=True))
         member.click()
@@ -517,31 +700,38 @@ def check_companion_guides(page, base):
         expect(guide).to_have_js_property("open", False)
         page.keyboard.press("Escape")
         expect(member).to_be_focused()
-        if number in (4, 133, 1025):
+        if number in (4, 133, 597, 1025):
             tabs.get_by_role("button", name="탐험").click()
-            expect_buddy_art(page, number, name)
+            stage, _ = expect_battle_art(page, number, name)
+            if number == 597:  # Ferroseed's Black/White 2D front loop.
+                changed = painted_motion(stage)
+                print(f"Ferroseed 2D loop: {changed} changed sprite pixels.")
+                screenshot(page, "ferroseed-2d-320")
+                page.emulate_media(reduced_motion="reduce")
+                expect_battle_art(page, number, name, reduced=True)
+                page.emulate_media(reduced_motion="no-preference")
             if number == 1025:
                 page.reload()
                 expect(page.locator(".hero-title")).to_have_text(name)
-                expect_buddy_art(page, number, name)
+                expect_battle_art(page, number, name)
                 screenshot(page, "companion-1025-reload-320")
             tabs.get_by_role("button", name="파티").click()
 
 
 def check_buddy_updates(page, base):
-    page.goto(base + "?scene=companions")
-    expect_buddy_art(page, 1, "이상해씨")
-    # A delayed strip from an earlier buddy must never land on the new hero.
+    page.goto(base + "?scene=companions&images=data")
+    expect_battle_art(page, 1, "이상해씨")
+    # Resolve a previously authorized response after the player has switched again.
     page.evaluate("""() => {
       const request=window.orca.plugin.request;
-      window.stripReads=[];
+      window.battleReads=[];
       window.orca.plugin.request=async (name,input) => {
         const result=await request(name,input);
-        if (name==='buddy.sprite') {
-          window.stripReads.push(input.speciesId);
+        if (name==='buddy.battle') {
+          window.battleReads.push(input.speciesId);
           if (input.speciesId===4) await new Promise(resolve => {
-            window.releaseStrip=resolve;
-            document.body.dataset.heldStrip='4';
+            window.releaseBattle=resolve;
+            document.body.dataset.heldBattle='4';
           });
         }
         return result;
@@ -553,34 +743,46 @@ def check_buddy_updates(page, base):
       };
     }""")
     page.evaluate("window.switchBuddy(4)")
-    expect(page.locator("body")).to_have_attribute("data-held-strip", "4")
+    expect(page.locator("body")).to_have_attribute("data-held-battle", "4")
     expect(page.locator("#buddy-art .art")).to_have_attribute("data-sprite", "4")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "game.get"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     page.evaluate("window.switchBuddy(1025)")
-    expect_buddy_art(page, 1025, "복숭악동")
-    page.evaluate("window.releaseStrip()")
+    expect_battle_art(page, 1025, "복숭악동")
+    page.evaluate("() => {window.releaseBattle(); return new Promise(requestAnimationFrame)}")
+    expect_battle_art(page, 1025, "복숭악동")
     page.emulate_media(reduced_motion="reduce")
     for tab in ("파티", "탐험"):
         page.get_by_role("navigation").get_by_role("button", name=tab).click()
     with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "game.get"):
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    expect_buddy_art(page, 1025, "복숭악동")
-    assert page.evaluate("window.stripReads") == [4, 1025]
+    expect_battle_art(page, 1025, "복숭악동", reduced=True)
+    assert page.evaluate("window.battleReads") == [4, 1025]
     page.emulate_media(reduced_motion="no-preference")
+    expect_battle_art(page, 1025, "복숭악동")
 
-    # A missing strip or a WebP that fails decoding must leave the normal species image in place.
+    check_art_fallbacks(page, page.url, "buddy.battle", "복숭악동의 전투 모습", 1025)
+    check_art_fallbacks(page, base + "?scene=wild&images=data", "buddy.sprite", "이상해씨의 대기 모습", 1)
+
+
+def check_art_fallbacks(page, scene, method, label, number):
+    # An unavailable asset and a failed browser decode both use the current species' Pokédex image.
     for url in (None, "data:image/webp;base64,YmFk"):
         def simulate_failure(route):
-            if route.request.post_data_json["name"] == "buddy.sprite":
+            if route.request.post_data_json["name"] == method:
                 route.fulfill(json={"url": url})
             else:
                 route.continue_()
 
         page.route("**/fixture/*", simulate_failure)
-        with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "buddy.sprite"):
-            page.reload()
-        stage = page.get_by_role("img", name="복숭악동의 대기 모습")
-        expect(stage.locator(".art")).to_have_attribute("data-sprite", "1025")
-        expect(stage.locator(".buddy-idle")).to_have_count(0)
+        with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == method):
+            page.goto(scene)
+        stage = page.get_by_role("img", name=label, exact=True)
+        art = stage.locator(".art")
+        expect(art).to_have_attribute("data-sprite", str(number))
+        expect(art).to_have_attribute("src", re.compile(r"^data:image/png;base64,"))
+        assert b64decode(art.get_attribute("src").split(",")[1]) == (ROOT / f"sprites/dex/{number}.png").read_bytes()
+        expect(stage.locator(".buddy-battle, .buddy-idle")).to_have_count(0)
         check_width(page)
         page.unroute("**/fixture/*", simulate_failure)
 
@@ -741,9 +943,10 @@ def run(page, base):
     visit("wild")
     expect(page.locator(".hero-title")).to_have_text("메테노")
     expect(page.locator(".ring-stage img")).to_have_attribute("data-sprite", "774")
-    expect_buddy_art(page, 1, "이상해씨")
+    expect_idle_art(page, 1, "이상해씨")
     expect(page.locator("#home .member .buddy-idle")).to_have_count(1)
-    expect(page.locator(".ring-stage .buddy-idle")).to_have_count(0)
+    expect(page.locator(".ring-stage .buddy-idle, #home .buddy-battle")).to_have_count(0)
+    check_idle_frames(page)
     expect(page.locator("#wild-countdown")).to_contain_text("남음")
     expect(page.locator(".ball-option").first).to_contain_text("기본 14%")
     expect(page.locator('.ball-option[data-ball="greatBall"]')).to_contain_text("기본 21%")
@@ -795,9 +998,8 @@ def run(page, base):
     before = page.locator("body").get_attribute("data-at-throw")
     assert list(map(float, re.findall(r"[\d.]+", before))) == [timing,percent], before
     expect(page.locator("#home")).to_contain_text("슈퍼볼 2")
-    expect_buddy_art(page, 1, "이상해씨")
-    expect(page.locator("#home .hero .buddy-idle")).to_have_count(1)
-    assert page.locator("#home .hero .buddy-idle").evaluate("img => parseFloat(img.style.animationDelay)") < 0
+    expect_battle_art(page, 1, "이상해씨")
+    expect(page.locator("#home .buddy-idle")).to_have_count(0)
     assert idle_reads == [1]
     page.remove_listener("request", count_strips)
     tab("파티")
@@ -814,7 +1016,7 @@ def run(page, base):
     page.keyboard.press("Escape")
     expect(page.locator("#notice")).to_contain_text("이상해풀")
     tab("탐험")
-    expect_buddy_art(page, 2, "이상해풀")
+    expect_battle_art(page, 2, "이상해풀")
     tab("파티")
     click("이브이", False)
     click("파티에 넣기")
@@ -871,6 +1073,7 @@ def run(page, base):
     expect(dialog.locator("dt", has_text="조우 가능한 호출").locator("+ dd")).to_have_text("0%")
     page.keyboard.press("Escape")
     check_themes(page, base)
+    check_growth_meters(page, base)
     check_candy(page, base)
     page.add_init_script("""(() => {
       window.evolutionAppearances = [];
@@ -908,7 +1111,8 @@ def run(page, base):
     check_discovery(page, base)
     check_companion_guides(page, base)
     check_buddy_updates(page, base)
-    print("PASS: Native buddy idle frames, Korean import paths, selection, evolution, reload, reduced motion, missing/corrupt strips, stale responses and image caching.")
+    check_battle_hero(page, base)
+    print("PASS: PMD encounter thumbnail, native import paths, battle hero selection, evolution, restore, reload, reduced motion, asset fallback, stale responses and caching.")
     print("PASS: duplicate catches, shared candy spending in party and box, actual EXP, cap/empty states, double-click and stale replay, undiscovered family masking, automatic evolution and explicit branches, 320px light/dark. Existing starter, capture odds, dex, silhouette, party, companion, sync and keyboard flows passed.")
 
 

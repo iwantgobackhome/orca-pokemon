@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { createGame, eligibleEncounterOdds, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
-import { buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
 
@@ -17,9 +17,10 @@ function fixture(scene) {
   const now = Date.now()
   let state = createGame(now)
   if (scene !== 'starter') {
-    state = transition(state,{type:'starter',speciesId:1},catalog,now,()=>0.1)
+    const speciesId=scene==='wartortle' ? 7 : 1
+    state = transition(state,{type:'starter',speciesId},catalog,now,()=>0.1)
     state.box[state.buddy].level=15
-    for (const id of [25,133,7]) addPokemon(state,id,8,now)
+    for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,now)
     state.party = state.party.slice(0,2)
     state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3}
     state.counters.tools=527
@@ -53,8 +54,16 @@ function fixture(scene) {
     state.party=state.party.filter(uid=>uid!==pikachu.uid)
   }
   if (scene==='locked') state.counters.tools=320
+  if (scene==='growth') {
+    const level=MAX_LEVEL-2
+    addPokemon(state,45,level,now)
+    state.buddy=state.party.at(-1)
+    Object.assign(state.box[state.buddy],{exp:nextLevelExp(level)-10,friendship:253})
+    state.candies={43:3}
+  }
+  if (scene==='wartortle') state.box[state.buddy].exp=nextLevelExp(15)-1
   if (scene==='companions') {
-    for (const id of [2,3,4,5,6,8,9,1025]) addPokemon(state,id,16,now)
+    for (const id of [2,3,4,5,6,8,9,597,1025]) addPokemon(state,id,16,now)
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
@@ -127,7 +136,7 @@ async function run(model,name,input) {
       break
     }
     case 'fixture.done':
-      if (!['wild','branch'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      if (!['wild','branch','wartortle','growth'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
     case 'game.action': {
@@ -144,6 +153,7 @@ async function run(model,name,input) {
     case 'dex.page': return dexPage(model.state,catalog,now,pageQuery(input))
     case 'dex.sprite': return sprite(input.speciesId)
     case 'buddy.sprite': return buddySprite(await model.session.get(),spriteQuery(input))
+    case 'buddy.battle': return buddyBattle(await model.session.get(),spriteQuery(input))
     case 'sync.status': return model.sync
     case 'sync.connect':
       model.sync={status:'connecting',message:'Google에서 인증을 기다리고 있어요.',lastSyncedAt:null}

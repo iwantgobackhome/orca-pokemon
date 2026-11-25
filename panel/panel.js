@@ -18,6 +18,7 @@ const boxSize = 10;
 const species = new Map();
 const pendingSpecies = new Map();
 const spriteFallbacks = new Map();
+const buddyMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let game = null, sync = null, page = 'home', ball = 'ball', wildId = null;
 let buddyArtwork = null;
 let snapshotSeq = 0, dexSeq = 0, detailSeq = 0, pendingAction = false, pendingSync = false;
@@ -136,8 +137,10 @@ function renderStatus() {
   $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
 }
 
-function buddyArt(id) {
-  return '<span id="buddy-art" role="img" aria-label="'+escapeHtml(sName(id))+'의 대기 모습">'+art(id)+'</span>';
+function buddyArt(id, thumbnail = false) {
+  const slot=thumbnail ? 'buddy-idle-art' : 'buddy-art';
+  const label=sName(id)+(thumbnail ? '의 대기 모습' : '의 전투 모습');
+  return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id)+'</span>';
 }
 
 function memberRow(uid, showIdle = false) {
@@ -145,15 +148,28 @@ function memberRow(uid, showIdle = false) {
   const member = state.box[uid];
   const ready=evolutionOptions[uid]?.length && species.has(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + '>' +
-    (showIdle ? '<span class="buddy-thumb">'+buddyArt(member.speciesId)+'</span>' : art(member.speciesId)) +
+    (showIdle ? '<span class="buddy-thumb">'+buddyArt(member.speciesId,true)+'</span>' : art(member.speciesId)) +
     '<span class="member-info"><strong>' + escapeHtml(sName(member.speciesId)) + '</strong>' +
     (uid===state.buddy ? badge('동행') : '') + '<span class="minor">레벨 ' + member.level + ' · 친밀도 ' + member.friendship +
     (ready ? hasEvolutionChoice(member.speciesId) ? ' · 진화 선택 가능' : ' · 성장 시 자동 진화' : '') + '</span></span><span class="arrow" aria-hidden="true">›</span></button>';
 }
 
-function hero(info, title, subtitle, image, css = '') {
+function hero(info, title, subtitle, image, css = '', footer = '') {
   return '<div class="hero ' + css + '"><div class="hero-info">' + info + '<h2 class="hero-title">' +
-    escapeHtml(title) + '</h2>' + subtitle + '</div>' + image + '</div>';
+    escapeHtml(title) + '</h2>' + subtitle + '</div>' + image + footer + '</div>';
+}
+
+function memberMeters(member) {
+  const meter = (label, css, value, max) => {
+    const atCap = max === null;
+    const readout = atCap ? '최고 레벨' : num(value)+' / '+num(max);
+    const spoken = atCap ? readout : num(max)+' 중 '+num(value);
+    return '<label class="growth-row '+css+'"><span>'+label+'</span><meter min="0" max="'+(max ?? 1)+
+      '" value="'+(atCap ? 1 : value)+'" aria-valuetext="'+spoken+'"></meter><span aria-hidden="true">'+readout+'</span></label>';
+  };
+  return '<div class="growth-meters">'+
+    meter('경험치','growth-exp',member.exp,member.nextLevelExp)+
+    meter('친밀도','growth-friendship',member.friendship,255)+'</div>';
 }
 const kicker = label => '<div class="kicker"><i aria-hidden="true"></i>' + label + '</div>';
 function starterView() {
@@ -194,32 +210,58 @@ function currentBuddyId({state,buddySpecies}) {
   return state.box[state.buddy]?.speciesId===id && state.dex[id]==='caught' ? id : null;
 }
 
-async function loadBuddySheet(id) {
-  // The native panel only accepts data: images. The worker reads the idle row of
-  // this buddy's local atlas, sized for the panel and retaining all eight columns.
-  const {url}=await request('buddy.sprite',{speciesId:id});
-  if (!url?.startsWith('data:image/webp;base64,')) return null;
-  const sheet=new Image();
-  sheet.className='buddy-idle';
-  sheet.alt='';
-  sheet.draggable=false;
-  sheet.src=url;
-  await sheet.decode();
-  return sheet.naturalWidth*208===sheet.naturalHeight*192*8 ? sheet : null;
+async function loadBuddyImage(id, method, css) {
+  const {url}=await request(method,{speciesId:id});
+  if (typeof url!=='string' || !url.startsWith('data:image/webp;base64,')) return null;
+  const image=new Image();
+  image.className=css;
+  image.alt='';
+  image.draggable=false;
+  image.src=url;
+  await image.decode();
+  return image;
 }
 
-async function showBuddySheet(id) {
+async function showBuddySheet(buddy) {
+  const slot=$('buddy-idle-art');
+  if (!slot) return;
+  buddy.sheet??=loadBuddyImage(buddy.id,'buddy.sprite','buddy-idle').catch(()=>null);
+  const sheet=await buddy.sheet;
+  if (!sheet || sheet.naturalWidth*208!==sheet.naturalHeight*192*8 ||
+      !slot.isConnected || buddy!==buddyArtwork || slot.firstElementChild===sheet) return;
+  const now=performance.now();
+  buddy.started??=now;
+  sheet.style.animationDelay=(buddy.started-now)+'ms';
+  slot.replaceChildren(sheet);
+}
+
+function battleFrame(image) {
+  const canvas=document.createElement('canvas');
+  canvas.className='buddy-battle';
+  // A canvas samples the default frame of an animated image. Keep the same
+  // proportions and cap its backing store at twice the largest sidebar slot.
+  const scale=Math.min(1,320/Math.max(image.naturalWidth,image.naturalHeight));
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
+async function showBuddyBattle(buddy) {
   const slot=$('buddy-art');
   if (!slot) return;
-  if (buddyArtwork?.id!==id) buddyArtwork={id,sheet:loadBuddySheet(id).catch(()=>null)};
-  const sheet=await buddyArtwork.sheet;
-  if (sheet && slot.isConnected && buddyArtwork?.id===id && slot.firstElementChild!==sheet) {
-    // Live tool events can replace the hero more often than its first frame advances.
-    const now=performance.now();
-    buddyArtwork.started??=now;
-    sheet.style.animationDelay=(buddyArtwork.started-now)+'ms';
-    slot.replaceChildren(sheet);
+  buddy.battle??=loadBuddyImage(buddy.id,'buddy.battle','buddy-battle').catch(()=>null);
+  const image=await buddy.battle;
+  if (!image || !slot.isConnected || buddy!==buddyArtwork) return;
+  let frame=image;
+  if (buddyMotion.matches) {
+    try { frame=buddy.still??=battleFrame(image); }
+    catch {
+      if (slot.firstElementChild===image) slot.innerHTML=art(buddy.id);
+      return;
+    }
   }
+  if (slot.firstElementChild!==frame) slot.replaceChildren(frame);
 }
 
 function homeView() {
@@ -230,8 +272,8 @@ function homeView() {
   const id=currentBuddyId(game);
   if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
   const mainHero = active ? catchView() : hero(kicker('동행 포켓몬')+'<span class="number">'+numberTag(buddy.id)+'</span>',
-    buddy.name,tagList(buddy.types)+'<p class="subline">레벨 '+member.level+' · 친밀도 '+member.friendship+'</p>',
-    buddyArt(id));
+    buddy.name,tagList(buddy.types)+'<p class="subline" id="buddy-level"></p>',
+    buddyArt(id),'buddy-hero','<div id="buddy-progress"></div>');
   const result = state.lastResult;
   const rolled = result && Object.hasOwn(ballNames,result.ball) && Number.isFinite(result.timing) && Number.isFinite(result.chance);
   const outcome = result ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
@@ -247,10 +289,24 @@ function homeView() {
     (active || wait ? '현재 호출 0% · 조우 가능한 호출 4%' : '최근 도구 20회에 따라 등장 타입이 달라져요.') +
     '</p></div></div><div class="block">'+titleRow('내 가방')+'<div class="card ball-stock">'+
     Object.entries(ballNames).map(([key,label]) => '<span class="ball-name">'+ballIcon(key)+label+' <strong>'+num(state.items[key] ?? 0)+'</strong></span>').join('') + '</div></div>';
-  replace('home','<div class="home-layout"><div>'+mainHero+outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
+  // The active battle animation stays mounted while counters, level and
+  // friendship change, even if the worker publishes several updates per second.
+  replace('home','<div class="home-layout"><div><div id="home-hero"></div><div id="home-party"></div></div>'+
+    '<div class="home-side" id="home-side"></div></div>');
+  replace('home-hero',mainHero);
+  if (!active) {
+    $('buddy-level').textContent='레벨 '+member.level;
+    replace('buddy-progress',memberMeters(member));
+  }
+  replace('home-party',outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
     '<div class="member-list">'+state.party.map(uid=>memberRow(uid,active && uid===state.buddy && id!==null)).join('')+
-    '</div></div></div><div class="home-side">'+side+'</div></div>');
-  if (id!==null) void showBuddySheet(id);
+    '</div></div>');
+  replace('home-side',side);
+  if (id!==null) {
+    if (buddyArtwork?.id!==id) buddyArtwork={id};
+    if (active) void showBuddySheet(buddyArtwork);
+    else void showBuddyBattle(buddyArtwork);
+  }
 }
 
 function partyView() {
@@ -416,7 +472,7 @@ function memberDialog(uid) {
     (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');
   showModal(sName(member.speciesId),'<div class="portrait">'+art(member.speciesId)+'<div><span class="number">'+numberTag(member.speciesId)+
     '</span>'+tagList(species.get(member.speciesId)?.types)+'<p class="minor">'+(buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함')+
-    (member.form ? ' · '+escapeHtml(member.form) : '')+'</p></div></div>'+facts([['레벨',member.level],['경험치',num(member.exp)],['친밀도',member.friendship+' / 255']])+
+    (member.form ? ' · '+escapeHtml(member.form) : '')+'</p><p class="minor">레벨 '+member.level+'</p></div></div>'+memberMeters(member)+
     candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
 }
 function confirmModal(title,description,action,attrs,confirmLabel,info) {
@@ -537,7 +593,7 @@ function setSnapshot(result, fromAction = false) {
   if (buddyArtwork && buddyArtwork.id!==currentBuddyId(result)) {
     buddyArtwork=null;
     // The visible home view replaces its cards below, preserving the focused control.
-    if (page!=='home' && $('buddy-art')) replace('home','');
+    if (page!=='home') replace('home','');
   }
   game=result; sync=result.sync;
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
@@ -608,7 +664,7 @@ function beginCapture(event) {
   for (const option of document.querySelectorAll('.ball-option')) option.disabled=true;
   document.querySelector('.catch-button').setAttribute('aria-disabled','true');
   $('throw-verb').textContent='던지는 중…';
-  previousHtml.delete($('home'));
+  previousHtml.delete($('home-hero'));
   const stage=document.querySelector('.ring-stage');
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const bounds=stage.getBoundingClientRect();
@@ -813,6 +869,9 @@ document.querySelector('.tabs').addEventListener('keydown',event=>{
   if (index<0) return;
   const next=event.key==='Home' ? 0 : event.key==='End' ? tabs.length-1 : (index+(event.key==='ArrowLeft' ? -1 : 1)+tabs.length)%tabs.length;
   event.preventDefault(); tabs[next].focus(); navigate(tabs[next].dataset.nav);
+});
+buddyMotion.addEventListener('change',()=>{
+  if (buddyArtwork && $('buddy-art')) void showBuddyBattle(buddyArtwork);
 });
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) cancelCapture?.();

@@ -1,4 +1,5 @@
 import { open, readFile } from 'node:fs/promises'
+import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import {
   ballInventory, candyFor, captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   speciesCaptureChance, type Ball, type GameState, type Species,
@@ -48,9 +49,14 @@ function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
   }
 }
 
+function isCaughtBuddy(game: GameState, id: number) {
+  return Number.isSafeInteger(id) && id >= 1 && id <= 1025 &&
+    !!game.buddy && game.box[game.buddy]?.speciesId === id && game.dex[id] === 'caught'
+}
+
 /** The panel accepts data URLs. Only return artwork for the player's current companion. */
 export async function buddySprite(game: GameState, id: number) {
-  if (!game.buddy || game.box[game.buddy]?.speciesId !== id || game.dex[id] !== 'caught') return { url: null }
+  if (!isCaughtBuddy(game, id)) return { url: null }
   try {
     const bytes = await readFile(new URL(`pets/panel-idle/${id}.webp`, root))
     if (bytes.length > 96 * 1024 || bytes.toString('ascii', 0, 4) !== 'RIFF' ||
@@ -60,6 +66,47 @@ export async function buddySprite(game: GameState, id: number) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
     throw error
   }
+}
+
+// Check the WebP container before sending it over IPC. The panel decodes the
+// pixel data off-screen before replacing the visible Pokédex portrait.
+function isBattleWebp(bytes: Buffer) {
+  if (bytes.length < 30 || bytes.toString('latin1', 0, 4) !== 'RIFF' ||
+      bytes.readUInt32LE(4) !== bytes.length - 8 || bytes.toString('latin1', 8, 12) !== 'WEBP' ||
+      bytes.toString('latin1', 12, 16) !== 'VP8X' || bytes.readUInt32LE(16) !== 10 || !(bytes[20] & 2)) return false
+  let animation = false, frames = 0
+  for (let offset = 30; offset < bytes.length;) {
+    if (offset + 8 > bytes.length) return false
+    const type = bytes.toString('latin1', offset, offset + 4)
+    const size = bytes.readUInt32LE(offset + 4)
+    const next = offset + 8 + size + (size % 2)
+    if (next > bytes.length) return false
+    if (type === 'ANIM') {
+      if (animation || size !== 6 || bytes.readUInt16LE(offset + 12) !== 0) return false
+      animation = true
+    } else if (type === 'ANMF') {
+      if (!animation || size < 24) return false
+      frames++
+    }
+    offset = next
+  }
+  return frames >= 2
+}
+
+export async function buddyBattle(game: GameState, id: number) {
+  if (!isCaughtBuddy(game, id)) return { url: null }
+  let file
+  try {
+    file = await open(new URL(`sprites/battle/${id}.webp`, root))
+    const { size } = await file.stat()
+    if (size < 30 || size > 160 * 1024) return { url: null }
+    const bytes = Buffer.alloc(size)
+    const { bytesRead } = await file.read(bytes, 0, size, 0)
+    if (bytesRead !== size || !isBattleWebp(bytes)) return { url: null }
+    return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
+  } catch {
+    return { url: null }
+  } finally { await file?.close() }
 }
 
 export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
@@ -93,6 +140,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
   const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
     uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+    nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
     caughtAt: p.caughtAt, ...(p.form && { form: p.form }),
   }]))
   const wild = encounter && {

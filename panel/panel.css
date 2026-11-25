@@ -5,6 +5,7 @@
   --red:#b62136; --red-hover:#99162a; --brand:#db263e; --on-red:#fff;
   --red-text:#a51e31; --red-wash:#fff2f3; --red-edge:#d8969e;
   --scan-bg:#e9edf2; --scan-line:#79869729; --plate:#f8f9fc; --silhouette-filter:brightness(0) invert(.22);
+  --growth-track:#d6dce4; --exp-fill:#176399; --friendship-fill:#a13665;
   font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
   font-size:14px; color:var(--ink); background:var(--paper);
   font-synthesis:none; word-break:keep-all; overflow-wrap:anywhere;
@@ -103,8 +104,8 @@ main {padding-top:16px}
 .hero .number {display:block;margin-top:5px;color:var(--secondary)}
 .hero .subline {color:var(--secondary)}
 .art {display:block;object-fit:contain;flex:none;width:52px;height:52px}
-#buddy-art {position:relative;display:block;flex:none;width:96px;aspect-ratio:192/208;overflow:hidden}
-#buddy-art .art {width:100%;height:100%}
+#buddy-art {display:block;flex:none;width:clamp(112px,52%,156px);aspect-ratio:1;margin-inline-start:6px}
+#buddy-art .art,#buddy-art .buddy-battle {display:block;width:100%;height:100%;object-fit:contain}
 .buddy-idle {position:absolute;top:0;left:0;width:800%;height:100%;image-rendering:pixelated}
 /* Native idle holds (ms): 1680, 660, 660, 840, 840, 1920. Each cell is 1/8 of the strip. */
 @keyframes buddy-idle {
@@ -119,6 +120,24 @@ main {padding-top:16px}
   .buddy-idle {animation:buddy-idle 6.6s step-end infinite}
 }
 .hero .tags {margin-top:8px}
+.buddy-hero {flex-wrap:wrap;gap:10px 6px}
+.buddy-hero #buddy-art {width:clamp(112px,48%,156px);margin-inline-start:0}
+.buddy-hero .hero-title {font-size:clamp(1.5rem,5vw,2.4rem)}
+#buddy-progress {flex-basis:100%;padding-top:10px;border-top:1px solid var(--line)}
+.growth-meters {display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:5px 10px;font-size:.86rem}
+.growth-row {display:grid;grid-template-columns:subgrid;grid-column:1 / -1;align-items:center;font-weight:700;white-space:nowrap}
+.growth-row span:last-child {text-align:right;font-variant-numeric:tabular-nums;color:var(--secondary)}
+.growth-exp {--fill:var(--exp-fill)}
+.growth-friendship {--fill:var(--friendship-fill)}
+.growth-row meter {display:block;width:100%;height:7px;appearance:none;border:0;border-radius:5px;background:var(--growth-track)}
+.growth-row meter::-webkit-meter-inner-element {display:block}
+.growth-row meter::-webkit-meter-bar {position:static;height:100%;background:var(--growth-track);border:0;border-radius:5px}
+.growth-row meter::-webkit-meter-optimum-value {background:var(--fill);border-radius:inherit}
+.growth-row meter::-moz-meter-bar {background:var(--fill);border-radius:inherit}
+dialog .growth-meters {margin:12px 0}
+@media(forced-colors:active) {
+  .growth-row meter {appearance:auto}
+}
 .wild {border-inline-start:3px solid var(--brand);padding-inline-start:15px}
 .wild:after,.wild .kicker i {background:var(--brand)}
 .wild .kicker {color:var(--red-text)}
@@ -196,7 +215,8 @@ main {padding-top:16px}
 .member .art,.sprite-tile {background:var(--faint);border-radius:7px;flex:none}
 .member .art,.dex-item .sprite-tile,.dex-item .art {width:43px;height:43px}
 .buddy-thumb {flex:none;display:grid;place-items:center;overflow:hidden;width:43px;height:43px;border-radius:7px;background:var(--faint)}
-.buddy-thumb #buddy-art {width:40px}
+#buddy-idle-art {position:relative;display:block;width:40px;aspect-ratio:192/208;overflow:hidden}
+#buddy-idle-art .art {width:100%;height:100%}
 .sprite-tile {display:grid;place-items:center}
 .art.silhouette {filter:var(--silhouette-filter)}
 .discovery {font-weight:700;color:var(--secondary)}
@@ -281,7 +301,6 @@ body:has(#detail[open]) #notice {visibility:hidden}
 .data-grid dt {color:var(--secondary)} .data-grid dd {font-weight:700;text-align:right}
 .divider {border:0;border-top:1px solid var(--line);margin:12px 0}
 @media(min-width:560px) {
-  #buddy-art {width:144px}
   .mast {min-height:65px}
   .home-layout {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(225px,.85fr);gap:16px;align-items:start}
   .home-side>.block:first-child {margin-top:0}
@@ -301,4 +320,5 @@ html.dark {
   --red:#ab263e; --red-hover:#bb3048; --brand:#fa5c70;
   --red-text:#ff9ba8; --red-wash:#32242e; --red-edge:#925467;
   --scan-bg:#262d39; --scan-line:#9daac724; --plate:#353e4b; --silhouette-filter:brightness(0) invert(.83);
+  --growth-track:#3a4657; --exp-fill:#79c4ff; --friendship-fill:#ff98bc;
 }

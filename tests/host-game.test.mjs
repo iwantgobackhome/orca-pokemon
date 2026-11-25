@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate as defer } from 'node:timers/promises'
 import { createGame, nextLevelExp, transition } from '../src/engine/index.ts'
+import { addPokemon, MAX_LEVEL } from '../src/engine/progression.ts'
 import { gameSession } from '../src/host/game.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { playerAction, spriteQuery } from '../src/host/requests.ts'
@@ -20,6 +21,17 @@ test('public state omits unknown nested metadata and private session bookkeeping
   game.tokenBaseline[marker] = 10
   const view = snapshot(game,catalog,{status:'local',message:'로컬',lastSyncedAt:null})
   assert.ok(!JSON.stringify(view).includes(marker))
+})
+
+test('party and boxed members expose the engine EXP threshold, including the level cap', () => {
+  const game = structuredClone(started)
+  for (const level of [MAX_LEVEL - 1, MAX_LEVEL]) addPokemon(game, 25, level, now)
+  game.party = [game.buddy]
+  const model = snapshot(game, catalog, {status:'local', message:'로컬', lastSyncedAt:null})
+  for (const member of Object.values(model.state.box)) {
+    assert.equal(member.nextLevelExp, member.level < MAX_LEVEL ? nextLevelExp(member.level) : null)
+    assert.equal(member.exp, game.box[member.uid].exp)
+  }
 })
 
 test('the 51 ring positions for both balls advertise the exact probability of the subsequent throw', () => {
