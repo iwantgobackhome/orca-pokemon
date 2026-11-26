@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
+import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -167,6 +168,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),
       counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },
+      gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
     },

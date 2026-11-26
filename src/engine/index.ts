@@ -1,6 +1,6 @@
 import type { GameEvent, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, pickForm, toolGroup, validThrowTiming } from './odds.ts'
+  encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, isBall } from './shop.ts'
@@ -11,7 +11,8 @@ export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, START
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
 
-function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
+function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
+  // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
     const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
     if (species) {
@@ -23,8 +24,31 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
     }
   }
+}
+
+function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
+  rollEncounter(state, catalog, now, rng)
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+}
+
+function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
+  const earned = collectTokens(state, sessions, catalog, now)
+  if (state.starterId === null) return
+  const gauge = state.gauge
+  if (!gauge || gauge.toolMark !== state.counters.tools) {
+    // First poll, or tool hooks reported this period's work: count nothing twice.
+    state.gauge = { tokens: 0, toolMark: state.counters.tools, rolls: gauge?.rolls ?? 0 }
+    return
+  }
+  const total = gauge.tokens + earned
+  const rolls = Math.floor(total / TOKENS_PER_ROLL)
+  // A long absence cannot bank more than a few minutes of rolls.
+  gauge.tokens = rolls > MAX_TOKEN_ROLLS ? 0 : total % TOKENS_PER_ROLL
+  for (let i = 0; i < Math.min(rolls, MAX_TOKEN_ROLLS); i++) {
+    rollEncounter(state, catalog, now, rng)
+    gauge.rolls = Math.min(Number.MAX_SAFE_INTEGER, gauge.rolls + 1)
+  }
 }
 
 function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number) {
@@ -170,7 +194,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       if (!expired) onThrow(state, event, catalog, now, rng)
       break
     case 'done': onDone(state, event.id, event.outcome, now); break
-    case 'tokens': collectTokens(state, event.sessions, catalog, now); break
+    case 'tokens': onTokens(state, event.sessions, catalog, now, rng); break
     case 'workspace':
       if (validId(event.id) && !state.visitedWorkspaces.includes(event.id)) {
         state.visitedWorkspaces.push(event.id)

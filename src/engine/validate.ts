@@ -1,5 +1,5 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
-import { TOOL_TYPES, validThrowTiming } from './odds.ts'
+import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import type { GameState } from './types.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
@@ -72,6 +72,8 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
       (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      (Object.hasOwn(value, 'gauge') && (!record(value.gauge) || !integer(value.gauge.tokens, 0, TOKENS_PER_ROLL - 1) ||
+        !integer(value.gauge.toolMark, 0, Number(value.counters?.tools ?? -1)) || !integer(value.gauge.rolls))) ||
       !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, baseline]) =>
         validId(key) && validBaseline(baseline, Object.hasOwn(value, 'wallet'))) ||
       !ids(value.rewardedDone) || !ids(value.visitedWorkspaces) || !Array.isArray(value.recentTools) || value.recentTools.length > 20 ||

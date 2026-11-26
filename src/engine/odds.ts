@@ -3,6 +3,10 @@ import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts
 export const ENCOUNTER_CHANCE = 0.04
 export const COOLDOWN_MS = 180_000
 export const ENCOUNTER_MS = 600_000
+// Agents without tool hooks (Orca's chat UI) earn encounter rolls from tokens instead.
+// One roll per this many tokens roughly matches one Claude Code tool call.
+export const TOKENS_PER_ROLL = 100_000
+export const MAX_TOKEN_ROLLS = 10
 export const TOOL_TYPES = {
   shell: ['fire', 'electric', 'fighting'],
   write: ['steel', 'ground', 'rock'],
@@ -83,7 +87,8 @@ export function eligibleEncounterOdds(state: GameState, catalog: Species[], now:
     if (species.special) special += weight
     else ordinary += weight
   }
-  const specialShare = state.counters.tools + 1 >= 500 && special > 0 ? (ordinary ? 0.01 : 1) : 0
+  const chances = state.counters.tools + (state.gauge?.rolls ?? 0)
+  const specialShare = chances + 1 >= 500 && special > 0 ? (ordinary ? 0.01 : 1) : 0
   for (const species of catalog) {
     const share = species.special ? specialShare : 1 - specialShare
     const subtotal = species.special ? special : ordinary

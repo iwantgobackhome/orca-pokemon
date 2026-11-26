@@ -262,6 +262,8 @@ html.dark {--master-edge:#66577c;--master-wash:#342d43}
 .starter {padding:10px 3px;display:grid;justify-items:center;gap:5px;align-content:start}
 .starter .art {width:clamp(45px,17vw,84px);height:clamp(45px,17vw,84px)}
 .stats {gap:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 0}
+.stats {grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:340px) {.stats {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px} .stats .metric:nth-child(3) {border-left:0}}
 .metric {padding:0 4px;text-align:center}
 .metric+.metric {border-left:1px solid var(--line)}
 .metric dt {font-size:.8rem;color:var(--secondary)} .metric dd {font-size:1.24rem;font-weight:800;line-height:1.5}

@@ -94,7 +94,7 @@ function dailyExp(rawExp: number) {
   return Math.floor(full + half + fifth)
 }
 
-export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number) {
+export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number): number {
   let earned = 0
   // A repeated or reordered row in the same response represents one session.
   const totals = new Map<string, number>()
@@ -102,7 +102,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) continue
     totals.set(row.id, Math.max(totals.get(row.id) ?? 0, row.total))
   }
-  if (!totals.size) return
+  if (!totals.size) return 0
   const today = localDay(now)
   if (state.buddy && !state.wallet) {
     // A legacy EXP baseline can predate this upgrade by months. Each session's
@@ -133,7 +133,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     }
   }
   if (state.wallet && state.buddy) creditTokens(state.wallet, coinTokens, today)
-  if (!state.buddy || earned === 0) return
+  if (!state.buddy || earned === 0) return earned
   if (state.daily.date !== today) state.daily = { date: today, rawExp: 0 }
   const tokens = state.tokenRemainder + earned
   const raw = Math.floor(tokens / 1000)
@@ -161,4 +161,5 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     state.eggs = state.eggs.filter(egg => egg.tokens < EGG_TOKENS)
     state.lastResult = { kind: 'hatch', message: '알에서 태어났어요! ' + hatched.join(', ') }
   }
+  return earned
 }

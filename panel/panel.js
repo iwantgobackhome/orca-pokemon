@@ -284,7 +284,7 @@ function homeView() {
   const outcome = result ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
     (rolled ? '<p class="minor capture-result">'+ballIcon(result.ball)+escapeHtml(ballNames[result.ball])+' · 타이밍 '+result.timing.toFixed(2)+'배 · 적용 확률 '+percent(result.chance)+'</p>' : '') + '</div>' : '';
   const caught = Object.values(state.dex).filter(value => value==='caught').length;
-  const stats = [['잡은 종',caught],['도구 호출',state.counters.tools],['작업 성공',state.counters.successes]];
+  const stats = [['잡은 종',caught],['도구 호출',state.counters.tools],['게이지 기회',state.gauge?.rolls??0],['작업 성공',state.counters.successes]];
   const wait = Date.now() < state.cooldownUntil;
   const nextText = active ? '야생 포켓몬과 만나는 중이에요.' : wait ? '다음 조우까지 <strong id="cooldown"></strong> 남았어요.' :
     '다음 도구 호출에서 4% 확률로 야생 포켓몬을 만나요.';
@@ -394,7 +394,7 @@ function dexDetails(row) {
     ['하이퍼볼',percent(entry.ultraBallChance)],['퀵볼 · 첫 투구',percent(entry.quickBallChance)],['퀵볼 · 재시도',percent(entry.quickBallRetryChance)],
     ['마스터볼',percent(entry.masterBallChance)],
   ];
-  const lock = row.special ? (game.state.counters.tools+1>=500 ? '특별 무리 · 해금' : '특별 무리 · 500번째 호출부터') : '일반 무리';
+  const lock = row.special ? (game.state.counters.tools+(game.state.gauge?.rolls??0)+1>=500 ? '특별 무리 · 해금' : '특별 무리 · 500번째 기회부터') : '일반 무리';
   const formList = forms.map((form,index) => '<h4>'+escapeHtml(recordNames[row.seen] ? form.name : '형태 '+(index+1))+'</h4>'+facts([
     ['포획 수치',form.captureRate], ...ballOdds(form),
   ])).join('');

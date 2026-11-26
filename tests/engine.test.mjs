@@ -37,7 +37,9 @@ function catchWild(s, id, form = 0) {
   const wild = meet(s, id, form, at)
   return step(wild, toss(wild), at, sequence(0))
 }
-const tokens = (state, total, at = now, id = 'session') => step(state, { type: 'tokens', sessions: [{ id, total }] }, at)
+// Token polls may roll for an encounter. These tests concern growth, so every roll misses.
+const quiet = () => 0.99
+const tokens = (state, total, at = now, id = 'session') => step(state, { type: 'tokens', sessions: [{ id, total }] }, at, quiet)
 const expSinceOne = member => member.exp + sum(Array.from({ length: member.level - 1 }, (_, i) => nextLevelExp(i + 1)))
 
 test('starter choice is mandatory, single-use and awards a buddy, dex mark and an egg', () => {
@@ -327,7 +329,7 @@ test('each legacy session sets its own first wallet baseline and retains its pea
   assert.deepEqual(walletView(legacy, now), { balance: 0, purchaseSeq: 0, earnedToday: 0 })
   assert.strictEqual(step(legacy, { type: 'tokens', sessions: [] }), legacy)
   let state = tokens(legacy, 7_000, now, 'unchanged')
-  const survey = sessions => { state = step(state, { type: 'tokens', sessions }) }
+  const survey = sessions => { state = step(state, { type: 'tokens', sessions }, now, quiet) }
   survey([{ id: 'early', total: 1_000 }, { id: 'early', total: 500 }, { id: 'new', total: 4_000 }])
   survey([{ id: 'delayed', total: 4_000_000 }])
   assert.equal(walletView(state, now).balance, 0)
@@ -348,6 +350,36 @@ test('each legacy session sets its own first wallet baseline and retains its pea
   assert.equal(walletView(state, now).balance, 2)
   // A stable, increasing session retains the original compact numeric record.
   assert.deepEqual(state.tokenBaseline, { early: 8500, delayed: 4_001_000, unchanged: 7000, new: 4500 })
+})
+
+test('the encounter gauge rolls once per 100k tokens only while tool hooks are silent', () => {
+  const poll = (state, total, rng = sequence(), at = now) => step(state, { type: 'tokens', sessions: [{ id: 'chat', total }] }, at, rng)
+  let s = poll(start(), 0)
+  assert.deepEqual(s.gauge, { tokens: 0, toolMark: 0, rolls: 0 })
+  s = poll(s, 99_999)
+  assert.equal(s.gauge.tokens, 99_999)
+  s = poll(s, 250_000, sequence(0.99, 0.99))
+  assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.counters.tools, s.encounter], [50_000, 2, 0, null])
+  assert.ok(validateGame(s))
+  // A hooked tool call in the same period already rolled for this work.
+  s = step(s, { type: 'tool', name: 'Read' }, now, sequence(0.99))
+  s = poll(s, 900_000)
+  assert.deepEqual(s.gauge, { tokens: 0, toolMark: 1, rolls: 2 })
+  // A long absence is capped at ten rolls; a hit draws a species like a tool call.
+  const table = eligibleEncounterOdds(s, catalog, now)
+  s = poll(s, 5_000_000, sequence(...Array(9).fill(0.99), 0, aim(25, table)))
+  assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.encounter.speciesId], [0, 12, 25])
+  assert.ok(validateGame(s))
+})
+
+test('token rolls count toward the special herd threshold', () => {
+  const s = start()
+  s.counters.tools = 300
+  s.gauge = { tokens: 0, toolMark: 300, rolls: 199 }
+  const special = catalog.filter(sp => sp.special).map(sp => sp.id)
+  assert.ok(special.some(id => eligibleEncounterOdds(s, catalog, now)[id] > 0))
+  s.gauge.rolls = 198
+  assert.ok(special.every(id => eligibleEncounterOdds(s, catalog, now)[id] === 0))
 })
 
 test('purchases spend the host price for one ball, with a durable sequence and safe integer bounds', () => {

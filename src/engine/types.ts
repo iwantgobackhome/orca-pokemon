@@ -53,6 +53,10 @@ export type GameState = {
   buddySince: number
   tokenBaseline: Record<string, TokenBaseline>
   tokenRemainder: number
+  // Token encounter gauge. toolMark is counters.tools at the last poll; a change means
+  // tool hooks were live, so those tokens already had their rolls. rolls counts token
+  // rolls, which join tool calls toward the special-herd threshold.
+  gauge?: { tokens: number; toolMark: number; rolls: number }
   daily: { date: string; rawExp: number }
   rewardedDone: string[]
   visitedWorkspaces: string[]

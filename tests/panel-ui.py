@@ -1202,7 +1202,7 @@ def run(page, base):
     query.fill("150")
     page.locator('.dex-item[data-id="150"]').click()
     expect(dialog).to_have_accessible_name("???")
-    expect(dialog).to_contain_text("500번째 호출부터")
+    expect(dialog).to_contain_text("500번째 기회부터")
     expect(dialog.locator("dt", has_text="조우 가능한 호출").locator("+ dd")).to_have_text("0%")
     page.keyboard.press("Escape")
     check_themes(page, base)
