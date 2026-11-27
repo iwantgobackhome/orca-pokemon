@@ -44,7 +44,7 @@ def evolution_graph(canonical, source):
         friendship = int(row["minimum_happiness"] or 0)
         if not level and not friendship:
             level, friendship = 20, 80
-        rule = {"to": child, "level": min(level or 1, 50), "friendship": friendship}
+        rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
         graph[int(species["evolves_from_species_id"])].append(rule)
     return graph
 

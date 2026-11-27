@@ -6,7 +6,7 @@ export { evolutionOptions } from './evolution.ts'
 
 export const EGG_TOKENS = 200_000
 export const FRIENDSHIP_MS = 30 * 60_000
-export const MAX_LEVEL = 50
+export const MAX_LEVEL = 100
 export const STARTERS = [1, 4, 7]
 
 export function createGame(now: number): GameState {

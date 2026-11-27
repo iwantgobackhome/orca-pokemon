@@ -16,7 +16,7 @@ async function playTui(t, steps, {setup = '', beforeAction = '', afterAction = '
     import {promisify} from 'node:util'
     import assert from 'node:assert/strict'
     import {createGame,nextLevelExp,transition} from ${JSON.stringify(engine)}
-    import {addPokemon} from ${JSON.stringify(pathToFileURL(resolve('src/engine/progression.ts')).href)}
+    import {addPokemon,MAX_LEVEL} from ${JSON.stringify(pathToFileURL(resolve('src/engine/progression.ts')).href)}
     import {snapshot,readCatalog,dexPage} from ${JSON.stringify(host)}
     import {gameSession} from ${JSON.stringify(pathToFileURL(resolve('src/host/game.ts')).href)}
     import {pageQuery,playerAction} from ${JSON.stringify(pathToFileURL(resolve('src/host/requests.ts')).href)}
@@ -206,7 +206,7 @@ test('interactive TUI reports a stale spend, actual EXP and evolution, and lets 
       Object.assign(state.box[state.buddy], {level:15,exp:nextLevelExp(15)-1})
       addPokemon(state,290,19,now)
       Object.assign(state.box[state.party.pop()], {exp:nextLevelExp(19)-1,friendship:80})
-      addPokemon(state,26,50,now)
+      addPokemon(state,26,MAX_LEVEL,now)
       state.party.pop()
       state.candies={4:2,290:1,172:1}
     `,

@@ -72,7 +72,7 @@ test('all species-level evolution edges match pinned canonical parents, includin
   assert.deepEqual(at(206).evolvesTo.map(s => s.to), [982])
   assert.ok(at(173).baseStage && !at(35).baseStage)
   assert.equal(at(1).evolvesTo[0].level, 16)
-  assert.equal(at(634).evolvesTo[0].level, 50)
+  assert.equal(at(634).evolvesTo[0].level, 64)
   for (const [file, digest] of Object.entries({
     pokemon_species: 'e66e2eeb25fd3836b0ebab6bf87bbf01960aa3c0555e2bac495fa8393c5e0c45',
     pokemon_evolution: 'a7a57fe79c076264e4895c889a736114ee57061d539ead236d8ab2e9ac3a5efa',

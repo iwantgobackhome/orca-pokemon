@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { assertCaught } from './capture-assertions.mjs'
+import { MAX_LEVEL } from '../src/engine/progression.ts'
 import { candyFor, captureChance, COIN_RULES, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions,
   markShinyEncounter, nextLevelExp, SHINY_ODDS, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
 
@@ -571,19 +572,34 @@ test('party membership, buddy switch and confirmation-only branched evolution re
   s = step(s, { type: 'buddy', uid })
   assert.deepEqual(evolutionOptions(s, uid, catalog), [])
   assert.equal(step(s, { type: 'evolve', uid, to: 134 }).box[uid].speciesId, 133)
-  s = tokens(tokens(s, 0), 500_000_000)
+  s = tokens(tokens(s, 0), 5_000_000_000)
   s = step(s, { type: 'tick' }, now + 100 * 1_800_000, quiet)
-  assert.equal(s.box[uid].level, 50)
+  assert.equal(s.box[uid].level, MAX_LEVEL)
   assert.equal(s.box[uid].exp, 0)
   assert.equal(s.box[uid].speciesId, 133)
   assert.deepEqual(evolutionOptions(s, uid, catalog), [134, 135, 136, 196, 197, 470, 471, 700])
   s = step(s, { type: 'evolve', uid, to: 700 })
   assert.equal(s.box[uid].speciesId, 700)
-  assert.equal(s.box[uid].level, 50)
+  assert.equal(s.box[uid].level, MAX_LEVEL)
   assert.equal(s.buddy, uid)
   assert.equal(s.dex[133], 'caught')
   assert.equal(s.dex[700], 'caught')
   assert.ok(validateGame(JSON.parse(JSON.stringify(s))))
+})
+
+test('saves accept levels 1 through 100 with EXP below the threshold and zero EXP at the cap', () => {
+  const s = start(), member = s.box[s.buddy]
+  for (let level = 1; level <= 100; level++) {
+    member.level = level
+    member.exp = level === 100 ? 0 : nextLevelExp(level) - 1
+    assert.ok(validateGame(s), 'level ' + level)
+    member.exp++
+    assert.equal(validateGame(s), false)
+  }
+  for (const level of [0, 100.5, 101]) {
+    Object.assign(member, { level, exp: 0 })
+    assert.equal(validateGame(s), false)
+  }
 })
 
 test('invalid and inconsistent save structures fail validation without throwing', () => {
@@ -730,15 +746,26 @@ test('boxed candy uses the whole-level threshold, carries EXP, triggers evolutio
     assert.equal(rejected.lastResult.kind, 'invalid')
     assert.deepEqual({ ...rejected, lastResult: grown.lastResult }, grown)
   }
-  Object.assign(grown.box[uid], { level: 49, exp: nextLevelExp(49) - 1 })
+  Object.assign(grown.box[uid], { level: MAX_LEVEL - 1, exp: nextLevelExp(MAX_LEVEL - 1) - 1 })
   const capped = step(grown, { ...action, expectedCount: 1 })
-  assert.deepEqual([capped.box[uid].level, capped.box[uid].exp], [50, 0])
+  assert.deepEqual([capped.box[uid].level, capped.box[uid].exp], [MAX_LEVEL, 0])
   assert.deepEqual(candyFor(capped, uid, catalog), { familyId: 172, count: 0, expGain: 0 })
   capped.candies[172] = 2
   const refused = step(capped, action)
   assert.equal(refused.lastResult.kind, 'invalid')
   assert.deepEqual({ ...refused, lastResult: capped.lastResult }, capped)
   assert.ok(validateGame(refused))
+})
+
+test('Zweilous evolves when it grows to its original minimum level of 64', () => {
+  const owned = catchWild(start(), 634)
+  const uid = owned.party[1]
+  Object.assign(owned.box[uid], { level: 63, exp: 0 })
+  owned.candies = { 633: 2 }
+  const first = step(owned, { type: 'candy', uid, expectedCount: 2 })
+  assert.deepEqual([first.box[uid].level, first.box[uid].speciesId], [63, 634])
+  const second = step(first, { type: 'candy', uid, expectedCount: 1 })
+  assert.deepEqual([second.box[uid].level, second.box[uid].speciesId], [64, 635])
 })
 
 test('catalog forks always require a choice, including Eevee with partial eligibility and Nincada with one eligible path', () => {

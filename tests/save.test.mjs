@@ -59,6 +59,34 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   assert.equal(files.length, 1)
 })
 
+test('a signed level 50 save round-trips unchanged and resumes growth on the next action', async () => {
+  const g = fakeGoogle(), pc = device(g)
+  const at = 1700049600000
+  const legacy = transition(game(0), { type: 'starter', speciesId: 1 }, catalog, at, () => 0)
+  const uid = legacy.buddy
+  legacy.box[uid].level = 50
+  legacy.candies = { 1: 2 }
+  await pc.save.write(legacy)
+  const signed = pc.host.data.get(primary)
+  const restarted = device(g, pc.host)
+  const session = gameSession(restarted.save, catalog, () => {}, () => at, () => 0)
+  const loaded = await session.get()
+  assert.deepEqual(loaded, legacy)
+  assert.deepEqual([loaded.box[uid].speciesId, loaded.box[uid].level, loaded.box[uid].exp], [1, 50, 0])
+  assert.equal(session.evolution, null)
+  await restarted.save.write(loaded, legacy)
+  assert.equal(pc.host.data.get(primary), signed)
+
+  const view = snapshot(loaded, catalog, await restarted.save.status(), 1, at)
+  assert.equal(view.state.box[uid].nextLevelExp, 5228)
+  assert.equal(candyFor(loaded, uid, catalog).expGain, 2614)
+  const first = await session.action({ type: 'candy', uid, expectedCount: 2 })
+  assert.deepEqual([first.box[uid].speciesId, first.box[uid].level, first.box[uid].exp], [3, 50, 2614])
+  const second = await session.action({ type: 'candy', uid, expectedCount: 1 })
+  assert.deepEqual([second.box[uid].level, second.box[uid].exp], [51, 0])
+  assert.deepEqual(await device(g, pc.host).save.load(), second)
+})
+
 test('signed v1 encounters retain old items and progress, infer the first toss, and survive restart after use', async t => {
   for (const [kind, hasThrown] of [['encounter', false], ['missed', true], ['buddy', true]]) await t.test(kind, async () => {
     const g = fakeGoogle(), a = legacyDevice(g)

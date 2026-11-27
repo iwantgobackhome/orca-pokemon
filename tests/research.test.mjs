@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { createGame, EGG_TOKENS, researchTitle, transition, validateGame, walletView } from '../src/engine/index.ts'
 import { encounterEnvironment, gameWeather, HOUR_MS, REAL_WEATHER_MAX_AGE } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
+import { MAX_LEVEL } from '../src/engine/progression.ts'
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { playerAction } from '../src/host/requests.ts'
@@ -106,7 +107,7 @@ test('generation omits exhausted dex, unaffordable balls, unusable candy and una
   s.items = {ball:0, greatBall:0, ultraBall:0, quickBall:0, masterBall:1}
   s.dex = Object.fromEntries(rows.map(row => [row.id, 'caught']))
   s.candies = {1:1}
-  Object.assign(s.box[s.buddy], {speciesId:3, level:50})
+  Object.assign(s.box[s.buddy], {speciesId:3, level:MAX_LEVEL})
   const generate = () => generateResearch(s, rows, date, now, rng).tasks
   const unavailable = new Set(['newDex', 'catchBall', 'quickFirst', 'useCandy', 'evolve'])
   for (let i = 0; i < 100; i++) assert.ok(generate().every(t => !unavailable.has(t.kind)))
