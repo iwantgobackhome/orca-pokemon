@@ -87,7 +87,7 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5% · 마스터볼 100%/)
   assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
   assert.match(output,/1 이상해씨 · 발견 · ✦ 이로치 발견/)
-  assert.match(output,/잡았어요! 이상해씨 ✦/)
+  assert.match(output,/잡았어요! 이상해씨[^\n]* ✦/)
   assert.match(output,/1 이상해씨 · 잡음 · ✦ 이로치 잡음/)
   assert.match(output,/p-4 · 도감 1번 ✦ · 레벨 1/)
   assert.match(output,/이상해씨 ✦ · 포켓머니/)

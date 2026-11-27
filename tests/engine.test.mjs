@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { assertCaught } from './capture-assertions.mjs'
 import { candyFor, captureChance, COIN_RULES, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions,
   markShinyEncounter, nextLevelExp, SHINY_ODDS, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
 
@@ -268,7 +269,7 @@ test('success rewards are idempotent, every fifth gives a usable Great Ball, fri
   assert.equal(caught.items.greatBall, 0)
   assert.equal(caught.lastResult.chance, .95)
   assert.equal(caught.lastResult.timing, 1.5)
-  assert.equal(caught.lastResult.kind, 'caught')
+  assertCaught(wild, caught)
   assert.equal(step(s, { type: 'tick' }, now + 1_800_000).box[s.buddy].friendship, 81)
   assert.equal(step(s, { type: 'tick' }, now + 500 * 1_800_000, quiet).box[s.buddy].friendship, 255)
   assert.ok(validateGame(caught))
@@ -527,7 +528,7 @@ test('Master Ball catches every species and form on any valid first or repeat th
       const expired = step(wild, toss(wild, 'masterBall'), wild.encounter.expiresAt)
       assert.equal(expired.items.masterBall, 1)
       const caught = step(wild, toss(wild, 'masterBall', timing))
-      assert.equal(caught.lastResult.kind, 'caught')
+      assertCaught(wild, caught)
       assert.equal(caught.lastResult.chance, 1)
       assert.equal(caught.lastResult.timing, timing)
       assert.equal(caught.lastResult.ball, 'masterBall')

@@ -8,6 +8,7 @@ import { captureChance, COIN_RULES, createGame, nextLevelExp, SHOP_PRICES, trans
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
+import { assertCaught } from './capture-assertions.mjs'
 
 test('mounted weather handlers persist opt-in settings, keep offline readings, and discard a reply after opting out', async t => {
   const start = Date.now()
@@ -195,7 +196,8 @@ for (const outcome of ['caught', 'fled', 'expired'] as const) {
     assert.partialDeepStrictEqual(latestBar(), buddyBar)
     await worker.hooks.fire('agent.tool.after', { agent: 'claude', tool: 'Read', workspaceId: null, input: {} })
     assert.partialDeepStrictEqual(latestBar(), encounterBar)
-    const { state: { encounter } } = await worker.request('game.get')
+    const { state: before } = await worker.request('game.get')
+    const { encounter } = before
 
     if (outcome === 'expired') {
       t.mock.timers.tick(encounter.expiresAt - Date.now())
@@ -207,7 +209,8 @@ for (const outcome of ['caught', 'fled', 'expired'] as const) {
       assert.partialDeepStrictEqual(latestBar(), buddyBar)
     }
     const { state } = await worker.request('game.get')
-    assert.equal(state.lastResult.kind, outcome)
+    if (outcome === 'caught') assertCaught(before, state)
+    else assert.equal(state.lastResult.kind, outcome)
     assert.equal(state.encounter, null)
     assert.deepEqual(worker.refusals, [])
   })
@@ -261,7 +264,7 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   assert.ok(retry.capture.quickBall < fresh.captureByTiming.quickBall[30])
   roll = 0
   const caught = await action({ ...toss, ball: 'quickBall' })
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(retry.state, caught.state)
   assert.equal(caught.state.lastResult.chance, retry.capture.quickBall)
   assert.equal(caught.state.items.quickBall, 2)
 })
@@ -367,7 +370,7 @@ test('mounted worker spends a purchased Master Ball on the matching encounter an
   assert.equal((await action({...toss, encounterId:'expired'})).state.items.masterBall, 1)
   roll.mock.mockImplementation(() => .999999)
   const caught = await action(toss)
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(wild.state, caught.state)
   assert.equal(caught.state.lastResult.chance, 1)
   assert.equal(caught.state.items.masterBall, 0)
   assert.equal(caught.shop.purchaseSeq, 1)
@@ -402,7 +405,7 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   const wild = await worker.request('game.get')
   assert.equal(wild.encounterSpecies.id, 1)
   const caught = await action({type:'throw', encounterId:wild.state.encounter.id, ball:'ball', timing:1.25})
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(wild.state, caught.state)
   assert.match(caught.state.lastResult.message, /사탕/)
   assert.equal(caught.state.lastResult.chance, captureChance(catalog[0].captureRate, 'ball', 1.25))
   assert.equal(Object.keys(caught.state.box).length, 3)

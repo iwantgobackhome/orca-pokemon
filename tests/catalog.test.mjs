@@ -6,6 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { captureChance, createGame, speciesCaptureChance, transition } from '../src/engine/index.ts'
 import { dexPage, snapshot } from '../src/host/catalog.ts'
 import { pageQuery, playerAction } from '../src/host/requests.ts'
+import { assertCaught } from './capture-assertions.mjs'
 
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
 const at = id => catalog[id - 1]
@@ -152,7 +153,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
           const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing)
           near(ring[i], expected)
           const outcome = transition(state, attempt(ball, timing), catalog, 0, () => 0)
-          assert.equal(outcome.lastResult.kind, 'caught')
+          assertCaught(state, outcome)
           assert.equal(outcome.lastResult.chance, ring[i])
         }
       }

@@ -183,7 +183,13 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     })) return previous
   }
   const state = structuredClone(previous)
-  if (newResearchDay) state.research = generateResearch(previous, catalog, today, now, rng)
+  // A weather update can itself be the day's first event. Use its effective source for today's tasks.
+  if (event.type === 'weather.set') setWeather(state, event)
+  if (event.type === 'weather' && state.settings?.weather?.mode === 'real' && event.at <= now &&
+      (!state.realWeather || state.realWeather.at > now || event.at >= state.realWeather.at)) {
+    state.realWeather = { kind: event.kind, at: event.at }
+  }
+  if (newResearchDay) state.research = generateResearch(state, catalog, today, now, rng)
   const oldResult = state.lastResult
   if (state.encounter && state.encounter.hasThrown === undefined) {
     state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
@@ -231,12 +237,6 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
     case 'evolve': evolve(state, event.uid, event.to, catalog); break
-    case 'weather.set': setWeather(state, event); break
-    case 'weather':
-      if (state.settings?.weather?.mode === 'real' && event.at <= now &&
-          (!state.realWeather || state.realWeather.at > now || event.at >= state.realWeather.at))
-        state.realWeather = { kind: event.kind, at: event.at }
-      break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult

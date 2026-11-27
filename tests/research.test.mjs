@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createGame, EGG_TOKENS, researchTitle, transition, validateGame, walletView } from '../src/engine/index.ts'
-import { generateResearch, researchWeatherChoice } from '../src/engine/research.ts'
+import { encounterEnvironment, gameWeather, HOUR_MS, REAL_WEATHER_MAX_AGE } from '../src/engine/environment.ts'
+import { generateResearch } from '../src/engine/research.ts'
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { playerAction } from '../src/host/requests.ts'
@@ -26,11 +27,9 @@ function ready(s) {
   for (const t of s.research.tasks) t.progress = t.target
   return s
 }
-function meet(s, at = now, weather = 'rain', timeOfDay = 'dawn') {
+function meet(s, at = now) {
   const wild = step(s, tool, at)
   assert.ok(wild.encounter)
-  // ENV owns generation of the stamp. Supply its reducer contract at the handoff.
-  Object.assign(wild.encounter, {weather, timeOfDay})
   return wild
 }
 const toss = (s, ball, rng = () => 0, at = now) =>
@@ -43,7 +42,7 @@ function seeded(seed) {
 }
 
 test('generation is deterministic, mixes easy and medium, and exposes every kind with eligible resources', () => {
-  const s = meet(start(), now, 'fog', 'dusk')
+  const s = meet(start())
   s.candies = {1:1}
   s.box[s.buddy].level = 16
   const kinds = new Set(), easy = new Set(['encounter', 'success', 'newDex'])
@@ -60,14 +59,46 @@ test('generation is deterministic, mixes easy and medium, and exposes every kind
       assert.equal(t.id, date + '/' + t.kind)
       assert.match(researchTitle(t), /[가-힣]/)
       assert.doesNotMatch(researchTitle(t), /undefined/)
-      if (t.kind === 'catchTime') assert.equal(t.params.timeOfDay, 'dusk')
       if (t.kind === 'catchBall') assert.ok(['ball', 'quickBall'].includes(t.params.ball))
       if (t.kind === 'catchType') assert.ok(rows.some(row => row.types.includes(t.params.type)))
     }
   }
   assert.deepEqual(kinds, new Set(['encounter','success','newDex','catchType','catchBall','quickFirst','catchWeather','catchTime','useCandy','evolve']))
-  assert.deepEqual(Array.from({length:7}, (_, i) => researchWeatherChoice(() => (i + .5)/7)),
-    ['clear','rain','partlyCloudy','cloudy','windy','snow','fog'])
+})
+
+function generatedTargets(s, at) {
+  const weather = new Set(), time = new Set(), rng = seeded(4039)
+  for (let i = 0; i < 300; i++) {
+    for (const t of generateResearch(s, rows, localDay(at), at, rng).tasks) {
+      if (t.kind === 'catchWeather') weather.add(t.params.weather)
+      if (t.kind === 'catchTime') time.add(t.params.timeOfDay)
+    }
+  }
+  return {weather, time}
+}
+
+test('06:00 and 23:30 research draws cover precisely the weather and time slots left before local midnight', () => {
+  const s = start()
+  for (const [hour, minute, slots] of [[4,30,['night','dawn','day','dusk']], [6,0,['dawn','day','dusk','night']],
+    [17,30,['dusk','night']], [23,30,['night']]]) {
+    const at = new Date(2026, 10, 27, hour, minute).getTime()
+    const expected = new Set(Array.from({length:24-hour}, (_, i) => gameWeather(new Date(2026, 10, 27, hour+i).getTime())))
+    assert.deepEqual(generatedTargets(s, at), {weather:expected, time:new Set(slots)})
+  }
+})
+
+test('real-weather research uses only the current reading, including a reading that opens a new day', () => {
+  const at = new Date(2026, 10, 28, 23, 30).getTime()
+  const s = step(start(), {type:'weather.set', mode:'real'})
+  const weather = gameWeather(at) === 'windy' ? 'snow' : 'windy'
+  const refreshed = step(s, {type:'weather', kind:weather, at}, at)
+  assert.deepEqual(encounterEnvironment(refreshed, at), {weather, weatherSource:'real', timeOfDay:'night'})
+  assert.equal(refreshed.research.tasks.find(t => t.kind === 'catchWeather').params.weather, weather)
+  assert.deepEqual(generatedTargets(refreshed, at).weather, new Set([weather]))
+  const fallback = new Set([gameWeather(at)])
+  assert.deepEqual(generatedTargets(s, at).weather, fallback)
+  assert.deepEqual(generatedTargets({...s, realWeather:{kind:weather, at:at-REAL_WEATHER_MAX_AGE-1}}, at).weather, fallback)
+  assert.match(researchTitle(task('catchWeather', {weather:'windy'})), /강풍/)
 })
 
 test('generation omits exhausted dex, unaffordable balls, unusable candy and unavailable evolutions', () => {
@@ -83,7 +114,6 @@ test('generation omits exhausted dex, unaffordable balls, unusable candy and una
   const balls = new Set()
   for (let i = 0; i < 100; i++) for (const t of generate()) {
     if (t.kind === 'catchBall') balls.add(t.params.ball)
-    if (t.kind === 'catchTime') assert.equal(t.params.timeOfDay, 'night')
     assert.notEqual(t.kind, 'quickFirst')
   }
   assert.deepEqual(balls, new Set(['ball', 'greatBall']))
@@ -100,24 +130,31 @@ test('every generated kind can be completed and pays its displayed reward throug
     const generated = generateResearch(base, rows, date, now, rng)
     for (const t of generated.tasks.filter(t => !checked.has(t.kind))) {
       let s = {...base, research:generated}
+      let at = now
       if (t.kind === 'success') s = step(step(s, success('first')), success('second'))
       else if (t.kind === 'useCandy') s = step(s, {type:'candy', uid:s.buddy, expectedCount:1})
       else if (t.kind === 'evolve') s = step(s, {type:'evolve', uid:s.buddy, to:2})
       else if (t.kind === 'encounter') {
         for (let n = 0; n < t.target; n++) {
-          const at = now + n * 180000
+          at = now + n * 180000
           s = toss(meet(s, at), 'ball', () => 0, at)
         }
       } else {
+        while (localDay(at) === date) {
+          const env = encounterEnvironment(s, at)
+          if ((!t.params.weather || env.weather === t.params.weather) &&
+              (!t.params.timeOfDay || env.timeOfDay === t.params.timeOfDay)) break
+          at += HOUR_MS
+        }
+        assert.equal(localDay(at), date)
         const draws = [0, t.kind === 'newDex' || t.params.type === 'fire' ? .999 : 0, .99]
-        s = step(s, tool, now, () => draws.shift())
-        Object.assign(s.encounter, {weather:t.params.weather ?? 'clear', timeOfDay:t.params.timeOfDay ?? 'day'})
-        s = toss(s, t.kind === 'quickFirst' ? 'quickBall' : t.params.ball ?? 'ball')
+        s = step(s, tool, at, () => draws.shift())
+        s = toss(s, t.kind === 'quickFirst' ? 'quickBall' : t.params.ball ?? 'ball', () => 0, at)
       }
       const shown = view(s).tasks.find(row => row.id === t.id)
       assert.ok(shown.done && !shown.claimed, t.kind)
       assert.deepEqual(shown.reward, rewards[t.kind])
-      const paid = claim(s, t.id)
+      const paid = claim(s, t.id, at)
       assert.equal(paid.wallet?.balance ?? 0, (s.wallet?.balance ?? 0) + (shown.reward.coins ?? 0))
       for (const [ball, count] of Object.entries(s.items)) {
         assert.equal(paid.items[ball], count + (shown.reward.balls?.[ball] ?? 0))
@@ -174,12 +211,20 @@ test('only a successful throw matches the species types, chosen ball and first Q
 
 test('weather and time use the encounter stamp and treat missing old stamps as unknown', () => {
   const s = board(task('catchWeather', {weather:'rain'}), task('catchTime', {timeOfDay:'dawn'}), task('success'))
-  assert.deepEqual(progress(toss(meet(s, now, 'snow', 'day'), 'ball')), [0,0,0])
+  const real = step(s, {type:'weather.set', mode:'real'})
+  const snow = step(real, {type:'weather', kind:'snow', at:now})
+  assert.deepEqual(progress(toss(meet(snow), 'ball')), [0,0,0])
   const old = meet(s)
   delete old.encounter.weather
   delete old.encounter.timeOfDay
   assert.deepEqual(progress(toss(old, 'ball')), [0,0,0])
-  assert.deepEqual(progress(toss(meet(s), 'ball', () => 0, now + 5000)), [1,1,0])
+  const dawn = new Date(2026, 10, 27, 7, 59).getTime()
+  const rain = step(real, {type:'weather', kind:'rain', at:dawn}, dawn)
+  const wild = meet(rain, dawn)
+  const day = dawn + 60_000
+  const changed = step(wild, {type:'weather', kind:'snow', at:day}, day)
+  assert.deepEqual(encounterEnvironment(changed, day), {weather:'snow', weatherSource:'real', timeOfDay:'day'})
+  assert.deepEqual(progress(toss(changed, 'ball', () => 0, day)), [1,1,0])
 })
 
 test('distinct successful tasks count, alongside hatch, candy, manual and automatic evolution effects', () => {

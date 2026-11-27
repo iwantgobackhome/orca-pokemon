@@ -1,4 +1,5 @@
 import { evolutionOptions, speciesIndex } from './evolution.ts'
+import { encounterEnvironment, gameWeather, HOUR_MS, isTimeOfDay, isWeather, TIME_NAMES, timeOfDay, WEATHER_NAMES } from './environment.ts'
 import { encounterHasThrown } from './odds.ts'
 import { candyFor } from './progression.ts'
 import { ballInventory, ballNames, ensureWallet, SHOP_PRICES } from './shop.ts'
@@ -22,17 +23,22 @@ const bonusReward = { balls: { greatBall: 1, ultraBall: 1 } }
 const typeNames: Record<string, string> = { normal: '노말', fire: '불꽃', water: '물', electric: '전기', grass: '풀', ice: '얼음',
   fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트',
   dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' }
-const weatherNames: Record<Weather, string> = { clear: '맑음', rain: '비', partlyCloudy: '구름 조금', cloudy: '흐림',
-  windy: '바람', snow: '눈', fog: '안개' }
-const timeNames: Record<TimeOfDay, string> = { dawn: '새벽', day: '낮', dusk: '해질녘', night: '밤' }
 const researchBalls: Ball[] = ['ball', 'greatBall', 'ultraBall', 'quickBall']
 
 function pick<T>(items: T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)]
 }
 
-export function researchWeatherChoice(rng: () => number): Weather {
-  return pick(Object.keys(weatherNames) as Weather[], rng)
+function remainingDayChoices<T>(now: number, valueAt: (at: number) => T): T[] {
+  const midnight = new Date(now).setHours(24, 0, 0, 0)
+  const choices = new Set<T>()
+  for (let at = now; at < midnight; at += HOUR_MS) choices.add(valueAt(at))
+  return [...choices]
+}
+
+export function researchWeatherChoice(state: GameState, now: number, rng: () => number): Weather {
+  const env = encounterEnvironment(state, now)
+  return env.weatherSource === 'real' ? env.weather : pick(remainingDayChoices(now, gameWeather), rng)
 }
 
 export function generateResearch(state: GameState, catalog: Species[], date: string, now: number, rng: () => number) {
@@ -59,9 +65,8 @@ export function generateResearch(state: GameState, catalog: Species[], date: str
     const params: ResearchTask['params'] = {}
     if (kind === 'catchType') params.type = pick(types, rng)
     if (kind === 'catchBall') params.ball = pick(balls, rng)
-    if (kind === 'catchWeather') params.weather = researchWeatherChoice(rng)
-    // A live encounter can be caught with its original stamp. Every local day also ends at night.
-    if (kind === 'catchTime') params.timeOfDay = (state.encounter && state.encounter.expiresAt > now && state.encounter.timeOfDay) || 'night'
+    if (kind === 'catchWeather') params.weather = researchWeatherChoice(state, now, rng)
+    if (kind === 'catchTime') params.timeOfDay = pick(remainingDayChoices(now, timeOfDay), rng)
     return { id: date + '/' + kind, kind, params, target: rules[kind].target, progress: 0, claimed: false }
   })
   return { date, tasks, bonusClaimed: false }
@@ -75,8 +80,8 @@ export function researchTitle({ kind, params, target }: ResearchTask): string {
     case 'catchType': return typeNames[params.type] + ' 타입 포켓몬 ' + target + '마리 잡기'
     case 'catchBall': return ballNames[params.ball as Ball] + '로 포켓몬 ' + target + '마리 잡기'
     case 'quickFirst': return '첫 투구에 퀵볼로 포켓몬 잡기'
-    case 'catchWeather': return '날씨가 ‘' + weatherNames[params.weather as Weather] + '’일 때 만난 포켓몬 잡기'
-    case 'catchTime': return timeNames[params.timeOfDay as TimeOfDay] + '에 만난 포켓몬 잡기'
+    case 'catchWeather': return '날씨가 ‘' + WEATHER_NAMES[params.weather as Weather] + '’일 때 만난 포켓몬 잡기'
+    case 'catchTime': return TIME_NAMES[params.timeOfDay as TimeOfDay] + '에 만난 포켓몬 잡기'
     case 'useCandy': return '포켓몬에게 계열 사탕 1개 주기'
     case 'evolve': return '포켓몬 1마리 진화시키기'
     default: return '일일 리서치'
@@ -89,8 +94,8 @@ export function validResearchDefinition(kind: string, params: Record<string, unk
   switch (kind) {
     case 'catchType': return keys.length === 1 && typeof params.type === 'string' && Object.hasOwn(typeNames, params.type)
     case 'catchBall': return keys.length === 1 && researchBalls.includes(params.ball as Ball)
-    case 'catchWeather': return keys.length === 1 && typeof params.weather === 'string' && Object.hasOwn(weatherNames, params.weather)
-    case 'catchTime': return keys.length === 1 && typeof params.timeOfDay === 'string' && Object.hasOwn(timeNames, params.timeOfDay)
+    case 'catchWeather': return keys.length === 1 && isWeather(params.weather)
+    case 'catchTime': return keys.length === 1 && isTimeOfDay(params.timeOfDay)
     default: return keys.length === 0
   }
 }
