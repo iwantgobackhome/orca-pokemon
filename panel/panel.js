@@ -223,14 +223,15 @@ function dayPeriod() {
   return 'night';
 }
 const periodNames={dawn:'새벽',day:'낮',dusk:'해질녘',night:'밤'};
-const weatherNames={clear:'맑음',rain:'비',partlyCloudy:'구름 조금',cloudy:'흐림',windy:'바람',snow:'눈',fog:'안개'};
+const weatherNames={clear:'맑음',rain:'비',partlyCloudy:'구름 조금',cloudy:'흐림',windy:'강풍',snow:'눈',fog:'안개'};
 const weatherIcons={clear:'☀️',rain:'🌧️',partlyCloudy:'🌤️',cloudy:'☁️',windy:'🍃',snow:'❄️',fog:'🌫️'};
-function fieldScene(environment) {
+function fieldScene(environment,settings) {
   const period=Object.hasOwn(periodNames,environment?.timeOfDay) ? environment.timeOfDay : dayPeriod();
   const weather=Object.hasOwn(weatherNames,environment?.weather) ? environment.weather : '';
   const icon=weather==='clear' && period==='night' ? '🌙' : weatherIcons[weather];
+  const source=settings?.mode==='real' && environment?.weatherSource ? ' · '+(environment.weatherSource==='real' ? '실제 날씨' : '게임 날씨') : '';
   const label=(weather ? '<span aria-hidden="true">'+icon+'</span> '+weatherNames[weather]+' · ' : '')+
-    '<span class="period-name">'+periodNames[period]+'</span>';
+    '<span class="period-name">'+periodNames[period]+'</span>'+source;
   const landscape='<div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i>'+
     (weather ? '<i class="weather-layer"></i>' : '')+'</div>';
   return {attrs:attr('period',period)+attr('weather',weather),label,landscape};
@@ -257,7 +258,7 @@ function fieldDetails() {
 function catchView() {
   const {state, encounterSpecies:wild, capture} = game;
   const encounter=state.encounter;
-  const scene=fieldScene(state.environment);
+  const scene=fieldScene(state.environment,state.settings?.weather);
   const options = Object.keys(ballNames).map(key => {
     const stock = state.items[key] ?? 0;
     const baseChance = game.captureByTiming?.[key]?.[0] ?? capture?.[key];
@@ -378,7 +379,7 @@ function homeView() {
   }
   let field='';
   if (!active && state.environment) {
-    const scene=fieldScene(state.environment);
+    const scene=fieldScene(state.environment,state.settings?.weather);
     field='<div class="hero wild field-strip"'+scene.attrs+'>'+scene.landscape+'<span class="field-label">'+scene.label+'</span></div>'+fieldBoosts(state.environment);
   }
   replace('home-field',field+researchLink(state.research));
@@ -415,7 +416,8 @@ function claimControl(id,available,claimed,subject) {
 function researchView(research) {
   const tasks=Array.isArray(research?.tasks) ? research.tasks : [];
   if (!tasks.length) {
-    replace('trainer-activity','<h3>오늘의 리서치</h3><p class="empty">새 리서치를 준비하고 있어요.</p>');
+    const message=game.state.starterId ? '새 리서치를 준비하고 있어요.' : '첫 파트너를 고르면 오늘의 리서치가 열려요.';
+    replace('trainer-activity','<h3>오늘의 리서치</h3><p class="empty">'+message+'</p>');
     return;
   }
   const done=tasks.filter(task=>task.done || task.claimed).length;
@@ -501,7 +503,8 @@ function searchCities() {
         if (seq!==citySeq) return;
         if (!Array.isArray(response?.results) || response.error) throw new Error();
         cities=response.results;
-        cityStatus=cities.length ? '검색 결과 '+cities.length+'곳' : '검색 결과가 없어요. 다른 도시 이름으로 찾아보세요.';
+        cityStatus=cities.length ? '검색 결과 '+cities.length+'곳' : '검색 결과가 없어요. 도시 이름과 네트워크 연결을 확인해 주세요.';
+        $('city-retry').hidden=!!cities.length;
       } catch {
         if (seq!==citySeq) return;
         cityStatus='도시를 검색할 수 없어요. 네트워크 연결을 확인해 주세요.';
@@ -924,7 +927,7 @@ function presentEvent(previous,result,fromAction) {
   let hatch='';
   if (old && state.eggs.length<old.eggs.length) {
     if (roll?.kind==='hatch') hatch=roll.message.replace(/^알에서 태어났어요!\s*/,'');
-    else if (roll?.kind==='encounter') {
+    else if (roll?.kind==='encounter' || roll?.kind==='research') {
       // One token update can hatch an egg, then replace the result with a new encounter.
       const remaining=new Set(state.eggs.map(egg=>egg.id));
       const hatchedIds=new Set(old.eggs.filter(egg=>!remaining.has(egg.id)).map(egg=>egg.speciesId));
@@ -938,7 +941,7 @@ function presentEvent(previous,result,fromAction) {
   }
   if (!old) return;
   if (!roll) return;
-  if (roll.kind==='caught' && !wild && old.encounter && Object.keys(state.box).length>Object.keys(old.box).length) {
+  if (wasCaught(old,state)) {
     const shiny=roll.shiny || old.encounter.shiny;
     toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',previous.encounterSpecies?.name ?? roll.message);
   } else if (['expired','fled','missed'].includes(roll.kind) && old.encounter &&
@@ -1113,10 +1116,16 @@ function beginCapture(event) {
   };
 }
 
+function wasCaught(old,state) {
+  const roll=state.lastResult;
+  return (roll?.kind==='caught' || (roll?.kind==='research' && roll.ball)) && old?.encounter && !state.encounter &&
+    Object.values(state.box).some(member=>!old.box[member.uid] && member.speciesId===old.encounter.speciesId);
+}
 function captureOutcome(event,state) {
   const roll=state.lastResult;
   if (roll?.ball!==event.ball || roll.timing!==event.timing || !Number.isFinite(roll.chance)) return null;
   if (roll.kind==='missed' && state.encounter?.id===event.encounterId) return 'missed';
+  if (wasCaught(game.state,state)) return 'caught';
   if (!state.encounter && (roll.kind==='caught' || roll.kind==='fled')) return roll.kind;
   return null;
 }
@@ -1143,7 +1152,8 @@ async function act(event) {
     if (claim) {
       const research=next.state.research;
       const received=event.id==='bonus' ? research?.bonus : research?.tasks?.find(task=>task.id===event.id);
-      if (received?.claimed) fieldToast(event.id==='bonus' ? 'bonus' : 'research','보상을 받았어요!',rewardText(received.reward));
+      if (next.state.lastResult?.kind==='research.claim' && received?.claimed)
+        fieldToast(event.id==='bonus' ? 'bonus' : 'research','보상을 받았어요!',rewardText(received.reward));
       else showNotice(next.state.lastResult?.message ?? '현재 리서치 진행을 확인해 주세요.');
     }
     if (throwFocused && document.activeElement===document.body) document.querySelector('#home .outcome')?.focus({preventScroll:true});

@@ -1114,7 +1114,7 @@ def check_field_guide(page, base):
     expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
     expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 발견!")
     expect(page.locator(".wild")).to_have_attribute("data-period", "day")
-    expect(page.locator(".wild")).to_have_attribute("data-weather", "")
+    expect(page.locator(".wild")).to_have_attribute("data-weather", game_snapshot(page)["state"]["environment"]["weather"])
     expect(page.locator("#ball-guide")).not_to_have_attribute("open", "")
     expect(page.locator(".catch-button")).to_have_text("던지기")
     assert not any("%" in text for text in page.locator(".ball-option").all_inner_texts())
@@ -1273,7 +1273,7 @@ def check_weather_and_research(page, base):
         ("field-rain-night", "rain", "night", "비"),
         ("field-partly-cloudy-dawn", "partlyCloudy", "dawn", "구름 조금"),
         ("field-cloudy-day", "cloudy", "day", "흐림"),
-        ("field-windy-dawn", "windy", "dawn", "바람"),
+        ("field-windy-dawn", "windy", "dawn", "강풍"),
         ("field-snow-day", "snow", "day", "눈"),
         ("field-fog-dusk", "fog", "dusk", "안개"),
     )
@@ -1284,32 +1284,24 @@ def check_weather_and_research(page, base):
         page.set_viewport_size({"width":width, "height":850})
         page.emulate_media(reduced_motion="reduce")
         for scene, weather, period, label in scenes:
-            page.goto(base + "?scene=" + scene)
-            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
-            expect(field).to_have_attribute("data-period", period)
-            expect(field).to_have_attribute("data-weather", weather)
-            expect(field.locator(".field-label")).to_contain_text(label)
-            expect(page.locator(".field-boosts .type").first).to_be_visible()
-            assert not field.locator(".landscape").evaluate("e => e.getAnimations({subtree:true}).length")
-            check_width(page)
-            if weather in ("rain", "snow", "fog"):
-                screenshot(page, scene.removeprefix("field-") + "-" + theme)
-            # Render the same CSS scene in each time palette without changing the live game's clock.
-            # Crops from the four painted backgrounds must remain distinct with the weather applied.
             crops = []
             for variant in ("dawn", "day", "dusk", "night"):
-                field.evaluate("""(el, period) => {
-                    const sample=el.cloneNode(true);
-                    sample.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
-                    sample.classList.add('palette-sample');
-                    sample.dataset.period=period;
-                    sample.setAttribute('aria-hidden','true');
-                    el.after(sample);
-                }""", variant)
-                sample = page.locator(".palette-sample")
-                frame = Image.open(BytesIO(sample.screenshot(animations="disabled"))).convert("RGB")
+                page.goto(base + "?scene=" + scene + ("" if variant==period else "&period=" + variant))
+                page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
+                expect(field).to_have_attribute("data-period", variant)
+                expect(field).to_have_attribute("data-weather", weather)
+                expect(field.locator(".field-label")).to_contain_text(label)
+                state = game_snapshot(page)["state"]
+                assert state["environment"]["weatherSource"] == "game"
+                assert state["encounter"]["weather"] == state["environment"]["weather"] == weather
+                assert state["encounter"]["timeOfDay"] == state["environment"]["timeOfDay"] == variant
+                expect(page.locator(".field-boosts .type")).to_have_count(len(state["environment"]["boostedTypes"]))
+                assert not field.locator(".landscape").evaluate("e => e.getAnimations({subtree:true}).length")
+                check_width(page)
+                if variant == period and weather in ("rain", "snow", "fog"):
+                    screenshot(page, scene.removeprefix("field-") + "-" + theme)
+                frame = Image.open(BytesIO(field.screenshot(animations="disabled"))).convert("RGB")
                 crops.append(frame.getpixel((frame.width//2, 8)))
-                sample.evaluate("el=>el.remove()")
             assert len(set(crops)) == 4, (weather, theme, crops)
         page.get_by_role("button", name="조우 보너스 자세히 보기").press("Enter")
         expect(page.get_by_role("dialog")).to_contain_text("시간대")
@@ -1353,9 +1345,36 @@ def check_weather_and_research(page, base):
     expect(claim).to_be_enabled()
     expect(page.locator("#notice")).to_contain_text("완료하지 못했어요")
     page.unroute("**/fixture/*", hold_claim)
+    initial = game_snapshot(page)
+    reward = next(task["reward"]["coins"] for task in initial["state"]["research"]["tasks"] if task["done"] and not task["claimed"])
     claim.click()
     expect(page.locator("#research .claim-state")).to_have_count(2)
     expect(page.locator("#event-toast")).to_contain_text("보상을 받았어요")
+    wallet = game_snapshot(page)
+    assert wallet["state"]["lastResult"]["kind"] == "research.claim"
+    assert wallet["shop"]["balance"] == initial["shop"]["balance"] + reward
+    expect(claim).to_have_count(0)
+    page.goto(base + "?scene=research-ready")
+    original = game_snapshot(page)
+    for index, task in enumerate(original["state"]["research"]["tasks"]):
+        expect(page.locator(".research-bonus button")).to_have_count(0)
+        button = page.get_by_role("button", name=task["title"]+" 보상 받기", exact=True)
+        before = game_snapshot(page)
+        button.click()
+        expect(button).to_have_count(0)
+        after = game_snapshot(page)
+        assert after["state"]["lastResult"]["kind"] == "research.claim"
+        assert after["state"]["research"]["bonus"]["available"] == (index == 2)
+        assert after["shop"]["balance"] == before["shop"]["balance"] + task["reward"].get("coins", 0)
+        for ball, count in before["state"]["items"].items():
+            assert after["state"]["items"][ball] == count + task["reward"].get("balls", {}).get(ball, 0)
+    before = game_snapshot(page)["state"]
+    page.locator(".research-bonus button").click()
+    expect(page.locator("#research .claim-state")).to_have_count(4)
+    after = game_snapshot(page)["state"]
+    assert after["research"]["bonus"]["claimed"] and not after["research"]["bonus"]["available"]
+    for ball, count in before["research"]["bonus"]["reward"]["balls"].items():
+        assert after["items"][ball] == before["items"][ball] + count
     page.goto(base + "?scene=research-last-claim")
     expect(page.locator(".research-bonus button")).to_have_count(0)
     page.locator(".research-task .claim-button").click()
@@ -1371,18 +1390,27 @@ def check_weather_and_research(page, base):
     page.goto(base + "?scene=research-bonus-claimed")
     expect(page.locator("#research .claim-state")).to_have_count(4)
     page.goto(base + "?scene=research-empty")
-    expect(page.locator("#research .empty")).to_be_visible()
+    expect(page.locator("#research .empty")).to_contain_text("첫 파트너")
     tabs.get_by_role("button", name="탐험").click()
-    expect(page.locator(".field-strip")).to_be_visible()
-    expect(page.locator(".research-link")).to_contain_text("준비 중")
+    expect(page.locator(".start-grid")).to_be_visible()
 
     page.goto(base + "?scene=weather-settings")
     results = page.locator("#city-results button")
     expect(results).to_have_count(2)
+    observed = game_snapshot(page)["state"]["environment"]
+    assert (observed["weatherSource"], observed["weather"]) == ("real", "snow")
     with page.expect_request(lambda req: req.method == "POST" and req.post_data_json["name"] == "weather.set") as selected:
         results.nth(1).press("Enter")
     assert selected.value.post_data_json["input"] == {"mode":"real","city":{"name":"광주","lat":37.41,"lon":127.26}}
     expect(page.locator("#weather-source")).to_contain_text("선택한 도시 · 광주")
+    expect(page.locator("#weather-source")).to_contain_text("게임 날씨")
+    tabs.get_by_role("button", name="탐험").click()
+    fallback = game_snapshot(page)["state"]
+    assert fallback["settings"]["weather"]["mode"] == "real"
+    assert (fallback["environment"]["weatherSource"], fallback["environment"]["weather"]) == ("game", "clear")
+    expect(field).to_have_attribute("data-weather", fallback["environment"]["weather"])
+    expect(field.locator(".field-label")).to_contain_text("게임 날씨")
+    tabs.get_by_role("button", name="트레이너").click()
     query = page.locator("#city-query")
     searches = []
     delayed = []
@@ -1393,9 +1421,7 @@ def check_weather_and_research(page, base):
             return
         term = call["input"]["query"]
         searches.append(term)
-        if term == "오프라인":
-            route.abort()
-        elif term == "광주":
+        if term == "광주":
             delayed.append(route)
         else:
             route.continue_()
@@ -1435,6 +1461,19 @@ def check_weather_and_research(page, base):
         page.goto(base + "?scene=toast-" + kind)
         expect(page.locator("#event-toast")).to_have_attribute("data-kind", kind)
         expect(page.locator("#event-toast strong")).to_be_visible()
+        state = game_snapshot(page)["state"]
+        if kind in ("bigTask", "streak"):
+            assert state["counters"]["successes"] == 33
+            boost = next(boost for boost in state["environment"]["boosts"] if boost["kind"] == kind)
+            expect(page.locator("#event-toast")).to_contain_text(boost["label"])
+        else:
+            assert state["lastResult"]["kind"] == ("research.claim" if kind=="bonus" else "research")
+    page.goto(base + "?scene=field-rain-night")
+    page.get_by_role("button", name="볼 던지기").click()
+    expect(page.locator(".outcome")).to_contain_text("리서치 완료")
+    expect(page.locator("#event-toast")).to_contain_text("포획 성공")
+    assert game_snapshot(page)["state"]["lastResult"]["kind"] == "research"
+    expect(page.locator("#event-toast")).to_contain_text("리서치 달성!")
     print("PASS: Seven weather effects in four time palettes, both themes, reduced motion, research claims, city search and field notifications.")
 
 

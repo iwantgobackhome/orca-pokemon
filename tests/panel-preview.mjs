@@ -5,20 +5,81 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { createGame, eligibleEncounterOdds, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
+import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
+import { generateResearch } from '../src/engine/research.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
-import { dexSpriteQuery, pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
+import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
+import { searchCities, weatherPoller } from '../src/host/weather.ts'
 
+process.env.TZ='Asia/Seoul'
 const root = new URL('../', import.meta.url)
 const catalog = await readCatalog()
 const local = {status:'local',message:'이 PC에 저장하고 있습니다.',lastSyncedAt:null}
 const firstMissScenes=new Set(['miss','discovery','quick-retry','last-monster','last-only','shop-wild'])
-const fieldPokemon={'field-clear-day':4,'field-rain-night':54,'field-partly-cloudy-dawn':133,'field-cloudy-day':35,
-  'field-windy-dawn':16,'field-snow-day':220,'field-fog-dusk':200}
-function fixture(scene) {
-  const now = Date.now()
+const fields={
+  'field-clear-day':{id:4,weather:'clear',period:'day'},
+  'field-rain-night':{id:54,weather:'rain',period:'night'},
+  'field-partly-cloudy-dawn':{id:133,weather:'partlyCloudy',period:'dawn'},
+  'field-cloudy-day':{id:35,weather:'cloudy',period:'day'},
+  'field-windy-dawn':{id:16,weather:'windy',period:'dawn'},
+  'field-snow-day':{id:220,weather:'snow',period:'day'},
+  'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
+}
+function sceneTime(scene,params,wallTime) {
+  const field=scene==='weather-settings' ? fields['field-clear-day'] : Object.hasOwn(fields,scene) ? fields[scene] : null
+  const hour=field ? {dawn:6,day:11,dusk:18,night:22}[params.get('period') ?? field.period] :
+    scene==='night' ? 23 : params.has('hour') ? Number(params.get('hour')) : null
+  if (hour===null) return wallTime
+  if (!Number.isInteger(hour) || hour<0 || hour>23) throw new Error('Invalid preview hour')
+  const at=new Date(2026,5,1,hour,15)
+  for (let days=0; days<366; days++,at.setDate(at.getDate()+1)) {
+    if (!field || gameWeather(at.getTime())===field.weather) return at.getTime()
+  }
+  throw new Error('No matching game weather for '+scene)
+}
+function encounterRolls(state,target,now) {
+  const weights=eligibleEncounterOdds(state,catalog,now)
+  const sum=Object.values(weights).reduce((a,b)=>a+b,0)
+  const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
+  return [0.01,(before+weights[target]/2)/sum,0.1]
+}
+function prepareResearch(state,scene,now) {
+  // The generator supplies today's real task definitions, IDs and reward rules.
+  const research=generateResearch(state,catalog,state.daily.date,now,()=>0)
+  const encounter=research.tasks.find(t=>t.kind==='encounter')
+  const work=research.tasks.find(t=>t.kind==='success')
+  const weather=research.tasks.find(t=>t.kind==='catchWeather')
+  if (scene==='toast-research') work.progress=work.target-1
+  else {
+    work.progress=work.target
+    if (scene!=='field-rain-night') { weather.progress=weather.target; weather.claimed=true }
+    if (scene==='research-in-progress') encounter.progress=1
+    else if (!Object.hasOwn(fields,scene)) {
+      encounter.progress=encounter.target
+      encounter.claimed=true
+      work.claimed=['research-all-done','research-bonus-claimed'].includes(scene)
+      if (scene==='research-ready') for (const task of research.tasks) task.claimed=false
+      research.bonusClaimed=scene==='research-bonus-claimed'
+    }
+  }
+  state.research=research
+}
+// Only the upstream HTTP response is simulated. The host parses and filters it.
+async function weatherFetch(url) {
+  if (url.hostname==='api.open-meteo.com') return new Response(null,{status:503})
+  if (url.hostname!=='geocoding-api.open-meteo.com') throw new Error('Unexpected preview endpoint')
+  const query=url.searchParams.get('name')
+  if (query==='오프라인') throw new Error('Offline')
+  return Response.json({results:query==='광주' ? [
+    {name:'광주',admin1:'광주광역시',country:'대한민국',latitude:35.15,longitude:126.92},
+    {name:'광주',admin1:'경기도',country:'대한민국',latitude:37.41,longitude:127.26},
+  ] : []})
+}
+async function fixture(scene,params=new URLSearchParams()) {
+  const wallTime=Date.now(), now=sceneTime(scene,params,wallTime)
   let state = createGame(now)
-  if (scene !== 'starter') {
+  if (!['starter','research-empty'].includes(scene)) {
     const speciesId=scene==='wartortle' ? 7 : 1
     state = transition(state,{type:'starter',speciesId},catalog,now,()=>0.1)
     state.box[state.buddy].level=15
@@ -26,6 +87,7 @@ function fixture(scene) {
     state.party = state.party.slice(0,2)
     state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3,masterBall:0}
     state.counters.tools=527
+    state.toolsSinceCompletion=0
     state.counters.successes=32
     state.recentTools=['read','shell','read','write','web']
     state.eggs[0].tokens=84500
@@ -37,11 +99,18 @@ function fixture(scene) {
     state.cooldownUntil=now+120000
   }
   if (scene==='shiny-encounter') markShinyEncounter(state)
-  if (Object.hasOwn(fieldPokemon,scene)) {
-    const speciesId=fieldPokemon[scene]
-    state.encounter={id:'wild-'+state.nextId++,speciesId,captureRate:catalog[speciesId-1].captureRate,expiresAt:now+540000,hasThrown:false}
-    state.dex[speciesId] ??= 'seen'
-    state.cooldownUntil=now+120000
+  const field=Object.hasOwn(fields,scene)
+  if (field || (scene.startsWith('research-') && scene!=='research-empty') || ['toast-research','toast-bonus'].includes(scene))
+    prepareResearch(state,scene,now)
+  if (field) {
+    const rolls=encounterRolls(state,fields[scene].id,now)
+    state=transition(state,{type:'tool',name:'read'},catalog,now,()=>rolls.shift() ?? 0.1)
+  }
+  if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
+  if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1
+  if (scene==='weather-settings') {
+    state=transition(state,{type:'weather.set',mode:'real',city:{name:'서울',lat:37.57,lon:126.98}},catalog,now,()=>0.1)
+    state=transition(state,{type:'weather',kind:'snow',at:now},catalog,now,()=>0.1)
   }
   if (scene==='shiny-buddy-802') {
     addPokemon(state,802,12,now,undefined,true)
@@ -106,7 +175,7 @@ function fixture(scene) {
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
-  const model={state,sync,scene,throws:0,clockOffset:0,rolls:[]}
+  const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
   if (scene==='branch') model.alternateSave=structuredClone(state)
   // Use an in-memory save and the host's real action queue
   // so a rejected replay returns feedback without replacing durable progress.
@@ -118,15 +187,21 @@ function fixture(scene) {
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
   return model
 }
-function bridge(session) {
+function bridge(session,clockOffset) {
   // Exposes the exact *frame* facade, including an explicit second click for external opens.
   return `<script>
     (() => {
       const listeners=new Map();
       const url=new URL(location.href);
       const scene=url.searchParams.get('scene');
-      const hour=scene==='night' ? 23 : Number(url.searchParams.get('hour') ?? NaN);
-      if (Number.isInteger(hour) && hour>=0 && hour<24) Date.prototype.getHours=()=>hour;
+      const offset=${JSON.stringify(clockOffset)};
+      if (offset) {
+        const Clock=Date;
+        window.Date=class extends Clock {
+          static now() { return Clock.now()+offset; }
+          constructor(...args) { super(...(args.length ? args : [Clock.now()+offset])); }
+        };
+      }
       url.searchParams.set('session',${JSON.stringify(session)});
       history.replaceState(null,'',url);
       window.orca={
@@ -137,7 +212,7 @@ function bridge(session) {
               method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,input})});
             if (!response.ok) throw new Error('Fixture request failed');
             const result=await response.json();
-            if (['game.action','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.field-event','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -146,7 +221,7 @@ function bridge(session) {
         }}
       };
       document.addEventListener('DOMContentLoaded',()=>{
-        const target=scene?.startsWith('research-') ? 'research' : scene==='weather-settings' ? 'weather' :
+        const target=scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
           ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
         if (target) document.querySelector('button[data-nav="'+target+'"]').click();
         if (scene==='weather-settings') {
@@ -160,13 +235,13 @@ function bridge(session) {
         }
         if (!scene?.startsWith('toast-')) return;
         const play=new MutationObserver(()=>{
-          const button=scene==='toast-buy' ? document.querySelector('.shop-buy:not(:disabled)') :
+          const button=scene==='toast-bonus' ? document.querySelector('.research-task .claim-button') :
+            scene==='toast-buy' ? document.querySelector('.shop-buy:not(:disabled)') :
             document.querySelector('.catch-button:not(:disabled)');
           if (!button && !document.querySelector('.hero-title')) return;
           play.disconnect();
-          if (['toast-research','toast-bonus','toast-bigTask','toast-streak'].includes(scene)) void window.orca.plugin.request('fixture.field-event');
+          if (['toast-research','toast-bigTask','toast-streak','toast-evolution'].includes(scene)) void window.orca.plugin.request('fixture.done');
           else if (scene.startsWith('toast-hatch')) void window.orca.plugin.request('fixture.tokens',{total:201000});
-          else if (scene==='toast-evolution') void window.orca.plugin.request('fixture.done');
           else button?.click();
         });
         play.observe(document.body,{subtree:true,childList:true});
@@ -174,72 +249,13 @@ function bridge(session) {
     })();
   </script>`
 }
-// PHASE2-STUB-BEGIN
-// Scripted presentation snapshots until the environment and research host land.
-// Existing scenes still exercise the unextended host. The samples never award items or roll encounters.
-const fieldSamples={
-  'field-clear-day':['clear','day',['fire','grass','ground','bug','electric'],'불꽃 · 풀 · 땅','불꽃 · 벌레 · 전기'],
-  'field-rain-night':['rain','night',['water','electric','bug','ghost','dark','ice'],'물 · 전기 · 벌레','고스트 · 악 · 얼음'],
-  'field-partly-cloudy-dawn':['partlyCloudy','dawn',['normal','rock','flying','grass'],'노말 · 바위','노말 · 비행 · 풀'],
-  'field-cloudy-day':['cloudy','day',['fairy','fighting','poison','fire','bug','electric'],'페어리 · 격투 · 독','불꽃 · 벌레 · 전기'],
-  'field-windy-dawn':['windy','dawn',['flying','dragon','psychic','normal','grass'],'비행 · 드래곤 · 에스퍼','노말 · 비행 · 풀'],
-  'field-snow-day':['snow','day',['ice','steel','fire','bug','electric'],'얼음 · 강철','불꽃 · 벌레 · 전기'],
-  'field-fog-dusk':['fog','dusk',['ghost','dark','psychic','fairy','poison'],'고스트 · 악','에스퍼 · 페어리 · 독'],
-}
-const taskSamples=[
-  {id:'field-notes',kind:'encounter',params:{},title:'야생 포켓몬 3마리 만나기',target:3,progress:1,done:false,claimed:false,reward:{coins:40}},
-  {id:'work-log',kind:'complete',params:{},title:'작업 2회 성공하기',target:2,progress:2,done:true,claimed:false,reward:{balls:{greatBall:1}}},
-  {id:'catch-log',kind:'catchType',params:{type:'water'},title:'물 타입 포켓몬 1마리 잡기',target:1,progress:1,done:true,claimed:true,reward:{coins:30}},
-]
-const bonusSample={reward:{balls:{greatBall:1,ultraBall:1}},claimed:false,available:false}
-const claimedSamples=taskSamples.map(task=>({...task,progress:task.target,done:true,claimed:true}))
-const citySamples=[
-  {name:'광주',admin:'광주광역시',country:'대한민국',lat:35.15,lon:126.92},
-  {name:'광주',admin:'경기도',country:'대한민국',lat:37.41,lon:127.26},
-]
-function previewFields(model,result) {
-  const {scene}=model
-  if (!(Object.hasOwn(fieldSamples,scene) || scene.startsWith('research-') || scene==='weather-settings' ||
-    ['toast-research','toast-bonus','toast-bigTask','toast-streak'].includes(scene))) return result
-  const [weather,timeOfDay,boostedTypes,weatherLabel,timeLabel]=fieldSamples[scene] ?? fieldSamples['field-clear-day']
-  const boosts=[{kind:'weather',label:weatherLabel+' 타입 조우 보너스'},{kind:'time',label:timeLabel+' 타입 조우 보너스'}]
-  if (model.played && scene==='toast-bigTask') boosts.push({kind:'bigTask',label:'특별 무리의 조우 가중치가 올랐어요.'})
-  if (model.played && scene==='toast-streak') boosts.push({kind:'streak',label:'다음 조우의 이로치 확률이 두 배예요.'})
-  const settings=model.previewSettings ?? (scene==='weather-settings' ? {mode:'real',city:{name:'서울',lat:37.57,lon:126.98}} : {mode:'game'})
-  result.state.settings={weather:settings}
-  result.state.environment={timeOfDay,weather,weatherSource:settings.mode,boostedTypes,boosts}
-  const finalClaim=scene==='research-last-claim'
-  const allDone=['research-all-done','research-bonus-claimed'].includes(scene) || (scene==='toast-bonus' && model.played) || (finalClaim && !!model.claimedId)
-  let tasks=structuredClone(allDone ? claimedSamples : taskSamples)
-  const bonus={...bonusSample,available:allDone,claimed:scene==='research-bonus-claimed'}
-  if (scene==='research-empty') tasks=[]
-  if ((scene==='toast-bonus' || finalClaim) && !allDone) tasks=[claimedSamples[0],taskSamples[1],claimedSamples[2]]
-  if (scene==='toast-research' && model.played) {
-    tasks[0]={...taskSamples[0],progress:3,done:true}
-    result.state.lastResult={kind:'research',message:'야생 포켓몬 3마리 만나기 달성!'}
-  }
-  if (model.claimedId==='work-log') tasks[1]={...taskSamples[1],claimed:true}
-  if (model.claimedId==='bonus' || bonus.claimed) { bonus.claimed=true; bonus.available=false }
-  result.state.research={date:model.state.daily.date,tasks,bonus}
-  return result
-}
-function previewRequest(model,name,input) {
-  if (name==='fixture.field-event') { model.played=true; return true }
-  if (name==='weather.search') return {results:input.query==='광주' ? citySamples : []}
-  if (name==='weather.set') { model.previewSettings={...input}; return true }
-  if (name==='game.action' && input?.type==='research.claim') { model.claimedId=input.id; return true }
-  return false
-}
-// PHASE2-STUB-END
 async function run(model,name,input) {
   // Each scripted duplicate encounter takes place after the real cooldown.
   if (model.scene==='candy' && name==='fixture.tool')
     model.clockOffset=Math.max(model.clockOffset,model.state.cooldownUntil-Date.now())
   const now=Date.now()+model.clockOffset
   let state
-  const preview=previewRequest(model,name,input)
-  if (preview && preview!==true) return preview
-  if (!preview) switch (name) {
+  switch (name) {
     case 'fixture.restore':
       if (!['discovery','branch'].includes(model.scene)) throw new Error('This scene does not simulate a restore')
       if (model.scene==='branch') {
@@ -247,22 +263,19 @@ async function run(model,name,input) {
         const previous=model.state
         model.state=model.alternateSave
         model.alternateSave=previous
-      } else model.state=fixture('discovery').state
+      } else model.state=(await fixture('discovery')).state
       await model.session.reload()
       break
     case 'fixture.tool': {
       if (!['discovery','candy'].includes(model.scene)) throw new Error('This scene does not simulate tool calls')
       const target=model.scene==='discovery' ? 774 : 25
       // Pick the middle of the species interval; let the engine handle the encounter.
-      const weights=eligibleEncounterOdds(model.state,catalog,now)
-      const sum=Object.values(weights).reduce((a,b)=>a+b,0)
-      const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
-      model.rolls=[0.01,(before+weights[target]/2)/sum,0.1]
+      model.rolls=encounterRolls(model.state,target,now)
       state=await model.session.action({type:'tool',name:'read'},true)
       break
     }
     case 'fixture.done':
-      if (!['wild','branch','wartortle','growth','toast-evolution'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      if (!['wild','branch','wartortle','growth','toast-evolution','toast-research','toast-bigTask','toast-streak'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
     case 'fixture.tokens':
@@ -280,6 +293,14 @@ async function run(model,name,input) {
       break
     }
     case 'game.get': state=await model.session.get(); break
+    case 'weather.search': return searchCities(weatherSearchQuery(input),weatherFetch)
+    case 'weather.set': {
+      state=await model.session.action({type:'weather.set',...weatherSetParams(input)})
+      const event=await model.pollWeather(state,now)
+      if (event) await model.session.weather(event,state.settings.weather.city)
+      state=await model.session.get()
+      break
+    }
     case 'dex.page': return dexPage(await model.session.get(),catalog,now,pageQuery(input))
     case 'dex.sprite': {
       const {id,shiny}=dexSpriteQuery(input)
@@ -302,7 +323,7 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  return previewFields(model,{...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution})
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()
@@ -313,12 +334,12 @@ export async function startPanelPreview(port = 0) {
         const scene=url.searchParams.get('scene') ?? 'wild'
         const previous=url.searchParams.get('session')
         const session=models.get(previous)?.scene===scene ? previous : randomUUID()
-        if (!models.has(session)) models.set(session,fixture(scene))
+        if (!models.has(session)) models.set(session,await fixture(scene,url.searchParams))
         const html=await readFile(new URL('panel/index.html',root),'utf8')
         const imageSources=url.searchParams.get('images')==='data' ? 'data:' : "'self' data: blob:"
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8',
           'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src "+imageSources+"; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"})
-        res.end(html.replace('<script src="./panel.js"',bridge(session)+'<script src="./panel.js"'))
+        res.end(html.replace('<script src="./panel.js"',bridge(session,models.get(session).clockOffset)+'<script src="./panel.js"'))
         return
       }
       if (req.method==='POST' && url.pathname.startsWith('/fixture/')) {
