@@ -26,6 +26,8 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   const signed = a.host.data.get(primary)
   const expected = JSON.parse(signed).data.game
   assert.equal(Object.hasOwn(expected, 'candies'), false)
+  assert.equal(Object.hasOwn(expected, 'shinyDex'), false)
+  assert.ok(Object.values(expected.box).every(member => !Object.hasOwn(member, 'shiny')))
   const loaded = await a.save.load()
   assert.deepEqual(loaded, expected)
   for (const uid of Object.keys(loaded.box)) assert.equal(candyFor(loaded, uid, catalog).count, 0)
@@ -66,6 +68,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
       if (kind === 'buddy') legacy = transition(legacy, { type: 'buddy', uid: legacy.buddy }, catalog, now, () => 0)
     }
     assert.equal(legacy.lastResult.kind, kind)
+    delete legacy.shinyDex
+    delete legacy.encounter.shiny
+    delete legacy.lastResult.shiny
     delete legacy.encounter.hasThrown
     delete legacy.items.quickBall
     delete legacy.items.ultraBall
@@ -88,6 +93,8 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     const read = await session.get()
     const view = snapshot(read, catalog, await b.save.status())
     assert.deepEqual(read, legacy)
+    assert.deepEqual(view.state.shinyDex, {seen:0, caught:0})
+    assert.equal(view.state.encounter.shiny, false)
     assert.equal(view.state.encounter.hasThrown, hasThrown)
     assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0, masterBall: 0 })
     assert.equal(b.host.data.get(primary), stored)
@@ -211,7 +218,7 @@ test('removing the used Quick Ball or changing its signed attempt flag cannot re
   }
 })
 
-test('earned family candy and the evolved individual survive local restarts and fresh Drive restores', async () => {
+test('shiny catches, family candy and the evolved individual survive local restarts and fresh Drive restores', async () => {
   const g = fakeGoogle(), a = legacyDevice(g)
   const original = await a.save.load()
   const earned = catchDuplicate(catchDuplicate(original))
@@ -239,6 +246,8 @@ test('earned family candy and the evolved individual survive local restarts and 
   assert.deepEqual(await c.save.syncNow(), spent)
   const latest = await device(g, c.host).save.load()
   assert.deepEqual(latest, spent)
+  assert.deepEqual(latest.shinyDex, {1:'caught'})
+  assert.deepEqual(Object.values(latest.box).filter(member => member.shiny).map(member => member.speciesId), [1, 1])
   const candy = candyFor(latest, uid, catalog)
   assert.equal(candy.familyId, 1)
   assert.equal(candy.count, 1)

@@ -1,6 +1,7 @@
 import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
+export const SHINY_ODDS = 1 / 512
 export const COOLDOWN_MS = 180_000
 export const ENCOUNTER_MS = 600_000
 // Agents without tool hooks (Orca's chat UI) earn encounter rolls from tokens instead.

@@ -44,6 +44,7 @@ function changeSpecies(state: GameState, member: Pokemon, target: Species) {
   member.speciesId = target.id
   delete member.form
   state.dex[target.id] = 'caught'
+  if (member.shiny) (state.shinyDex ??= {})[target.id] = 'caught'
 }
 
 export function evolve(state: GameState, uid: string, to: number, catalog: Species[]) {

@@ -21,10 +21,12 @@ export async function readCatalog(): Promise<Species[]> {
   return rows
 }
 
-export async function sprite(id: number) {
+export async function sprite(id: number, shiny = false, game?: GameState) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 1025) throw new Error('도감 번호를 확인해 주세요.')
-  const file = await open(new URL('sprites/dex/' + id + '.png', root))
+  if (shiny && !game?.shinyDex?.[id] && !(game?.encounter?.speciesId === id && game.encounter.shiny)) return { url: null }
+  let file
   try {
+    file = await open(new URL(`sprites/${shiny ? 'dex-shiny' : 'dex'}/${id}.png`, root))
     const { size } = await file.stat()
     if (size < 8 || size > 96 * 1024) throw new Error('포켓몬 그림 크기를 확인해 주세요.')
     const bytes = Buffer.alloc(size)
@@ -33,7 +35,10 @@ export async function sprite(id: number) {
       throw new Error('포켓몬 그림을 읽을 수 없습니다.')
     }
     return { url: 'data:image/png;base64,' + bytes.toString('base64') }
-  } finally { await file.close() }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
+    throw error
+  } finally { await file?.close() }
 }
 
 function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
@@ -52,21 +57,24 @@ function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
   }
 }
 
-function isCaughtBuddy(game: GameState, id: number) {
-  return Number.isSafeInteger(id) && id >= 1 && id <= 1025 &&
-    !!game.buddy && game.box[game.buddy]?.speciesId === id && game.dex[id] === 'caught'
+function caughtBuddy(game: GameState, id: number) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 1025 || !game.buddy || game.dex[id] !== 'caught') return
+  const buddy = game.box[game.buddy]
+  return buddy?.speciesId === id ? buddy : undefined
 }
 
 /** The panel accepts data URLs. Only return artwork for the player's current companion. */
 export async function buddySprite(game: GameState, id: number) {
-  if (!isCaughtBuddy(game, id)) return { url: null }
+  const buddy = caughtBuddy(game, id)
+  if (!buddy) return { url: null }
+  const fallback = buddy.shiny ? { url: null, shinyFallback: true } : { url: null }
   try {
-    const bytes = await readFile(new URL(`pets/panel-idle/${id}.webp`, root))
+    const bytes = await readFile(new URL(`pets/${buddy.shiny ? 'panel-idle-shiny' : 'panel-idle'}/${id}.webp`, root))
     if (bytes.length > 96 * 1024 || bytes.toString('ascii', 0, 4) !== 'RIFF' ||
-        bytes.toString('ascii', 8, 12) !== 'WEBP') return { url: null }
+        bytes.toString('ascii', 8, 12) !== 'WEBP') return fallback
     return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback
     throw error
   }
 }
@@ -97,18 +105,20 @@ function isBattleWebp(bytes: Buffer) {
 }
 
 export async function buddyBattle(game: GameState, id: number) {
-  if (!isCaughtBuddy(game, id)) return { url: null }
+  const buddy = caughtBuddy(game, id)
+  if (!buddy) return { url: null }
+  const fallback = buddy.shiny ? { url: null, shinyFallback: true } : { url: null }
   let file
   try {
-    file = await open(new URL(`sprites/battle/${id}.webp`, root))
+    file = await open(new URL(`sprites/${buddy.shiny ? 'battle-shiny' : 'battle'}/${id}.webp`, root))
     const { size } = await file.stat()
-    if (size < 30 || size > 160 * 1024) return { url: null }
+    if (size < 30 || size > 160 * 1024) return fallback
     const bytes = Buffer.alloc(size)
     const { bytesRead } = await file.read(bytes, 0, size, 0)
-    if (bytesRead !== size || !isBattleWebp(bytes)) return { url: null }
+    if (bytesRead !== size || !isBattleWebp(bytes)) return fallback
     return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
   } catch {
-    return { url: null }
+    return fallback
   } finally { await file?.close() }
 }
 
@@ -126,7 +136,7 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
   const page = filtered.slice(offset, offset + limit).map(row => {
     const forms = row.forms?.map(form => ({ ...form, ...dexChances(form) }))
     return {
-      ...row, seen: game.dex[String(row.id)] ?? null,
+      ...row, seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
       encounterChance: actual[row.id] ?? 0,
       eligibleEncounterChance: eligible[row.id] ?? 0,
       ...dexChances(row),
@@ -141,18 +151,20 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  const shinyMarks = Object.values(state.shinyDex ?? {})
   const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
     uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
     nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
-    caughtAt: p.caughtAt, ...(p.form && { form: p.form }),
+    caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
   }]))
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
-    captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult),
+    captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
     ...(encounter.form && { form: encounter.form }),
   }
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
+    ...(lastResult.shiny !== undefined && { shiny: lastResult.shiny }),
     ...(lastResult.chance !== undefined && {chance: lastResult.chance, timing: lastResult.timing, ball: lastResult.ball}),
   }
   const options: Record<string, number[]> = {}
@@ -165,6 +177,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
+      shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),
       counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },

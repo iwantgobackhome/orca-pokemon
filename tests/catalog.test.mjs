@@ -127,7 +127,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
   const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
   const allBalls = [...Object.keys(multipliers), 'masterBall'].sort()
   for (const formRoll of [0, .5]) {
-    const rolls = [0, 0, formRoll]
+    const rolls = [0, 0, formRoll, .99]
     const fresh = transition(started, { type: 'tool', name: 'Read' }, [at(774)], 0, () => rolls.shift())
     assert.equal(fresh.encounter.captureRate, formRoll === 0 ? 30 : 255)
     Object.assign(fresh.items, { greatBall: 1, ultraBall: 1, masterBall: 1 })

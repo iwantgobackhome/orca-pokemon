@@ -73,20 +73,23 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
     ['0 종료','3'], ['엔터는 전체','Bulba'],
     ['0 종료','2'], ['엔터 돌아가기','1'], ['] ',''],
     ['0 종료','3'], ['엔터는 전체','이상해'],
+    ['0 종료','4'], ['엔터 돌아가기','1'], ['포켓몬 식별자','p-4'],
     ['0 종료','0'],
   ])
   assert.match(output,/검색 결과가 없어요\./)
   assert.match(output,/1 이상해씨 \/ 4 파이리 \/ 7 꼬부기/)
   assert.match(output,/함께 모험을 시작해요! 꼬부기/)
-  assert.match(output,/야생 이상해씨 발견!/)
+  assert.match(output,/야생 이상해씨 ✦ 발견!/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)
   assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14% · 마스터볼 100%/)
   assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5% · 마스터볼 100%/)
   assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
-  assert.match(output,/1 이상해씨 · 발견 ·/)
-  assert.match(output,/잡았어요! 이상해씨/)
-  assert.match(output,/1 이상해씨 · 잡음 ·/)
+  assert.match(output,/1 이상해씨 · 발견 · ✦ 이로치 발견/)
+  assert.match(output,/잡았어요! 이상해씨 ✦/)
+  assert.match(output,/1 이상해씨 · 잡음 · ✦ 이로치 잡음/)
+  assert.match(output,/p-4 · 도감 1번 ✦ · 레벨 1/)
+  assert.match(output,/이상해씨 ✦ · 포켓머니/)
 })
 
 test('interactive TUI reopens a missed encounter, spends Ultra then Quick, and displays retry odds', {timeout:10000}, async t => {
@@ -159,7 +162,7 @@ test('interactive TUI submits the displayed purchase sequence and confirms Maste
   assert.match(output,/상점 정보를 확인하고 다시 선택해 주세요/)
   assert.match(output,/구매 응답을 받지 못했어요[\s\S]*?포켓머니 0P[^\n]*마스터볼 1개/)
   assert.match(output,/포켓머니가 35P 부족해요/)
-  assert.equal(output.split('마스터볼 1개로 이상해씨 포획').length - 1, 2)
+  assert.equal(output.split('마스터볼 1개로 이상해씨 ✦ 포획').length - 1, 2)
   assert.match(output,/잡았어요! 이상해씨/)
   assert.match(output,/포켓머니 0P · 몬스터볼 5개 · 슈퍼볼 0개 · 하이퍼볼 0개 · 퀵볼 1개 · 마스터볼 0개/)
 })

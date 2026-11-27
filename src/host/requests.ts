@@ -68,8 +68,20 @@ export function pageQuery(input: unknown) {
     offset: boundedInt(offset, 0, 1000000), limit: boundedInt(limit, 1, 100) }
 }
 
+function spriteId(params: Record<string, unknown>) {
+  const hasId = Object.hasOwn(params, 'id')
+  if (hasId === Object.hasOwn(params, 'speciesId')) invalidRequest()
+  return speciesId(hasId ? params.id : params.speciesId)
+}
+
 export function spriteQuery(input: unknown) {
-  return speciesId(fields(input, ['speciesId']).speciesId)
+  return spriteId(fields(input, ['id', 'speciesId']))
+}
+
+export function dexSpriteQuery(input: unknown) {
+  const params = fields(input, ['id', 'speciesId', 'shiny'])
+  if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()
+  return { id: spriteId(params), shiny: params.shiny === true }
 }
 
 export function connectParams(input: unknown) {

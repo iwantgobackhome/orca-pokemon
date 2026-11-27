@@ -1,5 +1,5 @@
 import type { GameState, Pokemon, Species } from './types.ts'
-import { eggSpecies, pickForm } from './odds.ts'
+import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
 import { ballInventory, creditTokens, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
@@ -65,11 +65,12 @@ export function validId(value: unknown): value is string {
     !Object.hasOwn(Object.prototype, value) && value !== 'prototype'
 }
 
-export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string) {
+export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean) {
   const uid = 'p-' + state.nextId++
   state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
-    ...(form ? { form } : {}) }
+    ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
   state.dex[speciesId] = 'caught'
+  if (shiny) (state.shinyDex ??= {})[speciesId] = 'caught'
   if (state.party.length < 6) state.party.push(uid)
   if (!state.buddy) {
     state.buddy = uid
@@ -94,7 +95,7 @@ function dailyExp(rawExp: number) {
   return Math.floor(full + half + fifth)
 }
 
-export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number): number {
+export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number): number {
   let earned = 0
   // A repeated or reordered row in the same response represents one session.
   const totals = new Map<string, number>()
@@ -154,8 +155,10 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   for (const egg of state.eggs) {
     egg.tokens = Math.min(EGG_TOKENS, egg.tokens + earned)
     if (egg.tokens < EGG_TOKENS) continue
-    addPokemon(state, egg.speciesId, 1, now, egg.form)
-    hatched.push(speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬')
+    const shiny = rng() < SHINY_ODDS
+    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny)
+    const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
+    hatched.push(shiny ? '✦ ' + name : name)
   }
   if (hatched.length) {
     state.eggs = state.eggs.filter(egg => egg.tokens < EGG_TOKENS)

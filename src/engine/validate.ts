@@ -29,15 +29,24 @@ function validForm(value: Record<string, unknown>): boolean {
   return value.form === undefined
 }
 
+function validShiny(value: Record<string, unknown>): boolean {
+  return !Object.hasOwn(value, 'shiny') || typeof value.shiny === 'boolean'
+}
+
+function validDex(value: unknown): value is GameState['dex'] {
+  return record(value) && Object.entries(value).every(([key, mark]) => speciesId(Number(key)) &&
+    key === String(Number(key)) && (mark === 'seen' || mark === 'caught'))
+}
+
 function validMember(value: unknown, uid: string) {
-  return record(value) && value.uid === uid && speciesId(value.speciesId) && validForm(value) &&
+  return record(value) && value.uid === uid && speciesId(value.speciesId) && validForm(value) && validShiny(value) &&
     integer(value.level, 1, MAX_LEVEL) && integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1) &&
     integer(value.friendship, 0, 255) && integer(value.partyExpRemainder, 0, 9) && integer(value.caughtAt)
 }
 
 function validResult(value: unknown) {
   if (value === null) return true
-  if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length) return false
+  if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value)) return false
   if (['caught', 'fled', 'missed'].includes(value.kind)) {
     if (value.ball === 'masterBall') {
       return value.kind === 'caught' && value.chance === 1 && validThrowTiming(value.timing)
@@ -80,11 +89,10 @@ export function validateGame(value: unknown): value is GameState {
       !value.recentTools.every(t => typeof t === 'string' && Object.hasOwn(TOOL_TYPES, t)) || !validResult(value.lastResult)) return false
 
   const { box, party, buddy, dex, encounter, eggs, starterId, nextId } = value
-  if (!record(box) || !record(dex) || !ids(party) || party.length > 6 || !Array.isArray(eggs) || eggs.length > 3) return false
+  if (!record(box) || !validDex(dex) || !ids(party) || party.length > 6 || !Array.isArray(eggs) || eggs.length > 3) return false
   if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
       !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return false
-  if (!Object.entries(dex).every(([key, mark]) => speciesId(Number(key)) && key === String(Number(key)) &&
-    (mark === 'seen' || mark === 'caught'))) return false
+  if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return false
   const issuedId = (key: unknown, prefix: string) => {
     if (typeof key !== 'string' || !key.startsWith(prefix)) return false
     const index = Number(key.slice(prefix.length))
@@ -102,6 +110,7 @@ export function validateGame(value: unknown): value is GameState {
       integer(egg.tokens, 0, EGG_TOKENS - 1) && validForm(egg)) ||
       new Set(eggs.map(egg => egg.id)).size !== eggs.length) return false
   if (encounter !== null && (!record(encounter) || !issuedId(encounter.id, 'wild-') || !speciesId(encounter.speciesId) ||
+      !validShiny(encounter) ||
       (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||
       !dex[encounter.speciesId] || !integer(encounter.expiresAt) || !integer(encounter.captureRate, 0, 255) || !validForm(encounter) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30)))) return false

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { candyFor, captureChance, COIN_RULES, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions,
-  nextLevelExp, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
+  markShinyEncounter, nextLevelExp, SHINY_ODDS, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
 
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
 const now = new Date(2026, 0, 5, 12).getTime()
@@ -29,8 +29,9 @@ function aim(id, table) {
   const preceding = sum(catalog.filter(s => s.id < id).map(s => table[s.id]))
   return (preceding + table[id] / 2) / sum(Object.values(table))
 }
-function meet(s, id, form = 0, at = now) {
-  return step(s, { type: 'tool', name: 'Read' }, at, sequence(0, aim(id, encounterOdds(s, catalog, at)), form))
+function meet(s, id, form = 0, at = now, shinyRoll = .99) {
+  const forms = catalog[id - 1].forms?.length ? [form] : []
+  return step(s, { type: 'tool', name: 'Read' }, at, sequence(0, aim(id, encounterOdds(s, catalog, at)), ...forms, shinyRoll))
 }
 function catchWild(s, id, form = 0) {
   const at = Math.max(now, s.cooldownUntil)
@@ -95,7 +96,7 @@ test('every displayed species interval produces that encounter before the new to
   let preceding = 0
   for (const row of catalog) {
     const draw = (preceding + table[row.id] / 2) / total
-    const actual = step(s, { type: 'tool', name: 'Write' }, now, sequence(.039999, draw, .75))
+    const actual = step(s, { type: 'tool', name: 'Write' }, now, sequence(.039999, draw, .75, .99))
     assert.equal(actual.encounter.speciesId, row.id)
     assert.ok(validateGame(actual), row.id)
     preceding += table[row.id]
@@ -123,6 +124,90 @@ test('seeded encounters match expected 4% frequency and reproduce exactly', () =
   assert.deepEqual(run(), result)
   assert.ok(result.total > 840 && result.total < 1080)
   assert.ok(result.special > 1 && result.special < 25)
+})
+
+test('each encounter rolls shiny once at 1/512; retries, capture and evolution keep its color', () => {
+  assert.equal(SHINY_ODDS, 1 / 512)
+  const starter = start()
+  const ordinary = meet(starter, 4, 0, now, SHINY_ODDS)
+  assert.ok(!ordinary.encounter.shiny && !ordinary.lastResult.shiny)
+  assert.equal(ordinary.shinyDex, undefined)
+  const shiny = meet(starter, 4, 0, now, SHINY_ODDS - Number.EPSILON)
+  assert.equal(shiny.encounter.shiny, true)
+  assert.equal(shiny.lastResult.shiny, true)
+  assert.deepEqual(shiny.shinyDex, {4:'seen'})
+  assert.deepEqual(shiny.dex, {1:'caught', 4:'seen'})
+  const missed = step(shiny, toss(shiny), now, sequence(.99, .99))
+  assert.equal(missed.encounter.shiny, true)
+  const fled = step(missed, toss(missed), now, sequence(.99, 0))
+  assert.deepEqual(fled.shinyDex, {4:'seen'})
+  const normalCatch = catchWild(fled, 4)
+  assert.equal(normalCatch.dex[4], 'caught')
+  assert.deepEqual(normalCatch.shinyDex, {4:'seen'})
+  assert.ok(!normalCatch.box[normalCatch.party.at(-1)].shiny)
+  const caught = step(missed, toss(missed), now, sequence(0))
+  const uid = caught.party.at(-1)
+  assert.equal(caught.box[uid].shiny, true)
+  assert.equal(caught.lastResult.shiny, true)
+  assert.deepEqual(caught.shinyDex, {4:'caught'})
+  const later = meet(caught, 4, 0, caught.cooldownUntil, 0)
+  assert.deepEqual(later.shinyDex, {4:'caught'})
+  assert.ok(validateGame(later))
+
+  Object.assign(caught.box[uid], { level: 36, exp: 0 })
+  const chosen = step(caught, {type:'evolve', uid, to:5})
+  assert.equal(chosen.box[uid].shiny, true)
+  const buddy = step(chosen, {type:'buddy', uid})
+  const evolved = step(buddy, {type:'done', id:'grow', outcome:'success'})
+  assert.deepEqual([evolved.box[uid].speciesId, evolved.box[uid].shiny], [6, true])
+  assert.deepEqual(evolved.shinyDex, {4:'caught', 5:'caught', 6:'caught'})
+  assert.ok(validateGame(evolved))
+})
+
+test('the hatch threshold rolls each egg separately with the same shiny odds', () => {
+  const started = start()
+  const two = step(started, {type:'workspace', id:'second-egg'}, now, sequence(0))
+  assert.ok(two.eggs.every(egg => !Object.hasOwn(egg, 'shiny')))
+  const baseline = tokens(two, 0)
+  for (const egg of baseline.eggs) egg.tokens = EGG_TOKENS - 2
+  const poll = total => ({type:'tokens', sessions:[{id:'session', total}]})
+  const almost = step(baseline, poll(1)) // No RNG until an egg actually hatches.
+  assert.equal(almost.eggs.length, 2)
+  const hatch = () => step(almost, poll(2), now, sequence(SHINY_ODDS, SHINY_ODDS - Number.EPSILON))
+  const hatched = hatch()
+  assert.deepEqual(hatched, hatch())
+  assert.equal(hatched.eggs.length, 0)
+  const [first, second] = hatched.party.slice(1).map(uid => hatched.box[uid])
+  assert.ok(!first.shiny)
+  assert.equal(second.shiny, true)
+  assert.deepEqual(hatched.shinyDex, {[second.speciesId]:'caught'})
+  assert.equal(hatched.lastResult.kind, 'hatch')
+  assert.ok(validateGame(hatched))
+  assert.strictEqual(step(hatched, poll(2)), hatched)
+})
+
+test('optional shiny fields validate strictly and a preview can mark its existing encounter', () => {
+  const ordinary = meet(start(), 25)
+  const bytes = JSON.stringify(ordinary)
+  assert.ok(validateGame(ordinary))
+  assert.equal(JSON.stringify(ordinary), bytes)
+  const forced = structuredClone(ordinary)
+  forced.encounter.shiny = true
+  assert.ok(validateGame(forced))
+  markShinyEncounter(forced)
+  assert.deepEqual(forced.shinyDex, {25:'seen'})
+  assert.equal(forced.lastResult.shiny, true)
+  const withFlag = (object, shiny) => ({...object, shiny})
+  for (const shiny of [true, false, 0, 1, '', 'false', null, undefined, {}]) {
+    const valid = typeof shiny === 'boolean'
+    assert.equal(validateGame({...ordinary, encounter:withFlag(ordinary.encounter, shiny)}), valid)
+    assert.equal(validateGame({...ordinary, box:{...ordinary.box, [ordinary.buddy]:withFlag(ordinary.box[ordinary.buddy], shiny)}}), valid)
+    assert.equal(validateGame({...ordinary, lastResult:withFlag(ordinary.lastResult, shiny)}), valid)
+  }
+  for (const shinyDex of [null, undefined, [], 'seen', {0:'seen'}, {'01':'caught'}, {1026:'caught'}, {1:true}, {1:'unknown'}]) {
+    assert.equal(validateGame({...ordinary, shinyDex}), false)
+  }
+  assert.equal(JSON.stringify(ordinary), bytes)
 })
 
 test('timers, spent inventory, form-specific roll, seen/caught and repeated throws', () => {
@@ -358,7 +443,7 @@ test('the encounter gauge rolls once per 100k tokens only while tool hooks are s
   assert.deepEqual(s.gauge, { tokens: 0, toolMark: 0, rolls: 0 })
   s = poll(s, 99_999)
   assert.equal(s.gauge.tokens, 99_999)
-  s = poll(s, 250_000, sequence(0.99, 0.99))
+  s = poll(s, 250_000, sequence(0.99, 0.99, 0.99)) // One hatch and two encounter rolls.
   assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.counters.tools, s.encounter], [50_000, 2, 0, null])
   assert.ok(validateGame(s))
   // A hooked tool call in the same period already rolled for this work.
@@ -367,7 +452,7 @@ test('the encounter gauge rolls once per 100k tokens only while tool hooks are s
   assert.deepEqual(s.gauge, { tokens: 0, toolMark: 1, rolls: 2 })
   // A long absence is capped at ten rolls; a hit draws a species like a tool call.
   const table = eligibleEncounterOdds(s, catalog, now)
-  s = poll(s, 5_000_000, sequence(...Array(9).fill(0.99), 0, aim(25, table)))
+  s = poll(s, 5_000_000, sequence(...Array(9).fill(0.99), 0, aim(25, table), .99))
   assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.encounter.speciesId], [0, 12, 25])
   assert.ok(validateGame(s))
 })

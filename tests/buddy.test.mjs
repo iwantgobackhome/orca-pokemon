@@ -30,14 +30,18 @@ test('battle artwork follows the current, caught member even when other species 
   assert.deepEqual(await buddyBattle(game, 8), {url:null})
 })
 
-test('an isolated host returns no battle URL for an absent or truncated local WebP', async t => {
+async function isolatedHost(t) {
   const dir = await mkdtemp(join(tmpdir(), 'pokemon-battle-host-'))
   t.after(() => rm(dir, {recursive:true, force:true}))
   await cp(new URL('src/', root), join(dir, 'src'), {recursive:true})
   await mkdir(join(dir, 'data'))
   await cp(new URL('data/pokedex.json', root), join(dir, 'data/pokedex.json'))
   await cp(new URL('package.json', root), join(dir, 'package.json'))
-  const {buddyBattle} = await import(pathToFileURL(join(dir, 'src/host/catalog.ts')).href)
+  return {dir, host:await import(pathToFileURL(join(dir, 'src/host/catalog.ts')).href)}
+}
+
+test('an isolated host returns no battle URL for an absent or truncated local WebP', async t => {
+  const {dir, host:{buddyBattle}} = await isolatedHost(t)
   const game = {buddy:'a', box:{a:{speciesId:8}}, dex:{8:'caught'}}
   const battle = join(dir, 'sprites/battle')
   await mkdir(battle, {recursive:true})
@@ -49,6 +53,57 @@ test('an isolated host returns no battle URL for an absent or truncated local We
   }
   await writeFile(join(battle, '8.webp'), bytes)
   assert.ok((await buddyBattle(game, 8)).url === 'data:image/webp;base64,' + bytes.toString('base64'))
+})
+
+test('shiny portraits require a shiny record or the matching live shiny encounter', async t => {
+  const {dir, host:{sprite}} = await isolatedHost(t)
+  const game = {dex:{8:'caught'}, encounter:null}
+  const regular = join(dir, 'sprites/dex'), shiny = join(dir, 'sprites/dex-shiny')
+  await mkdir(regular, {recursive:true})
+  await mkdir(shiny)
+  const normal = await readFile(new URL('sprites/dex/8.png', root))
+  const variant = await readFile(new URL('sprites/dex/9.png', root))
+  await writeFile(join(regular, '8.png'), normal)
+  await writeFile(join(shiny, '8.png'), variant)
+  const expected = {url:'data:image/png;base64,' + variant.toString('base64')}
+  assert.deepEqual(await sprite(8), {url:'data:image/png;base64,' + normal.toString('base64')})
+  assert.deepEqual(await sprite(8, true, game), {url:null})
+  for (const encounter of [{speciesId:8, shiny:false}, {speciesId:9, shiny:true}]) {
+    assert.deepEqual(await sprite(8, true, {...game, encounter}), {url:null})
+  }
+  assert.deepEqual(await sprite(8, true, {...game, encounter:{speciesId:8, shiny:true}}), expected)
+  for (const mark of ['seen', 'caught']) {
+    game.shinyDex = {8:mark}
+    assert.deepEqual(await sprite(8, true, game), expected)
+  }
+  for (const bad of [Buffer.from('invalid!'), Buffer.alloc(96 * 1024 + 1)]) {
+    await writeFile(join(shiny, '8.png'), bad)
+    await assert.rejects(sprite(8, true, game), /포켓몬 그림/)
+  }
+  await rm(join(shiny, '8.png'))
+  assert.deepEqual(await sprite(8, true, game), {url:null})
+})
+
+test('battle and idle variants follow the individual buddy, with an explicit fallback for missing shiny art', async t => {
+  const {dir, host} = await isolatedHost(t)
+  const game = {buddy:'sparkle', box:{sparkle:{speciesId:8, shiny:true}, normal:{speciesId:8}}, dex:{8:'caught'}, shinyDex:{8:'caught'}}
+  for (const [folder, serve] of [['sprites/battle', host.buddyBattle], ['pets/panel-idle', host.buddySprite]]) {
+    const normal = await readFile(new URL(folder + '/8.webp', root))
+    const variant = await readFile(new URL(folder + '/9.webp', root))
+    await mkdir(join(dir, folder), {recursive:true})
+    await writeFile(join(dir, folder, '8.webp'), normal)
+    game.buddy = 'sparkle'
+    assert.deepEqual(await serve(game, 8), {url:null, shinyFallback:true})
+    assert.deepEqual(await serve(game, 9), {url:null})
+    const shiny = join(dir, folder + '-shiny')
+    await mkdir(shiny)
+    await writeFile(join(shiny, '8.webp'), Buffer.from('invalid'))
+    assert.deepEqual(await serve(game, 8), {url:null, shinyFallback:true})
+    await writeFile(join(shiny, '8.webp'), variant)
+    assert.deepEqual(await serve(game, 8), {url:'data:image/webp;base64,' + variant.toString('base64')})
+    game.buddy = 'normal'
+    assert.deepEqual(await serve(game, 8), {url:'data:image/webp;base64,' + normal.toString('base64')})
+  }
 })
 
 // Audited exceptions to default PMD Idle + Walk for this snapshot. Some species

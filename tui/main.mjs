@@ -12,6 +12,8 @@ const cli = process.env.ORCA_CLI_COMMAND || (process.env.ORCA_DEV_REPO_ROOT ? 'o
 const io = createInterface({ input: process.stdin, output: process.stdout })
 const percent = value => (100 * value).toLocaleString('ko-KR', { maximumFractionDigits: 5 }) + '%'
 const money = value => value.toLocaleString('ko-KR') + 'P'
+const shinyMark = shiny => shiny ? ' ✦' : ''
+const resultMessage = result => result && result.message + shinyMark(result.shiny)
 const ask = async text => (await io.question(text + ' ')).trim()
 const balls = [
   ['ball', '몬스터볼'], ['greatBall', '슈퍼볼'], ['ultraBall', '하이퍼볼'], ['quickBall', '퀵볼'], ['masterBall', '마스터볼'],
@@ -44,7 +46,7 @@ async function request(name, data) {
 
 async function act(event) {
   const {state, candyByMember} = await request('game.action', event)
-  lastActionMessage = state.lastResult?.message
+  lastActionMessage = resultMessage(state.lastResult)
   console.log(lastActionMessage || '진행을 확인했어요.')
   if (event.type === 'candy') {
     const member = state.box[event.uid], candy = candyByMember[event.uid]
@@ -56,7 +58,8 @@ async function capture(game) {
   const {state, encounterSpecies} = game
   const wild = state.encounter
   if (!wild) { console.log('아직 야생 포켓몬이 없어요.'); return }
-  console.log('야생 ' + encounterSpecies.name + (wild.form ? ' · ' + wild.form : ''))
+  const name = encounterSpecies.name + shinyMark(wild.shiny)
+  console.log('야생 ' + name + (wild.form ? ' · ' + wild.form : ''))
   console.log(inventoryText(state.items, game.capture))
   console.log(wild.hasThrown ? '재시도 · 퀵볼은 몬스터볼과 같은 확률이에요.' : '첫 투구 · 퀵볼의 포획 배율은 3배예요.')
   const choice = await ask(balls.map(([, name], i) => (i + 1) + ' ' + name).join(' / ') + ' / 엔터 돌아가기')
@@ -65,7 +68,7 @@ async function capture(game) {
   const [ball] = selection
   if (state.items[ball] === 0) { console.log('선택한 볼이 없어요.'); return }
   if (ball === 'masterBall') {
-    const confirm = await ask('마스터볼 1개로 ' + encounterSpecies.name + ' 포획 · 1 던지기 / 엔터 취소')
+    const confirm = await ask('마스터볼 1개로 ' + name + ' 포획 · 1 던지기 / 엔터 취소')
     if (confirm === '1') await act({ type: 'throw', encounterId: wild.id, ball, timing: 1 })
     return
   }
@@ -113,7 +116,8 @@ async function dex() {
     for (const item of rows) {
       const status = { seen: '발견', caught: '잡음' }[item.seen] ?? '미발견'
       const name = item.seen ? item.name : '???'
-      console.log(item.id + ' ' + name + ' · ' + status + ' · 다음 호출 ' + percent(item.encounterChance) +
+      const shinyStatus = item.shiny ? ' · ✦ 이로치 ' + (item.shiny === 'caught' ? '잡음' : '발견') : ''
+      console.log(item.id + ' ' + name + ' · ' + status + shinyStatus + ' · 다음 호출 ' + percent(item.encounterChance) +
         ' · 조우 가능 시 ' + percent(item.eligibleEncounterChance) + ' · ' + dexCaptureText(item))
       item.forms?.forEach((form, index) => {
         const label = item.seen ? form.name : '형태 ' + (index + 1)
@@ -132,7 +136,7 @@ async function party(game) {
     const candy = game.candyByMember[pokemon.uid]
     const preview = candy ? ' · 계열 사탕 ' + candy.count + '개' +
       (candy.expGain ? ' · 1개 사용 시 경험치 +' + candy.expGain : ' · 최고 레벨') : ''
-    console.log(pokemon.uid + ' · 도감 ' + pokemon.speciesId + '번 · 레벨 ' + pokemon.level +
+    console.log(pokemon.uid + ' · 도감 ' + pokemon.speciesId + '번' + shinyMark(pokemon.shiny) + ' · 레벨 ' + pokemon.level +
       (state.buddy === pokemon.uid ? ' · 동행' : state.party.includes(pokemon.uid) ? ' · 파티' : ' · 보관함') + preview)
   }
   const choice = await ask('1 동행 선택 / 2 파티 편성 / 3 진화 선택 / 4 사탕 1개 사용 / 엔터 돌아가기')
@@ -160,13 +164,13 @@ try {
   console.log('오르카 포켓몬')
   for (;;) {
     const game = await request('game.get')
-    const message = game.state.lastResult?.message
+    const message = resultMessage(game.state.lastResult)
     if (message && message !== lastSnapshotMessage && message !== lastActionMessage) console.log('최근 소식 · ' + message)
     lastSnapshotMessage = message
     lastActionMessage = undefined
-    console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') +
+    console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') + shinyMark(game.state.box[game.state.buddy]?.shiny) +
       ' · 포켓머니 ' + money(game.shop.balance) + ' · ' + inventoryText(game.state.items))
-    if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + ' 발견!')
+    if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + shinyMark(game.state.encounter.shiny) + ' 발견!')
     const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 6 상점 / 0 종료')
     if (choice === '0') break
     if (choice === '1' && !game.state.starterId) {

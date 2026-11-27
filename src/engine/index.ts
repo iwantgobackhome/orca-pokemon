@@ -1,15 +1,23 @@
 import type { GameEvent, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+  encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, isBall } from './shop.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
-export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, speciesCaptureChance, validThrowTiming } from './odds.ts'
+export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
+
+export function markShinyEncounter(state: GameState) {
+  if (!state.encounter) return
+  state.encounter.shiny = true
+  const dex = state.shinyDex ??= {}
+  dex[state.encounter.speciesId] ??= 'seen'
+  if (state.lastResult?.kind === 'encounter') state.lastResult.shiny = true
+}
 
 function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
   // Callers record the roll (a tool call or a token roll) only after it.
@@ -22,6 +30,7 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
+      if (rng() < SHINY_ODDS) markShinyEncounter(state)
     }
   }
 }
@@ -33,7 +42,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
 }
 
 function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
-  const earned = collectTokens(state, sessions, catalog, now)
+  const earned = collectTokens(state, sessions, catalog, now, rng)
   if (state.starterId === null) return
   const gauge = state.gauge
   if (!gauge || gauge.toolMark !== state.counters.tools) {
@@ -85,9 +94,9 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, 1, now, wild.form)
+    addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny)
     state.encounter = null
-    state.lastResult = { kind: 'caught', message, ...roll }
+    state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
   } else if (rng() < 0.3) {
     state.encounter = null
     state.lastResult = { kind: 'fled', message: '볼에서 빠져나와 도망갔어요.', ...roll }

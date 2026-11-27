@@ -28,9 +28,15 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   const filtered = await worker.request('dex.page', { type: 'grass', generation: 1, offset: 1, limit: 3 })
   assert.equal(filtered.total, grass.length)
   assert.deepEqual(filtered.rows.map(row => row.id), grass.slice(1, 4).map(row => row.id))
-  assert.ok(filtered.rows.every(row => row.seen === null))
+  assert.ok(filtered.rows.every(row => row.seen === null && row.shiny === null))
 
-  await worker.request('game.action', {type:'starter', speciesId:7})
+  const started = await worker.request('game.action', {type:'starter', speciesId:7})
+  assert.deepEqual(started.state.shinyDex, {seen:0, caught:0})
+  assert.equal(started.state.box[started.state.buddy].shiny, false)
+  assert.deepEqual(await worker.request('dex.sprite', {id:7, shiny:true}), {url:null})
+  for (const input of [{id:1, shiny:'true'}, {id:1, shiny:null}, {id:1, shiny:1}, {id:1, speciesId:1}, {id:1, path:'x'}]) {
+    await assert.rejects(worker.request('dex.sprite', input), /요청 값/)
+  }
   assert.equal((await page('Squirtle')).rows[0].seen, 'caught')
   const wildForms = (await page('#0774')).rows[0]
   assert.equal(wildForms.seen, null)
@@ -45,12 +51,23 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   await worker.hooks.fire('agent.tool.after', {agent:'claude', workspaceId:null, tool:'Read', input:{}})
   const encounter = await worker.request('game.get')
   assert.equal(encounter.encounterSpecies.name, '이상해씨')
+  assert.deepEqual(encounter.state.shinyDex, {seen:1, caught:0})
+  assert.equal(encounter.state.encounter.shiny, true)
+  assert.equal(encounter.state.lastResult.shiny, true)
   for (const query of queries) {
     const {rows} = await page(query)
-    assert.deepEqual(rows.map(row => [row.id, row.seen, row.encounterChance]), [[1, 'seen', 0]])
+    assert.deepEqual(rows.map(row => [row.id, row.seen, row.shiny, row.encounterChance]), [[1, 'seen', 'seen', 0]])
   }
-  await worker.request('game.action', {type:'throw', encounterId:encounter.state.encounter.id, ball:'ball', timing:1})
-  assert.equal((await page('Bulba')).rows[0].seen, 'caught')
+  const caught = await worker.request('game.action', {type:'throw', encounterId:encounter.state.encounter.id, ball:'ball', timing:1})
+  assert.equal(caught.state.encounter, null)
+  assert.equal(caught.state.lastResult.shiny, true)
+  assert.deepEqual(caught.state.shinyDex, {seen:1, caught:1})
+  const uid = caught.state.party.at(-1)
+  assert.equal(caught.state.box[uid].shiny, true)
+  const boxed = await worker.request('game.action', {type:'party', uids:[caught.state.buddy]})
+  assert.equal(boxed.state.box[uid].shiny, true)
+  const registered = (await page('Bulba')).rows[0]
+  assert.deepEqual([registered.seen, registered.shiny], ['caught', 'caught'])
   assert.equal((await page('이상해풀')).total, 0)
   assert.equal((await page('Ivysaur')).total, 0)
 })
@@ -102,6 +119,7 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.ok(minior.eligibleEncounterChance > 0)
   const png = await worker.request('dex.sprite',{speciesId:774})
   assert.match(png.url,/^data:image\/png;base64,iVBOR/)
+  assert.deepEqual(await worker.request('dex.sprite', {id:774, shiny:false}), png)
   await assert.rejects(worker.request('dex.sprite',{speciesId:'../774'}))
   await delay(125)
   assert.ok(worker.posts.some(post => post.event === 'game.changed'))

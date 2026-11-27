@@ -4,7 +4,7 @@ import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
 import { createSave, type SyncStatus } from './save/index.ts'
 import { SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
-import { conflictChoice, connectParams, invalidRequest, pageQuery, playerAction, spriteQuery } from './host/requests.ts'
+import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
 
@@ -168,7 +168,10 @@ export default async function activate(orca: OrcaWorkerApi) {
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution }
   })
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
-  handle('dex.sprite', input => sprite(spriteQuery(input)))
+  handle('dex.sprite', async input => {
+    const { id, shiny } = dexSpriteQuery(input)
+    return sprite(id, shiny, shiny ? await session.get() : undefined)
+  })
   handle('buddy.sprite', async input => {
     const id = spriteQuery(input)
     return buddySprite(await session.get(), id)

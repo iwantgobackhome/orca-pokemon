@@ -24,12 +24,13 @@ export type Pokemon = {
   caughtAt: number
   partyExpRemainder: number
   form?: string
+  shiny?: boolean
 }
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
-export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string }
-export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball }
+export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean }
+export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean }
 export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number }
 // An ordinary increasing session needs only one number. An old, unobserved
 // session keeps [last], and a rolled-back session keeps [last, highWater].
@@ -44,6 +45,7 @@ export type GameState = {
   wallet?: Wallet
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
+  shinyDex?: Record<string, 'seen' | 'caught'>
   encounter: Encounter | null
   counters: { tools: number; successes: number; failures: number }
   eggs: Egg[]
