@@ -33,6 +33,8 @@ let pendingThrow = null, cancelCapture = null;
 let lastPointerThrow = -Infinity;
 let lastPointerBuy = null;
 let trainerSection = 'shop';
+let pendingClaim = null, editingRealWeather = false, savingWeather = false;
+let cityTimer = 0, citySeq = 0, cities = [], cityStatus = '', weatherError = '';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
@@ -221,10 +223,41 @@ function dayPeriod() {
   return 'night';
 }
 const periodNames={dawn:'새벽',day:'낮',dusk:'해질녘',night:'밤'};
+const weatherNames={clear:'맑음',rain:'비',partlyCloudy:'구름 조금',cloudy:'흐림',windy:'바람',snow:'눈',fog:'안개'};
+const weatherIcons={clear:'☀️',rain:'🌧️',partlyCloudy:'🌤️',cloudy:'☁️',windy:'🍃',snow:'❄️',fog:'🌫️'};
+function fieldScene(environment) {
+  const period=Object.hasOwn(periodNames,environment?.timeOfDay) ? environment.timeOfDay : dayPeriod();
+  const weather=Object.hasOwn(weatherNames,environment?.weather) ? environment.weather : '';
+  const icon=weather==='clear' && period==='night' ? '🌙' : weatherIcons[weather];
+  const label=(weather ? '<span aria-hidden="true">'+icon+'</span> '+weatherNames[weather]+' · ' : '')+
+    '<span class="period-name">'+periodNames[period]+'</span>';
+  const landscape='<div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i>'+
+    (weather ? '<i class="weather-layer"></i>' : '')+'</div>';
+  return {attrs:attr('period',period)+attr('weather',weather),label,landscape};
+}
+function fieldBoosts(environment) {
+  if (!environment) return '';
+  const types=Array.isArray(environment.boostedTypes) ? environment.boostedTypes : [];
+  const boosts=Array.isArray(environment.boosts) ? environment.boosts : [];
+  if (!types.length && !boosts.length) return '';
+  return '<div class="field-boosts"><span>조우 보너스</span>'+tagList(types)+
+    (boosts.length ? btn('ⓘ','boost-info',' aria-label="조우 보너스 자세히 보기"','info-button') : '')+'</div>';
+}
+function fieldDetails() {
+  const boosts=game?.state.environment?.boosts;
+  if (!Array.isArray(boosts) || !boosts.length) {
+    if (modal?.kind==='boosts') closeModal();
+    return;
+  }
+  const names={weather:'날씨',time:'시간대',bigTask:'큰 작업',streak:'연속 성공',bug:'벌레 타입'};
+  const list=boosts.map(boost=>'<li><strong>'+escapeHtml(names[boost.kind] ?? '보너스')+'</strong><span>'+escapeHtml(boost.label)+
+    (Number.isFinite(boost.until) ? '<small>'+new Date(boost.until).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'})+'까지</small>' : '')+'</span></li>').join('');
+  showModal('조우 보너스','<ul class="boost-list">'+list+'</ul>',{kind:'boosts'});
+}
 function catchView() {
   const {state, encounterSpecies:wild, capture} = game;
   const encounter=state.encounter;
-  const period=dayPeriod();
+  const scene=fieldScene(state.environment);
   const options = Object.keys(ballNames).map(key => {
     const stock = state.items[key] ?? 0;
     const baseChance = game.captureByTiming?.[key]?.[0] ?? capture?.[key];
@@ -233,11 +266,11 @@ function catchView() {
       ' aria-pressed="' + (ball===key) + '" aria-label="'+label+'" title="'+label+'"'+disabled(!stock || pendingAction)+'>'+
       ballIcon(key)+'<small class="stock-count">'+num(stock)+'</small><span class="chance-track" aria-hidden="true"><i style="width:'+((baseChance??0)*100)+'%"></i></span></button>';
   }).join('');
-  return '<div class="hero wild" data-period="'+period+'" data-weather=""><div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i></div>'+
-    '<div class="field-heading"><span class="field-label">야생 조우 <b>·</b> <span class="period-name">'+periodNames[period]+'</span></span><span class="timer" id="wild-countdown"></span></div>'+
+  return '<div class="hero wild"'+scene.attrs+'>'+scene.landscape+
+    '<div class="field-heading"><span class="field-label">'+(state.environment ? scene.label : '야생 조우 · '+scene.label)+'</span><span class="timer" id="wild-countdown"></span></div>'+
     '<div class="ring-stage">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
-    '<div class="field-caption"><div><span class="number">'+numberTag(wild.id)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
-    '</span><h2 class="hero-title">'+escapeHtml(shinyName(wild.name,encounter.shiny))+'</h2></div>'+tagList(wild.types)+'</div></div>'+
+    '<div class="field-caption"><div><span class="number">'+(state.environment ? '야생 조우 · ' : '')+numberTag(wild.id)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
+    '</span><h2 class="hero-title">'+escapeHtml(shinyName(wild.name,encounter.shiny))+'</h2></div>'+tagList(wild.types)+'</div></div>'+fieldBoosts(state.environment)+
     '<div class="card stack catch-card"><div class="row-between"><h3>볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
     '<div class="selection"><strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
     (ball ? '<span>포획률 <b id="live-chance"></b></span>' : '')+'</div>'+
@@ -332,7 +365,7 @@ function homeView() {
     '<div class="bag-wallet">포켓머니 <strong>'+num(game.shop.balance)+'P</strong></div></div></div>';
   // The active battle animation stays mounted while counters, level and
   // friendship change, even if the worker publishes several updates per second.
-  replace('home','<div class="home-layout"><div><div id="home-hero"></div><div id="home-party"></div></div>'+
+  replace('home','<div class="home-layout"><div><div id="home-hero"></div><div id="home-field"></div><div id="home-party"></div></div>'+
     '<div class="home-side" id="home-side"></div></div>');
   const guideOpen=$('ball-guide')?.open;
   const guideFocused=document.activeElement===$('ball-guide')?.querySelector('summary');
@@ -343,6 +376,12 @@ function homeView() {
     $('buddy-level').textContent='레벨 '+member.level;
     replace('buddy-progress',memberMeters(member));
   }
+  let field='';
+  if (!active && state.environment) {
+    const scene=fieldScene(state.environment);
+    field='<div class="hero wild field-strip"'+scene.attrs+'>'+scene.landscape+'<span class="field-label">'+scene.label+'</span></div>'+fieldBoosts(state.environment);
+  }
+  replace('home-field',field+researchLink(state.research));
   replace('home-party',outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
     '<div class="member-list">'+state.party.map(uid=>memberRow(uid,active && uid===state.buddy && id!==null)).join('')+
     '</div></div>');
@@ -354,6 +393,57 @@ function homeView() {
   }
 }
 
+function researchLink(research) {
+  if (!Array.isArray(research?.tasks)) return '';
+  const tasks=research.tasks, done=tasks.filter(task=>task.done || task.claimed).length;
+  const marks=tasks.map(task=>'<i'+(task.done || task.claimed ? ' class="done"' : '')+'></i>').join('');
+  return '<button type="button" class="research-link" data-nav="research"><strong>오늘의 리서치</strong>'+
+    '<span class="research-marks" aria-hidden="true">'+marks+'</span><span>'+(tasks.length ? done+'/'+tasks.length : '준비 중')+
+    '</span><span aria-hidden="true">›</span></button>';
+}
+function rewardText(reward) {
+  const parts=[];
+  if (reward?.coins) parts.push(num(reward.coins)+'P');
+  for (const [key,name] of Object.entries(ballNames)) if (reward?.balls?.[key]) parts.push(name+' '+num(reward.balls[key])+'개');
+  return parts.join(' · ');
+}
+function claimControl(id,available,claimed,subject) {
+  if (claimed) return '<span class="claim-state">✓ 받음</span>';
+  if (!available) return '';
+  return btn(pendingClaim===id ? '받는 중…' : '받기','research-claim',attr('id',id)+' aria-label="'+escapeHtml(subject)+' 보상 받기"','claim-button',pendingAction);
+}
+function researchView(research) {
+  const tasks=Array.isArray(research?.tasks) ? research.tasks : [];
+  if (!tasks.length) {
+    replace('trainer-activity','<h3>오늘의 리서치</h3><p class="empty">새 리서치를 준비하고 있어요.</p>');
+    return;
+  }
+  const done=tasks.filter(task=>task.done || task.claimed).length;
+  const rows=tasks.map(task=>{
+    const title=task.title ?? '리서치', max=Math.max(1,Number(task.target)||1);
+    const progress=Math.min(max,Math.max(0,Number(task.progress)||0));
+    return '<li class="research-task"'+attr('status',task.claimed ? 'claimed' : task.done ? 'ready' : 'active')+'><div class="task-title"><strong>'+escapeHtml(title)+
+      '</strong><span>'+num(progress)+' / '+num(max)+'</span></div><progress aria-label="'+escapeHtml(title)+'" max="'+max+'" value="'+progress+'"></progress>'+
+      '<div class="task-reward"><span>보상 <b>'+escapeHtml(rewardText(task.reward))+'</b></span>'+claimControl(task.id,task.done,task.claimed,title)+'</div></li>';
+  }).join('');
+  const bonus=research.bonus;
+  const bonusCard=bonus ? '<div class="research-bonus"'+attr('status',bonus.claimed ? 'claimed' : bonus.available ? 'ready' : 'waiting')+'>'+
+    '<div class="bonus-symbol" aria-hidden="true">✦</div><div><h4>모두 달성 보너스</h4><p>'+escapeHtml(rewardText(bonus.reward))+'</p>'+
+    '<small>'+(bonus.claimed ? '오늘의 보상을 모두 받았어요.' : bonus.available ? '보너스를 받을 수 있어요.' : '리서치 보상을 모두 받으면 열려요.')+'</small></div>'+
+    claimControl('bonus',bonus.available,bonus.claimed,'모두 달성 보너스')+'</div>' : '';
+  replace('trainer-activity',titleRow('오늘의 리서치',countTag(done+' / '+tasks.length+' 달성'))+
+    '<ul class="research-tasks">'+rows+'</ul>'+bonusCard);
+}
+function trainerSections() {
+  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true};
+  if (game && !available[trainerSection]) trainerSection='shop';
+  for (const [key,enabled] of Object.entries(available)) {
+    const tab=document.querySelector('.trainer-links [data-nav="'+key+'"]');
+    tab.hidden=!enabled;
+    tab.setAttribute('aria-pressed',String(key===trainerSection));
+    $(key).hidden=!enabled || key!==trainerSection;
+  }
+}
 function trainerView() {
   const {state}=game, buddy=state.box[state.buddy], starter=state.starterId;
   const starterName=({1:'이상해씨',4:'파이리',7:'꼬부기'})[starter] ?? '선택 전';
@@ -364,7 +454,85 @@ function trainerView() {
     (buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+
     escapeHtml(buddy ? shinyName(sName(buddy.speciesId),buddy.shiny) : '첫 만남을 기다려요')+'</h3><small>첫 파트너 · '+starterName+'</small></div></div>'+
     '<dl>'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></div>');
+  trainerSections();
   if (trainerSection==='shop') shopView();
+  if (trainerSection==='research') researchView(state.research);
+  if (trainerSection==='weather') weatherView();
+}
+
+function clearCitySearch() {
+  clearTimeout(cityTimer);
+  citySeq++;
+  cities=[]; cityStatus=''; weatherError='';
+  $('city-query').value='';
+  $('city-retry').hidden=true;
+}
+function weatherView() {
+  const settings=game?.state.settings?.weather;
+  if (!settings) return;
+  const real=settings.mode==='real', picking=real || editingRealWeather;
+  for (const button of document.querySelectorAll('.weather-switch button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.mode===(picking ? 'real' : 'game')));
+    button.disabled=savingWeather;
+  }
+  $('city-picker').hidden=!picking;
+  $('city-query').disabled=savingWeather;
+  const city=settings.city?.name;
+  let source='탐험 지역의 날씨를 따라가요.';
+  if (real && city) source='선택한 도시 · '+city+(game.state.environment?.weatherSource==='game' ? ' · 관측값을 기다리는 동안 게임 날씨를 사용해요.' : '');
+  else if (picking) source='도시를 선택하면 실제 날씨를 적용해요.';
+  $('weather-source').textContent=source;
+  $('city-message').textContent=cityStatus;
+  $('weather-error').hidden=!weatherError;
+  $('weather-error').textContent=weatherError;
+  replace('city-results',cities.map((city,index)=>'<button type="button" data-action="city-select"'+attr('index',index)+disabled(savingWeather)+'>'+
+    '<span><strong>'+escapeHtml(city.name)+'</strong><small>'+escapeHtml([city.admin,city.country].filter(Boolean).join(' · '))+'</small></span><span aria-hidden="true">›</span></button>').join(''));
+}
+function searchCities() {
+  const query=$('city-query').value.trim(), seq=++citySeq;
+  clearTimeout(cityTimer); cities=[]; weatherError='';
+  $('city-retry').hidden=true;
+  cityStatus=query && query.length<2 ? '두 글자 이상 입력해 주세요.' : '';
+  if (query.length>=2) {
+    cityStatus='도시를 찾는 중…';
+    cityTimer=setTimeout(async()=>{
+      try {
+        const response=await request('weather.search',{query});
+        if (seq!==citySeq) return;
+        if (!Array.isArray(response?.results) || response.error) throw new Error();
+        cities=response.results;
+        cityStatus=cities.length ? '검색 결과 '+cities.length+'곳' : '검색 결과가 없어요. 다른 도시 이름으로 찾아보세요.';
+      } catch {
+        if (seq!==citySeq) return;
+        cityStatus='도시를 검색할 수 없어요. 네트워크 연결을 확인해 주세요.';
+        $('city-retry').hidden=false;
+      }
+      weatherView();
+    },300);
+  }
+  weatherView();
+}
+async function setWeather(mode,city) {
+  if (savingWeather || !game?.state.settings?.weather) return;
+  savingWeather=true; weatherError=''; clearTimeout(cityTimer); citySeq++; weatherView();
+  try {
+    const input=city ? {mode,city:{name:city.name,lat:city.lat,lon:city.lon}} : {mode};
+    await request('weather.set',input);
+    clearCitySearch(); editingRealWeather=false;
+    await refresh();
+  } catch {
+    weatherError='날씨를 저장하지 못했어요. 연결을 확인하고 다시 선택해 주세요.';
+  } finally { savingWeather=false; weatherView(); }
+}
+function chooseWeather(mode) {
+  const settings=game?.state.settings?.weather;
+  if (!settings || savingWeather) return;
+  clearCitySearch();
+  if (mode==='game' && settings.mode==='real') { void setWeather('game'); return; }
+  if (mode==='real' && settings.mode!=='real' && settings.city) { void setWeather('real',settings.city); return; }
+  editingRealWeather=mode==='real';
+  weatherView();
+  if (editingRealWeather) $('city-query').focus();
 }
 
 function shopView() {
@@ -583,7 +751,8 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  const deepLink=next==='shop' || next==='sync';
+  const deepLink=['shop','sync','weather','research'].includes(next);
+  if (page==='trainer' && trainerSection==='weather' && next!=='weather') { clearCitySearch(); editingRealWeather=false; }
   if (deepLink) { trainerSection=next; next='trainer'; }
   if (!['home','party','dex','trainer'].includes(next)) return;
   if (page!==next) cancelCapture?.();
@@ -594,10 +763,7 @@ function navigate(next) {
     if (tab.dataset.nav===next) tab.setAttribute('aria-current','page');
     else tab.removeAttribute('aria-current');
   }
-  for (const section of ['shop','sync']) {
-    $(section).hidden=section!==trainerSection;
-    document.querySelector('.trainer-links [data-nav="'+section+'"]').setAttribute('aria-pressed',String(section===trainerSection));
-  }
+  trainerSections();
   window.scrollTo(0,0);
   renderPage();
   if (deepLink) {
@@ -624,6 +790,7 @@ function renderPage() {
     if (modal?.kind==='dex') void freshDetail(modal.id);
   }
   if (modal?.kind==='member') memberDialog(modal.uid);
+  if (modal?.kind==='boosts') fieldDetails();
   updateClock();
   stopRing();
   if (page==='home' && game.state.encounter && !$('detail').open && !document.hidden) animateRing();
@@ -696,6 +863,7 @@ function presentEvolution(previous,result) {
 }
 
 let toastTimer=0;
+const fieldToastQueue=[];
 let lastShinyCue;
 function firstShinyAppearance(encounter) {
   const key=encounter.id+'@'+encounter.expiresAt;
@@ -721,9 +889,34 @@ function toast(kind,title,description) {
   clearTimeout(toastTimer);
   eventStack();
   node.dataset.kind=kind;
-  const icons={shiny:'✦',hatch:'🥚',buy:'P',fled:'↗',caught:ballIcon('ball'),evolved:'✧'};
+  const icons={shiny:'✦',hatch:'🥚',buy:'P',fled:'↗',caught:ballIcon('ball'),evolved:'✧',research:'✓',bonus:'✦',bigTask:'★',streak:'✧'};
   node.innerHTML='<span class="toast-icon" aria-hidden="true">'+icons[kind]+'</span><div><strong>'+escapeHtml(title)+'</strong><p>'+escapeHtml(description)+'</p></div>';
-  toastTimer=setTimeout(()=>{ node.replaceChildren(); },3600);
+  toastTimer=setTimeout(()=>{
+    node.replaceChildren();
+    if (fieldToastQueue.length) toast(...fieldToastQueue.shift());
+  },3600);
+}
+function fieldToast(kind,title,description) {
+  if ($('event-toast').childElementCount) fieldToastQueue.push([kind,title,description]);
+  else toast(kind,title,description);
+}
+function presentFieldEvents(old,state) {
+  if (!old) return;
+  const research=state.research, before=old.research;
+  if (research && before && research.date===before.date) {
+    const tasks=Array.isArray(research.tasks) ? research.tasks : [];
+    const finished=tasks.filter(task=>task.done && !task.claimed && before.tasks?.some(t=>t.id===task.id && !t.done));
+    if (finished.length) fieldToast('research','리서치 달성!',finished.map(task=>task.title).join(' · '));
+    else if (state.lastResult?.kind==='research' && !pendingClaim && state.lastResult.message!==old.lastResult?.message)
+      fieldToast('research','리서치 달성!',state.lastResult.message);
+    if (research.bonus?.available && !research.bonus.claimed && !before.bonus?.available)
+      fieldToast('bonus','달성 보너스가 열렸어요!',rewardText(research.bonus.reward));
+  }
+  for (const boost of state.environment?.boosts ?? []) {
+    if (!['bigTask','streak'].includes(boost.kind) || !old.environment) continue;
+    if (old.environment.boosts?.some(prev=>prev.kind===boost.kind && prev.until===boost.until)) continue;
+    fieldToast(boost.kind,boost.kind==='bigTask' ? '큰 작업 완료!' : '연속 성공 · 이로치 보너스!',boost.label);
+  }
 }
 function presentEvent(previous,result,fromAction) {
   const {state,encounterSpecies}=result, wild=state.encounter, old=previous?.state;
@@ -790,12 +983,15 @@ function setSnapshot(result, fromAction = false) {
   if (!result.state.items[ball]) ball=Object.keys(ballNames).find(key=>key!=='masterBall' && result.state.items[key]>0) ?? null;
   clearTimeout(dueTimer);
   const now=Date.now(), midnight=new Date(now).setHours(24,0,0,0);
-  const next=[midnight,result.state.encounter?.expiresAt,result.state.cooldownUntil,result.state.bugBoostUntil].filter(time=>time>now);
+  const nextHour=new Date(now).setMinutes(60,0,0);
+  const next=[midnight,result.state.environment && nextHour,result.state.encounter?.expiresAt,result.state.cooldownUntil,
+    result.state.bugBoostUntil,...(result.state.environment?.boosts ?? []).map(boost=>boost.until)].filter(time=>time>now);
   dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
   renderPage();
   presentEvolution(previous,result);
   presentEvent(previous,result,fromAction);
-  if (fromAction && last?.kind==='buy') showNotice('');
+  presentFieldEvents(previous?.state,result.state);
+  if (fromAction && (last?.kind==='buy' || pendingClaim)) showNotice('');
   else if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
 }
 
@@ -823,7 +1019,8 @@ function updateClock() {
   if (page!=='home' || !game) return;
   const wild=game.state.encounter;
   if (wild && $('wild-countdown')) {
-    const scene=$('wild-countdown').closest('.wild'), period=dayPeriod();
+    const scene=$('wild-countdown').closest('.wild'), envPeriod=game.state.environment?.timeOfDay;
+    const period=Object.hasOwn(periodNames,envPeriod) ? envPeriod : dayPeriod();
     if (scene.dataset.period!==period) {
       scene.dataset.period=period;
       scene.querySelector('.period-name').textContent=periodNames[period];
@@ -928,10 +1125,13 @@ async function act(event) {
   if (pendingAction || !game) return;
   pendingAction=true; snapshotSeq++; freezeTiming=true;
   const isThrow=event.type==='throw';
+  const claim=event.type==='research.claim';
+  if (claim) pendingClaim=event.id;
   try {
     const finishCapture=isThrow ? beginCapture(event) : null;
     if (page==='home' && !isThrow) homeView();
     if (page==='trainer' && trainerSection==='shop') shopView();
+    if (claim) researchView(game.state.research);
     if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
     const next=await request('game.action',event);
     const outcome=isThrow && captureOutcome(event,next.state);
@@ -940,6 +1140,12 @@ async function act(event) {
     else if (event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     pendingThrow=null; pendingAction=false; setSnapshot(next,true);
+    if (claim) {
+      const research=next.state.research;
+      const received=event.id==='bonus' ? research?.bonus : research?.tasks?.find(task=>task.id===event.id);
+      if (received?.claimed) fieldToast(event.id==='bonus' ? 'bonus' : 'research','보상을 받았어요!',rewardText(received.reward));
+      else showNotice(next.state.lastResult?.message ?? '현재 리서치 진행을 확인해 주세요.');
+    }
     if (throwFocused && document.activeElement===document.body) document.querySelector('#home .outcome')?.focus({preventScroll:true});
     if (isThrow && next.state.lastResult && (!outcome || page!=='home' || $('detail').open)) {
       showNotice(ballNames[event.ball]+' · '+next.state.lastResult.message);
@@ -947,7 +1153,11 @@ async function act(event) {
   } catch { showNotice('동작을 완료하지 못했어요. 현재 기록을 다시 확인해 주세요.'); }
   finally {
     if (isThrow) cancelCapture?.();
-    pendingThrow=null; pendingAction=false; freezeTiming=false; renderPage(); queueRefresh();
+    pendingClaim=null; pendingThrow=null; pendingAction=false; freezeTiming=false; renderPage(); queueRefresh();
+    if (claim && page==='trainer' && trainerSection==='research' && document.activeElement===document.body) {
+      const target=$('research').querySelector('[data-id="'+CSS.escape(event.id)+'"]') ?? $('research').querySelector('.claim-button');
+      (target ?? $('research')).focus({preventScroll:true});
+    }
   }
 }
 
@@ -1011,6 +1221,16 @@ document.addEventListener('click',event => {
   switch (action) {
     case 'close': closeModal(); break;
     case 'refresh': void refresh(); break;
+    case 'boost-info': fieldDetails(); break;
+    case 'weather-mode': chooseWeather(button.dataset.mode); break;
+    case 'city-retry': searchCities(); break;
+    case 'city-select': if (cities[Number(index)]) void setWeather('real',cities[Number(index)]); break;
+    case 'research-claim': {
+      const research=state?.research;
+      const task=id==='bonus' ? research?.bonus : research?.tasks?.find(task=>task.id===id);
+      if (task && !task.claimed && (id==='bonus' ? task.available : task.done)) void act({type:'research.claim',id});
+      break;
+    }
     case 'starter': {
       const name=({1:'이상해씨',4:'파이리',7:'꼬부기'})[id];
       confirmModal('첫 파트너 선택',name+'와 함께 모험을 시작할까요? 첫 파트너는 한 번 선택할 수 있어요.',
@@ -1077,6 +1297,7 @@ function filterChanged() {
   searchTimer=setTimeout(loadDex,130);
 }
 $('query').addEventListener('input',filterChanged);
+$('city-query').addEventListener('input',searchCities);
 $('type-filter').innerHTML='<option value="">모든 타입</option>'+Object.entries(typeNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
 $('gen-filter').innerHTML='<option value="0">모든 세대</option>'+Array.from({length:9},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'세대</option>').join('');
 for (const id of ['type-filter','gen-filter']) $(id).addEventListener('change',filterChanged);

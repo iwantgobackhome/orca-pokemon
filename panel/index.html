@@ -37,12 +37,30 @@
       <section id="trainer" aria-label="트레이너" hidden>
         <div class="section-head"><h2>트레이너</h2></div>
         <div id="trainer-card"></div>
-        <!-- Future research and report cards mount here only when data is available. -->
-        <div id="trainer-activity"></div>
         <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
           <button type="button" data-nav="shop">상점</button>
+          <button type="button" data-nav="research" hidden>리서치</button>
+          <button type="button" data-nav="weather" hidden>날씨</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
         </div>
+      <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden><div id="trainer-activity"></div></section>
+      <section id="weather" class="card weather-settings" aria-labelledby="weather-heading" hidden>
+        <h3 id="weather-heading">날씨</h3>
+        <div class="weather-switch" role="group" aria-label="날씨 선택">
+          <button type="button" data-action="weather-mode" data-mode="game">게임 날씨</button>
+          <button type="button" data-action="weather-mode" data-mode="real">실제 날씨</button>
+        </div>
+        <p id="weather-source" class="minor"></p>
+        <div id="city-picker" hidden>
+          <label for="city-query">도시 검색</label>
+          <div class="search"><span class="lens" aria-hidden="true"></span><input id="city-query" type="search" placeholder="도시 이름 두 글자 이상" autocomplete="off" maxlength="80"></div>
+          <p id="city-message" class="minor" role="status"></p>
+          <button type="button" id="city-retry" data-action="city-retry" hidden>다시 검색</button>
+          <div id="city-results" class="city-results"></div>
+        </div>
+        <p class="privacy-note">도시 이름과 좌표만 Open-Meteo로 보냅니다</p>
+        <p id="weather-error" class="minor" role="status" hidden></p>
+      </section>
       <section id="shop" aria-label="상점">
         <div id="shop-wallet" class="wallet"></div>
         <details class="explainer"><summary>포켓머니 적립 방법</summary><div id="shop-rules"></div></details>
