@@ -1,6 +1,7 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
+import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState } from './types.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
@@ -81,6 +82,13 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
       (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      (Object.hasOwn(value, 'settings') && (!record(value.settings) || Object.keys(value.settings).some(k => k !== 'weather') ||
+        (Object.hasOwn(value.settings, 'weather') && !validWeatherSettings(value.settings.weather)))) ||
+      (Object.hasOwn(value, 'realWeather') && (!record(value.realWeather) || Object.keys(value.realWeather).some(k => k !== 'kind' && k !== 'at') ||
+        !isWeather(value.realWeather.kind) || !integer(value.realWeather.at))) ||
+      (Object.hasOwn(value, 'bigTaskBoostUntil') && !integer(value.bigTaskBoostUntil)) ||
+      (Object.hasOwn(value, 'successStreak') && !integer(value.successStreak)) ||
+      (Object.hasOwn(value, 'toolsSinceCompletion') && !integer(value.toolsSinceCompletion, 0, value.counters.tools)) ||
       (Object.hasOwn(value, 'gauge') && (!record(value.gauge) || !integer(value.gauge.tokens, 0, TOKENS_PER_ROLL - 1) ||
         !integer(value.gauge.toolMark, 0, Number(value.counters?.tools ?? -1)) || !integer(value.gauge.rolls))) ||
       !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, baseline]) =>
@@ -111,6 +119,8 @@ export function validateGame(value: unknown): value is GameState {
       new Set(eggs.map(egg => egg.id)).size !== eggs.length) return false
   if (encounter !== null && (!record(encounter) || !issuedId(encounter.id, 'wild-') || !speciesId(encounter.speciesId) ||
       !validShiny(encounter) ||
+      (Object.hasOwn(encounter, 'weather') && !isWeather(encounter.weather)) ||
+      (Object.hasOwn(encounter, 'timeOfDay') && !isTimeOfDay(encounter.timeOfDay)) ||
       (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||
       !dex[encounter.speciesId] || !integer(encounter.expiresAt) || !integer(encounter.captureRate, 0, 255) || !validForm(encounter) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30)))) return false

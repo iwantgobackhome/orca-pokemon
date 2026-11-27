@@ -1,4 +1,5 @@
 import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 
 export function invalidRequest(): never {
   throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
@@ -66,6 +67,18 @@ export function pageQuery(input: unknown) {
   if (typeof query !== 'string' || query.length > 120 || typeof type !== 'string' || type.length > 24) invalidRequest()
   return { query: query.trim().toLowerCase(), type, generation: boundedInt(generation, 0, 9),
     offset: boundedInt(offset, 0, 1000000), limit: boundedInt(limit, 1, 100) }
+}
+
+export function weatherSearchQuery(input: unknown) {
+  const { query } = fields(input, ['query'])
+  if (!validCityName(query)) invalidRequest()
+  return query.trim()
+}
+
+export function weatherSetParams(input: unknown) {
+  if (!validWeatherSettings(input)) invalidRequest()
+  const { mode, city } = input
+  return { mode, ...(city && { city: { name: city.name.trim(), lat: city.lat, lon: city.lon } }) }
 }
 
 function spriteId(params: Record<string, unknown>) {

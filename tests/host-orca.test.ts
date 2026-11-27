@@ -9,6 +9,60 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 
+test('mounted weather handlers persist opt-in settings, keep offline readings, and discard a reply after opting out', async t => {
+  const start = Date.now()
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: start })
+  const host = mockHost({ results: { 'agent.listSessions': { sessions: [], truncated: false } } })
+  const city = { name: '서울', lat: 37.5, lon: 127 }
+  const pending = Promise.withResolvers<Response>(), reached = Promise.withResolvers<void>()
+  let forecasts = 0, offline = false
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.hostname === 'geocoding-api.open-meteo.com') {
+      if (offline) throw Error('private provider details')
+      return Response.json({ results: [{ name: city.name, latitude: city.lat, longitude: city.lon, country: '대한민국' }] })
+    }
+    assert.equal(url.hostname, 'api.open-meteo.com')
+    forecasts++
+    if (offline) throw Error('private provider details')
+    if (forecasts === 3) { reached.resolve(); return pending.promise }
+    return Response.json({ current: { weather_code: 75, wind_speed_10m: 10 } })
+  })
+  let worker = await mountWorker(main, { host })
+  t.after(async () => { pending.resolve(Response.json({})); await worker.deactivate() })
+  const set = (input: unknown) => worker.request('weather.set', input)
+  await worker.request('game.action', { type: 'starter', speciesId: 1 })
+  assert.deepEqual((await worker.request('game.get')).state.settings, { weather: { mode: 'game' } })
+  await assert.rejects(worker.request('weather.search', { query: '서울', host: 'private' }), /요청 값/)
+  await assert.rejects(set({ mode: 'real', city: { ...city, lat: '37.5' } }), /요청 값/)
+  assert.deepEqual(await worker.request('weather.search', { query: '서울' }), { results: [{ ...city, country: '대한민국' }] })
+  assert.equal(forecasts, 0)
+  const enabled = await set({ mode: 'real', city })
+  assert.equal(enabled.state.environment.weatherSource, 'real')
+  assert.equal(enabled.state.environment.weather, 'snow')
+  await worker.deactivate()
+  worker = await mountWorker(main, { host })
+  assert.deepEqual((await worker.request('game.get')).state.settings.weather, { mode: 'real', city })
+  offline = true
+  assert.deepEqual(await worker.request('weather.search', { query: '서울' }), { results: [] })
+  t.mock.timers.tick(3_600_000)
+  await t.waitFor(() => assert.equal(forecasts, 2))
+  const retained = await worker.request('game.get')
+  assert.equal(retained.state.environment.weatherSource, 'real')
+  assert.equal(retained.state.environment.weather, 'snow')
+  assert.equal(forecasts, 2)
+  t.mock.timers.setTime(start + 3 * 3_600_000 + 1)
+  assert.equal((await worker.request('game.get')).state.environment.weatherSource, 'game')
+  offline = false
+  const updating = set({ mode: 'real' })
+  await reached.promise
+  const disabled = await set({ mode: 'game' })
+  assert.equal(disabled.state.environment.weatherSource, 'game')
+  pending.resolve(Response.json({ current: { weather_code: 63, wind_speed_10m: 5 } }))
+  assert.equal((await updating).state.settings.weather.mode, 'game')
+  assert.equal((await set({ mode: 'real' })).state.environment.weatherSource, 'game')
+  assert.equal(forecasts, 3)
+})
+
 test('dex.page keeps numeric lookups and odds available while name searches follow discovery', async t => {
   t.mock.method(Math, 'random', () => 0)
   const host = mockHost({ results: { 'agent.listSessions': { sessions: [], truncated: false } } })

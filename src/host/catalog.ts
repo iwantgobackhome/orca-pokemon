@@ -1,6 +1,7 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
+import { environmentView } from '../engine/environment.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -151,6 +152,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
   const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
     uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
@@ -161,6 +163,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
     captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
     ...(encounter.form && { form: encounter.form }),
+    ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
   }
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
@@ -177,6 +180,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
+      environment: environmentView(state, now), settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),

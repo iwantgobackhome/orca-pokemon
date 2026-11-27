@@ -70,6 +70,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     assert.equal(legacy.lastResult.kind, kind)
     delete legacy.shinyDex
     delete legacy.encounter.shiny
+    delete legacy.encounter.weather
+    delete legacy.encounter.timeOfDay
+    delete legacy.toolsSinceCompletion
     delete legacy.lastResult.shiny
     delete legacy.encounter.hasThrown
     delete legacy.items.quickBall
@@ -95,6 +98,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     assert.deepEqual(read, legacy)
     assert.deepEqual(view.state.shinyDex, {seen:0, caught:0})
     assert.equal(view.state.encounter.shiny, false)
+    assert.equal(Object.hasOwn(view.state.encounter, 'weather'), false)
+    assert.equal(Object.hasOwn(view.state.encounter, 'timeOfDay'), false)
+    assert.deepEqual(view.state.settings.weather, { mode: 'game' })
     assert.equal(view.state.encounter.hasThrown, hasThrown)
     assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0, masterBall: 0 })
     assert.equal(b.host.data.get(primary), stored)

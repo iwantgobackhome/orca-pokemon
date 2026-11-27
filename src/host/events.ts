@@ -11,14 +11,14 @@ export const toolEvent = (event: PluginHooks['agent.tool.after']['event']): Game
 type Status = PluginEvents['agent.status.changed']
 type Lead = NonNullable<Status['mainAgent']>
 type Done = Extract<GameEvent, { type: 'done' }>
-type RewardOutcome = 'success' | 'failure'
+type CompletionOutcome = 'success' | 'failure' | 'cancellation'
 type Evidence = {
   receivedAt: number
   startedAt: number
   sessionId?: string
   state?: Lead['state']
   worked: boolean
-  outcome?: RewardOutcome
+  outcome?: CompletionOutcome
   provisionalId?: string
 }
 
@@ -79,7 +79,7 @@ export function completionEvents(onInferred: (event: Done) => void) {
 
     // A confirmed earlier turn may arrive after a newer one started. Apply its durable id
     // independently, without moving the live pane backwards or borrowing its work evidence.
-    const explicit = main?.outcome === 'success' || main?.outcome === 'failure' ? main.outcome : undefined
+    const explicit = main?.outcome === 'success' || main?.outcome === 'failure' || main?.outcome === 'cancellation' ? main.outcome : undefined
     if (doneId && main?.outcome !== undefined) {
       const candidate = pending.get(doneId)
       if (candidate) candidate.evidence.worked = false
