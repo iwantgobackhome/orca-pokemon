@@ -8,6 +8,8 @@ import { claimResearch, generateResearch, rolloverResearch, trackResearch } from
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 import { isoWeek, trackWeekly } from './weekly.ts'
+import { recordWork } from './work-activity.ts'
+import { rememberBuddyReaction } from './reactions.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
 export { researchTitle } from './research.ts'
@@ -49,11 +51,16 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+  recordWork(state, now, 'tool')
 }
 
 function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
+  const today = localDay(now)
+  const before = state.wallet?.date === today ? state.wallet.dayTokens : 0
   const earned = collectTokens(state, sessions, catalog, now, rng)
   if (state.starterId === null) return
+  const after = state.wallet?.date === today ? state.wallet.dayTokens : 0
+  recordWork(state, now, earned, [TOKENS_PER_ROLL, 10 * TOKENS_PER_ROLL].some(mark => before < mark && after >= mark))
   const gauge = state.gauge
   if (!gauge || gauge.toolMark !== state.counters.tools) {
     // First poll, or tool hooks reported this period's work: count nothing twice.
@@ -189,9 +196,16 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       const baseline = previous.tokenBaseline[row.id]
       if (Array.isArray(baseline)) return baseline.length === 2 && baseline[0] === row.total
       return baseline === row.total && (!!previous.wallet || !previous.buddy)
-    })) return previous
+    })) {
+      const work = previous.workActivity
+      if (!work || now < work.lastAt || (work.notice?.kind !== 'thinking' && work.notice?.kind !== 'tokenMilestone')) return previous
+      const activity = { ...work }
+      delete activity.notice
+      return { ...previous, workActivity: activity }
+    }
   }
   const state = structuredClone(previous)
+  const priorNotice = state.workActivity?.notice
   if (resetPickups) state.pickups = { date: today, count: 0 }
   // A weather update can itself be the day's first event. Use its effective source for today's tasks.
   if (event.type === 'weather.set') setWeather(state, event)
@@ -279,6 +293,10 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     const details = [...milestones, actionResult, evolution, research].filter((r): r is GameResult => !!r)
     state.lastResult = { ...actionResult, ...rollover, ...headline,
       message: details.map(r => r.message).join(' ') || headline.message, ...(headline.kind !== 'invalid' && { at: now }) }
+  }
+  const newNotice = !!state.workActivity?.notice && state.workActivity.notice !== priorNotice
+  if (headline || newNotice) {
+    rememberBuddyReaction(previous, state, catalog, now, { headline: !!headline, newNotice, evolved: !!evolution })
   }
   return state
 }

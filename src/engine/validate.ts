@@ -7,6 +7,7 @@ import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
+import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
 
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
 const caughtTypes = new Set(pokedex.flatMap(species => species.types))
@@ -50,11 +51,30 @@ function validMember(value: unknown, uid: string) {
     integer(value.friendship, 0, 255) && integer(value.partyExpRemainder, 0, 9) && integer(value.caughtAt)
 }
 
+function validWorkActivity(value: unknown) {
+  if (!record(value) || !integer(value.startedAt) || !integer(value.lastAt, value.startedAt) ||
+      Object.keys(value).some(k => !['startedAt', 'lastAt', 'lastToolAt', 'notice'].includes(k)) ||
+      (Object.hasOwn(value, 'lastToolAt') && !integer(value.lastToolAt, 0, value.lastAt))) return false
+  if (!Object.hasOwn(value, 'notice')) return true
+  const notice = value.notice
+  return record(notice) && typeof notice.kind === 'string' && ['firstToolOfDay', 'idleReturn', 'thinking', 'tokenMilestone'].includes(notice.kind) &&
+    integer(notice.at, value.startedAt, value.lastAt) && Object.keys(notice).every(k => ['kind', 'at', 'index'].includes(k)) &&
+    (!Object.hasOwn(notice, 'index') || integer(notice.index, 0, 3))
+}
+
+function validBuddyCue(value: unknown) {
+  if (!record(value) || Object.keys(value).some(k => k !== 'key' && k !== 'index') ||
+      typeof value.key !== 'string' || !Object.hasOwn(buddyLines, value.key)) return false
+  const groups = buddyLines[value.key as keyof typeof buddyLines]
+  return integer(value.index, 0, Math.max(...Object.values(groups).map(group => group.length)) - 1)
+}
+
 function validResult(value: unknown) {
   if (value === null) return true
   if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value) ||
       (Object.hasOwn(value, 'at') && !integer(value.at)) ||
-      (Object.hasOwn(value, 'researchBonus') && typeof value.researchBonus !== 'boolean')) return false
+      (Object.hasOwn(value, 'researchBonus') && typeof value.researchBonus !== 'boolean') ||
+      (Object.hasOwn(value, 'buddyCue') && !validBuddyCue(value.buddyCue))) return false
   const hasRoll = ['ball', 'chance', 'timing'].some(k => Object.hasOwn(value, k))
   if (hasRoll || ['caught', 'fled', 'missed'].includes(value.kind)) {
     if (value.ball === 'masterBall') {
@@ -139,6 +159,7 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
       (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      (Object.hasOwn(value, 'workActivity') && !validWorkActivity(value.workActivity)) ||
       (Object.hasOwn(value, 'pickups') && (!record(value.pickups) || !validDate(value.pickups.date) ||
         !integer(value.pickups.count, 0, DAILY_PICKUPS) || Object.keys(value.pickups).some(k => k !== 'date' && k !== 'count'))) ||
       (Object.hasOwn(value, 'research') && !validResearch(value.research)) ||

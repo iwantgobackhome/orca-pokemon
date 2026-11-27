@@ -3,7 +3,7 @@ import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
-import { buddyReaction } from '../engine/reactions.ts'
+import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { environmentView } from '../engine/environment.ts'
@@ -170,9 +170,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   }]))
   const buddyView = buddy && buddySpecies ? {
     tier: pokemon[buddy].friendshipTier,
-    reaction: buddyReaction({ buddy: { name: buddySpecies.name, types: buddySpecies.types, shiny: pokemon[buddy].shiny,
-      tier: pokemon[buddy].friendshipTier.name }, lastResult, weather: environment.weather, timeOfDay: environment.timeOfDay,
-      bigTask: (state.bigTaskBoostUntil ?? 0) > now, successStreak: state.successStreak ?? 0, now }),
+    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment)),
     pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
   } : null
   const wild = encounter && {
