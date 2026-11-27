@@ -2,6 +2,18 @@
 
 이 자료는 개인용 Orca 동행 펫에 사용한다. 포켓몬 캐릭터와 원작 게임의 그림은 각 권리자에게 귀속된다. 종별 작가, 원본 주소, 기본 폼, 형태별 가공 방법은 인터넷 연결 없이 확인할 수 있다. [도감 번호별 원본과 작가](../companion-sources.json)
 
+## 이로치 도감·전투·대기 그림
+
+도감에는 1~1025번의 이로치 그림을 수록했다. 기존 도감 일러스트와 자세·화풍이 가까운 PokéAPI의 `other/official-artwork/shiny`에서 가져와 종마다 일반 도감 그림의 위치와 크기에 맞춘 128색 투명 PNG로 가공했다. PokéAPI는 이로치 색을 입힌 작가로 DevMike123, JoseBaGra, Pokétwo를 표기한다. 포켓몬 캐릭터와 게임 원화의 권리는 Nintendo, Creatures Inc., GAME FREAK 등 각 권리자에게 있다. PokéAPI의 이 커밋은 해당 그림의 별도 재배포 라이선스를 명시하지 않는다. [도감 원본과 제작자 표기](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#official-artwork)
+
+전투 앞모습 1,024종은 일반판과 같은 게임의 같은 기본 폼에서 가져왔다. 원본의 이로치 프레임에 일반판의 자르기·확대 기준과 프레임별 재생 시간을 적용했다. 스칼렛·바이올렛 730종, 소드·실드 240종, 브릴리언트 다이아몬드·샤이닝 펄 32종, LEGENDS Z-A 16종, LEGENDS 아르세우스 3종, 울트라썬·울트라문 2종, 블랙·화이트 1종이다. 802번 마샤도의 소드·실드 이로치 앞모습은 일반판과 원본 바이트가 같아 전투 파일을 제외했다. 마샤도의 도감과 대기 그림은 수록했다. 게임 모델 렌더링은 FallenDeity, 원작 그래픽은 각 게임 제작진의 작업이다. [원작자와 렌더러](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [종별 이로치 원본·해시·제외 사유](../shiny-sources.json)
+
+동행 대기 그림 1,025종 중 970종은 SpriteCollab 기본 폼의 이로치 동작에서 대기 자세 여섯 칸을 추출했다. 종별 원화 작가는 기존 기여 기록에서, 이로치 작가와 이용 조건은 이로치 폴더의 제출 기록 1,400건에서 확인할 수 있다. 작가 ID는 등록 명단과 연결된다. SpriteCollab은 출처와 작가를 표시한 비영리 사용을 허용한다. 제출 시점별 라이선스 전문은 아래 PMDCollab 절에 있다. [원화 기록](pmd-history.tsv) · [이로치 기여 기록](pmd-shiny-history.tsv) · [작가 명단](credit_names.txt) · [고정한 SpriteCollab 이용 정책](https://github.com/PMDCollab/SpriteCollab/blob/e99daf618e6667c80bad4f2f873ecc78b1d17459/README.md#submission-and-use-policy)
+
+나머지 대기 그림은 PokéAPI가 보관한 이로치 앞모습에서 만들었다. 블랙·화이트 방식 2D GIF 31종에는 Smogon의 후속 세대 도트 작업이 포함된다. Showdown 3D GIF 14종과 스칼렛·바이올렛 3D 렌더 10종도 같은 여섯 칸 규격으로 가공했다. 1025번 복숭악동은 SpriteCollab의 일반·이로치 대기 자세가 같아 스칼렛·바이올렛의 이로치 원본을 사용했다. Smogon Sprite Project은 프로젝트 또는 작가의 크레디트를 표시한 비영리 이용을 안내한다. [PokéAPI의 Smogon 크레디트](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [Smogon Sprite Project](https://www.smogon.com/forums/threads/smogon-sprite-project.3647722/)
+
+`python scripts/build-shiny.py --verify`로 원본 다운로드 없이 파일 목록, 규격과 SHA-256을 검증한다. 다시 만들 때는 `python scripts/build-shiny.py`를 실행한다. 기본 원본 캐시는 Git이 제외하는 `.orca/shiny-sources`이며 `--cache`로 지정할 수 있다. `--output`은 결과를 쓸 루트이고 번호를 덧붙이면 해당 종만 처리한다. 배포본은 Pillow 12.3.0과 libwebp 1.6.0을 사용했다.
+
 ## 동행 카드의 전투 애니메이션
 
 카드에는 1~1025번 포켓몬의 기본 모습에 해당하는 전투 앞모습을 수록했다. 원작 그래픽의 권리는 Nintendo, Creatures Inc., GAME FREAK에 있다. FallenDeity가 게임 자료로 렌더링한 스칼렛·바이올렛 730종, 소드·실드 241종, 브릴리언트 다이아몬드·샤이닝 펄 32종, Pokémon LEGENDS Z-A 16종, Pokémon LEGENDS 아르세우스 3종을 PokéAPI에서 가져왔다. 지가르데와 매시붕은 울트라썬·울트라문의 닌텐도 3DS 전투 애니메이션을 사용했다. 철시드(597번)의 소드·실드 원본에는 한 자세만 있어 회전하는 블랙·화이트의 앞모습을 사용했다. [PokéAPI 제작자 표기](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [울트라썬·울트라문 원본 제공 기록](https://github.com/PokeAPI/sprites/pull/280)
