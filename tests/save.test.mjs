@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { candyFor, transition, walletView } from '../src/engine/index.ts'
+import { researchSnapshot } from '../src/engine/research.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
@@ -140,16 +141,22 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
   let state = poll(legacy, total, at)
   assert.equal(walletView(state, at).balance, 0)
   let day = at
+  let researchCoins = 0
   for (let i = 0; i < 100; i++) {
     day = new Date(2026, 0, i + 1, 12).getTime()
     total += 4_100_000
+    if (i > 0) {
+      const { tasks } = researchSnapshot(state.research, state.research.date)
+      for (const task of tasks) if (task.done && !task.claimed) researchCoins += task.reward.coins ?? 0
+    }
     state = poll(state, total, day)
-    assert.equal(walletView(state, day).balance, 500 * (i + 1))
+    assert.deepEqual(walletView(state, day), { balance: 500 * (i + 1) + researchCoins, purchaseSeq: 0, earnedToday: 500 })
   }
+  assert.ok(researchCoins > 0) // The legacy party's new evolutions also completed research.
   const buy = { type: 'buy', ball: 'masterBall', expectedPurchaseSeq: 0 }
   const purchased = next(state, buy, day)
   assert.equal(purchased.items.masterBall, 1)
-  assert.deepEqual(walletView(purchased, day), { balance: 0, purchaseSeq: 1, earnedToday: 500 })
+  assert.deepEqual(walletView(purchased, day), { balance: researchCoins, purchaseSeq: 1, earnedToday: 500 })
   const rollback = poll(purchased, 250, day)
   await a.save.write(rollback, legacy)
   assert.deepEqual(await device(g, a.host).save.load(), rollback)
@@ -161,7 +168,7 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
   assert.deepEqual(restored, rollback)
   day = new Date(2026, 0, 101, 12).getTime()
   const rebound = poll(restored, total, day)
-  assert.deepEqual(walletView(rebound, day), { balance: 0, purchaseSeq: 1, earnedToday: 0 })
+  assert.deepEqual(walletView(rebound, day), { balance: researchCoins, purchaseSeq: 1, earnedToday: 0 })
   assert.equal(next(rebound, buy, day).lastResult.kind, 'invalid')
   const wild = next(rebound, { type: 'tool', name: 'Read' }, day, 0)
   const aim = { type: 'throw', encounterId: wild.encounter.id, timing: 1 }

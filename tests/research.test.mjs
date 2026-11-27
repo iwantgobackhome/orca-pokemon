@@ -318,6 +318,69 @@ test('claim and bonus are idempotent, bypass the token cap, and use exactly the 
   assert.ok(validateGame(twice))
 })
 
+test('rollover pays only unclaimed completed tasks and pays an earned bonus once, including after an absence or clock rollback', () => {
+  const future = new Date(2026, 10, 29).getTime()
+  const prepare = () => board(task('success'), task('catchBall', {ball:'ball'}), task('quickFirst'))
+  for (const [completed, claimed, bonusClaimed] of [[1, 0, false], [2, 1, false], [3, 0, false], [3, 2, false],
+    [3, 3, false], [3, 3, true], [0, 0, false]]) {
+    let s = prepare()
+    s.box[s.buddy].friendship = 255
+    for (const t of s.research.tasks.slice(0, completed)) t.progress = t.target
+    for (const t of s.research.tasks.slice(0, claimed)) s = claim(s, t.id)
+    if (bonusClaimed) s = claim(s, 'bonus')
+    const startCoins = s.wallet?.balance ?? 0
+    const next = step(s, tick, future)
+    const extraCoins = (completed >= 1 && claimed < 1 ? 30 : 0) + (completed >= 3 && claimed < 3 ? 60 : 0)
+    const bonus = completed === 3 && !bonusClaimed
+    assert.equal(next.wallet?.balance ?? 0, startCoins + extraCoins)
+    assert.deepEqual(next.items, { ...s.items, ball: s.items.ball + (completed >= 2 && claimed < 2 ? 2 : 0),
+      greatBall: s.items.greatBall + Number(bonus), ultraBall: s.items.ultraBall + Number(bonus) })
+    if (completed > claimed || bonus) {
+      assert.equal(next.lastResult.kind, 'research.auto')
+      assert.equal(!!next.lastResult.researchBonus, bonus)
+      assert.ok(next.lastResult.message.includes(date))
+      assert.match(next.lastResult.message, /자동/)
+    } else assert.deepEqual(next.lastResult, s.lastResult)
+    assert.equal(next.research.date, localDay(future))
+    assert.ok(next.research.tasks.every(t => !t.claimed && t.progress === 0))
+    const rolled = step(next, tick, now)
+    const stale = claim(rolled, s.research.tasks[0].id)
+    const returned = step(stale, tick, future)
+    assert.deepEqual(returned.items, next.items)
+    assert.deepEqual(returned.wallet, next.wallet)
+    assert.deepEqual(returned.research, next.research)
+    assert.ok(validateGame(returned))
+  }
+})
+
+test('auto-grant retains a full-inventory board and retries the whole reward when space is available', () => {
+  const tomorrow = new Date(2026, 10, 28).getTime()
+  const s = ready(board(task('success'), task('catchBall', {ball:'ball'}), task('quickFirst')))
+  s.items.ultraBall = Number.MAX_SAFE_INTEGER
+  const full = step(s, tick, tomorrow)
+  assert.equal(full.lastResult.kind, 'invalid')
+  assert.equal(full.wallet, undefined)
+  assert.deepEqual(full.items, s.items)
+  assert.deepEqual(full.research, s.research)
+  full.items.ultraBall--
+  const paid = step(full, tick, tomorrow)
+  assert.equal(paid.lastResult.kind, 'research.auto')
+  assert.equal(paid.wallet.balance, 90)
+  assert.deepEqual(paid.items, { ...s.items, ball: s.items.ball + 2, greatBall: s.items.greatBall + 1 })
+  assert.ok(validateGame(paid))
+})
+
+test('the first tool of a new day pays outstanding research and still records the new encounter', () => {
+  const s = board(task('quickFirst'), task('encounter'), task('success'))
+  s.research.tasks[0].progress = 1
+  const next = step(s, tool, new Date(2026, 10, 28).getTime())
+  assert.equal(next.lastResult.kind, 'research.auto')
+  assert.match(next.lastResult.message, /60P.*야생 포켓몬/)
+  assert.equal(next.wallet.balance, 60)
+  assert.ok(next.encounter && next.research.tasks.some(t => t.kind === 'encounter' && t.progress === 1))
+  assert.ok(validateGame(next))
+})
+
 test('strict player input and saved research reject malformed and inconsistent claims', () => {
   for (const input of [{}, {id:null}, {id:23}, {id:''}, {id:'x'.repeat(161)}, {id:'a\nb'}, {id:'__proto__'},
     {id:'bonus', coins:500}, {id:'bonus', reward:{}}, {id:'bonus', expectedCount:1}]) {
