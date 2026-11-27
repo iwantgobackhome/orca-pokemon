@@ -42,7 +42,13 @@
           <button type="button" data-nav="research" hidden>리서치</button>
           <button type="button" data-nav="weather" hidden>날씨</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
+          <button type="button" data-nav="report" hidden>리포트</button>
         </div>
+      <section id="report" aria-label="주간 리포트" hidden>
+        <div id="report-current"></div>
+        <details id="report-previous" hidden><summary>지난 주 리포트</summary><div id="report-last-card"></div></details>
+        <div id="report-history"></div>
+      </section>
       <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden><div id="trainer-activity"></div></section>
       <section id="weather" class="card weather-settings" aria-labelledby="weather-heading" hidden>
         <h3 id="weather-heading">날씨</h3>

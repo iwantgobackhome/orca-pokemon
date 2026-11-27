@@ -1477,6 +1477,137 @@ def check_weather_and_research(page, base):
     print("PASS: Seven weather effects in four time palettes, both themes, reduced motion, research claims, city search and field notifications.")
 
 
+def check_friendship_and_report(page, base):
+    tabs = page.get_by_role("navigation")
+    menu = page.locator(".trainer-links")
+    for theme, width in (("light", 360), ("dark", 420)):
+        page.set_viewport_size({"width":width, "height":820})
+        page.emulate_media(reduced_motion="reduce")
+
+        def visit(scene):
+            page.goto(base + "?scene=" + scene)
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+
+        for scene, key in (("buddy-caught","caught"), ("buddy-failure","failure"), ("buddy-night","night"),
+                           ("buddy-friendship","friendship"), ("buddy-night-wild","night")):
+            visit(scene)
+            snapshot = game_snapshot(page)["state"]
+            reaction = snapshot["buddyView"]["reaction"]
+            assert reaction["key"] == key
+            wild = scene.endswith("-wild")
+            bubble = page.locator("#party-reaction" if wild else "#home-reaction")
+            expect(bubble).to_have_text(reaction["text"])
+            expect(bubble).to_have_attribute("aria-live","polite")
+            assert not bubble.evaluate("e=>e.getAnimations().length")
+            line = bubble.locator("p")
+            assert line.evaluate("e=>e.clientHeight<=2*parseFloat(getComputedStyle(e).lineHeight)+1")
+            assert line.evaluate("e=>getComputedStyle(e).webkitLineClamp==='2'")
+            art = page.locator("#buddy-idle-art" if wild else "#buddy-art")
+            for other in ([art, page.locator(".timer")] if wild else [art]):
+                a, b = other.bounding_box(), bubble.bounding_box()
+                assert a["y"] + a["height"] <= b["y"] + 1
+            if scene=="buddy-caught":
+                expect(page.locator("#buddy-art canvas")).to_be_visible()
+                check_width(page)
+                screenshot(page, "buddy-bubble-" + theme)
+            if scene=="buddy-night" and width==360:
+                assert line.evaluate("e=>e.clientHeight>1.5*parseFloat(getComputedStyle(e).lineHeight)")
+
+        for index, name in enumerate(("처음 만난 사이","알아가는 중","친한 사이","단짝","최고의 파트너")):
+            visit("tier-" + str(index))
+            state = game_snapshot(page)["state"]
+            member, tier = state["box"][state["buddy"]], state["buddyView"]["tier"]
+            assert tier["name"] == name
+            dialog = page.get_by_role("dialog")
+            expect(dialog.locator(".tier-badge")).to_have_text(name)
+            meter = dialog.get_by_role("meter", name="친밀도 단계")
+            expect(meter).to_have_attribute("aria-valuenow", str(1 if tier["next"] is None else member["friendship"]-tier["min"]))
+            expect(meter).to_have_attribute("aria-valuemax", str(1 if tier["next"] is None else tier["next"]-tier["min"]))
+            expect(meter).to_have_attribute("aria-valuetext", re.compile(name))
+            if index==3:
+                check_width(page)
+                screenshot(page, "party-friendship-" + theme)
+            dialog.press("Escape")
+            if index==3:
+                partner=state["box"][state["party"][1]]
+                page.locator('#party [data-uid="'+partner["uid"]+'"]').first.press("Enter")
+                expect(dialog.locator(".tier-badge")).to_have_text(partner["friendshipTier"]["name"])
+                dialog.press("Escape")
+            tabs.get_by_role("button", name="트레이너").press("Enter")
+            expect(page.locator("#trainer-reaction")).to_have_text(state["buddyView"]["reaction"]["text"])
+            expect(page.locator("#trainer-tier .tier-badge")).to_have_text(name)
+
+        visit("report-this-week")
+        report = page.locator("#report")
+        expect(report).to_be_visible()
+        expect(menu.get_by_role("button",name="리포트")).to_have_attribute("aria-pressed","true")
+        data = game_snapshot(page)["state"]["weeklyReport"]
+        current, last = data["current"], data["previous"]
+        card = page.locator("#report-current")
+        expect(card.get_by_role("heading", name=current["topTool"]["title"])).to_be_visible()
+        for label, field in (("포획","catches"),("작업 성공","successes"),("야생 조우","encounters"),
+                             ("새 도감","newDex"),("리서치 수령","researchClaimed"),("작업 실패","failures")):
+            expect(card.get_by_text(label,exact=True).locator("+ dd")).to_have_text(f'{current["totals"][field]:,}')
+        expect(card.locator(".week-best")).to_contain_text("✦ " + current["bestCatch"]["name"])
+        expect_shiny_art(card.locator(".week-best img"), f'sprites/dex-shiny/{current["bestCatch"]["speciesId"]}.png')
+        expect(card.locator(".week-types .type")).to_have_count(len(current["topTypes"]))
+        expect(card.locator(".week-days li")).to_have_count(7)
+        expect(card.locator(".week-days .active")).to_have_count(current["totals"]["activeDays"])
+        expect(card.locator(".week-delta")).to_contain_text("직전 주 대비")
+        expect(report.locator(".week-chart li")).to_have_count(8)
+        expect(report.locator(".week-chart li i")).to_have_count(16)
+        check_width(page)
+        screenshot(page, "weekly-report-" + theme, full_page=True)
+        report.locator(".week-history summary").press("Enter")
+        table = report.get_by_role("table")
+        expect(table).to_be_visible()
+        expect(table.locator("tbody tr")).to_have_count(8)
+        row = table.get_by_role("row",name=re.compile(last["week"]))
+        expect(row.locator("td")).to_have_text([str(last["totals"]["catches"]), str(last["totals"]["successes"])])
+        visit("report-last-week")
+        expect(page.locator("#report-last-card")).to_be_visible()
+        expect(page.locator("#report-last-card")).to_contain_text(last["topTool"]["title"])
+        visit("report-empty")
+        expect(page.locator("#report-current")).to_contain_text("이번 주 첫 기록을 기다려요")
+        expect(page.locator("#report-previous")).to_be_hidden()
+        expect(page.locator("#report .week-best")).to_have_count(0)
+        check_width(page)
+
+    for scene, kind in (("toast-friendship","friendship"), ("toast-pickup","pickup"),
+                        ("toast-research-auto","research.auto"), ("toast-weekly","weekly")):
+        # Start a new preview session with its own saved results.
+        page.evaluate("sessionStorage.clear()")
+        visit(scene)
+        toast = page.locator("#event-toast")
+        expect(toast).to_have_attribute("data-kind",kind)
+        expect(toast).to_contain_text(game_snapshot(page)["state"]["lastResult"]["message"])
+        if kind=="weekly":
+            page.locator("#home-party .member").first.press("Enter")
+            expect(page.get_by_role("dialog").get_by_role("button",name="리포트 보기")).to_be_visible()
+            toast.get_by_role("button",name="리포트 보기").press("Enter")
+            expect(page.locator("#report")).to_be_visible()
+            expect(page.locator("#report-previous summary")).to_be_focused()
+            expect(page.locator("#report-last-card")).to_be_visible()
+            page.reload()
+            expect(page.locator("#home .hero-title")).to_be_visible()
+            expect(toast).to_be_empty()
+
+    visit("buddy-failure")
+    page.emulate_media(reduced_motion="no-preference")
+    expect(page.locator("#home-reaction p")).to_be_visible()
+    page.evaluate("""() => {
+      window.bubblePops=0;
+      const slot=document.querySelector('#home-reaction'), animate=slot.animate;
+      slot.animate=(...args)=>{window.bubblePops++;return animate.apply(slot,args)};
+    }""")
+    updated=page.evaluate("() => window.orca.plugin.request('fixture.done')")
+    expect(page.locator("#home-reaction")).to_have_text(updated["state"]["buddyView"]["reaction"]["text"])
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(350)
+    assert page.evaluate("window.bubblePops===1")
+    print("PASS: Korean buddy reactions, tier progress, weekly cards and chart, keyboard toast navigation, and both panel themes.")
+
+
 def run(page, base):
     def visit(scene):
         page.goto(base + "?scene=" + scene)
@@ -1702,6 +1833,7 @@ if __name__ == "__main__":
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_field_guide(field, url)
                 check_weather_and_research(field, url)
+                check_friendship_and_report(field, url)
                 field.close()
                 capture = browser.new_page(locale="ko-KR", viewport={"width":320, "height":760})
                 capture.on("pageerror", lambda exc: errors.append(str(exc)))

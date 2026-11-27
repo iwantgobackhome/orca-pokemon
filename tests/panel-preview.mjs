@@ -29,7 +29,7 @@ const fields={
 function sceneTime(scene,params,wallTime) {
   const field=scene==='weather-settings' ? fields['field-clear-day'] : Object.hasOwn(fields,scene) ? fields[scene] : null
   const hour=field ? {dawn:6,day:11,dusk:18,night:22}[params.get('period') ?? field.period] :
-    scene==='night' ? 23 : params.has('hour') ? Number(params.get('hour')) : null
+    ['night','buddy-night','buddy-night-wild'].includes(scene) ? 23 : params.has('hour') ? Number(params.get('hour')) : null
   if (hour===null) return wallTime
   if (!Number.isInteger(hour) || hour<0 || hour>23) throw new Error('Invalid preview hour')
   const at=new Date(2026,5,1,hour,15)
@@ -93,7 +93,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.eggs[0].tokens=84500
     state.lastResult=null
   }
-  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','toast-catch','toast-escape'].includes(scene)) {
+  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','buddy-night-wild','toast-catch','toast-escape'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
@@ -116,7 +116,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     addPokemon(state,802,12,now,undefined,true)
     state.buddy=state.party.at(-1)
   }
-  if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer'].includes(scene)) {
+  if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer','report-this-week','report-last-week','toast-weekly'].includes(scene)) {
     state.box[state.buddy].shiny=true
     addPokemon(state,4,12,now)
     for (const id of [2,5,10,12,15,17,18,19]) state.dex[id]='seen'
@@ -221,9 +221,30 @@ function bridge(session,clockOffset) {
         }}
       };
       document.addEventListener('DOMContentLoaded',()=>{
-        const target=scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
+        const target=scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
+          scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
           ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
         if (target) document.querySelector('button[data-nav="'+target+'"]').click();
+        if (scene?.startsWith('tier-')) {
+          const roster=document.querySelector('#party');
+          const ready=new MutationObserver(()=>{
+            const buddy=roster.querySelector('.member:has(.badge)');
+            if (!buddy) return;
+            ready.disconnect();
+            buddy.click();
+          });
+          ready.observe(roster,{subtree:true,childList:true});
+        }
+        if (scene==='report-last-week') {
+          const last=document.querySelector('#report-previous');
+          last.open=true;
+          const ready=new MutationObserver(()=>{
+            if (last.hidden) return;
+            ready.disconnect();
+            last.scrollIntoView();
+          });
+          ready.observe(last,{attributes:true});
+        }
         if (scene==='weather-settings') {
           const search=new MutationObserver(()=>{
             if (document.querySelector('#city-picker').hidden) return;
@@ -249,6 +270,63 @@ function bridge(session,clockOffset) {
     })();
   </script>`
 }
+// PHASE3-STUB-BEGIN
+// Display-only snapshots for the two parallel engine branches. Other scenes exercise
+// the old host without the optional views. Never write these values into a game save.
+function phase3Preview(result,scene) {
+  const tierSamples=[
+    {value:38,tier:{name:'처음 만난 사이',min:0,next:70}},
+    {value:88,tier:{name:'알아가는 중',min:70,next:100}},
+    {value:126,tier:{name:'친한 사이',min:100,next:150}},
+    {value:186,tier:{name:'단짝',min:150,next:220}},
+    {value:241,tier:{name:'최고의 파트너',min:220,next:null}},
+  ]
+  const reactions={
+    caught:{key:'caught',text:'새 친구가 생겼네! 우리 셋이 같이 걸어 볼까?'},
+    failure:{key:'failure',text:'잠깐 쉬어 가자. 네 곁에서 기다릴게.'},
+    night:{key:'night',text:'밤하늘에 반짝이는 별을 바라보면서 오늘은 우리 둘이 천천히 걸어가자.'},
+    friendship:{key:'friendship',text:'이제는 네 발걸음 소리만 들어도 알겠어!'},
+  }
+  const results={
+    'toast-friendship':{kind:'friendship',message:'이상해씨와 단짝이 되었어요!'},
+    'toast-pickup':{kind:'pickup',message:'이상해씨가 슈퍼볼 1개를 주워 왔어요!'},
+    'toast-research-auto':{kind:'research.auto',message:'어제 달성한 리서치 보상 40P를 받았어요.'},
+    'toast-weekly':{kind:'weekly',message:'지난 주의 모험 기록이 도착했어요.'},
+  }
+  if (!/^(buddy-(caught|failure|night|night-wild|friendship)|tier-[0-4]|report-(this-week|last-week|empty))$/.test(scene) && !Object.hasOwn(results,scene)) return result
+  const {state}=result
+  const sample=tierSamples[scene.startsWith('tier-') ? Number(scene.at(-1)) : 3]
+  state.box[state.buddy].friendship=sample.value
+  for (const member of Object.values(state.box))
+    member.friendshipTier=member.uid===state.buddy ? sample.tier : tierSamples[1].tier
+  const key=scene==='buddy-night-wild' ? 'night' : scene.slice(6)
+  state.buddyView={tier:sample.tier,reaction:reactions[key] ?? reactions.caught,pickupsToday:1}
+  if (scene==='buddy-failure' && state.counters.successes>32) state.buddyView.reaction=reactions.friendship
+  if (Object.hasOwn(results,scene)) state.lastResult=results[scene]
+  const current={
+    week:'2026-W48',totals:{tools:128,successes:19,failures:2,encounters:15,catches:8,shinies:1,newDex:4,researchClaimed:6,activeDays:4},
+    topTool:{group:'write',title:'코드 장인',count:78},
+    topTypes:[{type:'grass',count:4},{type:'electric',count:3},{type:'water',count:1}],
+    bestCatch:{speciesId:1,name:'이상해씨',shiny:true,score:1234},activeDays:['2026-11-23','2026-11-24','2026-11-26','2026-11-27'],
+    delta:{tools:32,successes:6,failures:-1,encounters:5,catches:2,shinies:1,newDex:1,researchClaimed:2,activeDays:1},
+  }
+  const previous={
+    week:'2026-W47',totals:{tools:96,successes:13,failures:3,encounters:10,catches:6,shinies:0,newDex:3,researchClaimed:4,activeDays:3},
+    topTool:{group:'shell',title:'터미널 마법사',count:52},topTypes:[{type:'electric',count:4},{type:'water',count:2}],
+    bestCatch:{speciesId:25,name:'피카츄',shiny:false,score:65},activeDays:['2026-11-16','2026-11-20','2026-11-22'],delta:null,
+  }
+  const history=[
+    {week:'2026-W40',catches:3,successes:7},{week:'2026-W41',catches:4,successes:12},
+    {week:'2026-W42',catches:2,successes:9},{week:'2026-W44',catches:5,successes:15},
+    {week:'2026-W45',catches:7,successes:19},{week:'2026-W46',catches:4,successes:11},{week:'2026-W47',catches:6,successes:13},
+  ]
+  const empty={week:'2026-W48',totals:{tools:0,successes:0,failures:0,encounters:0,catches:0,shinies:0,newDex:0,researchClaimed:0,activeDays:0},
+    topTool:null,topTypes:[],bestCatch:null,activeDays:[],delta:null}
+  state.weeklyReport=scene==='report-empty' ? {current:empty,previous:null,history:[]} : {current,previous,history}
+  return result
+}
+// PHASE3-STUB-END
+
 async function run(model,name,input) {
   // Each scripted duplicate encounter takes place after the real cooldown.
   if (model.scene==='candy' && name==='fixture.tool')
@@ -275,7 +353,7 @@ async function run(model,name,input) {
       break
     }
     case 'fixture.done':
-      if (!['wild','branch','wartortle','growth','toast-evolution','toast-research','toast-bigTask','toast-streak'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      if (!['wild','branch','wartortle','growth','buddy-failure','toast-evolution','toast-research','toast-bigTask','toast-streak'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
     case 'fixture.tokens':
@@ -323,7 +401,7 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  return {...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution}
+  return phase3Preview({...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution},model.scene)
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()

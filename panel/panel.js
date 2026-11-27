@@ -192,6 +192,40 @@ function hero(info, title, subtitle, image, css = '', footer = '') {
     escapeHtml(title) + '</h2>' + subtitle + '</div>' + image + footer + '</div>';
 }
 
+const reactionSlot = id => '<div id="'+id+'" class="buddy-reaction" aria-live="polite" aria-atomic="true"></div>';
+const reactionKeys = new Map();
+function showReaction(id, reaction) {
+  const slot=$(id);
+  if (!slot) return;
+  const text=reaction?.text, key=reaction?.key;
+  if (!text || !key) {
+    slot.replaceChildren();
+    reactionKeys.delete(id);
+    return;
+  }
+  if (slot.firstElementChild?.textContent!==text) {
+    const line=document.createElement('p');
+    line.textContent=text;
+    slot.replaceChildren(line);
+  }
+  if (reactionKeys.get(id)!==key && !buddyMotion.matches) {
+    slot.animate([{transform:'translateY(3px) scale(.985)',opacity:.6},{transform:'none',opacity:1}],{duration:190,easing:'ease-out'});
+  }
+  reactionKeys.set(id,key);
+}
+
+function tierMeter(member,tier) {
+  if (!tier?.name || !Number.isFinite(tier.min) || !Number.isFinite(member?.friendship)) return '';
+  const cap=tier.next===null, span=cap ? 1 : tier.next-tier.min;
+  if (!(span>0)) return '';
+  const value=cap ? span : Math.min(span,Math.max(0,member.friendship-tier.min));
+  const label=cap ? '최고 단계' : '다음 단계까지 '+num(span-value);
+  return '<div class="friendship-tier"><span class="tier-badge">'+escapeHtml(tier.name)+'</span>'+
+    '<span class="tier-hearts" role="meter" aria-label="친밀도 단계" aria-valuemin="0" aria-valuemax="'+span+
+    '" aria-valuenow="'+value+'" aria-valuetext="'+escapeHtml(tier.name+' · '+label)+'" style="--fill:'+value/span*100+'%">'+
+    '<span aria-hidden="true">♥♥♥♥♥</span></span><small>'+label+'</small></div>';
+}
+
 function memberMeters(member) {
   const meter = (label, css, value, max) => {
     const atCap = max === null;
@@ -352,7 +386,7 @@ function homeView() {
   if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
   const mainHero = active ? catchView() : hero(kicker('동행 포켓몬')+'<span class="number">'+numberTag(buddy.id)+'</span>',
     shinyName(buddy.name,member.shiny),tagList(buddy.types)+'<p class="subline" id="buddy-level"></p>',
-    buddyArt(id,false,member.shiny),'buddy-hero','<div id="buddy-progress"></div>');
+    buddyArt(id,false,member.shiny),'buddy-hero',reactionSlot('home-reaction')+'<div id="buddy-progress"></div>');
   const result = state.lastResult;
   const rolled = result && Object.hasOwn(ballNames,result.ball) && Number.isFinite(result.timing) && Number.isFinite(result.chance);
   const outcome = result && !(active && result.kind==='encounter') ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
@@ -384,8 +418,10 @@ function homeView() {
   }
   replace('home-field',field+researchLink(state.research));
   replace('home-party',outcome+'<div class="block">'+titleRow('함께하는 파티',nav('편성','party'))+
-    '<div class="member-list">'+state.party.map(uid=>memberRow(uid,active && uid===state.buddy && id!==null)).join('')+
+    '<div class="member-list">'+state.party.map(uid=>memberRow(uid,active && uid===state.buddy && id!==null)+
+      (active && uid===state.buddy ? reactionSlot('party-reaction') : '')).join('')+
     '</div></div>');
+  showReaction(active ? 'party-reaction' : 'home-reaction',state.buddyView?.reaction);
   replace('home-side',side);
   if (id!==null) {
     if (!buddyArtwork) buddyArtwork={id,shiny:!!member.shiny};
@@ -437,7 +473,7 @@ function researchView(research) {
     '<ul class="research-tasks">'+rows+'</ul>'+bonusCard);
 }
 function trainerSections() {
-  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true};
+  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true,report:!!game?.state.weeklyReport?.current};
   if (game && !available[trainerSection]) trainerSection='shop';
   for (const [key,enabled] of Object.entries(available)) {
     const tab=document.querySelector('.trainer-links [data-nav="'+key+'"]');
@@ -446,6 +482,79 @@ function trainerSections() {
     $(key).hidden=!enabled || key!==trainerSection;
   }
 }
+
+function weekCard(report, period) {
+  if (!report) return '';
+  const counts=report.totals ?? {};
+  const populated=Object.values(counts).some(value=>value>0);
+  const tools={shell:'터미널',write:'파일 편집',read:'파일 탐색',web:'웹 조회',agent:'에이전트',other:'기타 도구'};
+  const tool=report.topTool;
+  const heading='<header class="week-heading"><div class="week-caption"><span>'+period+' 리포트</span><small>'+escapeHtml(report.week)+
+    '</small></div><h3>'+escapeHtml(tool?.title ?? '모험 기록')+'</h3>'+
+    (tool ? '<p class="minor">'+escapeHtml(tools[tool.group] ?? '도구')+' '+num(tool.count)+'회 사용</p>' : '')+'</header>';
+  if (!populated) return '<article class="week-card">'+heading+'<p class="week-empty">'+ballIcon('ball')+period+' 첫 기록을 기다려요</p></article>';
+
+  const metrics=[['포획','catches'],['작업 성공','successes'],['야생 조우','encounters'],['새 도감','newDex'],
+    ['이로치 포획','shinies'],['리서치 수령','researchClaimed'],['도구 호출','tools'],['작업 실패','failures']];
+  const numbers=metrics.map(([label,key])=>'<div><dt>'+label+'</dt><dd>'+num(counts[key] ?? 0)+'</dd></div>').join('');
+  const signed=n=>n>0 ? '+'+num(n) : num(n);
+  const delta=report.delta;
+  const comparison=delta && Number.isFinite(delta.catches) && Number.isFinite(delta.successes) ?
+    '<p class="week-delta">직전 주 대비 · 포획 '+signed(delta.catches)+' · 작업 성공 '+signed(delta.successes)+'</p>' : '';
+  const best=report.bestCatch;
+  const bestArt=best && Number.isInteger(best.speciesId) ? '<div class="week-best">'+art(best.speciesId,'',best.shiny)+
+    '<div><small>베스트 포획</small><strong>'+escapeHtml(shinyName(best.name,best.shiny))+'</strong></div></div>' : '';
+  const types=Array.isArray(report.topTypes) ? report.topTypes.slice(0,3) : [];
+  const highlights=bestArt || types.length ? '<div class="week-highlights">'+bestArt+
+    (types.length ? '<div class="week-types"><small>자주 잡은 타입</small>'+tagList(types.map(row=>row.type))+'</div>' : '')+'</div>' : '';
+  const weekdays=new Set((Array.isArray(report.activeDays) ? report.activeDays : []).map(day=>new Date(day+'T00:00:00Z').getUTCDay()));
+  const days=['월','화','수','목','금','토','일'].map((label,i)=>{
+    const active=weekdays.has((i+1)%7);
+    return '<li class="'+(active ? 'active' : '')+'" aria-label="'+label+'요일 '+(active ? '활동' : '기록 없음')+
+      '"><i aria-hidden="true">'+(active ? '✓' : '')+'</i>'+label+'</li>';
+  }).join('');
+  return '<article class="week-card">'+heading+'<dl class="week-metrics">'+numbers+'</dl>'+comparison+highlights+
+    '<div class="week-activity"><header><strong>활동한 날</strong><small>'+num(counts.activeDays ?? 0)+'일 / 7일</small></header>'+
+    '<ul class="week-days">'+days+'</ul></div></article>';
+}
+
+// Each bar occupies a calendar week. A gap in the saved history keeps its own slot.
+function chartWeeks(week,history) {
+  const match=/^(\d{4})-W(\d{2})$/.exec(week);
+  if (!match) return [];
+  const dayMs=86400000, jan4=Date.UTC(Number(match[1]),0,4);
+  const thursday=jan4+(4-(new Date(jan4).getUTCDay() || 7)+7*(Number(match[2])-1))*dayMs;
+  const records=new Map(history.map(entry=>[entry.week,entry]));
+  return Array.from({length:8},(_,i)=>{
+    const date=new Date(thursday-(8-i)*7*dayMs), year=date.getUTCFullYear();
+    const number=1+Math.floor((date.getTime()-Date.UTC(year,0,1))/(7*dayMs));
+    const key=year+'-W'+String(number).padStart(2,'0');
+    return {week:key,number,record:records.get(key)};
+  });
+}
+
+function reportView(view) {
+  if (!view?.current) return;
+  replace('report-current',weekCard(view.current,'이번 주'));
+  $('report-previous').hidden=!view.previous;
+  replace('report-last-card',weekCard(view.previous,'지난 주'));
+  const weeks=chartWeeks(view.current.week,Array.isArray(view.history) ? view.history : []);
+  const peak=Math.max(1,...weeks.flatMap(({record})=>[record?.catches ?? 0,record?.successes ?? 0]));
+  const scale=n=>n>0 ? 'max(2px,'+100*n/peak+'%)' : '0%';
+  const bars=weeks.map(({number,record})=>'<li><div class="week-bars"><i style="--bar:'+scale(record?.catches)+'"></i>'+
+    '<i style="--bar:'+scale(record?.successes)+'"></i></div><small>'+number+'주</small></li>').join('');
+  const rows=weeks.map(({week,record})=>'<tr><th scope="row">'+week+'</th><td>'+ (record ? num(record.catches) : '—')+
+    '</td><td>'+(record ? num(record.successes) : '—')+'</td></tr>').join('');
+  const detailsOpen=$('report-history').querySelector('details')?.open;
+  const focused=$('report-history').querySelector('summary')===document.activeElement;
+  replace('report-history','<div class="week-history"><header><h4>지난 8주 기록</h4><span class="chart-legend">'+
+    '<i></i>포획 <i></i>작업 성공</span></header><ul class="week-chart" aria-hidden="true">'+bars+
+    '</ul><details><summary>주별 수치 보기</summary><table aria-label="지난 8주 포획과 작업 성공"><thead><tr><th scope="col">주차</th>'+
+    '<th scope="col">포획</th><th scope="col">작업 성공</th></tr></thead><tbody>'+rows+'</tbody></table></details></div>');
+  if (detailsOpen) $('report-history').querySelector('details').open=true;
+  if (focused) $('report-history').querySelector('summary').focus({preventScroll:true});
+}
+
 function trainerView() {
   const {state}=game, buddy=state.box[state.buddy], starter=state.starterId;
   const starterName=({1:'이상해씨',4:'파이리',7:'꼬부기'})[starter] ?? '선택 전';
@@ -455,11 +564,15 @@ function trainerView() {
   replace('trainer-card','<div class="trainer-pass"><div class="trainer-identity">'+
     (buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+
     escapeHtml(buddy ? shinyName(sName(buddy.speciesId),buddy.shiny) : '첫 만남을 기다려요')+'</h3><small>첫 파트너 · '+starterName+'</small></div></div>'+
-    '<dl>'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></div>');
+    '<div class="trainer-bond">'+reactionSlot('trainer-reaction')+'<div id="trainer-tier"></div></div><dl id="trainer-metrics"></dl></div>');
+  showReaction('trainer-reaction',buddy && state.buddyView?.reaction);
+  replace('trainer-tier',tierMeter(buddy,state.buddyView?.tier));
+  replace('trainer-metrics',metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join(''));
   trainerSections();
   if (trainerSection==='shop') shopView();
   if (trainerSection==='research') researchView(state.research);
   if (trainerSection==='weather') weatherView();
+  if (trainerSection==='report') reportView(state.weeklyReport);
 }
 
 function clearCitySearch() {
@@ -748,13 +861,13 @@ function memberDialog(uid) {
   showModal(shinyName(sName(member.speciesId),member.shiny),'<div class="portrait">'+art(member.speciesId,'',member.shiny)+'<div><span class="number">'+numberTag(member.speciesId)+
     '</span>'+tagList(species.get(member.speciesId)?.types)+'<p class="minor">'+(buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함')+
     (member.form ? ' · '+escapeHtml(member.form) : '')+'</p><p class="minor">레벨 '+member.level+'</p></div></div>'+memberMeters(member)+
-    candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
+    tierMeter(member,member.friendshipTier ?? (buddy ? state.buddyView?.tier : null))+candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
 }
 function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  const deepLink=['shop','sync','weather','research'].includes(next);
+  const deepLink=['shop','sync','weather','research','report'].includes(next);
   if (page==='trainer' && trainerSection==='weather' && next!=='weather') { clearCitySearch(); editingRealWeather=false; }
   if (deepLink) { trainerSection=next; next='trainer'; }
   if (!['home','party','dex','trainer'].includes(next)) return;
@@ -867,6 +980,8 @@ function presentEvolution(previous,result) {
 
 let toastTimer=0;
 const fieldToastQueue=[];
+const lastToastByKind=new Map();
+const milestoneTitles={friendship:'친밀도가 올랐어요!',pickup:'동행이 주워 왔어요!','research.auto':'리서치 보상 도착',weekly:'지난 주 리포트 도착'};
 let lastShinyCue;
 function firstShinyAppearance(encounter) {
   const key=encounter.id+'@'+encounter.expiresAt;
@@ -887,23 +1002,46 @@ function eventStack() {
   }
   return stack;
 }
+function dismissToast() {
+  clearTimeout(toastTimer);
+  $('event-toast').replaceChildren();
+  if (fieldToastQueue.length) toast(...fieldToastQueue.shift());
+}
 function toast(kind,title,description) {
   const node=$('event-toast');
   clearTimeout(toastTimer);
   eventStack();
   node.dataset.kind=kind;
-  const icons={shiny:'✦',hatch:'🥚',buy:'P',fled:'↗',caught:ballIcon('ball'),evolved:'✧',research:'✓',bonus:'✦',bigTask:'★',streak:'✧'};
-  node.innerHTML='<span class="toast-icon" aria-hidden="true">'+icons[kind]+'</span><div><strong>'+escapeHtml(title)+'</strong><p>'+escapeHtml(description)+'</p></div>';
-  toastTimer=setTimeout(()=>{
-    node.replaceChildren();
-    if (fieldToastQueue.length) toast(...fieldToastQueue.shift());
-  },3600);
+  const icons={shiny:'✦',hatch:'🥚',buy:'P',fled:'↗',caught:ballIcon('ball'),evolved:'✧',research:'✓',bonus:'✦',bigTask:'★',streak:'✧',
+    friendship:'♥',pickup:ballIcon('ball'),'research.auto':'✓',weekly:'▥'};
+  const link=kind==='weekly' && game?.state.weeklyReport?.current ? btn('리포트 보기','weekly-open') : '';
+  node.innerHTML='<span class="toast-icon" aria-hidden="true">'+icons[kind]+'</span><div><strong>'+escapeHtml(title)+'</strong><p>'+escapeHtml(description)+'</p></div>'+link;
+  toastTimer=setTimeout(dismissToast,link ? 12000 : 3600);
 }
+$('event-toast').addEventListener('focusin',()=>clearTimeout(toastTimer));
+$('event-toast').addEventListener('focusout',()=>{ clearTimeout(toastTimer); toastTimer=setTimeout(dismissToast,3600); });
 function fieldToast(kind,title,description) {
   if ($('event-toast').childElementCount) fieldToastQueue.push([kind,title,description]);
   else toast(kind,title,description);
 }
 function presentFieldEvents(old,state) {
+  const roll=state.lastResult, kind=roll?.kind;
+  if (Object.hasOwn(milestoneTitles,kind)) {
+    // A rollover can be delivered in the very first snapshot. Distinguish equal pickup
+    // messages by their daily count without replaying the saved result on each refresh.
+    const stamp=JSON.stringify([roll.message,kind==='friendship' && state.buddy,kind==='pickup' && state.daily?.date,
+      kind==='pickup' && state.buddyView?.pickupsToday,kind==='weekly' && state.weeklyReport?.current?.week]);
+    const key='pokemon.toast.'+kind;
+    let seen=lastToastByKind.get(kind);
+    try { seen??=sessionStorage.getItem(key); } catch { /* Opaque frames use memory. */ }
+    if (seen!==stamp) {
+      lastToastByKind.set(kind,stamp);
+      try { sessionStorage.setItem(key,stamp); } catch { /* Opaque frames use memory. */ }
+      if (!old || roll.kind!==old.lastResult?.kind || roll.message!==old.lastResult?.message ||
+          (kind==='pickup' && state.buddyView?.pickupsToday>0 && state.buddyView.pickupsToday!==old.buddyView?.pickupsToday))
+        fieldToast(kind,milestoneTitles[kind],roll.message);
+    }
+  }
   if (!old) return;
   const research=state.research, before=old.research;
   if (research && before && research.date===before.date) {
@@ -1229,6 +1367,15 @@ document.addEventListener('click',event => {
   if (target) { navigate(target); return; }
   const state=game?.state;
   switch (action) {
+    case 'weekly-open':
+      closeModal();
+      navigate('report');
+      if (!$('report-previous').hidden) {
+        $('report-previous').open=true;
+        $('report-previous').querySelector('summary').focus();
+      }
+      dismissToast();
+      break;
     case 'close': closeModal(); break;
     case 'refresh': void refresh(); break;
     case 'boost-info': fieldDetails(); break;

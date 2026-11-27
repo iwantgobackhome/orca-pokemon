@@ -443,6 +443,70 @@ progress {display:block;width:100%;height:7px;accent-color:var(--red);margin-top
 :root {--field-ink:#24665b;--field-wash:#e7f2ed;--bonus-ink:#734e18;--bonus-wash:#fcf2dd;--bonus-edge:#d9be83}
 html.dark {--field-ink:#9ad9c4;--field-wash:#233a37;--bonus-ink:#f4d18f;--bonus-wash:#383025;--bonus-edge:#716046}
 .trainer-links button {flex:1 1 auto;padding-inline:5px}
+.buddy-reaction {position:relative;flex-basis:100%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:7px 12px;background:var(--surface);color:var(--ink);text-align:start}
+.buddy-reaction:empty {display:none}
+.buddy-reaction::before {content:"";position:absolute;top:-5px;right:21%;width:8px;height:8px;background:inherit;border:solid var(--line);border-width:1px 0 0 1px;transform:rotate(45deg)}
+.buddy-reaction p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.52;font-size:.94rem}
+.member-list .buddy-reaction {margin:0 8px 6px}
+.member-list .buddy-reaction::before,.trainer-bond .buddy-reaction::before {left:26px;right:auto}
+.trainer-bond {padding:11px 14px 0}
+.trainer-bond:not(:has(.buddy-reaction p,.friendship-tier)) {display:none}
+.trainer-bond .buddy-reaction {background:var(--field-wash);border-color:var(--line);color:var(--field-ink)}
+.friendship-tier {display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:var(--friendship-fill);padding:6px 0}
+.tier-badge {border-radius:12px;background:var(--red-wash);font-size:.82rem;padding:3px 8px;font-weight:750}
+.tier-hearts {position:relative;color:var(--growth-track);font-family:system-ui,sans-serif;letter-spacing:1px;line-height:1;font-size:1.15rem}
+.tier-hearts::after {content:"♥♥♥♥♥";position:absolute;inset:0;color:var(--friendship-fill);clip-path:inset(0 calc(100% - var(--fill)) 0 0)}
+.friendship-tier small {margin-inline-start:auto;font-size:.78rem;color:var(--secondary)}
+.trainer-bond .buddy-reaction:not(:empty)+div .friendship-tier {margin-top:5px}
+dialog .friendship-tier {margin:0 0 12px;border-block:1px solid var(--line)}
+#report {--chart-catches:var(--field-ink);--chart-success:var(--exp-fill);display:grid;gap:10px}
+.week-card,.week-history,#report-previous {border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.week-card {overflow:hidden}
+.week-heading {padding:15px 16px 12px;background:linear-gradient(115deg,var(--field-wash),var(--surface));border-bottom:1px solid var(--line)}
+.week-caption,.week-best,.week-activity header,.week-history header {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.week-caption {font-size:.85rem;font-weight:700;color:var(--field-ink)}
+.week-caption small {color:var(--secondary);font-variant-numeric:tabular-nums}
+.week-heading h3 {font-size:1.64rem;line-height:1.22;margin:6px 0 0}
+.week-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;padding:14px 16px}
+.week-metrics dt,.week-best small,.week-types small,.week-activity small,.chart-legend {color:var(--secondary);font-size:.8rem}
+.week-metrics dd {font-size:1.42rem;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.25}
+.week-metrics div:nth-child(-n+3) dd {font-size:1.8rem}
+.week-delta {font-size:.8rem;color:var(--secondary);margin:0 16px 12px}
+.week-highlights {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:8px;margin:0 16px 12px}
+.week-best,.week-types {background:var(--faint);border-radius:9px;padding:8px 10px}
+.week-best {justify-content:flex-start;gap:5px}
+.week-best .art {width:42px;height:42px}
+.week-best strong,.week-types small {display:block}
+.week-types .tags {margin-top:4px;gap:3px}
+.week-types .type {font-size:.72rem;padding:1px 5px}
+.week-activity {border-top:1px solid var(--line);padding:10px 16px 12px}
+.week-activity header,.week-history h4 {font-size:.9rem}
+.week-days {display:grid;grid-template-columns:repeat(7,1fr);gap:4px;list-style:none;padding:0;margin:7px 0 0}
+.week-days li {display:grid;justify-items:center;gap:3px;font-size:.76rem;color:var(--secondary)}
+.week-days i {font:700 9px/12px system-ui;width:12px;height:12px;border-radius:50%;border:1px solid var(--edge);text-align:center}
+.week-days .active i {border-color:var(--field-ink);background:var(--field-ink);color:var(--surface)}
+.week-empty {display:flex;align-items:center;gap:9px;margin:16px;color:var(--secondary);font-size:.95rem}
+.week-empty i {transform:rotate(-16deg)}
+#report-previous summary {padding:12px 15px;color:var(--ink);font-size:.92rem;font-weight:700}
+#report-previous .week-card {border:0;border-radius:0 0 13px 13px}
+.week-history {padding:12px 14px}
+.chart-legend {display:flex;align-items:center;gap:5px}
+.chart-legend i {display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--chart-catches)}
+.chart-legend i:last-of-type {background:var(--chart-success);border-radius:0}
+.week-chart {display:flex;list-style:none;padding:0;margin:12px 0 0;gap:3px}
+.week-chart li {flex:1;min-width:0;text-align:center}
+.week-bars {height:66px;border-bottom:1px solid var(--edge);display:flex;justify-content:center;align-items:flex-end;gap:2px;background:repeating-linear-gradient(to top,transparent 0 20px,var(--line) 20px 21px)}
+.week-bars i {width:clamp(3px,1.6vw,9px);height:var(--bar);background:var(--chart-catches);border-radius:3px 3px 0 0}
+.week-bars i+i {border-radius:0;background:var(--chart-success)}
+.week-chart small {display:block;color:var(--secondary);font-size:.72rem;white-space:nowrap;margin-top:4px}
+.week-history summary {color:var(--secondary);font-size:.82rem;margin-top:6px}
+.week-history table {width:100%;font-size:.85rem;margin-top:5px;text-align:end;font-variant-numeric:tabular-nums}
+.week-history th:first-child {text-align:start}
+.event-toast button {margin-inline-start:auto;pointer-events:auto;white-space:nowrap;color:var(--field-ink);font-size:.84rem}
+.event-toast[data-kind="weekly"] {position:relative}
+.event-toast[data-kind="weekly"] button::after {content:"";position:absolute;inset:0;cursor:pointer}
+.event-toast:is([data-kind="weekly"],[data-kind="research.auto"]) .toast-icon {background:var(--field-wash);color:var(--field-ink)}
+.event-toast[data-kind="friendship"] .toast-icon {color:var(--friendship-fill)}
 .research-link {display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;margin-top:9px;background:var(--surface);font-size:.9rem}
 .research-link strong {margin-right:auto}
 .research-link>span {color:var(--field-ink)}
