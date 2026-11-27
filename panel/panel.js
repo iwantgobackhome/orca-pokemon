@@ -39,9 +39,12 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 })[char]);
 const num = n => Number(n).toLocaleString('ko-KR');
 const percentFormat = new Intl.NumberFormat('ko-KR', {
+  style:'percent', maximumFractionDigits:1,
+});
+const dexPercentFormat = new Intl.NumberFormat('ko-KR', {
   style:'percent', maximumSignificantDigits:4,
 });
-const percent = n => Number.isFinite(n) ? percentFormat.format(n) : '확인 중';
+const percent = (n,format=percentFormat) => Number.isFinite(n) ? format.format(n) : '확인 중';
 const numberTag = id => '#' + String(id).padStart(4, '0');
 const sName = id => species.get(id)?.name ?? '도감 ' + numberTag(id);
 const disabled = condition => condition ? ' disabled' : '';
@@ -430,9 +433,10 @@ function generationProgress() {
   }
   replace('gen-progress',generationEnds.map((end,i)=>{
     const total=end-(generationEnds[i-1] ?? 0);
-    const label=(i+1)+'세대 · '+counts[i]+' / '+total+'종 포획';
+    const label=(i+1)+'세대 '+counts[i]+' / '+total;
+    const arc=counts[i] ? Math.max(10,counts[i]/total*100) : 0;
     return '<button type="button" data-action="generation"'+attr('gen',i+1)+' aria-pressed="'+(Number($('gen-filter').value)===i+1)+
-      '" title="'+label+'" aria-label="'+label+'"><i style="--progress:'+counts[i]/total*100+'%">'+(i+1)+'</i></button>';
+      '" title="'+label+'" aria-label="'+label+'"><i style="--progress:'+arc+'%">'+(i+1)+'</i></button>';
   }).join(''));
 }
 async function loadDex() {
@@ -451,10 +455,11 @@ async function loadDex() {
 }
 function dexDetails(row) {
   const forms = row.forms ?? [];
+  const odds = n => percent(n,dexPercentFormat);
   const ballOdds = entry => [
-    ['몬스터볼',percent(entry.ballChance)],['슈퍼볼',percent(entry.greatBallChance)],
-    ['하이퍼볼',percent(entry.ultraBallChance)],['퀵볼 · 첫 투구',percent(entry.quickBallChance)],['퀵볼 · 재시도',percent(entry.quickBallRetryChance)],
-    ['마스터볼',percent(entry.masterBallChance)],
+    ['몬스터볼',odds(entry.ballChance)],['슈퍼볼',odds(entry.greatBallChance)],
+    ['하이퍼볼',odds(entry.ultraBallChance)],['퀵볼 · 첫 투구',odds(entry.quickBallChance)],['퀵볼 · 재시도',odds(entry.quickBallRetryChance)],
+    ['마스터볼',odds(entry.masterBallChance)],
   ];
   const lock = row.special ? (game.state.counters.tools+(game.state.gauge?.rolls??0)+1>=500 ? '특별 무리 · 해금' : '특별 무리 · 500번째 기회부터') : '일반 무리';
   const formList = forms.map((form,index) => '<h4>'+escapeHtml(recordNames[row.seen] ? form.name : '형태 '+(index+1))+'</h4>'+facts([
@@ -462,7 +467,7 @@ function dexDetails(row) {
   ])).join('');
   return '<div class="portrait">'+dexArt(row)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(row.types)+
     '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+facts([
-      ['등장 조건',lock],['다음 도구 호출',percent(row.encounterChance)],['조우 가능한 호출',percent(row.eligibleEncounterChance)],
+      ['등장 조건',lock],['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)],
     ])+'<details class="explainer"><summary>ⓘ 등장 확률</summary><p>조우 가능한 호출마다 4% 확률로 만나요. 최근 도구 20회의 유형에 따라 종별 등장 비율이 달라져요.</p>'+
     '<p>500번째 기회부터 조우의 1%가 특별 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>'+
     '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">타이밍 1.00배 기준'+(forms.length ? ' · 형태를 만나기 전에는 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
@@ -514,6 +519,11 @@ function closeModal() {
   detailSeq++; modal=null;
   if ($('detail').open) $('detail').close();
 }
+$('detail').addEventListener('cancel',event=>{
+  // Clear the open member before an in-flight snapshot can redraw the dismissed dialog.
+  event.preventDefault();
+  closeModal();
+});
 $('detail').addEventListener('close',() => {
   if ($('detail').open) return;
   if ($('detail').contains(evolutionScene)) clearEvolutionScene();
@@ -839,7 +849,7 @@ function animateRing() {
     const phase=Math.max(0,now-ringStart)%2400/2400;
     if (!freezeTiming) lastTiming=1+Math.round(phase*50)/100;
     ring.hidden=reduced;
-    if (!reduced) ring.style.transform='scale('+(1-(lastTiming-1)*1.08)+')';
+    if (!reduced) ring.style.transform='scale('+(1-(lastTiming-1)*0.56)+')';
     const chance=game.captureByTiming?.[ball]?.[Math.round((lastTiming-1)*100)] ?? game.capture?.[ball];
     const chanceText=percent(chance);
     if (exact.textContent!==chanceText) exact.textContent=chanceText;

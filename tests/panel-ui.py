@@ -271,6 +271,20 @@ def check_capture_scenes(page, base):
         return page.locator(f'.ball-option[data-ball="{ball}"]')
 
     visit("miss")
+    # Observe an entire timing cycle in the browser, including the two-decimal engine rolls.
+    page.clock.pause_at(page.evaluate("new Date(Date.now() + 300).toISOString()"))
+    page.evaluate("""() => {
+      const timing=document.getElementById('live-timing'), chance=document.getElementById('live-chance');
+      const rates={};
+      const observer=new MutationObserver(()=>{ rates[timing.textContent]=chance.textContent; });
+      observer.observe(timing,{childList:true});
+      window.readCycle=()=>{ observer.disconnect(); return rates; };
+    }""")
+    page.clock.run_for(2500)
+    cycle=page.evaluate("window.readCycle()")
+    page.clock.resume()
+    assert cycle["1.00배"]=="14%" and cycle["1.02배"]=="14.3%" and cycle["1.19배"]=="16.7%"
+    assert all(re.fullmatch(r"\d+(?:\.\d)?%",rate) for rate in cycle.values())
     for ball, chance in (("ball", 14), ("greatBall", 21), ("ultraBall", 28), ("quickBall", 42)):
         expect(option(ball)).to_have_accessible_name(re.compile(f"기본 {chance}%"))
         fill = option(ball).locator(".chance-track i").evaluate("el => parseFloat(el.style.width)")
@@ -834,7 +848,7 @@ def check_art_fallbacks(page, scene, method, label, number):
         page.unroute("**/fixture/*", simulate_failure)
 
 
-def check_silhouette(image, dark):
+def check_silhouette(image, dark, grid=False):
     expect(image).to_be_visible()
     assert "brightness(0)" in image.evaluate("img => getComputedStyle(img).filter")
     expect(image).to_have_js_property("complete", True)
@@ -848,11 +862,17 @@ def check_silhouette(image, dark):
     subject = [rendered.getpixel((x,y)) for y in range(rendered.height) for x in range(rendered.width)
                if inside.getpixel((x,y)) >= 252]
     assert len(subject) > 50
-    shade = 212 if dark else 56
+    shade = (77 if grid else 212) if dark else 56
     assert sum(all(abs(v-shade) <= 2 for v in p) for p in subject) >= len(subject) * .98
     middle = rendered.width // 2
     background = next(rendered.getpixel((middle,y)) for y in range(rendered.height) if alpha.getpixel((middle,y)) == 0)
-    assert abs(sum(background)/3-shade) > 120
+    contrast = abs(sum(background)/3-shade)
+    if dark and grid:
+        # The hovered tile has a lighter surface than a resting tile.
+        hovered=image.evaluate("img => img.closest('.dex-item').matches(':hover')")
+        assert (10 if hovered else 35) <= contrast <= 70, (background,shade,hovered)
+    else:
+        assert contrast > 120
 
 
 def check_discovery(page, base):
@@ -883,7 +903,7 @@ def check_discovery(page, base):
     assert "메테노" not in row.aria_snapshot()
     for dark in (False, True):
         page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
-        check_silhouette(art,dark)
+        check_silhouette(art,dark,grid=True)
         row.click()
         expect(dialog).to_have_accessible_name("???")
         expect(dialog).to_contain_text("형태 1")
@@ -1051,6 +1071,33 @@ def check_themes(page, base):
     page.set_viewport_size({"width":320,"height":760})
 
 
+def check_encounter_outline(page):
+    sprite = page.locator(".ring-stage .art")
+    assert sprite.evaluate("""el => {
+      const image=el.getBoundingClientRect(), stage=el.parentElement.getBoundingClientRect();
+      return image.top>stage.top && image.bottom<stage.bottom && image.left>stage.left && image.right<stage.right;
+    }""")
+    # Pass the ring across Minior's spikes. Only transparent pixels may reveal the stroke.
+    clear = Image.open(BytesIO(sprite.screenshot(style=".timing-ring {visibility:hidden!important}"))).convert("RGB")
+    crossing = Image.open(BytesIO(sprite.screenshot(style=".timing-ring {transform:scale(.62)!important}"))).convert("RGB")
+    diff = ImageChops.difference(clear, crossing)
+    with Image.open(ROOT/"sprites/dex/774.png") as source:
+        alpha = source.convert("RGBA").getchannel("A").resize(clear.size, Image.Resampling.BILINEAR)
+    opaque = alpha.filter(ImageFilter.MinFilter(3)).point(lambda value: 255 if value==255 else 0)
+    assert sum(count for count,color in diff.getcolors(diff.width*diff.height) if max(color)>20)>15
+    for channel in diff.split():
+        assert not any(channel.histogram(opaque)[3:])
+
+
+def check_empty_ball(page):
+    master = page.locator('.ball-option[data-ball="masterBall"]')
+    expect(master).to_be_disabled()
+    assert float(master.evaluate("el => getComputedStyle(el).opacity")) < .65
+    bar = Image.open(BytesIO(master.locator(".chance-track i").screenshot())).convert("RGB")
+    pixel = bar.getpixel((bar.width//2, bar.height//2))
+    assert max(pixel)-min(pixel)<12, pixel
+
+
 def check_field_guide(page, base):
     tabs = page.get_by_role("navigation").get_by_role("button")
     page.set_viewport_size({"width":390, "height":820})
@@ -1077,6 +1124,7 @@ def check_field_guide(page, base):
     page.reload()
     expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
     expect(page.locator("#event-toast")).to_be_empty()
+    check_empty_ball(page)
     check_width(page)
     page.locator("#ball-guide summary").press("Enter")
     expect(page.locator("#ball-guide p").first).to_be_visible()
@@ -1092,6 +1140,8 @@ def check_field_guide(page, base):
         page.goto(base+("?scene=night" if period=="night" else f"?scene=wild&hour={hour}"))
         expect(page.locator(".wild")).to_have_attribute("data-period", period)
     page.evaluate("document.documentElement.classList.add('dark')")
+    check_empty_ball(page)
+    check_encounter_outline(page)
     check_width(page)
     screenshot(page, "encounter-night-dark")
 
@@ -1101,6 +1151,12 @@ def check_field_guide(page, base):
         page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
         tiles = page.locator(".dex-item")
         expect(tiles).to_have_count(20)
+        first_gen=page.get_by_role("button", name="1세대 5 / 151", exact=True)
+        second_gen=page.get_by_role("button", name="2세대 0 / 100", exact=True)
+        for ring,label,has_progress in ((first_gen,"1세대 5 / 151",True),(second_gen,"2세대 0 / 100",False)):
+            expect(ring).to_have_attribute("title",label)
+            fill=ring.locator("i").evaluate("el => parseFloat(getComputedStyle(el).getPropertyValue('--progress'))")
+            assert (fill>=10 if has_progress else fill==0)
         assert page.locator(".dex-list").evaluate("g => getComputedStyle(g).gridTemplateColumns.split(' ').length") == columns
         assert tiles.evaluate_all("""items => items.every(item =>
             item.querySelector('img').getBoundingClientRect().bottom <= item.querySelector('.dex-info').getBoundingClientRect().top)""")
@@ -1114,7 +1170,7 @@ def check_field_guide(page, base):
         expect(page.get_by_role("dialog")).to_have_accessible_name("✦ 리자드")
         expect(page.get_by_role("dialog")).to_contain_text("조우 가능한 호출")
         page.keyboard.press("Escape")
-        page.get_by_role("button", name=re.compile("^2세대 ·")).press("Enter")
+        second_gen.press("Enter")
         expect(page.get_by_label("세대 필터")).to_have_value("2")
         expect(tiles.first).to_contain_text("#0152")
         expect(page.locator("#gen-progress button")).to_have_count(9)
@@ -1281,7 +1337,10 @@ def run(page, base):
     expect(result).to_contain_text("잡았어요! 메테노")
     text = result.inner_text()
     timing, percent = map(float, re.search(r"타이밍 ([\d.]+)배 · 적용 확률 ([\d.]+)%", text).groups())
-    assert abs(percent - min(95, 21 * timing)) < .01
+    roll = game_snapshot(page)["state"]["lastResult"]
+    assert abs(roll["chance"]*100 - min(95, 21 * timing)) < 1e-8
+    formatted = page.evaluate("""n => new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:1}).format(n)""",roll["chance"])
+    expect(result.locator(".capture-result")).to_contain_text("적용 확률 "+formatted)
     before = page.locator("body").get_attribute("data-at-throw")
     assert list(map(float, re.findall(r"[\d.]+", before))) == [timing,percent], before
     expect(page.locator("#home")).to_contain_text("슈퍼볼 2")
