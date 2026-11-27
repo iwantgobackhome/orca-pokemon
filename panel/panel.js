@@ -358,7 +358,7 @@ function trainerView() {
   const {state}=game, buddy=state.box[state.buddy], starter=state.starterId;
   const starterName=({1:'이상해씨',4:'파이리',7:'꼬부기'})[starter] ?? '선택 전';
   const caught=Object.values(state.dex).filter(value=>value==='caught').length;
-  const metrics=[['도감 포획',num(caught)+' / 1,025'],['✦ 이로치 포획',num(game.shinyDex?.caught ?? 0)+'종'],
+  const metrics=[['도감 포획',num(caught)+' / 1,025'],['✦ 이로치 포획',num(state.shinyDex?.caught ?? 0)+'종'],
     ['도구 호출',num(state.counters.tools)],['작업 성공',num(state.counters.successes)],['게이지 기회',num(state.gauge?.rolls ?? 0)],['포켓머니',num(game.shop.balance)+'P']];
   replace('trainer-card','<div class="trainer-pass"><div class="trainer-identity">'+
     (buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+

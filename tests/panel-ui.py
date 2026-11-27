@@ -1,7 +1,7 @@
 """Run with Python Playwright, Pillow, and local Chrome. Set PANEL_SHOTS to save screenshots."""
 import os
 import json
-from base64 import b64decode, b64encode
+from base64 import b64decode
 from io import BytesIO
 from pathlib import Path
 import re
@@ -1098,6 +1098,14 @@ def check_empty_ball(page):
     assert max(pixel)-min(pixel)<12, pixel
 
 
+def expect_shiny_art(image, path):
+    expect(image).to_be_visible()
+    expect(image).not_to_have_class(re.compile("shiny-fallback"))
+    expect(image).to_have_attribute("src",re.compile("^data:image/"+Path(path).suffix[1:]+";base64,"))
+    assert b64decode(image.get_attribute("src").split(",",1)[1]) == (ROOT/path).read_bytes(), path
+    expect(image).to_have_css("filter","none")
+
+
 def check_field_guide(page, base):
     tabs = page.get_by_role("navigation").get_by_role("button")
     page.set_viewport_size({"width":390, "height":820})
@@ -1110,6 +1118,9 @@ def check_field_guide(page, base):
     expect(page.locator("#ball-guide")).not_to_have_attribute("open", "")
     expect(page.locator(".catch-button")).to_have_text("던지기")
     assert not any("%" in text for text in page.locator(".ball-option").all_inner_texts())
+    shiny=page.locator(".ring-stage img")
+    expect_shiny_art(shiny,"sprites/dex-shiny/774.png")
+    assert game_snapshot(page)["state"]["shinyDex"] == {"seen":1,"caught":0}
     screenshot(page, "shiny-encounter-light")
     page.evaluate("""() => {
       window.replayedBanners=0;
@@ -1132,7 +1143,10 @@ def check_field_guide(page, base):
     expect(page.locator("#ball-guide p").first).to_be_visible()
     page.locator(".catch-button").press("Enter")
     expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 포획!")
-    assert game_snapshot(page)["shinyDex"]["caught"] == 1
+    caught=game_snapshot(page)["state"]
+    assert caught["shinyDex"] == {"seen":1,"caught":1}
+    assert caught["lastResult"]["shiny"] is True
+    assert any(p["speciesId"]==774 and p["shiny"] for p in caught["box"].values())
     page.get_by_role("navigation").get_by_role("button", name="파티").click()
     expect(page.locator("#party .member", has_text="✦ 메테노")).to_be_visible()
 
@@ -1163,6 +1177,8 @@ def check_field_guide(page, base):
         expect(tiles.locator(".silhouette").first).to_be_visible()
         expect(page.locator('.dex-item[data-id="5"] .shiny-star')).to_have_attribute("aria-label","이로치 발견")
         expect(page.locator('.dex-item[data-id="1"] .shiny-star')).to_have_attribute("aria-label","이로치 잡음")
+        for species_id in (1,5):
+            expect_shiny_art(page.locator(f'.dex-item[data-id="{species_id}"] img'),f"sprites/dex-shiny/{species_id}.png")
         assert "다음 호출" not in page.locator(".dex-list").inner_text()
         check_width(page)
         screenshot(page, "dex-grid-"+("dark" if dark else "light"))
@@ -1176,7 +1192,10 @@ def check_field_guide(page, base):
         expect(page.locator("#gen-progress button")).to_have_count(9)
 
     page.goto(base+"?scene=trainer")
-    expect(page.locator("#trainer-card")).to_contain_text("✦ 이로치 포획1종")
+    shiny_counts=game_snapshot(page)["state"]["shinyDex"]
+    assert shiny_counts == {"seen":2,"caught":1}
+    expect(page.locator("#trainer-card dt",has_text="이로치 포획").locator("+ dd")).to_have_text(f"{shiny_counts['caught']}종")
+    expect_shiny_art(page.locator("#trainer-card img"),"sprites/dex-shiny/1.png")
     expect(page.locator("#trainer-card")).to_contain_text("포켓머니190P")
     expect(page.locator("#trainer-activity")).to_be_hidden()
     check_width(page)
@@ -1191,6 +1210,7 @@ def check_field_guide(page, base):
     page.evaluate("document.documentElement.classList.add('dark')")
     member.press("Enter")
     expect(page.get_by_role("dialog")).to_have_accessible_name("✦ 이상해씨")
+    expect_shiny_art(page.locator("#detail .portrait img"),"sprites/dex-shiny/1.png")
     check_width(page)
     screenshot(page, "shiny-party-detail-dark")
     for scene, kind in (("toast-buy","buy"),("toast-catch","caught"),("toast-escape","fled"),("toast-hatch","hatch"),("toast-hatch-encounter","hatch")):
@@ -1201,20 +1221,23 @@ def check_field_guide(page, base):
     page.goto(base+"?scene=toast-evolution")
     expect(page.locator(".evolution-scene")).to_be_visible()
 
-    # Exercise both host outcomes regardless of which shiny packs are installed.
-    def supply_png(route):
-        call=route.request.post_data_json
-        if call["name"]=="dex.sprite" and call["input"].get("shiny"):
-            assert call["input"]=={"id":774,"shiny":True}
-            route.fulfill(json={"url":"data:image/png;base64,"+b64encode((ROOT/"sprites/dex/774.png").read_bytes()).decode()})
-        else:
-            route.continue_()
-    page.route("**/fixture/*", supply_png)
     page.goto(base+"?scene=shiny-encounter&images=data")
-    shiny=page.locator(".ring-stage img")
-    expect(shiny).to_have_attribute("src",re.compile("^data:image/png;base64,"))
-    expect(shiny).not_to_have_class(re.compile("shiny-fallback"))
-    page.unroute("**/fixture/*", supply_png)
+    expect_shiny_art(shiny,"sprites/dex-shiny/774.png")
+    assert page.evaluate("() => window.orca.plugin.request('dex.sprite',{id:7,shiny:true})")=={"url":None}
+
+    # The released pack has no shiny battle animation for Marshadow.
+    with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json==
+                              {"name":"buddy.battle","input":{"speciesId":802}}) as battle:
+        page.goto(base+"?scene=shiny-buddy-802&images=data")
+    assert battle.value.json()=={"url":None,"shinyFallback":True}
+    expect(page.locator(".buddy-hero .hero-title")).to_have_text("✦ 마샤도")
+    fallback=page.locator("#buddy-art img.shiny-fallback")
+    expect(fallback).to_be_visible()
+    expect(fallback).to_have_attribute("src",re.compile("^data:image/png;base64,"))
+    assert b64decode(fallback.get_attribute("src").split(",",1)[1])==(ROOT/"sprites/dex/802.png").read_bytes()
+    assert "hue-rotate" in fallback.evaluate("img => getComputedStyle(img).filter")
+
+    # Also exercise an unavailable PNG and idle strip with reduced motion enabled.
     def missing_shiny(route):
         call=route.request.post_data_json
         if (call["name"]=="dex.sprite" and call["input"].get("shiny")) or call["name"] in ("buddy.battle","buddy.sprite"):
@@ -1235,23 +1258,12 @@ def check_field_guide(page, base):
     expect(page.locator("#buddy-idle-art .shiny-fallback")).to_have_attribute("src",re.compile("^data:image/png;base64,"))
     page.unroute("**/fixture/*", missing_shiny)
     page.emulate_media(reduced_motion="no-preference")
-    for method, scene, path, selector in (
-        ("buddy.battle","shiny-buddy","sprites/battle/1.webp","#buddy-art .buddy-battle"),
-        ("buddy.sprite","shiny-buddy-wild","pets/panel-idle/1.webp","#buddy-idle-art .buddy-idle"),
+    for scene, path, selector in (
+        ("shiny-buddy","sprites/battle-shiny/1.webp","#buddy-art .buddy-battle"),
+        ("shiny-buddy-wild","pets/panel-idle-shiny/1.webp","#buddy-idle-art .buddy-idle"),
     ):
-        packet="data:image/webp;base64,"+b64encode((ROOT/path).read_bytes()).decode()
-        def supply_webp(route):
-            call=route.request.post_data_json
-            if call["name"]==method:
-                assert call["input"]=={"speciesId":1}
-                route.fulfill(json={"url":packet})
-            else:
-                route.continue_()
-        page.route("**/fixture/*",supply_webp)
         page.goto(base+"?scene="+scene)
-        expect(page.locator(selector)).to_have_attribute("src",packet)
-        expect(page.locator(selector)).to_have_css("filter","none")
-        page.unroute("**/fixture/*",supply_webp)
+        expect_shiny_art(page.locator(selector),path)
     print("PASS: Four terrain palettes, compact timing controls, generation grid, trainer links, shiny art and fallbacks, and event overlays.")
 
 

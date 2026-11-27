@@ -3,11 +3,11 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { createGame, eligibleEncounterOdds, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { createGame, eligibleEncounterOdds, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
-import { pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
+import { dexSpriteQuery, pageQuery, playerAction, spriteQuery } from '../src/host/requests.ts'
 
 const root = new URL('../', import.meta.url)
 const catalog = await readCatalog()
@@ -34,9 +34,10 @@ function fixture(scene) {
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
-  if (scene==='shiny-encounter') {
-    state.encounter.shiny=true
-    state.shinyDex={774:'seen'}
+  if (scene==='shiny-encounter') markShinyEncounter(state)
+  if (scene==='shiny-buddy-802') {
+    addPokemon(state,802,12,now,undefined,true)
+    state.buddy=state.party.at(-1)
   }
   if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer'].includes(scene)) {
     state.box[state.buddy].shiny=true
@@ -103,15 +104,7 @@ function fixture(scene) {
   // so a rejected replay returns feedback without replacing durable progress.
   const save={
     load:async()=>model.state,
-    write:async next=>{
-      if (model.state.encounter?.shiny && next.lastResult?.kind==='caught' && !next.encounter) {
-        const caught=Object.values(next.box).find(member=>!model.state.box[member.uid])
-        caught.shiny=true
-        next.shinyDex[caught.speciesId]='caught'
-        next.lastResult.shiny=true
-      }
-      model.state=next
-    },
+    write:async next=>{model.state=next},
     seed:async next=>{model.state=next},
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
@@ -209,23 +202,13 @@ async function run(model,name,input) {
       break
     }
     case 'game.get': state=await model.session.get(); break
-    case 'dex.page': {
-      const page=dexPage(model.state,catalog,now,pageQuery(input))
-      for (const row of page.rows) if (model.state.shinyDex) row.shiny=model.state.shinyDex[row.id] ?? null
-      return page
-    }
+    case 'dex.page': return dexPage(await model.session.get(),catalog,now,pageQuery(input))
     case 'dex.sprite': {
-      const id=input.id ?? input.speciesId
-      if (!input.shiny) return sprite(id)
-      if (!model.state.shinyDex?.[id] && !(model.state.encounter?.speciesId===id && model.state.encounter.shiny)) return {url:null}
-      return fixtureShinyAsset('sprites/dex-shiny',id,'png')
+      const {id,shiny}=dexSpriteQuery(input)
+      return sprite(id,shiny,shiny ? await model.session.get() : undefined)
     }
     case 'buddy.sprite': case 'buddy.battle': {
       const id=spriteQuery(input), state=await model.session.get()
-      if (id===state.box[state.buddy]?.speciesId && state.box[state.buddy].shiny) {
-        const asset=await fixtureShinyAsset(name==='buddy.sprite' ? 'pets/panel-idle-shiny' : 'sprites/battle-shiny',id,'webp')
-        return asset.url ? asset : {url:null,shinyFallback:true}
-      }
       return name==='buddy.sprite' ? buddySprite(state,id) : buddyBattle(state,id)
     }
     case 'sync.status': return model.sync
@@ -241,25 +224,7 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  const source=state ?? model.state
-  const view={...snapshot(source,catalog,model.sync,timing),evolution:model.session.evolution}
-  if (source.shinyDex) {
-    const marks=Object.values(source.shinyDex)
-    view.shinyDex={seen:marks.length,caught:marks.filter(value=>value==='caught').length}
-    for (const member of Object.values(view.state.box)) if (source.box[member.uid].shiny) member.shiny=true
-    if (source.encounter?.shiny) view.state.encounter.shiny=true
-    if (source.lastResult?.shiny) view.state.lastResult.shiny=true
-  }
-  return view
-}
-async function fixtureShinyAsset(directory,id,extension) {
-  try {
-    const bytes=await readFile(new URL(directory+'/'+id+'.'+extension,root))
-    return {url:'data:image/'+extension+';base64,'+bytes.toString('base64')}
-  } catch (error) {
-    if (error.code==='ENOENT') return {url:null}
-    throw error
-  }
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()
