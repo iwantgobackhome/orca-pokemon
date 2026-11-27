@@ -36,6 +36,8 @@ export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTo
 // session keeps [last], and a rolled-back session keeps [last, highWater].
 export type TokenBaseline = number | [last: number] | [last: number, highWater: number]
 export type ResearchTask = { id: string; kind: string; params: Record<string, string | number>; target: number; progress: number; claimed: boolean }
+export type WeatherCity = { name: string; lat: number; lon: number }
+export type WeatherSettings = { mode: 'game' | 'real'; city?: WeatherCity }
 export type Weather = 'clear' | 'rain' | 'partlyCloudy' | 'cloudy' | 'windy' | 'snow' | 'fog'
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
 export type GameState = {
@@ -56,6 +58,11 @@ export type GameState = {
   recentTools: string[]
   cooldownUntil: number
   bugBoostUntil: number
+  settings?: { weather?: WeatherSettings }
+  realWeather?: { kind: Weather; at: number }
+  bigTaskBoostUntil?: number
+  successStreak?: number
+  toolsSinceCompletion?: number
   buddySince: number
   tokenBaseline: Record<string, TokenBaseline>
   tokenRemainder: number
@@ -84,3 +91,5 @@ export type GameEvent =
   | { type: 'candy'; uid: string; expectedCount: number }
   | { type: 'evolve'; uid: string; to: number }
   | { type: 'tick' }
+  | { type: 'weather'; kind: Weather; at: number }
+  | ({ type: 'weather.set' } & WeatherSettings)

@@ -104,8 +104,9 @@ test('late verdicts override provisional inference and excluded verdicts survive
     emit(row('working', 1, { pane }))
     emit(row('done', 2, { pane }))
     t.mock.timers.tick(4999)
-    assert.equal(emit(row('done', 2, { pane, outcome, received: 3 })), null)
-    assert.equal(emit(row('done', 2, { pane, received: 4 })), null)
+    const observed = emit(row('done', 2, { pane, outcome, received: 3 }))
+    assert.equal(observed?.outcome, outcome === 'cancellation' ? 'cancellation' : undefined)
+    assert.deepEqual(emit(row('done', 2, { pane, received: 4 })), observed)
     assert.equal(emit(row('done', 2, { pane, outcome: 'success', received: 5 })), null)
   }
   emit(row('working', 1))

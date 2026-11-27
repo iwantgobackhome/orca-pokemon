@@ -79,6 +79,7 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/검색 결과가 없어요\./)
   assert.match(output,/1 이상해씨 \/ 4 파이리 \/ 7 꼬부기/)
   assert.match(output,/함께 모험을 시작해요! 꼬부기/)
+  assert.match(output,/게임 날씨 · (맑음|비|구름 조금|흐림|강풍|눈|안개) · (새벽|낮|해질녘|밤)/)
   assert.match(output,/야생 이상해씨 ✦ 발견!/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)

@@ -5,6 +5,7 @@ import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, use
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, trackResearch } from './research.ts'
+import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
 export { researchTitle } from './research.ts'
@@ -27,18 +28,22 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
     const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
     if (species) {
       const form = pickForm(species, rng)
+      const { weather, timeOfDay } = encounterEnvironment(state, now)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
-        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, ...(form ? { form: form.name } : {}) }
+        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
-      if (rng() < SHINY_ODDS) markShinyEncounter(state)
+      const streakReady = (state.successStreak ?? 0) >= SHINY_STREAK
+      if (rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
+      if (streakReady) state.successStreak = 0
     }
   }
 }
 
 function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
   rollEncounter(state, catalog, now, rng)
+  state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
 }
@@ -109,8 +114,10 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
 
 function onDone(state: GameState, id: string, outcome: string, now: number) {
   if (!validId(id) || state.rewardedDone.includes(id)) return
-  if (outcome !== 'success' && outcome !== 'failure') return
+  if (outcome !== 'success' && outcome !== 'failure' && outcome !== 'cancellation' && outcome !== 'cancel') return
+  recordCompletion(state, outcome, now)
   state.rewardedDone.push(id)
+  if (outcome === 'cancel' || outcome === 'cancellation') return
   if (outcome === 'failure') {
     state.counters.failures++
     state.bugBoostUntil = now + ENCOUNTER_MS
@@ -224,6 +231,12 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
     case 'evolve': evolve(state, event.uid, event.to, catalog); break
+    case 'weather.set': setWeather(state, event); break
+    case 'weather':
+      if (state.settings?.weather?.mode === 'real' && event.at <= now &&
+          (!state.realWeather || state.realWeather.at > now || event.at >= state.realWeather.at))
+        state.realWeather = { kind: event.kind, at: event.at }
+      break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
