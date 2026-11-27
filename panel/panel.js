@@ -495,7 +495,7 @@ function renderFieldNotes(state) {
     '<h3>걸어다니는 파티</h3><div id="walkers"></div></section>' : '')+
     '<div id="field-research"></div><section class="today-card" aria-labelledby="today-title">'+
     '<header><h3 id="today-title">오늘의 기록</h3><div id="field-next"></div></header>'+
-    '<dl id="today-numbers"></dl><p class="coin-note">토큰 적립 기준 · 리서치 보상 별도</p>'+
+    '<dl id="today-numbers"></dl><p class="coin-note">토큰은 1,000개 단위 · 리서치 보상 별도</p>'+
     '<header class="journal-heading"><h4>최근 소식</h4><span id="journal-toggle"></span></header>'+
     '<ol id="journal-list"></ol><p id="journal-empty" hidden>오늘 첫 기록을 기다려요</p></section>');
   if (walkers) replace('walkers',walkers);
@@ -503,8 +503,8 @@ function renderFieldNotes(state) {
   replace('field-next',nextEncounter(state));
   const today=state.today;
   replace('today-numbers','<div><dt>오늘 포획</dt><dd title="'+num(today.catches)+'">'+tokenFormat.format(today.catches)+'</dd></div>'+
-    '<div><dt>오늘 번 포켓머니</dt><dd>'+num(today.coins)+'<small> / '+num(today.coinsCap)+'P</small></dd></div>'+
-    '<div><dt>오늘 토큰</dt><dd title="'+num(today.tokens)+'">'+tokenFormat.format(today.tokens)+'</dd></div>');
+    '<div><dt>오늘 적립'+(today.capReached ? ' 완료' : '')+'</dt><dd>'+num(today.coins)+'<small> / '+num(today.coinsCap)+'P</small></dd></div>'+
+    '<div><dt>오늘 토큰</dt><dd title="약 '+num(today.tokens)+'토큰"><small>약 </small>'+tokenFormat.format(today.tokens)+'</dd></div>');
   const entries=journalRows(state.journal);
   if (entries.length<=3) journalExpanded=false;
   replace('journal-toggle',entries.length<=3 ? '' : '<button type="button" class="text-button" data-action="journal-more" '+

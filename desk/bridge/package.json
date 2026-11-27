@@ -1,0 +1,16 @@
+{
+  "name": "orca-desk-buddy-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node main.mjs",
+    "test": "node --test bridge.spec.mjs"
+  },
+  "dependencies": {
+    "pngjs": "7.0.0",
+    "serialport": "13.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

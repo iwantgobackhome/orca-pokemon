@@ -1,0 +1,17 @@
+{
+  "wild": {
+    "id": "wild-15",
+    "speciesId": 155,
+    "name": "브케인",
+    "shiny": false,
+    "expiresAt": 1795791934428,
+    "leftMs": 493264
+  },
+  "balls": {
+    "ball": 16,
+    "greatBall": 2,
+    "ultraBall": 1,
+    "quickBall": 1,
+    "masterBall": 0
+  }
+}

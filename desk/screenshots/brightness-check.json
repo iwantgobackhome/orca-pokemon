@@ -1,0 +1,7 @@
+{
+  "port": "COM8",
+  "level": 10,
+  "pwm": 26,
+  "range": 255,
+  "mode": "mock"
+}

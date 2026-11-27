@@ -153,6 +153,14 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
   return { total: filtered.length, rows: page }
 }
 
+export function journalToday(state: GameState, date: string, earnedToday: number) {
+  const stats = state.dailyStats?.date === date ? state.dailyStats : null
+  // Progression counts full 1,000-token units and carries the remainder across midnight.
+  const tokens = state.daily.date === date ? state.daily.rawExp * 1_000 : 0
+  return { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, tokens,
+    coins: earnedToday, coinsCap: COIN_RULES.dailyCap, capReached: earnedToday >= COIN_RULES.dailyCap }
+}
+
 export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
@@ -161,7 +169,6 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const buddySpecies = member(buddy)
   const environment = environmentView(state, now)
   const today = localDay(now)
-  const stats = state.dailyStats?.date === today ? state.dailyStats : null
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
@@ -205,8 +212,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
-      today: { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, coins: wallet.earnedToday,
-        coinsCap: COIN_RULES.dailyCap, tokens: state.wallet?.date === today ? state.wallet.dayTokens : 0 },
+      today: journalToday(state, today, wallet.earnedToday),
       journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
       research: researchSnapshot(state.research, today),
       weeklyReport: weeklySnapshot(state, catalog, now),

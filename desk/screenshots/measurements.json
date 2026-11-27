@@ -1,0 +1,72 @@
+{
+  "clock-day": {
+    "frames": 208,
+    "ms": 5521,
+    "fps": 37.67,
+    "touch": "911",
+    "freePSRAM": 7070707,
+    "lvFree": 336544
+  },
+  "clock-night": {
+    "frames": 241,
+    "ms": 5522,
+    "fps": 43.64,
+    "touch": "911",
+    "freePSRAM": 7007915,
+    "lvFree": 335860
+  },
+  "party": {
+    "frames": 192,
+    "ms": 5506,
+    "fps": 34.87,
+    "touch": "911",
+    "freePSRAM": 6661135,
+    "lvFree": 334636
+  },
+  "idle-day": {
+    "frames": 230,
+    "ms": 5512,
+    "fps": 41.73,
+    "touch": "911",
+    "freePSRAM": 6495875,
+    "lvFree": 339188
+  },
+  "idle-rain": {
+    "frames": 245,
+    "ms": 5519,
+    "fps": 44.39,
+    "touch": "911",
+    "freePSRAM": 6363083,
+    "lvFree": 338296
+  },
+  "work-6": {
+    "frames": 235,
+    "ms": 5522,
+    "fps": 42.56,
+    "touch": "911",
+    "freePSRAM": 6325231,
+    "lvFree": 334660
+  },
+  "work-rain": {
+    "frames": 232,
+    "ms": 5536,
+    "fps": 41.91,
+    "touch": "911",
+    "freePSRAM": 6338303,
+    "lvFree": 333784
+  },
+  "today": {
+    "frames": 251,
+    "ms": 5519,
+    "fps": 45.48,
+    "touch": "911",
+    "freePSRAM": 6265107,
+    "lvFree": 341776
+  },
+  "drag": {
+    "frames": 207,
+    "ms": 5544,
+    "fps": 37.34,
+    "touch": "911"
+  }
+}

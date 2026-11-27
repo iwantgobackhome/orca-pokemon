@@ -8,6 +8,7 @@ import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuer
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
+import { deskPanes, deskSnapshot } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
 
@@ -15,11 +16,13 @@ let stop: (() => Promise<void>) | undefined
 const CLOUD_INTERVAL = 3 * 60_000
 
 export default async function activate(orca: OrcaWorkerApi) {
+  await deactivate()
   const catalog = await readCatalog()
   const save = createSave(orca, validateGame)
   let syncState: SyncStatus = await save.status()
   let closed = false
   let hasBuddy = false
+  let publishedState: GameState | undefined
   let pulse: NodeJS.Timeout | undefined
   let backup: NodeJS.Timeout | undefined
   let backupDue = Infinity
@@ -48,10 +51,29 @@ export default async function activate(orca: OrcaWorkerApi) {
     return next
   }
 
-  function background(work: Promise<unknown>) {
-    void work.catch(() => {
-      if (!closed) { orca.log('포켓몬 진행을 갱신하지 못했습니다. 도감에서 저장 상태를 확인해 주세요.'); notify() }
-    })
+  function backgroundError(phase: string, error: unknown) {
+    if (closed) return
+    // Host messages can contain paths or credentials. Only log known local diagnostics.
+    const knownSave = ['게임 데이터 형식을 확인할 수 없습니다.', '로컬 진행이 이미 바뀌었습니다. 현재 진행을 새로 읽어 주세요.',
+      '다른 작업에서 로컬 저장을 바꿨습니다. 진행을 새로 읽어 주세요.',
+      '로컬 저장의 서명이나 형식을 확인할 수 없습니다. 원래 PC의 저장소와 보안 키를 확인하세요.',
+      '로컬 저장소나 보안 키를 읽고 쓸 수 없습니다. Orca 저장 공간과 운영체제 키 저장소를 확인하세요.']
+    const cause = error instanceof SaveError && error.cause instanceof Error ? error.cause : error
+    const code = cause instanceof Error && 'code' in cause ? cause.code : null
+    const knownCode = ['rate_limited', 'timeout', 'unavailable', 'capability_denied', 'invalid_params',
+      'EACCES', 'EBUSY', 'EIO', 'ENOENT', 'ENOSPC', 'EPERM', 'ETIMEDOUT']
+    const reason = error instanceof SaveError ? (knownSave.includes(error.message) ? error.message : '저장 작업 오류')
+      : cause instanceof TypeError ? 'TypeError' : cause instanceof RangeError ? 'RangeError' : '작업 오류'
+    // Match only a frame from this plugin's source URL; omit the machine-specific prefix.
+    const source = new URL('./', import.meta.url).href
+    const frame = cause instanceof Error ? cause.stack?.split('\n').slice(1).find(line => line.includes(source)) : null
+    const location = frame?.split(source)[1]?.match(/^((?:engine|host|save)\/[a-z-]+\.ts:\d+:\d+)\)?$/)?.[1]
+    const details = [phase, reason, typeof code === 'string' && knownCode.includes(code) ? code : '', location].filter(Boolean)
+    orca.log('포켓몬 진행을 갱신하지 못했습니다. ' + details.join(' · '))
+    notify()
+  }
+  function background(phase: string, work: Promise<unknown>) {
+    void work.catch(error => backgroundError(phase, error))
   }
 
   function scheduleBackup(delay = CLOUD_INTERVAL) {
@@ -64,7 +86,7 @@ export default async function activate(orca: OrcaWorkerApi) {
       backup = undefined
       backupDue = Infinity
       if (syncJob) syncAgain = true
-      else background(syncNow())
+      else background('클라우드 동기화', syncNow())
     }, delay).unref()
   }
 
@@ -77,7 +99,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     const boundary = Math.min(...[game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil,
       game.bigTaskBoostUntil ?? 0, readingExpiry, nextHour].filter(t => t > now))
     if (closed || !Number.isFinite(boundary)) return
-    expiry = setTimeout(() => background(session.get().then(state => {
+    expiry = setTimeout(() => background('시간 경계 진행 조회', session.get().then(state => {
       scheduleBoundary(state)
       notify()
     })), Math.min(boundary - now, 2147483647)).unref()
@@ -85,13 +107,14 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false) {
     if (closed) return
+    publishedState = game
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
     const label = game.encounter ? '야생 발견! · ' + catalog[game.encounter.speciesId - 1].name
       : buddy ? catalog[buddy.speciesId - 1].name + ' 레벨 ' + buddy.level : '첫 포켓몬을 선택하세요'
     if (barText !== label) {
       barText = label
-      background(orca.host.call('statusBar.update', {
+      background('상태 표시줄 갱신', orca.host.call('statusBar.update', {
         id: 'buddy', text: label,
         icon: game.encounter ? 'zap' : 'star',
         tone: game.encounter ? 'warning' : 'neutral',
@@ -111,6 +134,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     notify()
   }
   const session = gameSession(save, catalog, published)
+  const panes = deskPanes(orca.host)
 
   async function refreshWeather(game: GameState) {
     const city = game.settings?.weather?.city
@@ -141,21 +165,26 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (closed) return
     const state = await updateStatus()
     if (closed) return
-    if (state.status === 'connecting') loginWatch = setTimeout(() => background(watchLogin()), 1000).unref()
+    if (state.status === 'connecting') loginWatch = setTimeout(() => background('로그인 확인', watchLogin()), 1000).unref()
     else if (state.status === 'pending') scheduleBackup(0)
   }
 
   async function pollHostUpdates() {
     if (closed) return
-    const state = await session.get()
-    if (closed) return
-    background(refreshWeather(state))
-    if (!state.buddy || pollingTokens) return
-    pollingTokens = true
+    let phase = '정기 진행 조회'
     try {
-      const result = await orca.host.call('agent.listSessions', {limit: 200})
-      if (!closed) await session.action(tokensEvent(result.sessions), true)
-    } finally { pollingTokens = false }
+      const state = await session.get()
+      if (closed) return
+      background('날씨 갱신', refreshWeather(state))
+      if (!state.buddy || pollingTokens) return
+      pollingTokens = true
+      try {
+        phase = '에이전트 사용량 조회'
+        const result = await orca.host.call('agent.listSessions', {limit: 200})
+        phase = '토큰 반영'
+        if (!closed) await session.action(tokensEvent(result.sessions), true)
+      } finally { pollingTokens = false }
+    } catch (error) { backgroundError(phase, error) }
   }
 
   // Do not echo provider errors, payloads, keys, paths or OAuth parameters through IPC.
@@ -168,6 +197,12 @@ export default async function activate(orca: OrcaWorkerApi) {
       }
     })
   }
+  async function readDesk(input?: unknown) {
+    if (input != null && (typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length)) invalidRequest()
+    if (!publishedState) throw new Error('로컬 도감 대기 중')
+    return deskSnapshot(publishedState, catalog, await panes.list())
+  }
+  handle('desk.snapshot', readDesk)
   handle('game.get', async input => {
     let timing = 1
     if (input !== undefined && input !== null) {
@@ -179,12 +214,14 @@ export default async function activate(orca: OrcaWorkerApi) {
     }
     return { ...snapshot(await session.get(), catalog, syncState, timing), evolution: session.evolution }
   })
-  handle('game.action', async input => {
+  async function gameAction(input: unknown, throwOnly = false) {
     const event = playerAction(input)
+    if (throwOnly && event.type !== 'throw') invalidRequest()
     const state = await session.action(event)
-    if (event.type === 'starter' && state.buddy) background(pollHostUpdates())
+    if (event.type === 'starter' && state.buddy) void pollHostUpdates()
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution }
-  })
+  }
+  handle('game.action', gameAction)
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
   handle('weather.search', input => searchCities(weatherSearchQuery(input)))
   handle('weather.set', async input => {
@@ -233,16 +270,20 @@ export default async function activate(orca: OrcaWorkerApi) {
   }
   orca.hooks.on('agent.tool.after', event => observe(toolEvent(event)))
   orca.events.on('workspace.created', event => observe(workspaceEvent(event)))
-  const completions = completionEvents(event => background(Promise.resolve(observe(event))))
+  const completions = completionEvents(event => background('작업 완료 반영', Promise.resolve(observe(event))))
   orca.events.on('agent.status.changed', event => {
+    if (!closed) panes.observe(event)
     if (!closed) return observe(completions.observe(event, hasBuddy))
   })
-  const timer = setInterval(() => background(pollHostUpdates()), 60000).unref()
+  const timer = setInterval(() => void pollHostUpdates(), 60000).unref()
+  let device: { stop(): Promise<void>, status(): Promise<{connected: boolean}> } | undefined
+  handle('desk.device', () => device?.status() ?? { connected: false })
   stop = async () => {
     closed = true
     completions.dispose()
     clearInterval(timer)
     for (const timeout of [pulse, expiry, loginWatch, backup]) clearTimeout(timeout)
+    await device?.stop()
     save.dispose()
     await Promise.allSettled([session.settled(), syncJob])
   }
@@ -250,8 +291,22 @@ export default async function activate(orca: OrcaWorkerApi) {
   try {
     await session.get()
     if (syncState.status !== 'local') scheduleBackup(0)
-    background(pollHostUpdates())
+    void pollHostUpdates()
   } catch { await updateStatus() }
+  // The host test runner mounts isolated saves. It must never claim the user's physical port.
+  if (!closed && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const { startLink } = await import('../desk/bridge/link.mjs')
+      if (!closed) device = startLink({ managed: true, log: message => orca.log(message), async request(method, input) {
+        if (closed) throw new Error('도감 종료 중')
+        if (method === 'desk.snapshot') return readDesk()
+        if (method === 'game.action') return gameAction(input, true)
+        return invalidRequest()
+      } })
+    } catch {
+      orca.log('책상 친구 USB 모듈을 불러오지 못했습니다. desk/bridge에서 npm ci를 실행한 뒤 플러그인을 다시 여세요.')
+    }
+  }
 }
 
 export async function deactivate() {

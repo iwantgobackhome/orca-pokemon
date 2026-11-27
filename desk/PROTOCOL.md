@@ -1,0 +1,55 @@
+# Desk Buddy USB protocol v3
+
+The CH340 carries an 8N1 UART at 921600 baud. All multibyte integers are little-endian. The host sends snapshots or diffs. The device owns animation, touch hit testing, rendering and sprite residency.
+
+| Offset | Bytes | Field |
+|---|---:|---|
+| 0 | 4 | ASCII `DBY1` |
+| 4 | 1 | Packet type |
+| 5 | 2 | Sequence number, wraps at 65535 |
+| 7 | 4 | Payload byte length N |
+| 11 | N | UTF-8 JSON or binary as specified below |
+| 11+N | 4 | IEEE CRC-32 of type through the end of the payload, identical to Node `zlib.crc32` |
+
+The firmware caps incoming payloads at 180000 bytes and discards an unfinished frame after 1.2 seconds without bytes. A frame with an invalid checksum has no effect. The bridge scans for the next magic marker after invalid lengths, corrupt frames and boot log text.
+
+| Type | Direction | Payload and behavior |
+|---|---|---|
+| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock` or `read-only`. The board echoes all three with `device:"orca-desk"`. A boot announcement has an empty session. A new session clears the previous view, pending gestures and throw. |
+| 2 FULL | PC → board | `{session,v,base,view}` replaces the snapshot. Session and mode are established by HELLO. |
+| 3 PATCH | PC → board | Same envelope. Replace the supplied top-level fields when the session and base revision match. Revisions are uint16. |
+| 4 NEED | Board → PC | Little-endian uint16 key and uint8 motion row (0–8) of a missing visible sprite. Retried after 500 ms. |
+| 5 ART | PC → board | One atomically validated, cacheable sprite. |
+| 6 THROW | Board → PC | `{session,mode,origin,id,ball,timing}`. Firmware derives `origin` from the gesture input path (`gt911` or `injected`). The managed live bridge requires the current session, live mode and GT911. It logs rejected packets and the encounter, ball and result of an accepted physical throw. |
+| 7 RESULT | PC → board | `{session,id,result}` and the original sequence. |
+| 8 SHOT | PC → board | Capture the current physical LCD framebuffer. |
+| 9 PIXELS | Board → PC | Same sequence. uint16 width and height followed by little-endian uint16 pairs of run length and RGB565 color. SHOT sends 480 × 480 and FRAME_STEP sends 240 × 240. |
+| 10 STATS / 11 METRICS | Both | Returns device uptime and completed display refreshes, page, mode, gesture state, visible count, missing art, revision, GT911 ID, motion rows, free PSRAM, clock format, current LEDC duty and display sleep state. |
+| 12 MOCK_TAP | PC → board | `{session,x,y,phase}` in logical pixels. Phase is `tap`, `down`, `move` or `up`. The parser accepts these only in the current mock session. A drag suppresses tap actions. |
+| 13 CLOCK | PC → board | `{local}` is Unix seconds plus the PC's current UTC offset. The board ticks between syncs and while offline. |
+| 14 | — | Retired. The firmware ignores this command. |
+| 15 FRAME_STEP | PC → board | Mock session only. `{session,dt,reset,resume}` holds the scene clock, optionally restarts its entrance, advances 0–8000 ms, flushes LVGL or the page slide, then returns PIXELS from the physical display. With `resume:true` it returns to real time. Touch sampling, heartbeat and transport timeouts use uptime. |
+
+## View and recovery
+
+The worker's `desk.snapshot` supplies the compact live view, six party members, the day's research and the diary fields documented in [SNAPSHOT.md](SNAPSHOT.md). Wild encounters and agent activity suggest pages. Pages, touch hit testing, two-minute manual navigation, pending-event banners and snapping belong to the device. The age of each worker comes from its absolute `changedAt`. A completed worker celebrates for 75 seconds alongside an active peer, rests for 15 seconds and departs. When the last active session finishes there is a five-second farewell and three-second rest. The workshop can still be opened manually while quiet.
+
+A development tool requests maintenance first. The managed worker closes its port before the CLI can open it with an exclusive OS lock. Each opener negotiates its own session. Standalone live photography only calls `desk.snapshot`. Mock capture uses in-memory game data exclusively. The motion capture script writes numbered device PNGs and their simulated frame interval for the GIF assembler. Ball indices 0–4 are monster, great, ultra, quick and master. A physical Master Ball still requires the second confirmation.
+
+Each successful worker poll produces a revision, including an empty PATCH as a heartbeat. After 6.5 seconds without an accepted revision, the board sleeps. Art and diagnostic commands do not keep it awake. The host sends a fresh FULL after reconnect, on resynchronization and every 15 seconds. A throw result is matched by both sequence and encounter ID. The board preserves the throw scene while newer views arrive, then applies the most recent view.
+
+## Sprite format
+
+The key is `0x8000 | speciesId | (shiny ? 2048 : 0) | (role << 12)`. Bit 15 versions the pixel art and prevents reuse of earlier cached art. Roles 0–3 are the lead, a workshop worker, a wild encounter and the larger single-worker portrait. Roles 4 and 5 are the far and near clock lanes. Role 6 is the party portrait. The bridge serves only keys present in the current view. Every role requests individual rows from the 8 × 9 companion atlas. PMD slot durations are read from `scripts/buddy_pmd.py`. The shipped shiny idle strip supplies exact resting colours and the colour correspondences used to adapt the movement rows. The encoder recovers the source pixel grid, trims each pose and aligns its feet. A single integer magnification and integer centre-sampling stride fit each row to its role’s height band under the width limit. Magnification happens first so small features survive enlargement. The small set of rendered companion strips receives a shared 24-colour palette and a hard silhouette. The offline Snorlax comes from the same pipeline and resides in flash.
+
+| Field | Type | Meaning |
+|---|---|---|
+| Key, width, height, frame count, row flags | u16, u8, u8, u8, u8 | Up to 8 aligned frames, at most 80 × 80 each. Bits 0–3 identify the motion row. Bit 7 flags at most two distinct poses or a row consisting entirely of idle poses. |
+| For each frame | u16 | Display duration in milliseconds |
+| Runs within this frame | u8, u16, u8 | Repeat count from 1 to 255, RGB565 color, A8 opacity |
+
+A frame ends after exactly width × height pixels. Truncated or overlong art is discarded. The device expands each frame to LVGL's RGB565 plane followed by its A8 plane in PSRAM. Thirty-two LRU slots retain individual rows, pinning both requested and currently displayed art. Worst-case decoded pixels occupy 4.69 MiB; actual rows are trimmed to the union of visible poses. Scene backgrounds and the offline sleeping sprite live in flash.
+
+A screenshot reads the hardware's 480 × 480 RGB framebuffer while LVGL is paused. The bridge expands the RGB565 runs and writes an opaque PNG. Frame-rate measurements use differences between two device counters before issuing a screenshot.
+
+Settings reside in the ESP NVS namespace `desk-buddy`. Mock sessions use a temporary options copy. Local clock sync controls overnight dimming. GPIO38 is driven at 5 kHz with 8-bit duty. A sleeping panel consumes its first touch to wake. A new wild encounter or input wait also wakes it.

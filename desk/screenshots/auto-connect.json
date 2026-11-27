@@ -1,0 +1,48 @@
+{
+  "timestamp": "2026-11-28T00:04:11.3049559+09:00",
+  "plugin": "local.pokemon",
+  "requiresApproval": false,
+  "port": "COM8",
+  "onActivation": {
+    "connected": true,
+    "scene": "wild",
+    "count": 1,
+    "missing": 0,
+    "version": 1,
+    "touch": "911"
+  },
+  "nextSample": {
+    "connected": true,
+    "scene": "wild",
+    "count": 1,
+    "missing": 0,
+    "version": 3,
+    "touch": "911"
+  },
+  "pluginLog": "책상 친구 USB 연결됨 · COM8",
+  "v3Handoff": {
+    "at": "2026-11-27T16:31:00.889Z",
+    "port": "COM8",
+    "before": {
+      "connected": true,
+      "scene": "work",
+      "count": 1,
+      "missing": 0,
+      "version": 22,
+      "touch": "911"
+    },
+    "whileMock": {
+      "connected": false
+    },
+    "deviceMode": "mock",
+    "after": {
+      "connected": true,
+      "scene": "work",
+      "count": 1,
+      "missing": 0,
+      "version": 25,
+      "touch": "911"
+    },
+    "touchesSent": 0
+  }
+}

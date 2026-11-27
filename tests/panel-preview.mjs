@@ -70,7 +70,7 @@ function journalScene(scene,now) {
   const play=(event,at)=>{ state=transition(state,event,catalog,at,()=>.8) }
   const tokens=total=>({type:'tokens',sessions:[{id:'field',total}]})
   play(tokens(0),start)
-  play(tokens(123_000),start+minute)
+  play(tokens(scene==='journal-capped' ? 5_123_000 : 123_000),start+minute)
   for (const [i,id] of [25,133,7,35,58].entries()) {
     const at=start+(5+7*i)*minute
     state=catchWild(meet(state,id,at,'read',id===133),at+minute)

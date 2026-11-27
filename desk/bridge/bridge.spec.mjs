@@ -1,0 +1,176 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PNG } from 'pngjs'
+import { frame, decoder, screenshot, T } from './protocol.mjs'
+import { mockGame } from './mock.mjs'
+import { projection } from './view.mjs'
+import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { startLink,localSeconds } from './link.mjs'
+import { SerialPortMock } from 'serialport'
+
+test('serial reader recovers after a split header, CRC mismatch and invalid length',()=>{
+  const good=frame(T.PATCH,37,{v:2})
+  const bad=Buffer.from(good);bad[11]^=1
+  const oversized=Buffer.from(good);oversized.writeUInt32LE(0xffffffff,7)
+  const stream=Buffer.concat([Buffer.from('ESP-ROM'),bad,oversized,good])
+  const got=[],push=decoder((t,n,d)=>got.push([t,n,JSON.parse(d)]))
+  for(let i=0;i<stream.length;i+=3)push(stream.subarray(i,i+3))
+  assert.deepEqual(got,[[T.PATCH,37,{v:2}]])
+})
+test('screenshot expands exactly the physical pixels and validates run boundaries',()=>{
+  const h=Buffer.alloc(20);h.writeUInt16LE(480);h.writeUInt16LE(480,2)
+  let remaining=480*480
+  for(let offset=4;offset<h.length;offset+=4){
+    const run=Math.min(remaining,65535);remaining-=run
+    h.writeUInt16LE(run,offset);h.writeUInt16LE(0xf800,offset+2)
+  }
+  const png=PNG.sync.read(screenshot(h))
+  assert.deepEqual([png.width,png.height,png.data.readUInt32BE(0)],[480,480,0xff0000ff])
+  assert.throws(()=>screenshot(h.subarray(0,16)))
+})
+test('session keeps its party member across reordered, joined and completed turns',()=>{
+  const s=mockGame('work-6').snapshot(),view=projection(),start=Date.now()
+  const first=view(s,start);assert.equal(first.workers.length,6)
+  const old=new Map(first.workers.map(a=>[a.id,a.art]))
+  s.agents.reverse();s.agents[0].state='waiting-input'
+  for(const a of view(s,start+1000).workers)assert.equal(a.art,old.get(a.id))
+  s.agents.forEach(a=>{a.state='done';a.changedAt=start+2000})
+  assert.equal(view(s,start+2001).scene,'work')
+  assert.equal(view(s,start+11000).scene,'desk')
+  s.party=s.party.slice(0,1);s.agents[0].state='working'
+  assert.equal(new Set(view(s,start+12000).workers.map(a=>a.art)).size,1)
+})
+
+test('finished workers rest after 75 seconds and leave after 90 while a colleague works',()=>{
+  const game=mockGame('work-6').snapshot(), project=projection(), start=Date.now()
+  for(const a of game.agents)a.changedAt=start
+  const at=t=>new Map(project(game,start+t).workers.map(a=>[a.id,a.state]))
+  assert.equal(at(74_999).get('mock-3'),'done')
+  assert.equal(at(74_999).get('mock-4'),'failed')
+  assert.equal(at(75_000).get('mock-3'),'idle')
+  assert.equal(at(89_999).get('mock-4'),'idle')
+  assert.equal(at(90_000).has('mock-3'),false)
+  assert.equal(at(90_000).has('mock-4'),false)
+  assert.equal(at(3_600_000).get('mock-1'),'waiting-input')
+  assert.equal(at(3_600_000).has('mock-2'),false)
+})
+test('a quiet room shows a brief farewell and never reopens for a stale terminal',()=>{
+  const game=mockGame('state-done').snapshot(), project=projection()
+  const stamp=game.agents[0].changedAt
+  assert.equal(project(game,stamp+4_999).workers[0].state,'done')
+  assert.equal(project(game,stamp+5_000).workers[0].state,'idle')
+  assert.equal(project(game,stamp+7_999).scene,'work')
+  assert.equal(project(game,stamp+8_000).scene,'desk')
+  assert.equal(projection()(game,stamp+600_000).scene,'desk')
+  game.agents[0].state='waiting-input'
+  assert.equal(project(game,stamp+600_000).scene,'work')
+})
+
+test('managed USB stays quiet, identifies the board, yields the port and stops even after hotplug',async t=>{
+  let ports=[],held=false,opens=0,closes=0
+  const log=[],packets=[]
+  class Adapter extends EventEmitter {
+    static async list(){return ports}
+    constructor({path}){super();this.path=path}
+    open(done){opens++;this.isOpen=true;done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        packets.push(type)
+        if(type===T.HELLO)this.emit('data',frame(T.HELLO,seq,{device:'orca-desk',...JSON.parse(data)}))
+        if(type===T.CLOCK)assert.ok(Math.abs(JSON.parse(data).local-localSeconds())<=1)
+      })(bytes)
+      done()
+    }
+    drain(done){done()}
+    close(done){closes++;this.isOpen=false;this.emit('close');done()}
+  }
+  const methods=[]
+  const link=startLink({managed:true,Serial:Adapter,maintenance:async()=>held,retryMs:10,
+    log:m=>log.push(m),request:async m=>{methods.push(m);return mockGame('idle-day').snapshot()}})
+  t.after(()=>link.stop())
+  ports=[{path:'other',vendorId:'1A86',productId:'0000'}]
+  await delay(35);assert.equal(opens,0);assert.deepEqual(log,[])
+  ports.push({path:'COM42',vendorId:'1a86',productId:'7523'})
+  await t.waitFor(()=>assert.ok(link.ready && link.current))
+  assert.equal(opens,1);assert.deepEqual(methods,['desk.snapshot'])
+  assert.ok(packets.indexOf(T.CLOCK)<packets.indexOf(T.FULL))
+  held=true;await t.waitFor(()=>assert.equal(closes,1))
+  ports=[];held=false;await delay(40);assert.equal(opens,1)
+  ports=[{path:'COM17',vendorId:'1A86',productId:'7523'}]
+  await t.waitFor(()=>assert.equal(opens,2))
+  await link.stop();await delay(40);assert.equal(opens,2);assert.equal(closes,2)
+})
+
+test('live USB only forwards physical GT911 commands for its current exclusive session',async t=>{
+  const path='desk-source-test'
+  SerialPortMock.binding.createPort(path,{record:true})
+  let port,hello
+  class Adapter extends SerialPortMock {
+    constructor(opts){super(opts);assert.equal(opts.lock,true);port=this}
+  }
+  const requests=[],logs=[],game=mockGame('wild').snapshot()
+  const link=startLink({Serial:Adapter,portName:path,managed:true,maintenance:async()=>false,
+    log:m=>logs.push(m),request:async(method,event)=>{
+      if(method==='desk.snapshot')return game
+      requests.push(event);return {state:{lastResult:{kind:'missed'}}}
+    }})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>{assert.ok(port?.port?.recording.length);decoder((type,seq,data)=>{
+    if(type===T.HELLO)hello=JSON.parse(data)
+  })(port.port.recording);assert.equal(hello.mode,'live')})
+  const emit=(type,seq,body)=>port.port.emitData(frame(type,seq,body))
+  const reply={...hello,device:'orca-desk'}
+  emit(T.HELLO,1,{...reply,protocol:1});await delay(20);assert.equal(link.ready,false)
+  emit(T.HELLO,2,reply);await t.waitFor(()=>assert.ok(link.current?.wild))
+  await assert.rejects(link.mockTap({x:120,y:195}))
+  await assert.rejects(link.captureFrame(100))
+  const offer=(seq,extra)=>emit(T.THROW,seq,{id:game.wild.id,ball:0,timing:1,...extra})
+  offer(5,{});offer(6,{...hello,origin:'injected'});offer(7,{...hello,origin:'gt911',session:'stale'})
+  offer(8,{...hello,origin:'gt911',mode:'mock'})
+  await t.waitFor(()=>assert.equal(logs.filter(s=>s.includes('거절')).length,4))
+  assert.deepEqual(requests,[])
+  offer(9,{...hello,origin:'gt911'});offer(9,{...hello,origin:'gt911'})
+  await t.waitFor(()=>assert.equal(requests.length,1))
+  assert.equal(requests[0].encounterId,game.wild.id)
+})
+
+test('mock capture waits for exclusive handoff and its throws never reach the live worker',async t=>{
+  let owner=null,maintenance=false
+  const attempts=[],liveRequests=[],logs=[]
+  const game=mockGame('wild').snapshot()
+  class Port extends EventEmitter {
+    constructor(opts){super();this.path=opts.path;assert.equal(opts.lock,true)}
+    open(done){
+      if(owner){attempts.push('busy');done(Error('busy'));return}
+      owner=this;this.isOpen=true;done()
+    }
+    close(done){if(owner===this)owner=null;this.isOpen=false;this.emit('close');done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        if(type===T.HELLO){this.hello=JSON.parse(data);this.emit('data',frame(T.HELLO,seq,{...this.hello,device:'orca-desk'}))}
+      })(bytes);done()
+    }
+  }
+  const base={Serial:Port,portName:'COM8',retryMs:12}
+  const live=startLink({...base,managed:true,maintenance:async()=>maintenance,
+    request:async(m)=>{if(m!=='desk.snapshot')liveRequests.push(m);return game},log:()=>{}})
+  t.after(()=>live.stop())
+  await t.waitFor(()=>assert.ok(live.current))
+  const former=owner.hello
+  const mock=startLink({...base,mock:true,initialScene:'wild',log:m=>logs.push(m),
+    request:async()=>{throw Error('mock called Orca')}})
+  t.after(()=>mock.stop())
+  await t.waitFor(()=>assert.ok(attempts.length));assert.equal(mock.ready,false)
+  maintenance=true
+  await t.waitFor(()=>assert.ok(mock.ready && mock.current && !live.ready))
+  const session=owner.hello
+  assert.notEqual(session.session,former.session);assert.equal(session.mode,'mock')
+  owner.emit('data',frame(T.THROW,14,{...session,origin:'injected',id:mock.current.wild.id,ball:0,timing:1}))
+  await t.waitFor(()=>assert.ok(logs.some(l=>l.includes('caught'))))
+  await mock.stop();maintenance=false
+  await t.waitFor(()=>assert.ok(live.current && owner.hello.mode==='live'))
+  owner.emit('data',frame(T.THROW,15,{...session,origin:'injected',id:game.wild.id,ball:0,timing:1}))
+  await delay(30);assert.deepEqual(liveRequests,[])
+})

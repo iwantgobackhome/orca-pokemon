@@ -1,0 +1,9 @@
+{
+  "mode": "mock",
+  "day": 191,
+  "start": 64,
+  "beforeEnd": 64,
+  "end": 191,
+  "offAfterMs": 180762,
+  "firstTouchWokeWithoutNavigating": true
+}
