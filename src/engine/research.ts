@@ -136,14 +136,13 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
   }
 }
 
+const rewardFull = '보상을 보관할 공간이 부족해요. 포켓머니나 볼을 사용한 뒤 다시 받아 주세요.'
+
 function grantReward(state: GameState, reward: Reward, date: string): boolean {
   const inventory = ballInventory(state.items)
   const balls = Object.entries(reward.balls ?? {}) as [Ball, number][]
   if ((state.wallet?.balance ?? 0) > Number.MAX_SAFE_INTEGER - (reward.coins ?? 0) ||
-      balls.some(([ball, count]) => inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
-    state.lastResult = { kind: 'invalid', message: '보상을 보관할 공간이 부족해요. 포켓머니나 볼을 사용한 뒤 다시 받아 주세요.' }
-    return false
-  }
+      balls.some(([ball, count]) => inventory[ball] > Number.MAX_SAFE_INTEGER - count)) return false
   if (reward.coins) {
     ensureWallet(state, date).balance += reward.coins
   }
@@ -153,6 +152,34 @@ function grantReward(state: GameState, reward: Reward, date: string): boolean {
 
 function allClaimed(tasks: ResearchTask[]): boolean {
   return tasks.length === 3 && tasks.every(task => task.claimed)
+}
+
+export function rolloverResearch(state: GameState, catalog: Species[], today: string, now: number, rng: () => number): GameResult | null {
+  const board = state.research
+  const pending = board?.tasks.filter(task => !task.claimed && task.progress === task.target) ?? []
+  const bonus = !!board && !board.bonusClaimed && board.tasks.every(task => task.progress === task.target)
+  let notice: GameResult | null = null
+  if (board && (pending.length || bonus)) {
+    const rewards: Reward[] = pending.map(task => rules[task.kind as Kind].reward)
+    if (bonus) rewards.push(bonusReward)
+    const balls: Partial<Record<Ball, number>> = {}
+    let coins = 0
+    for (const reward of rewards) {
+      coins += reward.coins ?? 0
+      for (const [ball, count] of Object.entries(reward.balls ?? {}) as [Ball, number][]) {
+        balls[ball] = (balls[ball] ?? 0) + count
+      }
+    }
+    // Keep the old board intact if a full inventory needs room; the next transition can retry.
+    if (!grantReward(state, { coins, balls }, today)) return { kind: 'invalid', message: rewardFull }
+    const items = (Object.entries(balls) as [Ball, number][]).map(([ball, count]) => ballNames[ball] + ' ' + count + '개')
+    if (coins) items.unshift(coins + 'P')
+    const earned = bonus ? (pending.length ? '보상과 보너스를' : '보너스를') : '보상을'
+    notice = { kind: 'research.auto', message: board.date + ' 리서치 ' + earned +
+      ' 자동으로 받았어요. ' + items.join(' · '), ...(bonus && { researchBonus: true }) }
+  }
+  state.research = generateResearch(state, catalog, today, now, rng)
+  return notice
 }
 
 export function claimResearch(state: GameState, id: string, today: string) {
@@ -165,15 +192,15 @@ export function claimResearch(state: GameState, id: string, today: string) {
   if (id === 'bonus') {
     if (research.bonusClaimed) return reject('이미 받은 리서치 보상이에요.')
     if (!allClaimed(research.tasks)) return reject('리서치 보상 세 개를 모두 받으면 보너스가 열려요.')
-    if (!grantReward(state, bonusReward, today)) return
+    if (!grantReward(state, bonusReward, today)) return reject(rewardFull)
     research.bonusClaimed = true
-    state.lastResult = { kind: 'research.claim', message: '리서치 보너스로 슈퍼볼과 하이퍼볼을 1개씩 받았어요.' }
+    state.lastResult = { kind: 'research.claim', researchBonus: true, message: '리서치 보너스로 슈퍼볼과 하이퍼볼을 1개씩 받았어요.' }
   } else {
     const task = research.tasks.find(t => t.id === id)
     if (!task) return reject('오늘의 리서치를 확인해 주세요.')
     if (task.claimed) return reject('이미 받은 리서치 보상이에요.')
     if (task.progress < task.target) return reject('아직 완료하지 않은 리서치예요.')
-    if (!grantReward(state, rules[task.kind as Kind].reward, today)) return
+    if (!grantReward(state, rules[task.kind as Kind].reward, today)) return reject(rewardFull)
     task.claimed = true
     state.lastResult = { kind: 'research.claim', message: '리서치 보상을 받았어요. ' + researchTitle(task) }
   }

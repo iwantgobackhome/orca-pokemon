@@ -4,6 +4,7 @@ import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState } from './types.ts'
 import { validResearchDefinition } from './research.ts'
+import { DAILY_PICKUPS } from './friendship.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
@@ -48,7 +49,9 @@ function validMember(value: unknown, uid: string) {
 
 function validResult(value: unknown) {
   if (value === null) return true
-  if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value)) return false
+  if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value) ||
+      (Object.hasOwn(value, 'at') && !integer(value.at)) ||
+      (Object.hasOwn(value, 'researchBonus') && typeof value.researchBonus !== 'boolean')) return false
   const researchThrow = value.kind === 'research' && ['ball', 'chance', 'timing'].some(k => Object.hasOwn(value, k))
   if (researchThrow || ['caught', 'fled', 'missed'].includes(value.kind)) {
     if (value.ball === 'masterBall') {
@@ -102,6 +105,8 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
       (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      (Object.hasOwn(value, 'pickups') && (!record(value.pickups) || !validDate(value.pickups.date) ||
+        !integer(value.pickups.count, 0, DAILY_PICKUPS) || Object.keys(value.pickups).some(k => k !== 'date' && k !== 'count'))) ||
       (Object.hasOwn(value, 'research') && !validResearch(value.research)) ||
       (Object.hasOwn(value, 'settings') && (!record(value.settings) || Object.keys(value.settings).some(k => k !== 'weather') ||
         (Object.hasOwn(value.settings, 'weather') && !validWeatherSettings(value.settings.weather)))) ||

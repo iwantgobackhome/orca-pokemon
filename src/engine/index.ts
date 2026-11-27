@@ -1,10 +1,11 @@
-import type { GameEvent, GameState, Species } from './types.ts'
+import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
   encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
-import { claimResearch, generateResearch, trackResearch } from './research.ts'
+import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
+import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
@@ -112,7 +113,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
   }
 }
 
-function onDone(state: GameState, id: string, outcome: string, now: number) {
+function onDone(state: GameState, id: string, outcome: string, now: number, today: string, rng: () => number) {
   if (!validId(id) || state.rewardedDone.includes(id)) return
   if (outcome !== 'success' && outcome !== 'failure' && outcome !== 'cancellation' && outcome !== 'cancel') return
   recordCompletion(state, outcome, now)
@@ -121,6 +122,7 @@ function onDone(state: GameState, id: string, outcome: string, now: number) {
   if (outcome === 'failure') {
     state.counters.failures++
     state.bugBoostUntil = now + ENCOUNTER_MS
+    if (state.buddy) state.lastResult = { kind: 'failure', message: '작업이 잘 풀리지 않았어요. 동행이 곁에 있어요.' }
     return
   }
   state.counters.successes++
@@ -131,8 +133,10 @@ function onDone(state: GameState, id: string, outcome: string, now: number) {
   if (state.counters.successes % 20 === 0) items.ultraBall = Math.min(Number.MAX_SAFE_INTEGER, items.ultraBall + 1)
   if (state.buddy) {
     const member = state.box[state.buddy]
+    const pickup = tryPickup(state, member.friendship, today, rng)
     member.friendship = Math.min(255, member.friendship + 2)
     addExp(member, 5)
+    return pickup
   }
 }
 
@@ -168,10 +172,11 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   const today = localDay(now)
   // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
   const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
+  const resetPickups = previous.pickups && previous.pickups.date < today
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue && !newResearchDay) {
+  if (!expired && !friendshipDue && !newResearchDay && !resetPickups) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -183,13 +188,15 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     })) return previous
   }
   const state = structuredClone(previous)
+  if (resetPickups) state.pickups = { date: today, count: 0 }
   // A weather update can itself be the day's first event. Use its effective source for today's tasks.
   if (event.type === 'weather.set') setWeather(state, event)
   if (event.type === 'weather' && state.settings?.weather?.mode === 'real' && event.at <= now &&
       (!state.realWeather || state.realWeather.at > now || event.at >= state.realWeather.at)) {
     state.realWeather = { kind: event.kind, at: event.at }
   }
-  if (newResearchDay) state.research = generateResearch(state, catalog, today, now, rng)
+  const rollover = newResearchDay ? rolloverResearch(state, catalog, today, now, rng) : null
+  let pickup: GameResult | undefined
   const oldResult = state.lastResult
   if (state.encounter && state.encounter.hasThrown === undefined) {
     state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
@@ -223,7 +230,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break
-    case 'done': onDone(state, event.id, event.outcome, now); break
+    case 'done': pickup = onDone(state, event.id, event.outcome, now, today, rng); break
     case 'tokens': onTokens(state, event.sessions, catalog, now, rng); break
     case 'workspace':
       if (validId(event.id) && !state.visitedWorkspaces.includes(event.id)) {
@@ -261,5 +268,20 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   if (state.research?.date === today) {
     trackResearch(previous, state, event, catalog, actionResult, evolutions.length > 0 || actionResult?.kind === 'evolved')
   }
+  const notices = [rollover, tierUp(previous, state, catalog), pickup].filter((notice): notice is GameResult => !!notice)
+  if (notices.length) {
+    const result = state.lastResult !== oldResult ? state.lastResult : null
+    // Preserve direct action feedback (including a throw's odds) when milestones coincide.
+    const directAction = ['throw', 'buy', 'candy', 'evolve', 'research.claim', 'starter', 'buddy', 'party'].includes(event.type)
+    if (result && actionResult && directAction) {
+      result.message += ' ' + notices.map(notice => notice.message).join(' ')
+    } else {
+      if (result) notices.push(result)
+      state.lastResult = { ...notices[0], message: notices.map(notice => notice.message).join(' ') }
+    }
+  } else if (state.buddy && state.lastResult === oldResult && state.counters.successes > previous.counters.successes) {
+    state.lastResult = { kind: 'success', message: '작업을 마쳤어요!' }
+  }
+  if (state.lastResult && state.lastResult !== oldResult && state.lastResult.kind !== 'invalid') state.lastResult.at = now
   return state
 }

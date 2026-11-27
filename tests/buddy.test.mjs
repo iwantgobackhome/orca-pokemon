@@ -36,6 +36,7 @@ async function isolatedHost(t) {
   await cp(new URL('src/', root), join(dir, 'src'), {recursive:true})
   await mkdir(join(dir, 'data'))
   await cp(new URL('data/pokedex.json', root), join(dir, 'data/pokedex.json'))
+  await cp(new URL('data/buddy-lines.json', root), join(dir, 'data/buddy-lines.json'))
   await cp(new URL('package.json', root), join(dir, 'package.json'))
   return {dir, host:await import(pathToFileURL(join(dir, 'src/host/catalog.ts')).href)}
 }

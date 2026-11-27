@@ -2,6 +2,8 @@ import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
+import { friendshipTier } from '../engine/friendship.ts'
+import { buddyReaction } from '../engine/reactions.ts'
 import { localDay } from '../engine/shop.ts'
 import { environmentView } from '../engine/environment.ts'
 import {
@@ -154,13 +156,24 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  const buddySpecies = member(buddy)
+  const environment = environmentView(state, now)
+  const today = localDay(now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
   const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
     uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+    friendshipTier: friendshipTier(p.friendship),
     nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
     caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
   }]))
+  const buddyView = buddy && buddySpecies ? {
+    tier: pokemon[buddy].friendshipTier,
+    reaction: buddyReaction({ buddy: { name: buddySpecies.name, types: buddySpecies.types, shiny: pokemon[buddy].shiny,
+      tier: pokemon[buddy].friendshipTier.name }, lastResult, weather: environment.weather, timeOfDay: environment.timeOfDay,
+      bigTask: (state.bigTaskBoostUntil ?? 0) > now, successStreak: state.successStreak ?? 0, now }),
+    pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
+  } : null
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
     captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
@@ -182,7 +195,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
-      environment: environmentView(state, now), settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
+      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),
@@ -190,11 +203,11 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
-      research: researchSnapshot(state.research, localDay(now)),
+      research: researchSnapshot(state.research, today),
     },
     sync,
     shop: { ...walletView(state, now), prices: SHOP_PRICES, rules: COIN_RULES },
-    buddySpecies: member(buddy),
+    buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),
     evolutionOptions: options,

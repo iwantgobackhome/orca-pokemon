@@ -188,6 +188,8 @@ try {
     lastActionMessage = undefined
     console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') + shinyMark(game.state.box[game.state.buddy]?.shiny) +
       ' · 포켓머니 ' + money(game.shop.balance) + ' · ' + inventoryText(game.state.items))
+    const buddyView = game.state.buddyView
+    if (buddyView) console.log('동행 · ' + buddyView.tier.name + (buddyView.reaction ? ' · ' + buddyView.reaction.text : ''))
     const env = game.state.environment
     console.log((env.weatherSource === 'real' ? '실제 날씨' : '게임 날씨') + ' · ' + WEATHER_NAMES[env.weather] + ' · ' + TIME_NAMES[env.timeOfDay])
     if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + shinyMark(game.state.encounter.shiny) + ' 발견!')

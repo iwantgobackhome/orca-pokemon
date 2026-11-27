@@ -30,7 +30,7 @@ export type Pokemon = {
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
 export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
-export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean }
+export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean }
 export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number }
 // An ordinary increasing session needs only one number. An old, unobserved
 // session keeps [last], and a rolled-back session keeps [last, highWater].
@@ -40,6 +40,7 @@ export type WeatherCity = { name: string; lat: number; lon: number }
 export type WeatherSettings = { mode: 'game' | 'real'; city?: WeatherCity }
 export type Weather = 'clear' | 'rain' | 'partlyCloudy' | 'cloudy' | 'windy' | 'snow' | 'fog'
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
+export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export type GameState = {
   version: 1
   starterId: number | null
@@ -64,6 +65,7 @@ export type GameState = {
   successStreak?: number
   toolsSinceCompletion?: number
   buddySince: number
+  pickups?: { date: string; count: number }
   tokenBaseline: Record<string, TokenBaseline>
   tokenRemainder: number
   // Token encounter gauge. toolMark is counters.tools at the last poll; a change means
