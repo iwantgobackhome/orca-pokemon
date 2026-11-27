@@ -1,0 +1,4 @@
+* -text
+# These TSV records retain the upstream delimiter for an empty final column.
+data/companion-credits/credit_names.txt whitespace=-blank-at-eol
+data/companion-credits/pmd-history.tsv whitespace=-blank-at-eol

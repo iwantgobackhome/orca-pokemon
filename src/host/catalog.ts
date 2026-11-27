@@ -1,0 +1,226 @@
+import { open, readFile } from 'node:fs/promises'
+import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
+import { TOKENS_PER_ROLL } from '../engine/odds.ts'
+import { researchSnapshot } from '../engine/research.ts'
+import { friendshipTier } from '../engine/friendship.ts'
+import { buddyReaction, reactionInput } from '../engine/reactions.ts'
+import { weeklySnapshot } from '../engine/weekly.ts'
+import { localDay } from '../engine/shop.ts'
+import { journalText } from '../engine/journal.ts'
+import { environmentView } from '../engine/environment.ts'
+import {
+  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
+  SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
+} from '../engine/index.ts'
+import type { pageQuery } from './requests.ts'
+import type { SyncStatus } from '../save/index.ts'
+
+// Orca imports the trusted worker from its real path inside the plugin folder.
+const root = new URL('../../', import.meta.url)
+
+export async function readCatalog(): Promise<Species[]> {
+  const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
+  if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
+    row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
+    throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
+  }
+  return rows
+}
+
+export async function sprite(id: number, shiny = false, game?: GameState) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 1025) throw new Error('도감 번호를 확인해 주세요.')
+  if (shiny && !game?.shinyDex?.[id] && !(game?.encounter?.speciesId === id && game.encounter.shiny)) return { url: null }
+  let file
+  try {
+    file = await open(new URL(`sprites/${shiny ? 'dex-shiny' : 'dex'}/${id}.png`, root))
+    const { size } = await file.stat()
+    if (size < 8 || size > 96 * 1024) throw new Error('포켓몬 그림 크기를 확인해 주세요.')
+    const bytes = Buffer.alloc(size)
+    const { bytesRead } = await file.read(bytes, 0, size, 0)
+    if (bytesRead !== size || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+      throw new Error('포켓몬 그림을 읽을 수 없습니다.')
+    }
+    return { url: 'data:image/png;base64,' + bytes.toString('base64') }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
+    throw error
+  } finally { await file?.close() }
+}
+
+function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
+  return { ball: value('ball'), greatBall: value('greatBall'), ultraBall: value('ultraBall'),
+    quickBall: value('quickBall'), masterBall: value('masterBall') }
+}
+
+function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
+  return {
+    ballChance: speciesCaptureChance(species, 'ball'),
+    greatBallChance: speciesCaptureChance(species, 'greatBall'),
+    ultraBallChance: speciesCaptureChance(species, 'ultraBall'),
+    quickBallChance: speciesCaptureChance(species, 'quickBall'),
+    quickBallRetryChance: speciesCaptureChance(species, 'quickBall', 1, true),
+    masterBallChance: speciesCaptureChance(species, 'masterBall'),
+  }
+}
+
+function caughtBuddy(game: GameState, id: number) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 1025 || !game.buddy || game.dex[id] !== 'caught') return
+  const buddy = game.box[game.buddy]
+  return buddy?.speciesId === id ? buddy : undefined
+}
+
+/** The panel accepts data URLs. Only return artwork for the player's current companion. */
+export async function buddySprite(game: GameState, id: number) {
+  const buddy = caughtBuddy(game, id)
+  if (!buddy) return { url: null }
+  const fallback = buddy.shiny ? { url: null, shinyFallback: true } : { url: null }
+  try {
+    const bytes = await readFile(new URL(`pets/${buddy.shiny ? 'panel-idle-shiny' : 'panel-idle'}/${id}.webp`, root))
+    if (bytes.length > 96 * 1024 || bytes.toString('ascii', 0, 4) !== 'RIFF' ||
+        bytes.toString('ascii', 8, 12) !== 'WEBP') return fallback
+    return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback
+    throw error
+  }
+}
+
+// Check the WebP container before sending it over IPC. The panel decodes the
+// pixel data off-screen before replacing the visible Pokédex portrait.
+function isBattleWebp(bytes: Buffer) {
+  if (bytes.length < 30 || bytes.toString('latin1', 0, 4) !== 'RIFF' ||
+      bytes.readUInt32LE(4) !== bytes.length - 8 || bytes.toString('latin1', 8, 12) !== 'WEBP' ||
+      bytes.toString('latin1', 12, 16) !== 'VP8X' || bytes.readUInt32LE(16) !== 10 || !(bytes[20] & 2)) return false
+  let animation = false, frames = 0
+  for (let offset = 30; offset < bytes.length;) {
+    if (offset + 8 > bytes.length) return false
+    const type = bytes.toString('latin1', offset, offset + 4)
+    const size = bytes.readUInt32LE(offset + 4)
+    const next = offset + 8 + size + (size % 2)
+    if (next > bytes.length) return false
+    if (type === 'ANIM') {
+      if (animation || size !== 6 || bytes.readUInt16LE(offset + 12) !== 0) return false
+      animation = true
+    } else if (type === 'ANMF') {
+      if (!animation || size < 24) return false
+      frames++
+    }
+    offset = next
+  }
+  return frames >= 2
+}
+
+export async function buddyBattle(game: GameState, id: number) {
+  const buddy = caughtBuddy(game, id)
+  if (!buddy) return { url: null }
+  const fallback = buddy.shiny ? { url: null, shinyFallback: true } : { url: null }
+  let file
+  try {
+    file = await open(new URL(`sprites/${buddy.shiny ? 'battle-shiny' : 'battle'}/${id}.webp`, root))
+    const { size } = await file.stat()
+    if (size < 30 || size > 160 * 1024) return fallback
+    const bytes = Buffer.alloc(size)
+    const { bytesRead } = await file.read(bytes, 0, size, 0)
+    if (bytesRead !== size || !isBattleWebp(bytes)) return fallback
+    return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
+  } catch {
+    return fallback
+  } finally { await file?.close() }
+}
+
+export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
+  const {query: text, type, generation, offset, limit} = query
+  const number = /^#?\d+$/.test(text) ? Number(text.replace('#','')) : null
+  const filtered = rows.filter(row => {
+    if ((type && !row.types.includes(type)) || (generation && row.generation !== generation)) return false
+    if (!text) return true
+    if (number !== null) return row.id === number
+    return Boolean(game.dex[row.id]) && (row.name.includes(text) || row.en.toLowerCase().includes(text))
+  })
+  const actual = encounterOdds(game, rows, now)
+  const eligible = eligibleEncounterOdds(game, rows, now)
+  const page = filtered.slice(offset, offset + limit).map(row => {
+    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form) }))
+    return {
+      ...row, seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
+      encounterChance: actual[row.id] ?? 0,
+      eligibleEncounterChance: eligible[row.id] ?? 0,
+      ...dexChances(row),
+      ...(forms && { forms }),
+    }
+  })
+  return { total: filtered.length, rows: page }
+}
+
+export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
+  // Host accounting and replay keys are private to the reducer and the signed save.
+  const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
+    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
+  const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  const buddySpecies = member(buddy)
+  const environment = environmentView(state, now)
+  const today = localDay(now)
+  const stats = state.dailyStats?.date === today ? state.dailyStats : null
+  const wallet = walletView(state, now)
+  const { mode, city } = state.settings?.weather ?? { mode: 'game' }
+  const shinyMarks = Object.values(state.shinyDex ?? {})
+  const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
+    uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+    friendshipTier: friendshipTier(p.friendship),
+    nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
+    caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
+  }]))
+  const buddyView = buddy && buddySpecies ? {
+    tier: pokemon[buddy].friendshipTier,
+    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment)),
+    pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
+  } : null
+  const wild = encounter && {
+    id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
+    captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
+    ...(encounter.form && { form: encounter.form }),
+    ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
+  }
+  const result = lastResult && {
+    kind: lastResult.kind, message: lastResult.message,
+    ...(lastResult.shiny !== undefined && { shiny: lastResult.shiny }),
+    ...(lastResult.chance !== undefined && {chance: lastResult.chance, timing: lastResult.timing, ball: lastResult.ball}),
+  }
+  const options: Record<string, number[]> = {}
+  const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
+  for (const uid of Object.keys(box)) {
+    options[uid] = evolutionOptions(state, uid, catalog)
+    const candy = candyFor(state, uid, catalog)
+    if (candy) candyByMember[uid] = candy
+  }
+  return {
+    state: {
+      version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
+      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
+      shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
+      box: pokemon, encounter: wild, lastResult: result,
+      items: ballInventory(items),
+      counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },
+      gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
+      eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
+      daily: { date: daily.date, rawExp: daily.rawExp },
+      today: { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, coins: wallet.earnedToday,
+        coinsCap: COIN_RULES.dailyCap, tokens: state.wallet?.date === today ? state.wallet.dayTokens : 0 },
+      journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
+      research: researchSnapshot(state.research, today),
+      weeklyReport: weeklySnapshot(state, catalog, now),
+    },
+    sync,
+    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES },
+    buddySpecies,
+    encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
+    partySpecies: party.map(member),
+    evolutionOptions: options,
+    candyByMember,
+    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown)) : null,
+    // Each of the 51 ring stops uses the same uncapped base rate as a real throw.
+    captureByTiming: wild ? byBall(ball => Array.from({length: 51}, (_, i) =>
+      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown))) : null,
+  }
+}

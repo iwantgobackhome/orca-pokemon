@@ -1,0 +1,163 @@
+import type { GameState, Pokemon, Species } from './types.ts'
+import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
+import { speciesIndex } from './evolution.ts'
+import { recordJournal } from './journal.ts'
+import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
+export { evolutionOptions } from './evolution.ts'
+
+export const EGG_TOKENS = 200_000
+export const FRIENDSHIP_MS = 30 * 60_000
+export const MAX_LEVEL = 100
+export const STARTERS = [1, 4, 7]
+
+export function createGame(now: number): GameState {
+  return {
+    version: 1, starterId: null, box: {}, party: [], buddy: null, items: ballInventory({ ball: 5, greatBall: 0 }),
+    dex: {}, encounter: null, counters: { tools: 0, successes: 0, failures: 0 }, eggs: [],
+    recentTools: [], cooldownUntil: 0, bugBoostUntil: 0, buddySince: now,
+    tokenBaseline: {}, tokenRemainder: 0, daily: { date: localDay(now), rawExp: 0 },
+    rewardedDone: [], visitedWorkspaces: [], nextId: 1, lastResult: null,
+  }
+}
+
+export function nextLevelExp(level: number): number {
+  return Math.floor(10 * level ** 1.6)
+}
+
+export function addExp(pokemon: Pokemon, amount: number) {
+  pokemon.exp += amount
+  while (pokemon.level < MAX_LEVEL && pokemon.exp >= nextLevelExp(pokemon.level)) {
+    pokemon.exp -= nextLevelExp(pokemon.level)
+    pokemon.level++
+  }
+  if (pokemon.level === MAX_LEVEL) pokemon.exp = 0
+}
+
+export function candyFor(state: GameState, uid: string, catalog: Species[]) {
+  if (!Object.hasOwn(state.box, uid)) return null
+  const member = state.box[uid]
+  const familyId = speciesIndex(catalog).familyById.get(member.speciesId)
+  if (familyId === undefined) return null
+  return { familyId, count: state.candies?.[familyId] ?? 0,
+    expGain: member.level < MAX_LEVEL ? Math.ceil(nextLevelExp(member.level) / 2) : 0 }
+}
+
+export function useCandy(state: GameState, uid: string, expectedCount: number, catalog: Species[]) {
+  const candy = candyFor(state, uid, catalog)
+  if (!candy || !state.candies || !Number.isSafeInteger(expectedCount) || expectedCount <= 0 ||
+      candy.count !== expectedCount) {
+    state.lastResult = { kind: 'invalid', message: '사탕 수량을 확인하고 다시 선택해 주세요.' }
+    return
+  }
+  if (!candy.expGain) {
+    state.lastResult = { kind: 'invalid', message: '최고 레벨에 도달해 사탕을 사용할 수 없어요.' }
+    return
+  }
+  const member = state.box[uid]
+  state.candies[candy.familyId]--
+  addExp(member, candy.expGain)
+  const name = speciesIndex(catalog).byId.get(member.speciesId)!.name
+  state.lastResult = { kind: 'candy', message: name + '에게 사탕 1개를 주었어요. 경험치 +' + candy.expGain }
+}
+
+// Excludes object prototype keys from all external ID dictionaries.
+export function validId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 1024 &&
+    !Object.hasOwn(Object.prototype, value) && value !== 'prototype'
+}
+
+export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean) {
+  const uid = 'p-' + state.nextId++
+  state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
+    ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
+  state.dex[speciesId] = 'caught'
+  if (shiny) (state.shinyDex ??= {})[speciesId] = 'caught'
+  if (state.party.length < 6) state.party.push(uid)
+  if (!state.buddy) {
+    state.buddy = uid
+    state.buddySince = now
+  }
+}
+
+export function addEgg(state: GameState, catalog: Species[], now: number, rng: () => number) {
+  if (state.eggs.length >= 3) return false
+  const species = eggSpecies(state, catalog, now, rng)
+  if (!species) return false
+  const form = pickForm(species, rng)
+  state.eggs.push({ id: 'egg-' + state.nextId++, speciesId: species.id, tokens: 0,
+    ...(form ? { form: form.name } : {}) })
+  return true
+}
+
+function dailyExp(rawExp: number) {
+  const full = Math.min(300, rawExp)
+  const half = Math.min(300, Math.max(0, rawExp - 300)) / 2
+  const fifth = Math.max(0, rawExp - 600) / 5
+  return Math.floor(full + half + fifth)
+}
+
+export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number): number {
+  let earned = 0
+  // A repeated or reordered row in the same response represents one session.
+  const totals = new Map<string, number>()
+  for (const row of sessions) {
+    if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) continue
+    totals.set(row.id, Math.max(totals.get(row.id) ?? 0, row.total))
+  }
+  if (!totals.size) return 0
+  const today = localDay(now)
+  if (state.buddy) ensureWallet(state, today)
+  let coinTokens = 0
+  for (const [id, total] of totals) {
+    const baseline = state.tokenBaseline[id]
+    const before = Array.isArray(baseline) ? baseline[0] : baseline
+    if (before !== undefined && total > before) {
+      earned = Math.min(Number.MAX_SAFE_INTEGER - 1000, earned + (total - before))
+    }
+    if (state.wallet && state.buddy) {
+      // EXP and eggs still accept a reset. Money is paid only above the last
+      // known peak, with no second dictionary of session IDs or poll history.
+      const peak = Array.isArray(baseline) ? baseline[1] : baseline
+      if (peak !== undefined && total > peak) {
+        coinTokens = Math.min(MAX_DAY_TOKENS, coinTokens + (total - peak))
+      }
+      const floor = peak ?? before ?? total
+      state.tokenBaseline[id] = total < floor ? [total, floor] : total
+    } else {
+      state.tokenBaseline[id] = total
+    }
+  }
+  if (state.wallet && state.buddy) creditTokens(state.wallet, coinTokens, today)
+  if (!state.buddy || earned === 0) return earned
+  if (state.daily.date !== today) state.daily = { date: today, rawExp: 0 }
+  const tokens = state.tokenRemainder + earned
+  const raw = Math.floor(tokens / 1000)
+  state.tokenRemainder = tokens % 1000
+  const before = dailyExp(state.daily.rawExp)
+  state.daily.rawExp = Math.min(Number.MAX_SAFE_INTEGER, state.daily.rawExp + raw)
+  const delta = dailyExp(state.daily.rawExp) - before
+  for (const uid of state.party) {
+    const member = state.box[uid]
+    if (uid === state.buddy) addExp(member, delta)
+    else {
+      const tenths = member.partyExpRemainder + 3 * delta
+      addExp(member, Math.floor(tenths / 10))
+      member.partyExpRemainder = tenths % 10
+    }
+  }
+  const hatched: string[] = []
+  for (const egg of state.eggs) {
+    egg.tokens = Math.min(EGG_TOKENS, egg.tokens + earned)
+    if (egg.tokens < EGG_TOKENS) continue
+    const shiny = rng() < SHINY_ODDS
+    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny)
+    recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
+    const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
+    hatched.push(shiny ? '✦ ' + name : name)
+  }
+  if (hatched.length) {
+    state.eggs = state.eggs.filter(egg => egg.tokens < EGG_TOKENS)
+    state.lastResult = { kind: 'hatch', message: '알에서 태어났어요! ' + hatched.join(', ') }
+  }
+  return earned
+}

@@ -1,0 +1,8 @@
+node_modules/
+.orca/
+__pycache__/
+*.pyc
+.env
+.env.*
+client_secret*.json
+credentials*.json

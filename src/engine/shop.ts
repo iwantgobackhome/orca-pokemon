@@ -1,0 +1,92 @@
+import type { Ball, GameState, Wallet } from './types.ts'
+
+export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
+export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10_000, dailyCap: 500 })
+export const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
+const firstTierTokens = COIN_RULES.firstCoins * COIN_RULES.firstTokensPerCoin
+export const MAX_DAY_TOKENS = firstTierTokens + (COIN_RULES.dailyCap - COIN_RULES.firstCoins) * COIN_RULES.laterTokensPerCoin
+
+export function localDay(now: number): string {
+  const date = new Date(now)
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+export function isBall(value: unknown): value is Ball {
+  return typeof value === 'string' && Object.hasOwn(SHOP_PRICES, value)
+}
+
+export function ballInventory(items: GameState['items']) {
+  return { ball: items.ball, greatBall: items.greatBall, ultraBall: items.ultraBall ?? 0,
+    quickBall: items.quickBall ?? 1, masterBall: items.masterBall ?? 0 }
+}
+
+function coinsFor(dayTokens: number) {
+  return Math.floor(Math.min(firstTierTokens, dayTokens) / COIN_RULES.firstTokensPerCoin) +
+    Math.floor(Math.max(0, dayTokens - firstTierTokens) / COIN_RULES.laterTokensPerCoin)
+}
+
+export function walletView(state: GameState, now: number) {
+  const wallet = state.wallet
+  return { balance: wallet?.balance ?? 0, purchaseSeq: wallet?.purchaseSeq ?? 0,
+    earnedToday: wallet?.date === localDay(now) ? coinsFor(wallet.dayTokens) : 0 }
+}
+
+export function ensureWallet(state: GameState, today: string): Wallet {
+  if (!state.wallet) {
+    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0 }
+    // Each pre-wallet session sets its own floor on its next token observation.
+    for (const [id, baseline] of Object.entries(state.tokenBaseline)) {
+      if (typeof baseline === 'number') state.tokenBaseline[id] = [baseline]
+    }
+  }
+  return state.wallet
+}
+
+export function creditTokens(wallet: Wallet, tokens: number, today: string) {
+  // Each batch belongs to its observation day. A later day drops fractional
+  // credit, and a clock rollback cannot reopen a previously spent daily cap.
+  if (today < wallet.date) return
+  if (today > wallet.date) {
+    wallet.date = today
+    wallet.dayTokens = 0
+  }
+  const room = Number.MAX_SAFE_INTEGER - wallet.balance
+  if (room === 0) return
+  const before = coinsFor(wallet.dayTokens)
+  wallet.dayTokens = Math.min(MAX_DAY_TOKENS, wallet.dayTokens + tokens)
+  const coins = coinsFor(wallet.dayTokens) - before
+  if (coins >= room) {
+    // Discard excess tokens when the wallet fills. earnedToday still counts
+    // only money actually deposited, even if the trainer later spends it.
+    const deposited = before + room
+    wallet.dayTokens = Math.min(COIN_RULES.firstCoins, deposited) * COIN_RULES.firstTokensPerCoin +
+      Math.max(0, deposited - COIN_RULES.firstCoins) * COIN_RULES.laterTokensPerCoin
+    wallet.balance = Number.MAX_SAFE_INTEGER
+  } else {
+    wallet.balance += coins
+  }
+}
+
+export function buyBall(state: GameState, ball: Ball, expectedPurchaseSeq: number) {
+  const wallet = state.wallet
+  if (state.starterId === null || !isBall(ball) || !Number.isSafeInteger(expectedPurchaseSeq) ||
+      expectedPurchaseSeq < 0 || expectedPurchaseSeq !== (wallet?.purchaseSeq ?? 0)) {
+    state.lastResult = { kind: 'invalid', message: '상점 정보를 확인하고 다시 선택해 주세요.' }
+    return
+  }
+  const price = SHOP_PRICES[ball]
+  if (!wallet || !Number.isSafeInteger(wallet.balance) || wallet.balance < price) {
+    state.lastResult = { kind: 'invalid', message: '포켓머니가 부족해요. 필요한 금액은 ' + price.toLocaleString('ko-KR') + 'P예요.' }
+    return
+  }
+  const count = ballInventory(state.items)[ball]
+  if (!Number.isSafeInteger(count) || count < 0 || count >= Number.MAX_SAFE_INTEGER || wallet.purchaseSeq >= Number.MAX_SAFE_INTEGER) {
+    state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
+    return
+  }
+  wallet.balance -= price
+  wallet.purchaseSeq++
+  state.items[ball] = count + 1
+  state.lastResult = { kind: 'buy', message: ballNames[ball] + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
+}

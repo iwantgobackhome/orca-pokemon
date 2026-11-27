@@ -1,0 +1,118 @@
+import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { validCityName, validWeatherSettings } from '../engine/environment.ts'
+
+export function invalidRequest(): never {
+  throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
+}
+
+function fields(value: unknown, allowed: string[]): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) ||
+      Object.keys(value).some(key => !allowed.includes(key))) invalidRequest()
+  return value as Record<string, unknown>
+}
+
+function boundedInt(value: unknown, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) invalidRequest()
+  return value
+}
+
+function identifier(value: unknown): string {
+  if (typeof value !== 'string' || !value.length || value.length > 160 ||
+      Object.hasOwn(Object.prototype, value) || /[\u0000-\u001f\u007f]/u.test(value)) invalidRequest()
+  return value
+}
+
+export const speciesId = (value: unknown) => boundedInt(value, 1, 1025)
+
+export function playerAction(input: unknown): GameEvent {
+  const { type } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id'])
+  switch (type) {
+    case 'starter': {
+      const { speciesId: id } = fields(input, ['type', 'speciesId'])
+      return { type, speciesId: speciesId(id) }
+    }
+    case 'throw': {
+      const { encounterId, ball, timing } = fields(input, ['type','encounterId','ball','timing'])
+      if (!isBall(ball)) invalidRequest()
+      if (!validThrowTiming(timing)) invalidRequest()
+      return { type, encounterId: identifier(encounterId), ball, timing }
+    }
+    case 'buddy':
+      return { type, uid: identifier(fields(input, ['type','uid']).uid) }
+    case 'research.claim':
+      return { type, id: identifier(fields(input, ['type','id']).id) }
+    case 'buy': {
+      const { ball, expectedPurchaseSeq } = fields(input, ['type','ball','expectedPurchaseSeq'])
+      if (!isBall(ball)) invalidRequest()
+      return { type, ball, expectedPurchaseSeq: boundedInt(expectedPurchaseSeq, 0, Number.MAX_SAFE_INTEGER) }
+    }
+    case 'candy': {
+      const { uid, expectedCount } = fields(input, ['type','uid','expectedCount'])
+      return { type, uid: identifier(uid), expectedCount: boundedInt(expectedCount, 0, Number.MAX_SAFE_INTEGER) }
+    }
+    case 'party': {
+      const { uids } = fields(input, ['type','uids'])
+      if (!Array.isArray(uids) || uids.length > 6 || new Set(uids).size !== uids.length) invalidRequest()
+      return { type, uids: uids.map(identifier) }
+    }
+    case 'evolve': {
+      const { uid, to } = fields(input, ['type','uid','to'])
+      return { type, uid: identifier(uid), to: speciesId(to) }
+    }
+    default: return invalidRequest()
+  }
+}
+
+export function pageQuery(input: unknown) {
+  const {query = '', type = '', generation = 0, offset = 0, limit = 40} =
+    fields(input ?? {}, ['query','type','generation','offset','limit'])
+  if (typeof query !== 'string' || query.length > 120 || typeof type !== 'string' || type.length > 24) invalidRequest()
+  return { query: query.trim().toLowerCase(), type, generation: boundedInt(generation, 0, 9),
+    offset: boundedInt(offset, 0, 1000000), limit: boundedInt(limit, 1, 100) }
+}
+
+export function weatherSearchQuery(input: unknown) {
+  const { query } = fields(input, ['query'])
+  if (!validCityName(query)) invalidRequest()
+  return query.trim()
+}
+
+export function weatherSetParams(input: unknown) {
+  if (!validWeatherSettings(input)) invalidRequest()
+  const { mode, city } = input
+  return { mode, ...(city && { city: { name: city.name.trim(), lat: city.lat, lon: city.lon } }) }
+}
+
+function spriteId(params: Record<string, unknown>) {
+  const hasId = Object.hasOwn(params, 'id')
+  if (hasId === Object.hasOwn(params, 'speciesId')) invalidRequest()
+  return speciesId(hasId ? params.id : params.speciesId)
+}
+
+export function spriteQuery(input: unknown) {
+  return spriteId(fields(input, ['id', 'speciesId']))
+}
+
+export function dexSpriteQuery(input: unknown) {
+  const params = fields(input, ['id', 'speciesId', 'shiny'])
+  if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()
+  return { id: spriteId(params), shiny: params.shiny === true }
+}
+
+export function connectParams(input: unknown) {
+  const { clientId, clientSecret } = fields(input ?? {}, ['clientId','clientSecret'])
+  const config: {clientId?: string; clientSecret?: string} = {}
+  for (const [key, value] of [['clientId', clientId], ['clientSecret', clientSecret]] as const) {
+    if (value === undefined || value === '') continue
+    if (typeof value !== 'string' || !value.trim() || value.length > 1024 || /[\s\x00-\x1f]/u.test(value)) invalidRequest()
+    config[key] = value
+  }
+  return config
+}
+
+export function conflictChoice(input: unknown) {
+  const { token, choice, head } = fields(input, ['token','choice','head'])
+  if (choice === 'local' && head === undefined) return { token: identifier(token), choice } as const
+  if (choice === 'cloud') return { token: identifier(token), choice, head: identifier(head) } as const
+  return invalidRequest()
+}

@@ -1,0 +1,136 @@
+"""Regenerate the private local catalog. Python standard library + Pillow for image import."""
+
+import argparse
+import csv
+import json
+import re
+import shutil
+from collections import defaultdict
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+IDS = set(range(1, 1026))
+TYPES = set("normal fire water electric grass ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy".split())
+GENERATIONS = "I II III IV V VI VII VIII IX".split()
+
+
+def rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def indexed(path, key):
+    entries = rows(path)
+    result = {int(row[key]): row for row in entries}
+    if len(entries) != len(IDS) or set(result) != IDS:
+        raise ValueError(f"{path.name}: expected one row per national number 1–1025")
+    return result
+
+
+def evolution_graph(canonical, source):
+    methods = defaultdict(list)
+    for row in rows(source / "pokemon_evolution.csv"):
+        methods[int(row["evolved_species_id"])].append(row)
+    graph = defaultdict(list)
+    for child, species in sorted(canonical.items()):
+        if not species["evolves_from_species_id"]:
+            continue
+        # Default species form first; deterministic CSV row ID breaks remaining ties.
+        row = min(methods[child], key=lambda m: (
+            m["is_default"] != "1", bool(m["evolved_pokemon_form_id"]), int(m["id"])
+        ))
+        level = int(row["minimum_level"] or 0)
+        friendship = int(row["minimum_happiness"] or 0)
+        if not level and not friendship:
+            level, friendship = 20, 80
+        rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
+        graph[int(species["evolves_from_species_id"])].append(rule)
+    return graph
+
+
+def capture(row):
+    raw = row["capture_rate"].strip()
+    if int(row["national_number"]) == 774:
+        match = re.fullmatch(r"(\d+)\s*\(Meteorite\)\s*(\d+)\s*\(Core\)", raw)
+        if not match:
+            raise ValueError(f"Unrecognized Minior capture rates: {raw}")
+        rates = list(map(int, match.groups()))
+        if rates != [30, 255]:
+            raise ValueError(f"Unexpected Minior rates: {rates}")
+        return {"captureRate": rates[0], "forms": [
+            {"name": name, "captureRate": rate} for name, rate in zip(("유성의 모습", "코어의 모습"), rates)
+        ]}
+    rate = int(raw)
+    if not 0 <= rate <= 255:
+        raise ValueError(f"Out-of-range capture rate: {raw}")
+    return {"captureRate": rate}
+
+
+def build(downloads):
+    korean = indexed(downloads / "Pokedex_1-1025_KO.csv", "도감번호")
+    stats = indexed(downloads / "archive" / "pokemon_utf8.csv", "national_number")
+    source = ROOT / "data" / "source"
+    canonical = indexed(source / "pokemon_species.csv", "id")
+    graph = evolution_graph(canonical, source)
+    catalog = []
+    for number in sorted(IDS):
+        names, row, species = korean[number], stats[number], canonical[number]
+        en = names["영어이름"].strip()
+        name = names["한국어이름"].strip()
+        generation = int(names["세대"])
+        if (not re.search("[가-힣]", name) or en.replace("’", "'") != row["english_name"]
+                or GENERATIONS[generation - 1] != row["gen"] or generation != int(species["generation_id"])):
+            raise ValueError(f"Inconsistent identity at {number}: {name}, {en}")
+        types = [t for t in [row["primary_type"], row["secondary_type"]] if t]
+        if not types or not set(types) <= TYPES:
+            raise ValueError(f"Unknown types at {number}: {types}")
+        sublegendary = row["is_sublegendary"] == "1"
+        mythical = "1" in (row["is_mythical"], species["is_mythical"])
+        legendary = row["is_legendary"] == "1" or (species["is_legendary"] == "1" and not sublegendary)
+        catalog.append({
+            "id": number, "name": name, "en": en, "generation": generation,
+            "types": types, **capture(row), "sublegendary": sublegendary,
+            "legendary": legendary, "mythical": mythical, "special": sublegendary or legendary or mythical,
+            "baseStage": not species["evolves_from_species_id"], "evolvesTo": graph[number],
+        })
+    return catalog
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
+    parser.add_argument("--output", type=Path, default=ROOT)
+    parser.add_argument("--original-images", action="store_true", help="copy original PNGs without Pillow")
+    args = parser.parse_args()
+    catalog = build(args.downloads)
+    image_dir = args.downloads / "archive" / "small_images"
+    if (image_dir / "small_images").is_dir():
+        image_dir = image_dir / "small_images"
+    images = {int(p.stem): p for p in image_dir.glob("*.png") if p.stem.isdecimal()}
+    if set(images) != IDS:
+        raise ValueError("Incomplete sprite set")
+    if not args.original_images:
+        from PIL import Image
+    target = args.output / "sprites" / "dex"
+    target.mkdir(parents=True, exist_ok=True)
+    for number, path in sorted(images.items()):
+        output = target / f"{number}.png"
+        if args.original_images:
+            shutil.copyfile(path, output)
+        else:
+            with Image.open(path) as source:
+                rgba = source.convert("RGBA")
+                rgba.thumbnail((160, 160), Image.Resampling.LANCZOS)
+                rgba.quantize(colors=128, method=Image.Quantize.FASTOCTREE).save(output, optimize=True)
+    data = args.output / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in catalog]
+    (data / "pokedex.json").write_bytes(("[\n" + ",\n".join(lines) + "\n]\n").encode())
+    print(f"{len(catalog)} species, {sum(len(s['evolvesTo']) for s in catalog)} evolution edges, "
+          f"{sum(s['special'] for s in catalog)} special, "
+          f"{sum(p.stat().st_size for p in target.glob('*.png')):,} bytes of PNGs")
+
+
+if __name__ == "__main__":
+    main()

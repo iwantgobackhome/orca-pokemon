@@ -1,0 +1,100 @@
+import { isDeepStrictEqual } from 'node:util'
+import { randomUUID } from 'node:crypto'
+import { createGame, transition, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
+import type { createSave } from '../save/index.ts'
+import type { WeatherCity } from '../engine/types.ts'
+
+type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
+type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
+
+/** All reducer calls and publication pass through this queue, including cloud restores. */
+export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean) => void,
+    clock: () => number = Date.now, rng: () => number = Math.random) {
+  let game: GameState | null = null
+  let evolution: Evolution | null = null
+  let tail: Promise<void> = Promise.resolve()
+  function serial<T>(job: () => Promise<T>) {
+    const result = tail.then(job)
+    tail = result.then(() => {}, () => {})
+    return result
+  }
+  function use(state: GameState, event?: GameEvent) {
+    if (!validateGame(state)) throw new Error('저장된 게임의 형식을 확인해 주세요.')
+    const previous = game ?? undefined
+    // A restored save can contain the same uid and a real evolution message.
+    // Only a committed reducer event in this session can start a presentation.
+    const changes: Evolution['changes'] = []
+    if (event && previous) {
+      for (const member of Object.values(previous.box)) {
+        const to = state.box[member.uid]?.speciesId
+        if (to && to !== member.speciesId) changes.push({ uid: member.uid, from: member.speciesId, to })
+      }
+    }
+    if (!event) evolution = null
+    else if (changes.length) evolution = { id: randomUUID(), changes }
+    game = state
+    changed(state, event, previous, changes.length > 0)
+    return state
+  }
+  async function current() {
+    if (game) return game
+    const saved = await save.load()
+    if (saved !== null) return use(saved)
+    const initial = createGame(clock())
+    await save.seed(initial)
+    return use(initial)
+  }
+  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity) {
+    let previous = await current()
+    // A fresh PC must remain eligible for automatic restore until a starter is chosen.
+    if (fromHost && !previous.buddy) return previous
+    const now = clock()
+    let lastWriteError: unknown
+    for (let attempt = 0; ; attempt++) {
+      // A request can outlive a city change or a concurrent cloud restore.
+      if (expectedCity) {
+        const settings = previous.settings?.weather
+        if (settings?.mode !== 'real' || settings.city?.lat !== expectedCity.lat || settings.city?.lon !== expectedCity.lon) return previous
+      }
+      const next = transition(previous, event, catalog, now, rng)
+      if (previous === next || isDeepStrictEqual(previous, next)) return previous
+      // Feedback for a rejected/repeated player action belongs to this response.
+      // In particular, it must not turn a fresh PC into a nonempty cloud save.
+      if (!fromHost && event.type !== 'tick' && isDeepStrictEqual(previous, { ...next, lastResult: previous.lastResult })) return next
+      // A lost response to the retry can still resolve to a stale purchase
+      // above. A further write would exceed the single rebase attempt.
+      if (attempt >= 2) throw lastWriteError
+      try {
+        await save.write(next, previous)
+      } catch (error) {
+        // A remote restore may have committed just before this write. Read only the
+        // verified durable state; retry the event once against that newer basis.
+        let latest: GameState | null
+        try { latest = await save.load() } catch { throw error }
+        if (!latest || isDeepStrictEqual(latest, previous)) throw error
+        use(latest)
+        // A competing purchase or candy spend can produce the identical save.
+        // Recheck the original intent against the durable balance or purchase sequence.
+        if (event.type !== 'candy' && event.type !== 'buy' && isDeepStrictEqual(latest, next)) return latest
+        if ((attempt && event.type !== 'buy') || (fromHost && !latest.buddy)) throw error
+        lastWriteError = error
+        previous = latest
+        continue
+      }
+      return use(next, event)
+    }
+  }
+  return {
+    get evolution() { return evolution },
+    action: (event: GameEvent, fromHost = false) => serial(() => apply(event, fromHost)),
+    weather: (event: Extract<GameEvent, {type:'weather'}>, city: WeatherCity) => serial(() => apply(event, false, city)),
+    get: () => serial(() => apply({type: 'tick'}, false)),
+    // The restore result can already be older than a local action by this point.
+    reload: () => serial(async () => {
+      const latest = await save.load()
+      if (!latest) throw new Error('복원된 게임을 읽을 수 없습니다.')
+      if (!isDeepStrictEqual(game, latest)) use(latest)
+    }),
+    settled: () => tail,
+  }
+}
