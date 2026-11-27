@@ -4,9 +4,12 @@ import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
 import { createSave, type SyncStatus } from './save/index.ts'
 import { SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
-import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery } from './host/requests.ts'
+import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
+  weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
+import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
+import { searchCities, weatherPoller } from './host/weather.ts'
 
 let stop: (() => Promise<void>) | undefined
 const CLOUD_INTERVAL = 3 * 60_000
@@ -26,6 +29,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   let syncAgain = false
   let pollingTokens = false
   let barText = ''
+  const pollWeather = await weatherPoller(fetch, orca.storage)
 
   function notify() {
     if (closed || pulse) return
@@ -67,7 +71,11 @@ export default async function activate(orca: OrcaWorkerApi) {
   function scheduleBoundary(game: GameState) {
     clearTimeout(expiry)
     const now = Date.now()
-    const boundary = Math.min(...[game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil].filter(t => t > now))
+    const local = new Date(now)
+    const nextHour = now + HOUR_MS - ((local.getMinutes() * 60 + local.getSeconds()) * 1000 + local.getMilliseconds())
+    const readingExpiry = game.settings?.weather?.mode === 'real' && game.realWeather ? game.realWeather.at + REAL_WEATHER_MAX_AGE + 1 : 0
+    const boundary = Math.min(...[game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil,
+      game.bigTaskBoostUntil ?? 0, readingExpiry, nextHour].filter(t => t > now))
     if (closed || !Number.isFinite(boundary)) return
     expiry = setTimeout(() => background(session.get().then(state => {
       scheduleBoundary(state)
@@ -75,7 +83,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     })), Math.min(boundary - now, 2147483647)).unref()
   }
 
-  function published(game: GameState, event?: GameEvent, _previous?: GameState, evolved = false) {
+  function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false) {
     if (closed) return
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
@@ -95,12 +103,20 @@ export default async function activate(orca: OrcaWorkerApi) {
       if (syncState.status === 'synced') {
         syncState = { ...syncState, status: 'pending', message: '이 PC에 저장했습니다. 다음 Google 백업을 기다립니다.' }
       }
-      const priority = evolved || event.type === 'starter' || (event.type === 'throw' && game.lastResult?.kind === 'caught')
+      // A successful throw can also complete research and use the research toast.
+      const caught = event.type === 'throw' && previous && game.nextId > previous.nextId
+      const priority = evolved || event.type === 'starter' || caught
       scheduleBackup(priority ? 2500 : CLOUD_INTERVAL)
     }
     notify()
   }
   const session = gameSession(save, catalog, published)
+
+  async function refreshWeather(game: GameState) {
+    const city = game.settings?.weather?.city
+    const event = await pollWeather(game, Date.now())
+    if (!closed && event && city) await session.weather(event, city)
+  }
 
   function syncNow(): Promise<SyncStatus> {
     if (syncJob) return syncJob
@@ -129,12 +145,14 @@ export default async function activate(orca: OrcaWorkerApi) {
     else if (state.status === 'pending') scheduleBackup(0)
   }
 
-  async function pollTokens() {
-    if (closed || pollingTokens) return
+  async function pollHostUpdates() {
+    if (closed) return
+    const state = await session.get()
+    if (closed) return
+    background(refreshWeather(state))
+    if (!state.buddy || pollingTokens) return
     pollingTokens = true
     try {
-      const state = await session.get()
-      if (!state.buddy || closed) return
       const result = await orca.host.call('agent.listSessions', {limit: 200})
       if (!closed) await session.action(tokensEvent(result.sessions), true)
     } finally { pollingTokens = false }
@@ -164,10 +182,16 @@ export default async function activate(orca: OrcaWorkerApi) {
   handle('game.action', async input => {
     const event = playerAction(input)
     const state = await session.action(event)
-    if (event.type === 'starter' && state.buddy) background(pollTokens())
+    if (event.type === 'starter' && state.buddy) background(pollHostUpdates())
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution }
   })
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
+  handle('weather.search', input => searchCities(weatherSearchQuery(input)))
+  handle('weather.set', async input => {
+    const state = await session.action({ type: 'weather.set', ...weatherSetParams(input) })
+    await refreshWeather(state)
+    return { ...snapshot(await session.get(), catalog, syncState), evolution: session.evolution }
+  })
   handle('dex.sprite', async input => {
     const { id, shiny } = dexSpriteQuery(input)
     return sprite(id, shiny, shiny ? await session.get() : undefined)
@@ -213,7 +237,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.events.on('agent.status.changed', event => {
     if (!closed) return observe(completions.observe(event, hasBuddy))
   })
-  const timer = setInterval(() => background(pollTokens()), 60000).unref()
+  const timer = setInterval(() => background(pollHostUpdates()), 60000).unref()
   stop = async () => {
     closed = true
     completions.dispose()
@@ -226,7 +250,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   try {
     await session.get()
     if (syncState.status !== 'local') scheduleBackup(0)
-    background(pollTokens())
+    background(pollHostUpdates())
   } catch { await updateStatus() }
 }
 

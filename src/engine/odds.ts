@@ -1,4 +1,5 @@
 import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
+import { encounterEnvironment, environmentMultiplier } from './environment.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
 export const SHINY_ODDS = 1 / 512
@@ -60,30 +61,33 @@ export function pickForm(species: Species, rng: () => number) {
   return undefined
 }
 
-function typeWeights(state: GameState, now: number) {
+function typeWeights(state: GameState) {
   const weights = new Map<string, number>()
   for (const group of state.recentTools) {
     for (const type of TOOL_TYPES[group as keyof typeof TOOL_TYPES]) {
       weights.set(type, (weights.get(type) ?? 1) + 1)
     }
   }
-  if (state.bugBoostUntil > now) weights.set('bug', 3 * (weights.get('bug') ?? 1))
   return weights
 }
 
-function speciesWeight(species: Species, weights: Map<string, number>): number {
-  return species.types.reduce((sum, type) => sum + (weights.get(type) ?? 1), 0) / species.types.length
+function speciesWeight(species: Species, weights: Map<string, number>, bugBoost = false): number {
+  return species.types.reduce((sum, type) => sum + (weights.get(type) ?? 1) * (bugBoost && type === 'bug' ? 3 : 1), 0) / species.types.length
 }
 
 // Unconditional per tool call. A call uses the PRECEDING 20 names and only then
 // records its own group. This makes the displayed odds exact for any next name.
 export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number): Record<number, number> {
   const table: Record<number, number> = {}
-  const weights = typeWeights(state, now)
+  const weights = typeWeights(state)
+  const env = encounterEnvironment(state, now)
+  const bigTask = (state.bigTaskBoostUntil ?? 0) > now
   let ordinary = 0
   let special = 0
   for (const species of catalog) {
-    const weight = speciesWeight(species, weights)
+    const base = speciesWeight(species, weights)
+    const adjusted = state.bugBoostUntil > now ? speciesWeight(species, weights, true) : base
+    const weight = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask))
     table[species.id] = weight
     if (species.special) special += weight
     else ordinary += weight
@@ -125,9 +129,9 @@ export function drawSpecies(catalog: Species[], weights: Record<number, number>,
 
 export function eggSpecies(state: GameState, catalog: Species[], now: number, rng: () => number) {
   const pool = catalog.filter(species => !species.special && species.baseStage !== false)
-  const weights = typeWeights(state, now)
+  const weights = typeWeights(state)
   const table = Object.fromEntries(pool.map(species => [
-    species.id, speciesWeight(species, weights) * (species.captureRate <= 45 ? 2 : 1),
+    species.id, speciesWeight(species, weights, state.bugBoostUntil > now) * (species.captureRate <= 45 ? 2 : 1),
   ]))
   return drawSpecies(pool, table, rng)
 }

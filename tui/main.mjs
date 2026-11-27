@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { captureChance } from '../src/engine/index.ts'
+import { TIME_NAMES, WEATHER_NAMES } from '../src/engine/environment.ts'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -109,6 +110,23 @@ async function shop(game) {
   }
 }
 
+function rewardText(reward) {
+  if (reward.coins) return money(reward.coins)
+  return balls.filter(([ball]) => reward.balls?.[ball])
+    .map(([ball, name]) => name + ' ' + reward.balls[ball] + '개').join(' + ')
+}
+
+async function research(board) {
+  if (!board.tasks.length) { console.log('첫 포켓몬을 고르면 오늘의 리서치가 열려요.'); return }
+  board.tasks.forEach((task, i) => console.log((i + 1) + ' ' + task.title + ' · ' + task.progress + '/' + task.target +
+    ' · ' + rewardText(task.reward) + (task.claimed ? ' · 수령 완료' : task.done ? ' · 받기 가능' : '')))
+  console.log('4 보너스 · ' + rewardText(board.bonus.reward) +
+    (board.bonus.claimed ? ' · 수령 완료' : board.bonus.available ? ' · 받기 가능' : ' · 리서치 보상 3개 수령 후'))
+  const choice = await ask('보상을 받을 번호 / 엔터 돌아가기')
+  const id = choice === '4' ? 'bonus' : board.tasks.find((_, i) => String(i + 1) === choice)?.id
+  if (id) await act({type: 'research.claim', id})
+}
+
 async function dex() {
   const query = await ask('도감 번호 또는 발견한 포켓몬 이름 (엔터는 전체)')
   for (let offset = 0; ; offset += 10) {
@@ -170,8 +188,13 @@ try {
     lastActionMessage = undefined
     console.log('\n' + (game.buddySpecies?.name ?? '첫 포켓몬 선택 전') + shinyMark(game.state.box[game.state.buddy]?.shiny) +
       ' · 포켓머니 ' + money(game.shop.balance) + ' · ' + inventoryText(game.state.items))
+    const env = game.state.environment
+    console.log((env.weatherSource === 'real' ? '실제 날씨' : '게임 날씨') + ' · ' + WEATHER_NAMES[env.weather] + ' · ' + TIME_NAMES[env.timeOfDay])
     if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + shinyMark(game.state.encounter.shiny) + ' 발견!')
-    const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 6 상점 / 0 종료')
+    const board = game.state.research
+    if (board?.tasks.length) console.log('오늘의 리서치 · ' + board.tasks.filter(t => t.done).length + '/' + board.tasks.length +
+      ' 완료' + (board.bonus.available ? ' · 보너스 받기 가능' : ''))
+    const choice = await ask('1 첫 포켓몬 / 2 포획 / 3 도감 / 4 파티 / 5 새로고침 / 6 상점 / 7 리서치 / 0 종료')
     if (choice === '0') break
     if (choice === '1' && !game.state.starterId) {
       const speciesId = Number(await ask('1 이상해씨 / 4 파이리 / 7 꼬부기'))
@@ -180,6 +203,7 @@ try {
     else if (choice === '3') await dex()
     else if (choice === '4') await party(game)
     else if (choice === '6') await shop(game)
+    else if (choice === '7' && board) await research(board)
   }
 } catch (error) {
   if (error?.code !== 'ERR_USE_AFTER_CLOSE') {

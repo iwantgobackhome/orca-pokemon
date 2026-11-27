@@ -1,7 +1,9 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
+import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState } from './types.ts'
+import { validResearchDefinition } from './research.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
@@ -47,9 +49,10 @@ function validMember(value: unknown, uid: string) {
 function validResult(value: unknown) {
   if (value === null) return true
   if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value)) return false
-  if (['caught', 'fled', 'missed'].includes(value.kind)) {
+  const researchThrow = value.kind === 'research' && ['ball', 'chance', 'timing'].some(k => Object.hasOwn(value, k))
+  if (researchThrow || ['caught', 'fled', 'missed'].includes(value.kind)) {
     if (value.ball === 'masterBall') {
-      return value.kind === 'caught' && value.chance === 1 && validThrowTiming(value.timing)
+      return (value.kind === 'caught' || researchThrow) && value.chance === 1 && validThrowTiming(value.timing)
     }
     return typeof value.chance === 'number' && value.chance >= 0 && value.chance <= 0.95 &&
       validThrowTiming(value.timing) && isBall(value.ball)
@@ -57,11 +60,29 @@ function validResult(value: unknown) {
   return true
 }
 
+function validDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+
 function validWallet(value: unknown) {
-  if (!record(value) || !integer(value.balance) || !integer(value.purchaseSeq) || !integer(value.dayTokens, 0, MAX_DAY_TOKENS) ||
-      typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return false
-  const day = new Date(value.date + 'T00:00:00Z')
-  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value.date
+  return record(value) && integer(value.balance) && integer(value.purchaseSeq) &&
+    integer(value.dayTokens, 0, MAX_DAY_TOKENS) && validDate(value.date)
+}
+
+function validResearch(value: unknown) {
+  if (!record(value) || !validDate(value.date) || typeof value.bonusClaimed !== 'boolean' ||
+      !Array.isArray(value.tasks) || value.tasks.length !== 3) return false
+  const kinds = new Set<string>()
+  for (const task of value.tasks) {
+    if (!record(task) || typeof task.kind !== 'string' || kinds.has(task.kind) || task.id !== value.date + '/' + task.kind ||
+        !record(task.params) || !validResearchDefinition(task.kind, task.params, task.target) ||
+        !integer(task.target, 1) || !integer(task.progress, 0, task.target) || typeof task.claimed !== 'boolean' ||
+        (task.claimed && task.progress !== task.target) || (value.bonusClaimed && !task.claimed)) return false
+    kinds.add(task.kind)
+  }
+  return true
 }
 
 function validBaseline(value: unknown, hasWallet: boolean) {
@@ -81,6 +102,14 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value.items, 'quickBall') && !integer(value.items.quickBall)) ||
       (Object.hasOwn(value.items, 'masterBall') && !integer(value.items.masterBall)) ||
       (Object.hasOwn(value, 'wallet') && !validWallet(value.wallet)) ||
+      (Object.hasOwn(value, 'research') && !validResearch(value.research)) ||
+      (Object.hasOwn(value, 'settings') && (!record(value.settings) || Object.keys(value.settings).some(k => k !== 'weather') ||
+        (Object.hasOwn(value.settings, 'weather') && !validWeatherSettings(value.settings.weather)))) ||
+      (Object.hasOwn(value, 'realWeather') && (!record(value.realWeather) || Object.keys(value.realWeather).some(k => k !== 'kind' && k !== 'at') ||
+        !isWeather(value.realWeather.kind) || !integer(value.realWeather.at))) ||
+      (Object.hasOwn(value, 'bigTaskBoostUntil') && !integer(value.bigTaskBoostUntil)) ||
+      (Object.hasOwn(value, 'successStreak') && !integer(value.successStreak)) ||
+      (Object.hasOwn(value, 'toolsSinceCompletion') && !integer(value.toolsSinceCompletion, 0, value.counters.tools)) ||
       (Object.hasOwn(value, 'gauge') && (!record(value.gauge) || !integer(value.gauge.tokens, 0, TOKENS_PER_ROLL - 1) ||
         !integer(value.gauge.toolMark, 0, Number(value.counters?.tools ?? -1)) || !integer(value.gauge.rolls))) ||
       !record(value.tokenBaseline) || !Object.entries(value.tokenBaseline).every(([key, baseline]) =>
@@ -111,6 +140,8 @@ export function validateGame(value: unknown): value is GameState {
       new Set(eggs.map(egg => egg.id)).size !== eggs.length) return false
   if (encounter !== null && (!record(encounter) || !issuedId(encounter.id, 'wild-') || !speciesId(encounter.speciesId) ||
       !validShiny(encounter) ||
+      (Object.hasOwn(encounter, 'weather') && !isWeather(encounter.weather)) ||
+      (Object.hasOwn(encounter, 'timeOfDay') && !isTimeOfDay(encounter.timeOfDay)) ||
       (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||
       !dex[encounter.speciesId] || !integer(encounter.expiresAt) || !integer(encounter.captureRate, 0, 255) || !validForm(encounter) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30)))) return false

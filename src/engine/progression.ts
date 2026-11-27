@@ -1,7 +1,7 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
-import { ballInventory, creditTokens, localDay, MAX_DAY_TOKENS } from './shop.ts'
+import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
 
 export const EGG_TOKENS = 200_000
@@ -105,14 +105,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   }
   if (!totals.size) return 0
   const today = localDay(now)
-  if (state.buddy && !state.wallet) {
-    // A legacy EXP baseline can predate this upgrade by months. Each session's
-    // first wallet observation sets its own floor, even if absent from this poll.
-    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0 }
-    for (const [id, baseline] of Object.entries(state.tokenBaseline)) {
-      if (typeof baseline === 'number') state.tokenBaseline[id] = [baseline]
-    }
-  }
+  if (state.buddy) ensureWallet(state, today)
   let coinTokens = 0
   for (const [id, total] of totals) {
     const baseline = state.tokenBaseline[id]
