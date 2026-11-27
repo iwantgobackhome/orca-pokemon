@@ -6,6 +6,7 @@ import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
+import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
@@ -160,6 +161,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const buddySpecies = member(buddy)
   const environment = environmentView(state, now)
   const today = localDay(now)
+  const stats = state.dailyStats?.date === today ? state.dailyStats : null
+  const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
   const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
@@ -202,11 +205,14 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
+      today: { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, coins: wallet.earnedToday,
+        coinsCap: COIN_RULES.dailyCap, tokens: state.wallet?.date === today ? state.wallet.dayTokens : 0 },
+      journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
       research: researchSnapshot(state.research, today),
       weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
-    shop: { ...walletView(state, now), prices: SHOP_PRICES, rules: COIN_RULES },
+    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),

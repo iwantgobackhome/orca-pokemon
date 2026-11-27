@@ -1,4 +1,5 @@
 import type { GameState, Pokemon, Species } from './types.ts'
+import { recordJournal } from './journal.ts'
 
 type SpeciesIndex = {
   byId: Map<number, Species>
@@ -40,24 +41,25 @@ export function evolutionOptions(state: GameState, uid: string, catalog: Species
   return [...new Set(rules.filter(rule => byId.has(rule.to) && eligible(member, rule)).map(rule => rule.to))]
 }
 
-function changeSpecies(state: GameState, member: Pokemon, target: Species) {
+function changeSpecies(state: GameState, member: Pokemon, target: Species, now: number) {
   member.speciesId = target.id
   delete member.form
   state.dex[target.id] = 'caught'
   if (member.shiny) (state.shinyDex ??= {})[target.id] = 'caught'
+  recordJournal(state, now, 'evolved', member)
 }
 
-export function evolve(state: GameState, uid: string, to: number, catalog: Species[]) {
+export function evolve(state: GameState, uid: string, to: number, catalog: Species[], now: number) {
   const target = speciesIndex(catalog).byId.get(to)
   if (!target || !evolutionOptions(state, uid, catalog).includes(to)) {
     state.lastResult = { kind: 'invalid', message: '지금은 이 포켓몬으로 진화할 수 없어요.' }
     return
   }
-  changeSpecies(state, state.box[uid], target)
+  changeSpecies(state, state.box[uid], target, now)
   state.lastResult = { kind: 'evolved', message: '진화했어요! ' + target.name }
 }
 
-export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[]): string[] {
+export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[], now: number): string[] {
   const { byId } = speciesIndex(catalog)
   let species = byId.get(member.speciesId)
   const path: string[] = []
@@ -69,7 +71,7 @@ export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[]
     if (!target || visited.has(target.id) || rules.some(rule => rule.to !== target.id) ||
         !rules.some(rule => eligible(member, rule))) break
     if (!path.length) path.push(species.name)
-    changeSpecies(state, member, target)
+    changeSpecies(state, member, target, now)
     path.push(target.name)
     species = target
   }

@@ -29,6 +29,7 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
+  if (scene.startsWith('journal-')) return new Date(2026,10,27,10,scene==='journal-encounter' ? 21 : 31).getTime()
   if (scene==='weekly-shiny-catch') return new Date(2026,10,22,23,58).getTime()
   if (scene==='toast-weekly') return new Date(2026,10,23,0,1).getTime()
   if (scene.startsWith('report-') || scene.startsWith('tier-') || ['buddy-caught','buddy-failure','buddy-friendship',
@@ -60,6 +61,28 @@ function meet(state,id,now,tool='read',shiny=false) {
 }
 function catchWild(state,now) {
   return transition(state,{type:'throw',encounterId:state.encounter.id,ball:'ball',timing:1},catalog,now,()=>0)
+}
+
+function journalScene(scene,now) {
+  const minute=60_000, start=new Date(now).setHours(9,40,0,0)
+  let state=transition(createGame(start),{type:'starter',speciesId:1},catalog,start,()=>0)
+  if (scene==='journal-first-day') return state
+  const play=(event,at)=>{ state=transition(state,event,catalog,at,()=>.8) }
+  const tokens=total=>({type:'tokens',sessions:[{id:'field',total}]})
+  play(tokens(0),start)
+  play(tokens(123_000),start+minute)
+  for (const [i,id] of [25,133,7,35,58].entries()) {
+    const at=start+(5+7*i)*minute
+    state=catchWild(meet(state,id,at,'read',id===133),at+minute)
+  }
+  if (scene==='journal-empty-party') {
+    play({type:'party',uids:[state.buddy]},now)
+    return state
+  }
+  const metAt=new Date(now).setHours(10,21,0,0)
+  state=meet(state,54,metAt)
+  if (scene!=='journal-encounter') play({type:'tick'},now)
+  return state
 }
 
 // Play through local weeks with one gap. Encounters, catches, claims, active days,
@@ -126,7 +149,8 @@ async function fixture(scene,params=new URLSearchParams()) {
   const wallTime=Date.now(), now=sceneTime(scene,params,wallTime)
   const start=['toast-weekly','toast-research-auto'].includes(scene) ? now-86400000 : now
   let state = createGame(start)
-  if (!['starter','research-empty'].includes(scene)) {
+  if (scene.startsWith('journal-')) state=journalScene(scene,now)
+  else if (!['starter','research-empty'].includes(scene)) {
     const speciesId=scene==='wartortle' ? 7 : 1
     state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
@@ -281,6 +305,10 @@ function bridge(session,clockOffset) {
       url.searchParams.set('session',${JSON.stringify(session)});
       history.replaceState(null,'',url);
       window.orca={
+        storage:{
+          async get(key) { return JSON.parse(localStorage.getItem(${JSON.stringify(session)}+key)); },
+          async set(key,value) { localStorage.setItem(${JSON.stringify(session)}+key,JSON.stringify(value)); }
+        },
         plugin:{
           on(name,callback) {listeners.set(name,callback); return {dispose:()=>listeners.delete(name)}},
           async request(name,input) {
@@ -349,6 +377,10 @@ function bridge(session,clockOffset) {
 }
 
 async function run(model,name,input) {
+  if (name==='fixture.expire') {
+    if (model.scene!=='journal-encounter' || !model.state.encounter) throw new Error('No pending fixture expiry')
+    model.clockOffset=model.state.encounter.expiresAt-Date.now()
+  }
   // Each scripted duplicate encounter takes place after the real cooldown.
   if (model.scene==='candy' && name==='fixture.tool')
     model.clockOffset=Math.max(model.clockOffset,model.state.cooldownUntil-Date.now())
@@ -397,7 +429,7 @@ async function run(model,name,input) {
       state=await model.session.action(action)
       break
     }
-    case 'game.get': state=await model.session.get(); break
+    case 'fixture.expire': case 'game.get': state=await model.session.get(); break
     case 'weather.search': return searchCities(weatherSearchQuery(input),weatherFetch)
     case 'weather.set': {
       state=await model.session.action({type:'weather.set',...weatherSetParams(input)})

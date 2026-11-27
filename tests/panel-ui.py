@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image, ImageChops, ImageFilter
 
@@ -1291,6 +1292,81 @@ def check_field_guide(page, base):
     print("PASS: Four terrain palettes, compact timing controls, generation grid, trainer links, shiny art and fallbacks, and event overlays.")
 
 
+def check_explore_journal(page, base):
+    tabs = page.get_by_role("navigation")
+    for theme in ("light", "dark"):
+        page.set_viewport_size({"width": 390, "height": 760})
+        page.emulate_media(reduced_motion="no-preference")
+        page.goto(base+"?scene=journal-full")
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        walkers = page.locator("#walkers button")
+        expect(walkers).to_have_count(5)
+        expect(walkers.first).to_have_accessible_name("피카츄 상세 보기")
+        expect(walkers.nth(1)).to_have_accessible_name("이로치 이브이 상세 보기")
+        expect(walkers.nth(1).locator("i")).to_have_text("✦")
+        assert walkers.first.locator("img").evaluate("el=>getComputedStyle(el).animationName") == "party-step"
+        page.emulate_media(reduced_motion="reduce")
+        assert walkers.first.locator("img").evaluate("el=>getComputedStyle(el).animationName") == "none"
+        rows = page.locator("#journal-list li")
+        expect(rows).to_have_count(3)
+        expect(rows.first).to_contain_text("10분이 지나 고라파덕이 떠났어요")
+        expect(rows.first.locator("time")).to_have_text(re.compile(r"^\d{2}:\d{2}$"))
+        expect(page.locator("#today-numbers dd")).to_have_text(["5", "102 / 500P", "12.3만"])
+        expect(page.locator("#journal-announcement")).to_be_empty()
+        expect(page.locator("#buddy-art canvas")).to_be_visible()
+        # Offscreen or collapsed rows stay unread until they can actually be seen.
+        page.wait_for_function("""async () => (await orca.storage.get('pokemon.panel.journalSeen.v1'))?.length===3""")
+        for width in (320, 390, 420):
+            page.set_viewport_size({"width": width, "height": 760})
+            check_width(page)
+            assert page.locator("#journal-list .journal-text").first.evaluate("el=>el.scrollWidth===el.clientWidth")
+            if width == 390:
+                screenshot(page, "explore-journal-"+theme, full_page=True)
+        walkers.first.click()
+        expect(page.get_by_role("dialog")).to_have_accessible_name("피카츄")
+        page.keyboard.press("Escape")
+        expect(walkers.first).to_be_focused()
+        walkers.nth(1).press("Enter")
+        expect(page.get_by_role("dialog")).to_have_accessible_name("✦ 이브이")
+        page.keyboard.press("Escape")
+        more = page.locator("#journal-toggle button")
+        more.press("Enter")
+        expect(more).to_have_attribute("aria-expanded", "true")
+        expect(rows).to_have_count(10)
+        expect(page.locator("#journal-announcement")).to_be_empty()
+        more.press("Enter")
+        expect(rows).to_have_count(3)
+        page.reload()
+        expect(rows.first).to_contain_text("10분이 지나 고라파덕이 떠났어요")
+        expect(page.locator("#journal-list .unread")).to_have_count(0)
+    page.goto(base+"?scene=journal-first-day")
+    expect(page.locator("#journal-empty")).to_have_text("오늘 첫 기록을 기다려요")
+    expect(page.locator(".walking-party, #journal-toggle button")).to_have_count(0)
+    page.goto(base+"?scene=journal-empty-party")
+    expect(page.locator("#journal-list li")).to_have_count(3)
+    expect(page.locator(".walking-party")).to_have_count(0)
+    page.goto(base+"?scene=journal-encounter")
+    expect(page.locator(".catch-button")).to_be_visible()
+    expect(page.locator(".walking-party, .today-card, .research-link")).to_have_count(0)
+    # The preview host commits the real expiry while this panel document is gone.
+    session_url = page.url
+    session_id = parse_qs(urlparse(session_url).query)["session"][0]
+    page.goto("about:blank")
+    response = page.request.post(base.split("/panel/")[0]+"/fixture/"+session_id, data={"name":"fixture.expire"})
+    assert response.ok and response.json()["state"]["journal"][0]["kind"] == "expired"
+    page.goto(session_url)
+    expect(page.locator("#journal-list li").first).to_contain_text("10분이 지나 고라파덕이 떠났어요")
+    expect(page.locator("#journal-announcement")).to_be_empty()
+    page.goto(base+"?scene=journal-encounter")
+    expect(page.locator(".catch-button")).to_be_visible()
+    page.locator(".catch-button").click()
+    expect(page.locator("#journal-announcement")).to_have_text("고라파덕을 잡았어요")
+    tabs.get_by_role("button", name="파티", exact=True).click()
+    tabs.get_by_role("button", name="탐험", exact=True).click()
+    expect(page.locator("#journal-list li").first).to_contain_text("고라파덕을 잡았어요")
+    print("PASS: Explore journal survives closed-panel expiry and reload, reads visible entries, announces new catches, and opens walking party detail in both themes at 320-420px.")
+
+
 def check_sidebar_layout(page, base):
     tabs = page.get_by_role("navigation")
     for theme in ("light", "dark"):
@@ -1316,7 +1392,7 @@ def check_sidebar_layout(page, base):
             expect(field).to_have_attribute("data-period", period)
             expect(field.locator("#buddy-art canvas")).to_be_visible()
             expect(field.locator("#home-reaction p")).to_be_visible()
-            expect(page.locator("#field-notes > *")).to_have_count(2)
+            expect(page.locator("#field-notes > *")).to_have_count(3)
             expect(page.locator("#home .research-link")).to_contain_text("2/3")
             expect(page.locator("#home .next-encounter progress")).to_have_attribute("value", "42000")
             check_width(page)
@@ -1958,6 +2034,7 @@ if __name__ == "__main__":
                 page.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_explore_journal(field, url)
                 check_sidebar_layout(field, url)
                 check_field_guide(field, url)
                 check_weather_and_research(field, url)

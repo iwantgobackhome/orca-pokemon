@@ -399,7 +399,11 @@ function homeView() {
     replace('field-hearts',friendshipHearts(member));
     replace('field-bonus',fieldBoosts(state.environment));
   }
-  replace('field-notes',active ? '' : researchLink(state.research)+nextEncounter(state));
+  if (active) {
+    journalExpanded=false;
+    journalObserver.disconnect();
+    replace('field-notes','');
+  } else renderFieldNotes(state);
   showReaction(active ? 'party-reaction' : 'home-reaction',state.buddyView?.reaction);
   if (id!==null) {
     if (!buddyArtwork) buddyArtwork={id,shiny:!!member.shiny};
@@ -414,6 +418,100 @@ function nextEncounter(state) {
   if (Date.now()<state.cooldownUntil) progress='<span><b id="cooldown"></b> 남음</span>';
   else if (gauge?.tokens>0 && gauge.perRoll>0) progress='<progress aria-label="다음 조우 기회" value="'+gauge.tokens+'" max="'+gauge.perRoll+'"></progress>';
   return progress ? '<div class="next-encounter">다음 조우'+progress+'</div>' : '';
+}
+
+const journalStoreKey='pokemon.panel.journalSeen.v1';
+const seenJournal=new Set();
+let journalExpanded=false, journalLoaded=false, journalWrite=Promise.resolve();
+async function loadJournalReadState() {
+  try {
+    const stored=await window.orca.storage.get(journalStoreKey);
+    if (Array.isArray(stored)) for (const key of stored.slice(-20)) seenJournal.add(key);
+  } catch { /* The current view still tracks read entries if storage is unavailable. */ }
+  journalLoaded=true;
+  if (page==='home' && game?.state.buddy && !game.state.encounter) renderFieldNotes(game.state);
+}
+
+// Two eggs of the same species or two research tasks can finish in the same millisecond.
+function journalRows(entries) {
+  const counts=new Map();
+  return entries.slice().reverse().map(entry=>{
+    const id=[entry.at,entry.kind,entry.speciesId || 0,Number(!!entry.shiny)].join('.');
+    const count=(counts.get(id) || 0)+1;
+    counts.set(id,count);
+    return {...entry,key:id+'.'+count};
+  }).reverse();
+}
+
+const journalObserver=new IntersectionObserver(changes=>{
+  if (document.hidden || page!=='home' || $('detail').open || game?.state.encounter) return;
+  let changed=false;
+  for (const {target,isIntersecting,intersectionRatio} of changes) {
+    if (!isIntersecting || intersectionRatio<.5 || !target.isConnected) continue;
+    journalObserver.unobserve(target);
+    const key=target.dataset.journalKey;
+    if (seenJournal.has(key)) continue;
+    seenJournal.add(key);
+    changed=true;
+    target.classList.add('journal-read');
+  }
+  if (changed) {
+    const keys=[...seenJournal].slice(-20);
+    seenJournal.clear();
+    keys.forEach(key=>seenJournal.add(key));
+    journalWrite=journalWrite.then(()=>window.orca.storage.set(journalStoreKey,keys)).catch(()=>{});
+  }
+}, {threshold:.5});
+
+function observeJournal() {
+  journalObserver.disconnect();
+  if (!document.hidden && page==='home' && !$('detail').open)
+    document.querySelectorAll('#journal-list li.unread').forEach(row=>journalObserver.observe(row));
+}
+
+function walkingParty(state) {
+  return state.party.filter(uid=>uid!==state.buddy).map(uid=>{
+    const member=state.box[uid], name=sName(member.speciesId);
+    return '<button type="button" data-action="member"'+attr('uid',uid)+' aria-label="'+
+      escapeHtml((member.shiny ? '이로치 ' : '')+name+' 상세 보기')+'" title="'+escapeHtml(name)+'">'+
+      art(member.speciesId,'',member.shiny)+(member.shiny ? '<i aria-hidden="true">✦</i>' : '')+'</button>';
+  }).join('');
+}
+
+const tokenFormat=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
+const journalIcons={research:'✓','research.auto':'✓',weekly:'▤'};
+function journalItem(entry) {
+  const date=new Date(entry.at), time=String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
+  const icon=entry.speciesId ? art(entry.speciesId,'',entry.shiny) :
+    '<i class="journal-icon" aria-hidden="true">'+(journalIcons[entry.kind] ?? '·')+'</i>';
+  return '<li'+attr('journal-key',entry.key)+(journalLoaded && !seenJournal.has(entry.key) ? ' class="unread"' : '')+'>'+
+    '<time datetime="'+date.toISOString()+'" title="'+escapeHtml(date.toLocaleDateString('ko-KR'))+'">'+time+'</time>'+icon+
+    '<span class="journal-text" title="'+escapeHtml(entry.text)+'">'+escapeHtml(entry.text)+'</span></li>';
+}
+
+function renderFieldNotes(state) {
+  const walkers=walkingParty(state);
+  replace('field-notes',(walkers ? '<section class="walking-party" aria-label="걸어다니는 파티">'+
+    '<h3>걸어다니는 파티</h3><div id="walkers"></div></section>' : '')+
+    '<div id="field-research"></div><section class="today-card" aria-labelledby="today-title">'+
+    '<header><h3 id="today-title">오늘의 기록</h3><div id="field-next"></div></header>'+
+    '<dl id="today-numbers"></dl><p class="coin-note">토큰 적립 기준 · 리서치 보상 별도</p>'+
+    '<header class="journal-heading"><h4>최근 소식</h4><span id="journal-toggle"></span></header>'+
+    '<ol id="journal-list"></ol><p id="journal-empty" hidden>오늘 첫 기록을 기다려요</p></section>');
+  if (walkers) replace('walkers',walkers);
+  replace('field-research',researchLink(state.research));
+  replace('field-next',nextEncounter(state));
+  const today=state.today;
+  replace('today-numbers','<div><dt>오늘 포획</dt><dd title="'+num(today.catches)+'">'+tokenFormat.format(today.catches)+'</dd></div>'+
+    '<div><dt>오늘 번 포켓머니</dt><dd>'+num(today.coins)+'<small> / '+num(today.coinsCap)+'P</small></dd></div>'+
+    '<div><dt>오늘 토큰</dt><dd title="'+num(today.tokens)+'">'+tokenFormat.format(today.tokens)+'</dd></div>');
+  const entries=journalRows(state.journal);
+  if (entries.length<=3) journalExpanded=false;
+  replace('journal-toggle',entries.length<=3 ? '' : '<button type="button" class="text-button" data-action="journal-more" '+
+    'aria-controls="journal-list" aria-expanded="'+journalExpanded+'">'+(journalExpanded ? '접기' : '더 보기')+'</button>');
+  replace('journal-list',entries.slice(0,journalExpanded ? 10 : 3).map(journalItem).join(''));
+  $('journal-empty').hidden=entries.length>0;
+  observeJournal();
 }
 
 function researchLink(research) {
@@ -809,6 +907,7 @@ $('detail').addEventListener('close',() => {
     (candidate || document.querySelector('.tabs [aria-current]')).focus({preventScroll:true});
   }
   returnTo=null;
+  observeJournal();
   if (page==='home' && game?.state.encounter && !document.hidden) { stopRing(); animateRing(); }
 });
 function candyControls(uid,candy,member) {
@@ -1137,6 +1236,14 @@ function setSnapshot(result, fromAction = false) {
     result.state.bugBoostUntil,...(result.state.environment?.boosts ?? []).map(boost=>boost.until)].filter(time=>time>now);
   dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
   renderPage();
+  if (previous && page==='home' && !id && !document.hidden && !$('detail').open) {
+    const latest=journalRows(previous.state.journal)[0], rows=journalRows(result.state.journal);
+    const boundary=rows.findIndex(row=>row.key===latest?.key);
+    // A restored older save can reintroduce rows that had fallen out of the visible ten.
+    const incoming=boundary>=0 ? rows.slice(0,boundary) : rows.filter(row=>!latest || row.at>latest.at);
+    const added=incoming.filter(row=>!seenJournal.has(row.key));
+    if (added.length) $('journal-announcement').textContent=added.reverse().map(row=>row.text).join('. ');
+  }
   presentEvolution(previous,result);
   presentEvent(previous,result,fromAction);
   presentFieldEvents(previous?.state,result.state);
@@ -1431,6 +1538,7 @@ document.addEventListener('click',event => {
       document.querySelector('#party button[data-uid="'+CSS.escape(uid)+'"]')?.focus();
       memberDialog(uid); break;
     case 'member': memberDialog(uid); break;
+    case 'journal-more': journalExpanded=!journalExpanded; renderFieldNotes(state); break;
     case 'candy': void act({type:'candy',uid,expectedCount:Number(button.dataset.count)}); break;
     case 'add': if (state && !state.party.includes(uid) && state.party.length<6) void act({type:'party',uids:[...state.party,uid]}); break;
     case 'remove': if (state?.party.includes(uid) && state.party.length>1) void act({type:'party',uids:state.party.filter(key=>key!==uid)}); break;
@@ -1497,4 +1605,5 @@ document.addEventListener('visibilitychange',()=>{
 document.documentElement.lang='ko';
 window.orca?.plugin?.on('game.changed',queueRefresh);
 setInterval(updateClock,500);
+void loadJournalReadState();
 void refresh();

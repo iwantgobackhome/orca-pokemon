@@ -10,6 +10,7 @@ import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, tools
 import { isoWeek, trackWeekly } from './weekly.ts'
 import { recordWork } from './work-activity.ts'
 import { rememberBuddyReaction } from './reactions.ts'
+import { recordJournal } from './journal.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
 export { researchTitle } from './research.ts'
@@ -18,6 +19,7 @@ export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, START
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
 export { weeklyReport } from './weekly.ts'
+export { journalText } from './journal.ts'
 
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return
@@ -41,6 +43,7 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
       const streakReady = (state.successStreak ?? 0) >= SHINY_STREAK
       if (rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
+      recordJournal(state, now, 'encounter', state.encounter)
       if (streakReady) state.successStreak = 0
     }
   }
@@ -112,9 +115,11 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
       }
     }
     addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny)
+    recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
   } else if (rng() < 0.3) {
+    recordJournal(state, now, 'fled', wild)
     state.encounter = null
     state.lastResult = { kind: 'fled', message: '볼에서 빠져나와 도망갔어요.', ...roll }
   } else {
@@ -184,10 +189,11 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
   const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
   const resetPickups = previous.pickups && previous.pickups.date < today
+  const resetStats = previous.dailyStats && previous.dailyStats.date !== today
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek) {
+  if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -206,6 +212,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   }
   const state = structuredClone(previous)
   const priorNotice = state.workActivity?.notice
+  if (resetStats) state.dailyStats = { date: today, catches: 0, encounters: 0 }
   if (resetPickups) state.pickups = { date: today, count: 0 }
   // A weather update can itself be the day's first event. Use its effective source for today's tasks.
   if (event.type === 'weather.set') setWeather(state, event)
@@ -220,9 +227,11 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
   }
   if (expired) {
+    recordJournal(state, previous.encounter!.expiresAt, 'expired', previous.encounter!)
     state.encounter = null
     state.lastResult = { kind: 'expired', message: '10분이 지나 야생 포켓몬이 떠났어요.' }
   }
+  if (rollover?.kind === 'research.auto') recordJournal(state, now, 'research.auto')
   if (friendshipDue && state.buddy) {
     const periods = Math.floor((now - state.buddySince) / FRIENDSHIP_MS)
     state.box[state.buddy].friendship = Math.min(255, state.box[state.buddy].friendship + periods)
@@ -261,7 +270,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'buddy': setBuddy(state, event.uid, now); break
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
-    case 'evolve': evolve(state, event.uid, event.to, catalog); break
+    case 'evolve': evolve(state, event.uid, event.to, catalog, now); break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
@@ -274,20 +283,24 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     const before = previous.box[uid]
     const after = state.box[uid]
     if (after.level > before.level || after.exp > before.exp || after.friendship > before.friendship) {
-      const path = autoEvolve(state, after, catalog)
+      const path = autoEvolve(state, after, catalog, now)
       if (path.length) evolutions.push(path.join(' → ') + ' (' + uid + ')')
     }
   }
   const evolution = evolutions.length ? { kind: 'evolved', message: '진화했어요! ' + evolutions.join(', ') } : null
   const research = state.research?.date === today
-    ? trackResearch(previous, state, event, catalog, actionResult, !!evolution || actionResult?.kind === 'evolved') : null
+    ? trackResearch(previous, state, event, catalog, actionResult, !!evolution || actionResult?.kind === 'evolved', now) : null
   const archivedWeek = trackWeekly(previous, state, event, catalog, today, week, actionResult)
   const weekly = archivedWeek ? { kind: 'weekly', message: archivedWeek + ' 주간 리포트가 도착했어요.' } : null
   const success = state.buddy && state.counters.successes > previous.counters.successes
     ? { kind: 'success', message: '작업을 마쳤어요!' } : null
 
   // Set the headline once. Keep the roll and every same-transition message even when a milestone wins.
-  const milestones = [weekly, rollover, tierUp(previous, state, catalog), pickup].filter((r): r is GameResult => !!r)
+  const friendship = tierUp(previous, state, catalog)
+  if (friendship) recordJournal(state, now, 'friendship', state.box[previous.buddy!])
+  if (pickup) recordJournal(state, now, 'pickup', previous.box[previous.buddy!])
+  if (weekly) recordJournal(state, now, 'weekly')
+  const milestones = [weekly, rollover, friendship, pickup].filter((r): r is GameResult => !!r)
   const headline = milestones[0] ?? research ?? actionResult ?? evolution ?? success
   if (headline) {
     const details = [...milestones, actionResult, evolution, research].filter((r): r is GameResult => !!r)

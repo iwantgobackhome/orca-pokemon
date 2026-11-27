@@ -3,6 +3,8 @@ import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, WeeklyStats } from './types.ts'
+import { journalKinds } from './types.ts'
+import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
@@ -92,6 +94,17 @@ function validDate(value: unknown): value is string {
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value
 }
 
+function validJournal(value: unknown) {
+  if (!Array.isArray(value) || value.length > JOURNAL_LIMIT) return false
+  for (const entry of value) {
+    if (!record(entry) || !integer(entry.at, 0, 8_640_000_000_000_000) ||
+        !journalKinds.some(kind => kind === entry.kind) || !validShiny(entry) ||
+        (Object.hasOwn(entry, 'speciesId') && !speciesId(entry.speciesId)) ||
+        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny'].includes(k))) return false
+  }
+  return true
+}
+
 function validWeek(value: unknown): value is WeeklyStats {
   if (!record(value) || Object.keys(value).some(k => !weeklyFields.has(k))) return false
   const {week, catches, shinies, tools, topTypes, activeDays} = value
@@ -153,6 +166,10 @@ export function validateGame(value: unknown): value is GameState {
       !integer(value.buddySince) || !integer(value.cooldownUntil) || !integer(value.bugBoostUntil) ||
       !integer(value.tokenRemainder, 0, 999) || !record(value.daily) || typeof value.daily.date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(value.daily.date) || !integer(value.daily.rawExp) ||
+      (Object.hasOwn(value, 'journal') && !validJournal(value.journal)) ||
+      (Object.hasOwn(value, 'dailyStats') && (!record(value.dailyStats) || !validDate(value.dailyStats.date) ||
+        !integer(value.dailyStats.catches) || !integer(value.dailyStats.encounters) ||
+        Object.keys(value.dailyStats).some(k => !['date', 'catches', 'encounters'].includes(k)))) ||
       !record(value.counters) || !integer(value.counters.tools) || !integer(value.counters.successes) || !integer(value.counters.failures) ||
       !record(value.items) || !integer(value.items.ball) || !integer(value.items.greatBall) ||
       (Object.hasOwn(value.items, 'ultraBall') && !integer(value.items.ultraBall)) ||

@@ -1,6 +1,7 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { recordJournal } from './journal.ts'
 import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
 
@@ -150,6 +151,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     if (egg.tokens < EGG_TOKENS) continue
     const shiny = rng() < SHINY_ODDS
     addPokemon(state, egg.speciesId, 1, now, egg.form, shiny)
+    recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
     const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
     hatched.push(shiny ? '✦ ' + name : name)
   }

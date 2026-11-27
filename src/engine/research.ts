@@ -1,4 +1,5 @@
 import { evolutionOptions, speciesIndex } from './evolution.ts'
+import { recordJournal } from './journal.ts'
 import { encounterEnvironment, gameWeather, HOUR_MS, isTimeOfDay, isWeather, TIME_NAMES, timeOfDay, WEATHER_NAMES } from './environment.ts'
 import { encounterHasThrown } from './odds.ts'
 import { candyFor } from './progression.ts'
@@ -102,7 +103,7 @@ export function validResearchDefinition(kind: string, params: Record<string, unk
 
 // Read committed effects of this transition. A failed, stale or duplicate action never counts.
 export function trackResearch(previous: GameState, state: GameState, event: GameEvent, catalog: Species[],
-    result: GameResult | null, evolved: boolean): GameResult | null {
+    result: GameResult | null, evolved: boolean, now: number): GameResult | null {
   const wild = previous.encounter
   const caught = event.type === 'throw' && result?.kind === 'caught' && wild ? wild : null
   const met = !!state.encounter && state.encounter.id !== wild?.id
@@ -127,7 +128,10 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
     }
     if (!count) continue
     task.progress = Math.min(task.target, task.progress + Number(count))
-    if (task.progress === task.target) titles.push(researchTitle(task))
+    if (task.progress === task.target) {
+      titles.push(researchTitle(task))
+      recordJournal(state, now, 'research')
+    }
   }
   return titles.length ? { kind: 'research', message: '리서치 완료! ' + titles.join(' · ') } : null
 }

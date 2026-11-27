@@ -62,6 +62,9 @@ export type WeeklyStats = {
   topTypes: Record<string, number>
 }
 export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
+export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 'evolved',
+  'research', 'research.auto', 'friendship', 'pickup', 'weekly'] as const
+export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean }
 export type GameState = {
   version: 1
   starterId: number | null
@@ -97,6 +100,8 @@ export type GameState = {
   // rolls, which join tool calls toward the special-herd threshold.
   gauge?: { tokens: number; toolMark: number; rolls: number }
   daily: { date: string; rawExp: number }
+  dailyStats?: { date: string; catches: number; encounters: number }
+  journal?: JournalEntry[]
   rewardedDone: string[]
   visitedWorkspaces: string[]
   nextId: number
