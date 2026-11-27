@@ -29,11 +29,29 @@ function fixture(scene) {
     state.eggs[0].tokens=84500
     state.lastResult=null
   }
-  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild'].includes(scene)) {
+  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','toast-catch','toast-escape'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
+  if (scene==='shiny-encounter') {
+    state.encounter.shiny=true
+    state.shinyDex={774:'seen'}
+  }
+  if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer'].includes(scene)) {
+    state.box[state.buddy].shiny=true
+    addPokemon(state,4,12,now)
+    for (const id of [2,5,10,12,15,17,18,19]) state.dex[id]='seen'
+    state.shinyDex={1:'caught',5:'seen'}
+  }
+  if (['trainer','toast-buy'].includes(scene))
+    state.wallet={balance:190,purchaseSeq:0,date:state.daily.date,dayTokens:1_000_000}
+  if (['toast-hatch','toast-hatch-encounter'].includes(scene)) {
+    state.eggs[0].tokens=199_500
+    state.tokenBaseline={'shop-demo':200_000}
+    if (scene==='toast-hatch-encounter') state.gauge={tokens:99_000,rolls:0,toolMark:state.counters.tools}
+  }
+  if (scene==='toast-evolution') state.box[state.buddy].exp=nextLevelExp(15)-1
   if (scene==='wild') {
     state.box[state.buddy].exp=nextLevelExp(15)-1
     const eevee=Object.values(state.box).find(p=>p.speciesId===133)
@@ -85,7 +103,15 @@ function fixture(scene) {
   // so a rejected replay returns feedback without replacing durable progress.
   const save={
     load:async()=>model.state,
-    write:async next=>{model.state=next},
+    write:async next=>{
+      if (model.state.encounter?.shiny && next.lastResult?.kind==='caught' && !next.encounter) {
+        const caught=Object.values(next.box).find(member=>!model.state.box[member.uid])
+        caught.shiny=true
+        next.shinyDex[caught.speciesId]='caught'
+        next.lastResult.shiny=true
+      }
+      model.state=next
+    },
     seed:async next=>{model.state=next},
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
@@ -97,6 +123,9 @@ function bridge(session) {
     (() => {
       const listeners=new Map();
       const url=new URL(location.href);
+      const scene=url.searchParams.get('scene');
+      const hour=scene==='night' ? 23 : Number(url.searchParams.get('hour') ?? NaN);
+      if (Number.isInteger(hour) && hour>=0 && hour<24) Date.prototype.getHours=()=>hour;
       url.searchParams.set('session',${JSON.stringify(session)});
       history.replaceState(null,'',url);
       window.orca={
@@ -115,6 +144,21 @@ function bridge(session) {
           return {opened:true};
         }}
       };
+      document.addEventListener('DOMContentLoaded',()=>{
+        const target=({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
+        if (target) document.querySelector('button[data-nav="'+target+'"]').click();
+        if (!scene?.startsWith('toast-')) return;
+        const play=new MutationObserver(()=>{
+          const button=scene==='toast-buy' ? document.querySelector('.shop-buy:not(:disabled)') :
+            document.querySelector('.catch-button:not(:disabled)');
+          if (!button && !document.querySelector('.hero-title')) return;
+          play.disconnect();
+          if (scene.startsWith('toast-hatch')) void window.orca.plugin.request('fixture.tokens',{total:201000});
+          else if (scene==='toast-evolution') void window.orca.plugin.request('fixture.done');
+          else button?.click();
+        });
+        play.observe(document.body,{subtree:true,childList:true});
+      });
     })();
   </script>`
 }
@@ -142,16 +186,16 @@ async function run(model,name,input) {
       const weights=eligibleEncounterOdds(model.state,catalog,now)
       const sum=Object.values(weights).reduce((a,b)=>a+b,0)
       const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
-      model.rolls=[0,(before+weights[target]/2)/sum,0]
+      model.rolls=[0.01,(before+weights[target]/2)/sum,0.1]
       state=await model.session.action({type:'tool',name:'read'},true)
       break
     }
     case 'fixture.done':
-      if (!['wild','branch','wartortle','growth'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      if (!['wild','branch','wartortle','growth','toast-evolution'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
     case 'fixture.tokens':
-      if (model.scene!=='shop' || !Number.isSafeInteger(input?.total) || input.total<0) throw new Error('Invalid shop fixture usage')
+      if (!['shop','toast-hatch','toast-hatch-encounter'].includes(model.scene) || !Number.isSafeInteger(input?.total) || input.total<0) throw new Error('Invalid token fixture usage')
       state=await model.session.action({type:'tokens',sessions:[{id:'shop-demo',total:input.total}]},true)
       break
     case 'game.action': {
@@ -159,16 +203,31 @@ async function run(model,name,input) {
       if (action.type==='throw') {
         // The first miss leaves this encounter available for a successful retry.
         const miss=firstMissScenes.has(model.scene) && model.throws++===0
-        model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : model.scene==='flee' ? [0.99,0.01] : []
+        model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : ['flee','toast-escape'].includes(model.scene) ? [0.99,0.01] : []
       }
       state=await model.session.action(action)
       break
     }
     case 'game.get': state=await model.session.get(); break
-    case 'dex.page': return dexPage(model.state,catalog,now,pageQuery(input))
-    case 'dex.sprite': return sprite(input.speciesId)
-    case 'buddy.sprite': return buddySprite(await model.session.get(),spriteQuery(input))
-    case 'buddy.battle': return buddyBattle(await model.session.get(),spriteQuery(input))
+    case 'dex.page': {
+      const page=dexPage(model.state,catalog,now,pageQuery(input))
+      for (const row of page.rows) if (model.state.shinyDex) row.shiny=model.state.shinyDex[row.id] ?? null
+      return page
+    }
+    case 'dex.sprite': {
+      const id=input.id ?? input.speciesId
+      if (!input.shiny) return sprite(id)
+      if (!model.state.shinyDex?.[id] && !(model.state.encounter?.speciesId===id && model.state.encounter.shiny)) return {url:null}
+      return fixtureShinyAsset('sprites/dex-shiny',id,'png')
+    }
+    case 'buddy.sprite': case 'buddy.battle': {
+      const id=spriteQuery(input), state=await model.session.get()
+      if (id===state.box[state.buddy]?.speciesId && state.box[state.buddy].shiny) {
+        const asset=await fixtureShinyAsset(name==='buddy.sprite' ? 'pets/panel-idle-shiny' : 'sprites/battle-shiny',id,'webp')
+        return asset.url ? asset : {url:null,shinyFallback:true}
+      }
+      return name==='buddy.sprite' ? buddySprite(state,id) : buddyBattle(state,id)
+    }
     case 'sync.status': return model.sync
     case 'sync.connect':
       model.sync={status:'connecting',message:'Google에서 인증을 기다리고 있어요.',lastSyncedAt:null}
@@ -182,7 +241,25 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  return {...snapshot(state ?? model.state,catalog,model.sync,timing),evolution:model.session.evolution}
+  const source=state ?? model.state
+  const view={...snapshot(source,catalog,model.sync,timing),evolution:model.session.evolution}
+  if (source.shinyDex) {
+    const marks=Object.values(source.shinyDex)
+    view.shinyDex={seen:marks.length,caught:marks.filter(value=>value==='caught').length}
+    for (const member of Object.values(view.state.box)) if (source.box[member.uid].shiny) member.shiny=true
+    if (source.encounter?.shiny) view.state.encounter.shiny=true
+    if (source.lastResult?.shiny) view.state.lastResult.shiny=true
+  }
+  return view
+}
+async function fixtureShinyAsset(directory,id,extension) {
+  try {
+    const bytes=await readFile(new URL(directory+'/'+id+'.'+extension,root))
+    return {url:'data:image/'+extension+';base64,'+bytes.toString('base64')}
+  } catch (error) {
+    if (error.code==='ENOENT') return {url:null}
+    throw error
+  }
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()

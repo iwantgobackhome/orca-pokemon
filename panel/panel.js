@@ -15,7 +15,9 @@ const ballIcon = key => '<i aria-hidden="true" class="pokeball '+key+'"></i>';
 const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', error:'저장 확인' };
 const recordNames = { caught:'잡음', seen:'발견' };
 const starters = [1,4,7];
-const pageSize = 16;
+const pageSize = 20;
+// Inclusive National Pokédex boundaries. Progress uses only the local discovery record.
+const generationEnds = [151,251,386,493,649,721,809,905,1025];
 const boxSize = 10;
 const species = new Map();
 const pendingSpecies = new Map();
@@ -30,6 +32,7 @@ let freezeTiming = false;
 let pendingThrow = null, cancelCapture = null;
 let lastPointerThrow = -Infinity;
 let lastPointerBuy = null;
+let trainerSection = 'shop';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
@@ -46,8 +49,9 @@ const attr = (key, value) => ' data-' + key + '="' + escapeHtml(value) + '"';
 const btn = (label, action, attrs = '', css = '', off = false) =>
   '<button type="button" class="' + css + '"' + attr('action',action) + attrs + disabled(off) + '>' + escapeHtml(label) + '</button>';
 const nav = (label,target) => '<button class="text-button" type="button"' + attr('nav',target) + '>' + escapeHtml(label) + ' ›</button>';
-const art = (id, css = '') => '<img class="art ' + css + '" alt="" draggable="false" src="../sprites/dex/' +
-  Number(id) + '.png"' + attr('sprite', Number(id)) + '>';
+const shinyName = (name, shiny) => shiny ? '✦ '+name : name;
+const art = (id, css = '', shiny = false) => '<img class="art ' + css + (shiny ? ' shiny-fallback' : '') +
+  '" alt="" draggable="false" src="../sprites/dex/' + Number(id) + '.png"' + attr('sprite', Number(id)) + (shiny ? ' data-shiny' : '') + '>';
 const tagList = types => '<span class="tags">' + (types ?? []).map(t =>
   '<span class="type ' + escapeHtml(t) + '">' + escapeHtml(typeNames[t] ?? '기타') + '</span>').join('') + '</span>';
 const titleRow = (title, suffix = '') => '<div class="section-head"><h3>' + title + '</h3>' + suffix + '</div>';
@@ -80,6 +84,7 @@ function replace(id, html) {
   const focus = node.contains(document.activeElement) && controlSelector(document.activeElement);
   node.innerHTML = html;
   previousHtml.set(node,html);
+  for (const image of node.querySelectorAll('img[data-shiny]')) void showShinySprite(image);
   if (focus) node.querySelector(focus)?.focus({preventScroll:true});
 }
 
@@ -98,26 +103,45 @@ function loadSpecies(id) {
 }
 
 // Older opaque frames allow only data: images. Load individual visible failures over the same worker bridge.
-function spriteData(id) {
-  let job = spriteFallbacks.get(id);
+function spriteData(id, shiny = false) {
+  const key=shiny ? 'shiny-'+id : id;
+  let job = spriteFallbacks.get(key);
   if (!job) {
-    job = request('dex.sprite',{speciesId:id}).then(value => {
-      if (!value.url?.startsWith('data:image/png;base64,')) throw new Error();
+    const read=shiny ? request('dex.sprite',{id,shiny:true}) :
+      request('dex.sprite',{id}).catch(()=>request('dex.sprite',{speciesId:id}));
+    job = read.then(value => {
+      if (value.shinyFallback || !value.url?.startsWith('data:image/png;base64,')) {
+        if (shiny) return null;
+        throw new Error();
+      }
       return value.url;
     }).catch(error => {
-      if (spriteFallbacks.get(id)===job) spriteFallbacks.delete(id);
+      if (spriteFallbacks.get(key)===job) spriteFallbacks.delete(key);
       throw error;
     });
-    spriteFallbacks.set(id,job);
+    spriteFallbacks.set(key,job);
     if (spriteFallbacks.size > 64) spriteFallbacks.delete(spriteFallbacks.keys().next().value);
   }
   return job;
+}
+async function showShinySprite(image) {
+  try {
+    const url=await spriteData(Number(image.dataset.sprite),true);
+    if (!url || !image.isConnected) return;
+    const decoded=new Image();
+    decoded.src=url;
+    await decoded.decode();
+    if (image.isConnected) { image.src=url; image.classList.remove('shiny-fallback'); }
+  } catch { /* The normal image remains visible with the shiny palette. */ }
 }
 document.addEventListener('error', async event => {
   const image = event.target;
   if (!(image instanceof HTMLImageElement) || !image.dataset.sprite || image.dataset.retried) return;
   image.dataset.retried = 'true';
-  try { image.src = await spriteData(Number(image.dataset.sprite)); }
+  try {
+    const url=await spriteData(Number(image.dataset.sprite));
+    if (!image.hasAttribute('data-shiny') || image.classList.contains('shiny-fallback')) image.src=url;
+  }
   catch { image.alt = '그림 없음'; }
 },true);
 
@@ -141,10 +165,10 @@ function renderStatus() {
   $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
 }
 
-function buddyArt(id, thumbnail = false) {
+function buddyArt(id, thumbnail = false, shiny = false) {
   const slot=thumbnail ? 'buddy-idle-art' : 'buddy-art';
-  const label=sName(id)+(thumbnail ? '의 대기 모습' : '의 전투 모습');
-  return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id)+'</span>';
+  const label=shinyName(sName(id),shiny)+(thumbnail ? '의 대기 모습' : '의 전투 모습');
+  return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id,shiny ? 'shiny-fallback' : '')+'</span>';
 }
 
 function memberRow(uid, showIdle = false) {
@@ -152,8 +176,8 @@ function memberRow(uid, showIdle = false) {
   const member = state.box[uid];
   const ready=evolutionOptions[uid]?.length && species.has(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + '>' +
-    (showIdle ? '<span class="buddy-thumb">'+buddyArt(member.speciesId,true)+'</span>' : art(member.speciesId)) +
-    '<span class="member-info"><strong>' + escapeHtml(sName(member.speciesId)) + '</strong>' +
+    (showIdle ? '<span class="buddy-thumb">'+buddyArt(member.speciesId,true,member.shiny)+'</span>' : art(member.speciesId,'',member.shiny)) +
+    '<span class="member-info"><strong>' + escapeHtml(shinyName(sName(member.speciesId),member.shiny)) + '</strong>' +
     (uid===state.buddy ? badge('동행') : '') + '<span class="minor">레벨 ' + member.level + ' · 친밀도 ' + member.friendship +
     (ready ? hasEvolutionChoice(member.speciesId) ? ' · 진화 선택 가능' : ' · 성장 시 자동 진화' : '') + '</span></span><span class="arrow" aria-hidden="true">›</span></button>';
 }
@@ -186,28 +210,39 @@ function starterView() {
     nav('저장 및 계정','sync') + '</div>';
 }
 
+function dayPeriod() {
+  const hour=new Date().getHours();
+  if (hour>=5 && hour<8) return 'dawn';
+  if (hour>=8 && hour<17) return 'day';
+  if (hour>=17 && hour<20) return 'dusk';
+  return 'night';
+}
+const periodNames={dawn:'새벽',day:'낮',dusk:'해질녘',night:'밤'};
 function catchView() {
   const {state, encounterSpecies:wild, capture} = game;
+  const encounter=state.encounter;
+  const period=dayPeriod();
   const options = Object.keys(ballNames).map(key => {
     const stock = state.items[key] ?? 0;
     const baseChance = game.captureByTiming?.[key]?.[0] ?? capture?.[key];
-    const chanceLabel = key==='masterBall' ? '확정' : key==='quickBall' ? (state.encounter.hasThrown ? '재시도' : '첫 투구') : '기본';
+    const label=ballNames[key]+' · '+num(stock)+'개 · '+(key==='quickBall' ? encounter.hasThrown ? '재시도 ' : '첫 투구 ' : '')+'기본 '+percent(baseChance);
     return '<button class="ball-option" type="button"' + attr('action','ball')+attr('ball',key) +
-      ' aria-pressed="' + (ball===key) + '"' + disabled(!stock || pendingAction) +
-      '><span class="ball-name">' + ballIcon(key) + ballNames[key] +
-      '</span><span class="ball-meta"><span class="chances">'+chanceLabel+' ' + percent(baseChance) + '</span><small>' + num(stock) + '개</small></span></button>';
+      ' aria-pressed="' + (ball===key) + '" aria-label="'+label+'" title="'+label+'"'+disabled(!stock || pendingAction)+'>'+
+      ballIcon(key)+'<small class="stock-count">'+num(stock)+'</small><span class="chance-track" aria-hidden="true"><i style="width:'+((baseChance??0)*100)+'%"></i></span></button>';
   }).join('');
-  return hero(kicker('야생 포켓몬 발견')+'<span class="number">'+numberTag(wild.id)+'</span>',wild.name,
-    tagList(wild.types) + (state.encounter.form ? '<div class="minor">'+escapeHtml(state.encounter.form)+'</div>' : '')+
-    '<span class="timer" id="wild-countdown"></span>',
-    '<div class="ring-stage">' + art(wild.id) + '<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>','wild') +
-    '<div class="card stack catch-card"><div class="row-between"><h3>포획할 볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
-    '<p class="minor">'+(ball==='masterBall' ? '마스터볼은 타이밍과 투구 횟수에 관계없이 포획률이 100%예요.' :
-      '퀵볼은 첫 투구에서만 3배예요. 링이 작을 때 던지면 최대 1.50배예요. 실패하면 30% 확률로 도망가요.')+'</p>' +
-    '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="throw-ball-label throw-verb live-timing"' +
+  return '<div class="hero wild" data-period="'+period+'" data-weather=""><div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i></div>'+
+    '<div class="field-heading"><span class="field-label">야생 조우 <b>·</b> <span class="period-name">'+periodNames[period]+'</span></span><span class="timer" id="wild-countdown"></span></div>'+
+    '<div class="ring-stage">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
+    '<div class="field-caption"><div><span class="number">'+numberTag(wild.id)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
+    '</span><h2 class="hero-title">'+escapeHtml(shinyName(wild.name,encounter.shiny))+'</h2></div>'+tagList(wild.types)+'</div></div>'+
+    '<div class="card stack catch-card"><div class="row-between"><h3>볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
+    '<div class="selection"><strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
+    (ball ? '<span>포획률 <b id="live-chance"></b></span>' : '')+'</div>'+
+    '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="throw-ball-label live-chance"' +
     (pendingThrow ? ' aria-disabled="true"' : '') + disabled(!ball || (pendingAction && !pendingThrow)) + '>' +
-    (ball ? ballIcon(ball) : '')+'<strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
-    '<strong id="throw-verb">'+(ball ? (pendingThrow ? '던지는 중…' : '던지기') : '')+'</strong><span id="live-timing"></span></button></div>';
+    (ball ? ballIcon(ball) : '')+'<strong id="throw-verb">'+(pendingThrow ? '던지는 중…' : '던지기')+'</strong></button>'+
+    '<details id="ball-guide"><summary>ⓘ 볼과 타이밍</summary><p>막대는 타이밍 1배의 포획률이에요. 링이 작을수록 최대 1.5배까지 올라요. 실패하면 30% 확률로 도망가요.</p>'+
+    '<p>퀵볼은 첫 투구 3배, 재시도 1배예요. 마스터볼은 언제나 확정 포획이에요.</p><p>현재 타이밍 <b id="live-timing"></b></p></details></div>';
 }
 
 function currentBuddyId({state,buddySpecies}) {
@@ -216,8 +251,8 @@ function currentBuddyId({state,buddySpecies}) {
 }
 
 async function loadBuddyImage(id, method, css) {
-  const {url}=await request(method,{speciesId:id});
-  if (typeof url!=='string' || !url.startsWith('data:image/webp;base64,')) return null;
+  const {url,shinyFallback}=await request(method,{speciesId:id});
+  if (shinyFallback || typeof url!=='string' || !url.startsWith('data:image/webp;base64,')) return null;
   const image=new Image();
   image.className=css;
   image.alt='';
@@ -262,7 +297,9 @@ async function showBuddyBattle(buddy) {
   if (buddyMotion.matches) {
     try { frame=buddy.still??=battleFrame(image); }
     catch {
-      if (slot.firstElementChild===image) slot.innerHTML=art(buddy.id);
+      if (slot.firstElementChild===image) {
+        slot.innerHTML=art(buddy.id,buddy.shiny ? 'shiny-fallback' : '');
+      }
       return;
     }
   }
@@ -277,29 +314,28 @@ function homeView() {
   const id=currentBuddyId(game);
   if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
   const mainHero = active ? catchView() : hero(kicker('동행 포켓몬')+'<span class="number">'+numberTag(buddy.id)+'</span>',
-    buddy.name,tagList(buddy.types)+'<p class="subline" id="buddy-level"></p>',
-    buddyArt(id),'buddy-hero','<div id="buddy-progress"></div>');
+    shinyName(buddy.name,member.shiny),tagList(buddy.types)+'<p class="subline" id="buddy-level"></p>',
+    buddyArt(id,false,member.shiny),'buddy-hero','<div id="buddy-progress"></div>');
   const result = state.lastResult;
   const rolled = result && Object.hasOwn(ballNames,result.ball) && Number.isFinite(result.timing) && Number.isFinite(result.chance);
-  const outcome = result ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
+  const outcome = result && !(active && result.kind==='encounter') ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
     (rolled ? '<p class="minor capture-result">'+ballIcon(result.ball)+escapeHtml(ballNames[result.ball])+' · 타이밍 '+result.timing.toFixed(2)+'배 · 적용 확률 '+percent(result.chance)+'</p>' : '') + '</div>' : '';
-  const caught = Object.values(state.dex).filter(value => value==='caught').length;
-  const stats = [['잡은 종',caught],['도구 호출',state.counters.tools],['게이지 기회',state.gauge?.rolls??0],['작업 성공',state.counters.successes]];
   const wait = Date.now() < state.cooldownUntil;
-  const nextText = active ? '야생 포켓몬과 만나는 중이에요.' : wait ? '다음 조우까지 <strong id="cooldown"></strong> 남았어요.' :
+  const nextText = wait ? '다음 조우까지 <strong id="cooldown"></strong> 남았어요.' :
     '다음 도구 호출에서 4% 확률로 야생 포켓몬을 만나요.';
-  const side = '<div class="block">'+titleRow('탐험 기록',nav('전국도감','dex'))+'<dl class="stats">'+stats.map(([label,n]) =>
-    '<div class="metric"><dt>'+label+'</dt><dd>'+num(n)+'</dd></div>').join('')+'</dl></div>' +
-    '<div class="block">'+titleRow('다음 조우')+'<div class="card"><p>'+nextText+'</p><p class="subline">'+
-    (active || wait ? '현재 호출 0% · 조우 가능한 호출 4%' : '최근 도구 20회에 따라 등장 타입이 달라져요.') +
-    '</p></div></div><div class="block">'+titleRow('내 가방',nav('상점','shop'))+'<div class="card ball-stock">'+
+  const side = (active ? '' : '<div class="block">'+titleRow('다음 조우',nav('전국도감','dex'))+'<div class="card"><p>'+nextText+
+    '</p></div></div>')+'<div class="block">'+titleRow('내 가방',nav('상점','shop'))+'<div class="card ball-stock">'+
     Object.entries(ballNames).map(([key,label]) => '<span class="ball-name">'+ballIcon(key)+label+' <strong>'+num(state.items[key] ?? 0)+'</strong></span>').join('') +
     '<div class="bag-wallet">포켓머니 <strong>'+num(game.shop.balance)+'P</strong></div></div></div>';
   // The active battle animation stays mounted while counters, level and
   // friendship change, even if the worker publishes several updates per second.
   replace('home','<div class="home-layout"><div><div id="home-hero"></div><div id="home-party"></div></div>'+
     '<div class="home-side" id="home-side"></div></div>');
+  const guideOpen=$('ball-guide')?.open;
+  const guideFocused=document.activeElement===$('ball-guide')?.querySelector('summary');
   replace('home-hero',mainHero);
+  if (guideOpen && $('ball-guide')) $('ball-guide').open=true;
+  if (guideFocused) $('ball-guide')?.querySelector('summary').focus({preventScroll:true});
   if (!active) {
     $('buddy-level').textContent='레벨 '+member.level;
     replace('buddy-progress',memberMeters(member));
@@ -309,10 +345,23 @@ function homeView() {
     '</div></div>');
   replace('home-side',side);
   if (id!==null) {
-    if (buddyArtwork?.id!==id) buddyArtwork={id};
+    if (!buddyArtwork) buddyArtwork={id,shiny:!!member.shiny};
     if (active) void showBuddySheet(buddyArtwork);
     else void showBuddyBattle(buddyArtwork);
   }
+}
+
+function trainerView() {
+  const {state}=game, buddy=state.box[state.buddy], starter=state.starterId;
+  const starterName=({1:'이상해씨',4:'파이리',7:'꼬부기'})[starter] ?? '선택 전';
+  const caught=Object.values(state.dex).filter(value=>value==='caught').length;
+  const metrics=[['도감 포획',num(caught)+' / 1,025'],['✦ 이로치 포획',num(game.shinyDex?.caught ?? 0)+'종'],
+    ['도구 호출',num(state.counters.tools)],['작업 성공',num(state.counters.successes)],['게이지 기회',num(state.gauge?.rolls ?? 0)],['포켓머니',num(game.shop.balance)+'P']];
+  replace('trainer-card','<div class="trainer-pass"><div class="trainer-identity">'+
+    (buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+
+    escapeHtml(buddy ? shinyName(sName(buddy.speciesId),buddy.shiny) : '첫 만남을 기다려요')+'</h3><small>첫 파트너 · '+starterName+'</small></div></div>'+
+    '<dl>'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></div>');
+  if (trainerSection==='shop') shopView();
 }
 
 function shopView() {
@@ -358,20 +407,33 @@ function partyView() {
 }
 
 function dexName(row) { return recordNames[row.seen] ? row.name : '???'; }
+function dexShiny(row) { return !!(recordNames[row.seen] && recordNames[row.shiny]); }
 function dexArt(row) {
   // Only the transparent sprite is filtered. Its neutral tile stays visible, even
   // when an isolated frame replaces the source with a data URL from dex.sprite.
-  return '<span class="sprite-tile">'+art(row.id,recordNames[row.seen] ? '' : 'silhouette')+'</span>';
+  return '<span class="sprite-tile">'+art(row.id,recordNames[row.seen] ? '' : 'silhouette',dexShiny(row))+'</span>';
 }
 function dexStatus(row) {
   const status = recordNames[row.seen] ? row.seen : 'unknown';
   return '<span class="discovery '+status+'">'+(recordNames[row.seen] ?? '미발견')+'</span>';
 }
 function dexItem(row) {
-  return '<button type="button" class="dex-item"'+attr('action','dex-detail')+attr('id',row.id)+'>'+dexArt(row)+
-    '<span class="dex-info"><span class="number">'+numberTag(row.id)+'</span> <strong>'+escapeHtml(dexName(row))+'</strong><span class="minor">'+
-    dexStatus(row)+' · '+row.types.map(t => escapeHtml(typeNames[t])).join(' · ')+'</span></span><span class="odds">'+
-    percent(row.encounterChance)+'<small>다음 호출</small></span></button>';
+  return '<button type="button" class="dex-item"'+attr('action','dex-detail')+attr('id',row.id)+attr('record',row.seen || 'unknown')+'>'+
+    '<span class="tile-meta"><span class="number">'+numberTag(row.id)+'</span>'+
+    (dexShiny(row) ? '<span class="shiny-star" role="img" aria-label="이로치 '+recordNames[row.shiny]+'">✦</span>' : '')+'</span>'+dexArt(row)+
+    '<span class="dex-info"><strong>'+escapeHtml(dexName(row))+'</strong>'+dexStatus(row)+'</span></button>';
+}
+function generationProgress() {
+  const counts=Array(9).fill(0);
+  for (const [id,value] of Object.entries(game.state.dex)) {
+    if (value==='caught') counts[generationEnds.findIndex(end=>Number(id)<=end)]++;
+  }
+  replace('gen-progress',generationEnds.map((end,i)=>{
+    const total=end-(generationEnds[i-1] ?? 0);
+    const label=(i+1)+'세대 · '+counts[i]+' / '+total+'종 포획';
+    return '<button type="button" data-action="generation"'+attr('gen',i+1)+' aria-pressed="'+(Number($('gen-filter').value)===i+1)+
+      '" title="'+label+'" aria-label="'+label+'"><i style="--progress:'+counts[i]/total*100+'%">'+(i+1)+'</i></button>';
+  }).join(''));
 }
 async function loadDex() {
   const seq = ++dexSeq;
@@ -380,7 +442,7 @@ async function loadDex() {
     const result = await request('dex.page',input);
     if (seq!==dexSeq || page!=='dex') return;
     result.rows.forEach(remember);
-    replace('dex-rows','<div class="section-head"><h3>도감 목록</h3>'+countTag(num(result.total)+'종')+'</div>'+
+    replace('dex-rows','<div class="dex-legend"><span>검색 결과 '+num(result.total)+'종</span><span class="discovery caught">잡음</span><span class="discovery seen">발견</span></div>'+
       (result.rows.length ? '<div class="dex-list">'+result.rows.map(dexItem).join('')+'</div>'+pager('dex',dexOffset,result.total,pageSize) :
         '<p class="empty">조건에 맞는 포켓몬이 없어요. 이름이나 필터를 바꿔 보세요.</p>'));
   } catch {
@@ -401,7 +463,8 @@ function dexDetails(row) {
   return '<div class="portrait">'+dexArt(row)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(row.types)+
     '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+facts([
       ['등장 조건',lock],['다음 도구 호출',percent(row.encounterChance)],['조우 가능한 호출',percent(row.eligibleEncounterChance)],
-    ])+'<p class="minor">두 확률 모두 도구 한 번당 이 종을 만날 확률이에요. 현재의 최근 도구 분포를 기준으로 해요.</p>'+
+    ])+'<details class="explainer"><summary>ⓘ 등장 확률</summary><p>조우 가능한 호출마다 4% 확률로 만나요. 최근 도구 20회의 유형에 따라 종별 등장 비율이 달라져요.</p>'+
+    '<p>500번째 기회부터 조우의 1%가 특별 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>'+
     '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">타이밍 1.00배 기준'+(forms.length ? ' · 형태를 만나기 전에는 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
     facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList;
 }
@@ -411,7 +474,7 @@ async function freshDetail(id) {
     const {rows} = await request('dex.page',{query:String(id),limit:1});
     const row = rows.find(item => item.id===id);
     if (modal?.kind==='dex' && seq===detailSeq && row) {
-      remember(row); $('dialog-title').textContent=dexName(row); replace('dialog-content',dexDetails(row));
+      remember(row); $('dialog-title').textContent=shinyName(dexName(row),dexShiny(row)); replace('dialog-content',dexDetails(row));
     }
   } catch {
     if (modal?.kind==='dex' && seq===detailSeq) replace('dialog-content','<p>도감 정보를 불러오지 못했어요.</p>'+btn('다시 시도','dex-detail',attr('id',id)));
@@ -437,6 +500,7 @@ function showModal(title,html,info) {
   const path=id===null ? '' : 'pets/'+id+'.codex-pet/pet.json';
   if (manifestField.value!==path) manifestField.value=path;
   if (!$('detail').open) $('detail').showModal();
+  eventStack();
 }
 const manifestField=$('companion-manifest');
 manifestField.addEventListener('focus',()=>manifestField.select());
@@ -453,6 +517,7 @@ function closeModal() {
 $('detail').addEventListener('close',() => {
   if ($('detail').open) return;
   if ($('detail').contains(evolutionScene)) clearEvolutionScene();
+  eventStack();
   detailSeq++; modal=null;
   // Chromium already returns focus to a surviving opener. A deferred close event
   // must not pull focus back from a search field the user has since selected.
@@ -499,7 +564,7 @@ function memberDialog(uid) {
   const evolutions = toIds.length ? '<hr class="divider"><h3>진화할 포켓몬 선택</h3><div class="actions">'+
     toIds.map(id=>btn(sName(id)+' 진화 보기','evolve-preview',data+attr('id',id))).join('')+'</div>' :
     (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');
-  showModal(sName(member.speciesId),'<div class="portrait">'+art(member.speciesId)+'<div><span class="number">'+numberTag(member.speciesId)+
+  showModal(shinyName(sName(member.speciesId),member.shiny),'<div class="portrait">'+art(member.speciesId,'',member.shiny)+'<div><span class="number">'+numberTag(member.speciesId)+
     '</span>'+tagList(species.get(member.speciesId)?.types)+'<p class="minor">'+(buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함')+
     (member.form ? ' · '+escapeHtml(member.form) : '')+'</p><p class="minor">레벨 '+member.level+'</p></div></div>'+memberMeters(member)+
     candyControls(uid,candy)+'<div class="actions">'+actionButtons+'</div><p class="subline">'+hint+'</p>'+evolutions,{kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
@@ -508,7 +573,9 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  if (!['home','party','dex','shop','sync'].includes(next)) return;
+  const deepLink=next==='shop' || next==='sync';
+  if (deepLink) { trainerSection=next; next='trainer'; }
+  if (!['home','party','dex','trainer'].includes(next)) return;
   if (page!==next) cancelCapture?.();
   if (page!==next) clearEvolutionScene();
   page=next;
@@ -517,23 +584,32 @@ function navigate(next) {
     if (tab.dataset.nav===next) tab.setAttribute('aria-current','page');
     else tab.removeAttribute('aria-current');
   }
+  for (const section of ['shop','sync']) {
+    $(section).hidden=section!==trainerSection;
+    document.querySelector('.trainer-links [data-nav="'+section+'"]').setAttribute('aria-pressed',String(section===trainerSection));
+  }
   window.scrollTo(0,0);
   renderPage();
-  if (page==='sync') refreshSync();
+  if (deepLink) {
+    const target=document.querySelector('.trainer-links [data-nav="'+trainerSection+'"]');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+  }
+  if (page==='trainer' && trainerSection==='sync') void refreshSync();
 }
 function renderPage() {
   renderStatus();
   const encountered = game?.encounterSpecies;
   $('wild-link').hidden = page==='home' || !encountered;
-  if (encountered) $('wild-link').textContent = '야생 '+encountered.name+' 발견 · 포획하러 가기 ›';
-  if (page==='sync') { stopRing(); return; }
+  if (encountered) $('wild-link').textContent = '야생 '+shinyName(encountered.name,game.state.encounter?.shiny)+' 발견 · 포획하러 가기 ›';
   if (!game) return;
   if (page==='home') homeView();
-  if (page==='shop') shopView();
+  if (page==='trainer') trainerView();
   if (page==='party') partyView();
   if (page==='dex') {
     const owned=Object.values(game.state.dex).filter(r=>r==='caught').length;
     $('dex-progress').textContent='잡은 종 '+num(owned)+' / 1,025';
+    generationProgress();
     void loadDex();
     if (modal?.kind==='dex') void freshDetail(modal.id);
   }
@@ -549,18 +625,21 @@ function clearEvolutionScene() {
   evolutionScene?.remove();
   evolutionScene=null;
 }
-async function evolutionSprite(id,phase) {
+async function evolutionSprite(id,phase,shiny) {
   const image=new Image();
   image.alt=''; image.draggable=false;
   image.className='art evolution-'+phase;
   image.dataset.sprite=String(id);
-  image.src=await spriteData(id);
+  const special=shiny && await spriteData(id,true).catch(()=>null);
+  image.src=special || await spriteData(id);
+  if (shiny && !special) image.classList.add('shiny-fallback');
   await image.decode();
   return image;
 }
 async function evolutionFigure({uid,from,to}) {
+  const shiny=game.state.box[uid]?.shiny;
   const [before,after]=await Promise.all([
-    evolutionSprite(from,'before'), evolutionSprite(to,'after'),
+    evolutionSprite(from,'before',shiny), evolutionSprite(to,'after',shiny),
     ...[from,to].map(id=>loadSpecies(id).catch(()=>null)),
   ]);
   const figure=document.createElement('figure');
@@ -569,7 +648,7 @@ async function evolutionFigure({uid,from,to}) {
   stage.className='evolution-sprites';
   stage.append(before,after);
   const caption=document.createElement('figcaption');
-  caption.innerHTML='<strong>진화했어요!</strong><span>'+escapeHtml(sName(from))+' → '+escapeHtml(sName(to))+'</span>';
+  caption.innerHTML='<strong>진화했어요!</strong><span>'+escapeHtml(shinyName(sName(from),shiny))+' → '+escapeHtml(shinyName(sName(to),shiny))+'</span>';
   figure.append(stage,caption);
   return figure;
 }
@@ -589,7 +668,7 @@ function presentEvolution(previous,result) {
   const scene=document.createElement('div');
   scene.className='evolution-scene'; scene.hidden=true;
   scene.dataset.event=cue.id;
-  ($('detail').open ? $('dialog-notice') : $('notice')).after(scene);
+  eventStack().prepend(scene);
   evolutionScene=scene;
   evolutionTimer=setTimeout(clearEvolutionScene,3000);
   Promise.all(changes.map(evolutionFigure)).then(figures=>{
@@ -598,7 +677,75 @@ function presentEvolution(previous,result) {
     scene.hidden=false;
     clearTimeout(evolutionTimer);
     evolutionTimer=setTimeout(clearEvolutionScene,2200);
-  }).catch(()=>{ if (evolutionScene===scene) clearEvolutionScene(); });
+  }).catch(()=>{
+    if (evolutionScene===scene) {
+      clearEvolutionScene();
+      toast('evolved','진화했어요!',changes.map(({to})=>sName(to)).join(', '));
+    }
+  });
+}
+
+let toastTimer=0;
+let lastShinyCue;
+function firstShinyAppearance(encounter) {
+  const key=encounter.id+'@'+encounter.expiresAt;
+  if (lastShinyCue===key) return false;
+  lastShinyCue=key;
+  try {
+    if (sessionStorage.getItem('pokemon.shinyEncounter')===key) return false;
+    sessionStorage.setItem('pokemon.shinyEncounter',key);
+  } catch { /* Opaque panel frames retain the cue in memory. */ }
+  return true;
+}
+function eventStack() {
+  const stack=$('event-stack');
+  const container=$('detail').open ? $('detail') : document.body;
+  if (stack.parentElement!==container) {
+    if ($('detail').open) $('dialog-notice').after(stack);
+    else container.append(stack);
+  }
+  return stack;
+}
+function toast(kind,title,description) {
+  const node=$('event-toast');
+  clearTimeout(toastTimer);
+  eventStack();
+  node.dataset.kind=kind;
+  const icons={shiny:'✦',hatch:'🥚',buy:'P',fled:'↗',caught:ballIcon('ball'),evolved:'✧'};
+  node.innerHTML='<span class="toast-icon" aria-hidden="true">'+icons[kind]+'</span><div><strong>'+escapeHtml(title)+'</strong><p>'+escapeHtml(description)+'</p></div>';
+  toastTimer=setTimeout(()=>{ node.replaceChildren(); },3600);
+}
+function presentEvent(previous,result,fromAction) {
+  const {state,encounterSpecies}=result, wild=state.encounter, old=previous?.state;
+  const roll=state.lastResult;
+  let hatch='';
+  if (old && state.eggs.length<old.eggs.length) {
+    if (roll?.kind==='hatch') hatch=roll.message.replace(/^알에서 태어났어요!\s*/,'');
+    else if (roll?.kind==='encounter') {
+      // One token update can hatch an egg, then replace the result with a new encounter.
+      const remaining=new Set(state.eggs.map(egg=>egg.id));
+      const hatchedIds=new Set(old.eggs.filter(egg=>!remaining.has(egg.id)).map(egg=>egg.speciesId));
+      const newborn=Object.values(state.box).filter(p=>!old.box[p.uid] && hatchedIds.has(p.speciesId));
+      hatch=newborn.map(p=>shinyName(sName(p.speciesId),p.shiny)).join(', ');
+    }
+  }
+  if (wild?.shiny && (wild.id!==old?.encounter?.id || !old?.encounter?.shiny) && firstShinyAppearance(wild)) {
+    toast('shiny','✦ 이로치 발견!',encounterSpecies.name+(hatch ? ' · 알에서 태어났어요! '+hatch : ''));
+    return;
+  }
+  if (!old) return;
+  if (!roll) return;
+  if (roll.kind==='caught' && !wild && old.encounter && Object.keys(state.box).length>Object.keys(old.box).length) {
+    const shiny=roll.shiny || old.encounter.shiny;
+    toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',previous.encounterSpecies?.name ?? roll.message);
+  } else if (['expired','fled','missed'].includes(roll.kind) && old.encounter &&
+    (!wild || fromAction || old.lastResult?.message!==roll.message)) {
+    toast('fled',roll.kind==='missed' ? '볼에서 빠져나왔어요' : '야생 포켓몬이 떠났어요',previous.encounterSpecies?.name ?? '');
+  } else if (hatch) {
+    toast('hatch','알이 부화했어요!',hatch);
+  } else if (roll.kind==='buy' && result.shop.purchaseSeq!==previous.shop.purchaseSeq) {
+    toast('buy','구매 완료 · 잔액 '+num(result.shop.balance)+'P',roll.message);
+  }
 }
 
 function setSnapshot(result, fromAction = false) {
@@ -620,7 +767,7 @@ function setSnapshot(result, fromAction = false) {
       replace('dialog-content','<p>도감 정보를 불러오는 중…</p>');
     }
   }
-  if (buddyArtwork && buddyArtwork.id!==currentBuddyId(result)) {
+  if (buddyArtwork && (buddyArtwork.id!==currentBuddyId(result) || buddyArtwork.shiny!==!!result.state.box[result.state.buddy]?.shiny)) {
     buddyArtwork=null;
     // The visible home view replaces its cards below, preserving the focused control.
     if (page!=='home') replace('home','');
@@ -637,7 +784,9 @@ function setSnapshot(result, fromAction = false) {
   dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
   renderPage();
   presentEvolution(previous,result);
-  if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
+  presentEvent(previous,result,fromAction);
+  if (fromAction && last?.kind==='buy') showNotice('');
+  else if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
 }
 
 async function refresh() {
@@ -664,6 +813,11 @@ function updateClock() {
   if (page!=='home' || !game) return;
   const wild=game.state.encounter;
   if (wild && $('wild-countdown')) {
+    const scene=$('wild-countdown').closest('.wild'), period=dayPeriod();
+    if (scene.dataset.period!==period) {
+      scene.dataset.period=period;
+      scene.querySelector('.period-name').textContent=periodNames[period];
+    }
     $('wild-countdown').textContent=clockText(wild.expiresAt)+' 남음';
     if (Date.now()>=wild.expiresAt) document.querySelector('[data-action="throw"]').disabled=true;
   }
@@ -671,12 +825,13 @@ function updateClock() {
 }
 function stopRing() { cancelAnimationFrame(animation); animation=0; }
 function animateRing() {
-  const ring=$('timing-ring'), live=$('live-timing');
+  const ring=$('timing-ring'), live=$('live-timing'), exact=$('live-chance');
   if (!ring || !live) return;
   if (!ball) { ring.hidden=true; return; }
   if (ball==='masterBall') {
     lastTiming=1; ring.hidden=true;
-    live.textContent='확정 '+percent(game.capture[ball]);
+    live.textContent='1.00배 · 확정';
+    exact.textContent=percent(game.capture[ball]);
     return;
   }
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -685,8 +840,10 @@ function animateRing() {
     if (!freezeTiming) lastTiming=1+Math.round(phase*50)/100;
     ring.hidden=reduced;
     if (!reduced) ring.style.transform='scale('+(1-(lastTiming-1)*1.08)+')';
-    const chance=game.captureByTiming?.[ball]?.[Math.round((lastTiming-1)*100)];
-    const text='×'+lastTiming.toFixed(2)+(Number.isFinite(chance) ? ' · '+percent(chance) : '');
+    const chance=game.captureByTiming?.[ball]?.[Math.round((lastTiming-1)*100)] ?? game.capture?.[ball];
+    const chanceText=percent(chance);
+    if (exact.textContent!==chanceText) exact.textContent=chanceText;
+    const text=lastTiming.toFixed(2)+'배';
     if (live.textContent!==text) live.textContent=text;
     if (!freezeTiming) animation=requestAnimationFrame(frame);
   }
@@ -764,7 +921,7 @@ async function act(event) {
   try {
     const finishCapture=isThrow ? beginCapture(event) : null;
     if (page==='home' && !isThrow) homeView();
-    if (page==='shop') shopView();
+    if (page==='trainer' && trainerSection==='shop') shopView();
     if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
     const next=await request('game.action',event);
     const outcome=isThrow && captureOutcome(event,next.state);
@@ -773,9 +930,6 @@ async function act(event) {
     else if (event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     pendingThrow=null; pendingAction=false; setSnapshot(next,true);
-    if (event.type==='buy' && next.state.lastResult?.kind==='buy') {
-      showNotice(ballNames[event.ball]+' 1개를 구입했어요. 남은 포켓머니는 '+num(next.shop.balance)+'P예요.');
-    }
     if (throwFocused && document.activeElement===document.body) document.querySelector('#home .outcome')?.focus({preventScroll:true});
     if (isThrow && next.state.lastResult && (!outcome || page!=='home' || $('detail').open)) {
       showNotice(ballNames[event.ball]+' · '+next.state.lastResult.message);
@@ -797,7 +951,7 @@ async function refreshSync() {
     if (sync.status!=='connecting') authUrl='';
     renderStatus();
   } catch {
-    if (page==='sync' && seq===syncSeq) showNotice('저장 상태를 불러오지 못했어요. 상태 새로고침을 눌러 주세요.');
+    if (page==='trainer' && trainerSection==='sync' && seq===syncSeq) showNotice('저장 상태를 불러오지 못했어요. 상태 새로고침을 눌러 주세요.');
   }
 }
 async function syncAction(action,input) {
@@ -855,7 +1009,7 @@ document.addEventListener('click',event => {
     case 'confirm-starter': void act({type:'starter',speciesId:Number(id)}); break;
     case 'buy': {
       const key=button.dataset.ball, seq=Number(button.dataset.seq);
-      if (page!=='shop' || pendingAction || event.detail>1 || !state?.buddy || !Object.hasOwn(ballNames,key) ||
+      if (page!=='trainer' || trainerSection!=='shop' || pendingAction || event.detail>1 || !state?.buddy || !Object.hasOwn(ballNames,key) ||
           seq!==game.shop.purchaseSeq || game.shop.balance<game.shop.prices[key]) break;
       if (event.detail && lastPointerBuy?.key===key && event.timeStamp-lastPointerBuy.at<400) break;
       if (event.detail) lastPointerBuy={key,at:event.timeStamp};
@@ -880,12 +1034,15 @@ document.addEventListener('click',event => {
     case 'add': if (state && !state.party.includes(uid) && state.party.length<6) void act({type:'party',uids:[...state.party,uid]}); break;
     case 'remove': if (state?.party.includes(uid) && state.party.length>1) void act({type:'party',uids:state.party.filter(key=>key!==uid)}); break;
     case 'buddy': if (state?.box[uid]) void act({type:'buddy',uid}); break;
-    case 'evolve-preview': if (state?.box[uid]) confirmModal('진화할까요?',sName(state.box[uid].speciesId)+' → '+sName(Number(id)),
+    case 'evolve-preview': if (state?.box[uid]) confirmModal('진화할까요?',shinyName(sName(state.box[uid].speciesId),state.box[uid].shiny)+' → '+shinyName(sName(Number(id)),state.box[uid].shiny),
       'evolve',attr('uid',uid)+attr('id',id),'진화하기',{kind:'evolve'}); break;
     case 'evolve': void act({type:'evolve',uid,to:Number(id)}); break;
     case 'dex-detail':
       showModal(button.querySelector('.dex-info strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id)});
       void freshDetail(Number(id)); break;
+    case 'generation':
+      $('gen-filter').value=$('gen-filter').value===button.dataset.gen ? '0' : button.dataset.gen;
+      filterChanged(); break;
     case 'dex-prev': case 'dex-next': dexOffset=Math.max(0,dexOffset+(action==='dex-next' ? pageSize : -pageSize)); void loadDex(); break;
     case 'dex-retry': void loadDex(); break;
     case 'box-prev': case 'box-next': boxOffset=Math.max(0,boxOffset+(action==='box-next' ? boxSize : -boxSize)); partyView(); break;
@@ -905,6 +1062,7 @@ document.addEventListener('click',event => {
   }
 });
 function filterChanged() {
+  if (game) generationProgress();
   dexOffset=0; dexSeq++; clearTimeout(searchTimer);
   searchTimer=setTimeout(loadDex,130);
 }
