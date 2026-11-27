@@ -1,7 +1,7 @@
 """Run with Python Playwright, Pillow, and local Chrome. Set PANEL_SHOTS to save screenshots."""
 import os
 import json
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from io import BytesIO
 from pathlib import Path
 import re
@@ -205,7 +205,8 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     }""")
     button = page.get_by_role("button", name="볼 던지기", exact=True)
     expect(button.locator(f".pokeball.{ball}")).to_be_visible()
-    expect(button).to_contain_text(ball_name)
+    expect(button).to_have_text("던지기")
+    expect(page.locator("#throw-ball-label")).to_have_text(ball_name)
     button.scroll_into_view_if_needed()
     bounds = button.bounding_box()
     button.focus()
@@ -270,22 +271,38 @@ def check_capture_scenes(page, base):
         return page.locator(f'.ball-option[data-ball="{ball}"]')
 
     visit("miss")
+    # Observe an entire timing cycle in the browser, including the two-decimal engine rolls.
+    page.clock.pause_at(page.evaluate("new Date(Date.now() + 300).toISOString()"))
+    page.evaluate("""() => {
+      const timing=document.getElementById('live-timing'), chance=document.getElementById('live-chance');
+      const rates={};
+      const observer=new MutationObserver(()=>{ rates[timing.textContent]=chance.textContent; });
+      observer.observe(timing,{childList:true});
+      window.readCycle=()=>{ observer.disconnect(); return rates; };
+    }""")
+    page.clock.run_for(2500)
+    cycle=page.evaluate("window.readCycle()")
+    page.clock.resume()
+    assert cycle["1.00배"]=="14%" and cycle["1.02배"]=="14.3%" and cycle["1.19배"]=="16.7%"
+    assert all(re.fullmatch(r"\d+(?:\.\d)?%",rate) for rate in cycle.values())
     for ball, chance in (("ball", 14), ("greatBall", 21), ("ultraBall", 28), ("quickBall", 42)):
-        expect(option(ball)).to_contain_text(f"{chance}%")
-    expect(option("quickBall")).to_contain_text("첫 투구 42%")
+        expect(option(ball)).to_have_accessible_name(re.compile(f"기본 {chance}%"))
+        fill = option(ball).locator(".chance-track i").evaluate("el => parseFloat(el.style.width)")
+        assert abs(fill - chance) < .01
+    expect(option("quickBall")).to_have_accessible_name(re.compile("첫 투구 기본 42%"))
     option("greatBall").click()
     check_throw(page, "greatBall", "missed", double_input=True, check_flight=True)
     expect(option("greatBall")).to_be_disabled()
-    expect(option("greatBall")).to_contain_text("0개")
+    expect(option("greatBall")).to_have_accessible_name(re.compile("0개"))
     expect(option("ball")).to_have_attribute("aria-pressed", "true")
-    expect(option("quickBall")).to_contain_text("재시도 14%")
+    expect(option("quickBall")).to_have_accessible_name(re.compile("재시도 기본 14%"))
     option("quickBall").click()
     check_throw(page, "quickBall", "caught", check_flight=True)
 
     visit("quick-retry")
     option("quickBall").click()
     check_throw(page, "quickBall", "missed")
-    expect(option("quickBall")).to_contain_text("14%")
+    expect(option("quickBall")).to_have_accessible_name(re.compile("재시도 기본 14%"))
     check_throw(page, "quickBall", "caught")
 
     visit("last-monster")
@@ -322,7 +339,7 @@ def check_capture_scenes(page, base):
     expect(option("masterBall")).to_be_enabled()
     expect(page.locator('.ball-option[aria-pressed="true"]')).to_have_count(0)
     expect(throw).to_be_disabled()
-    expect(throw).to_contain_text("마스터볼을 선택하세요")
+    expect(page.locator("#throw-ball-label")).to_have_text("마스터볼을 선택하세요")
     shop_link.click()
     shop.get_by_role("article", name="몬스터볼").get_by_role("button").click()
     expect(shop.locator(".wallet-balance strong")).to_have_text("0P")
@@ -330,11 +347,12 @@ def check_capture_scenes(page, base):
     expect(option("masterBall")).to_have_attribute("aria-pressed", "false")
     check_throw(page, "ball", "missed")
     expect(throw).to_be_disabled()
-    expect(option("masterBall")).to_contain_text("확정 100%")
+    expect(option("masterBall")).to_have_accessible_name(re.compile("기본 100%"))
     expect(option("masterBall")).to_have_attribute("aria-pressed", "false")
     option("masterBall").press("Space")
     expect(throw).to_be_enabled()
-    expect(page.locator("#live-timing")).to_have_text("확정 100%")
+    expect(page.locator("#live-chance")).to_have_text("100%")
+    expect(page.locator("#live-timing")).to_have_text("1.00배 · 확정")
     check_throw(page, "masterBall", "caught", double_input=True, check_flight=True)
     expect(page.locator(".capture-result")).to_contain_text("마스터볼")
     expect(page.locator(".capture-result")).to_contain_text("적용 확률 100%")
@@ -485,7 +503,7 @@ def check_candy(page, base):
     page.evaluate("window.releaseCandy()")
     expect(dialog).to_have_accessible_name("라이츄")
     expect(card).to_contain_text("보유 1개 · +603 EXP")
-    notice = dialog.get_by_role("status")
+    notice = dialog.locator("#dialog-notice")
     for content in ("사탕", "피카츄", "라이츄", "진화"):
         expect(notice).to_contain_text(content)
     assert "피츄" not in notice.inner_text()
@@ -830,7 +848,7 @@ def check_art_fallbacks(page, scene, method, label, number):
         page.unroute("**/fixture/*", simulate_failure)
 
 
-def check_silhouette(image, dark):
+def check_silhouette(image, dark, grid=False):
     expect(image).to_be_visible()
     assert "brightness(0)" in image.evaluate("img => getComputedStyle(img).filter")
     expect(image).to_have_js_property("complete", True)
@@ -844,11 +862,17 @@ def check_silhouette(image, dark):
     subject = [rendered.getpixel((x,y)) for y in range(rendered.height) for x in range(rendered.width)
                if inside.getpixel((x,y)) >= 252]
     assert len(subject) > 50
-    shade = 212 if dark else 56
+    shade = (77 if grid else 212) if dark else 56
     assert sum(all(abs(v-shade) <= 2 for v in p) for p in subject) >= len(subject) * .98
     middle = rendered.width // 2
     background = next(rendered.getpixel((middle,y)) for y in range(rendered.height) if alpha.getpixel((middle,y)) == 0)
-    assert abs(sum(background)/3-shade) > 120
+    contrast = abs(sum(background)/3-shade)
+    if dark and grid:
+        # The hovered tile has a lighter surface than a resting tile.
+        hovered=image.evaluate("img => img.closest('.dex-item').matches(':hover')")
+        assert (10 if hovered else 35) <= contrast <= 70, (background,shade,hovered)
+    else:
+        assert contrast > 120
 
 
 def check_discovery(page, base):
@@ -879,7 +903,7 @@ def check_discovery(page, base):
     assert "메테노" not in row.aria_snapshot()
     for dark in (False, True):
         page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
-        check_silhouette(art,dark)
+        check_silhouette(art,dark,grid=True)
         row.click()
         expect(dialog).to_have_accessible_name("???")
         expect(dialog).to_contain_text("형태 1")
@@ -934,7 +958,7 @@ def check_shop(page, base):
     nav = page.get_by_role("navigation")
     nav.get_by_role("button", name="도감").focus()
     page.keyboard.press("ArrowRight")
-    expect(nav.get_by_role("button", name="상점")).to_be_focused()
+    expect(nav.get_by_role("button", name="트레이너")).to_be_focused()
     shop = page.get_by_role("region", name="상점", exact=True)
     expect(shop.get_by_role("article")).to_have_count(5)
     wallet = shop.locator(".wallet-balance strong")
@@ -1004,7 +1028,8 @@ def check_shop(page, base):
     expect(today).to_have_attribute("value","105")
     expect(buy).to_be_focused()
     expect(great).to_contain_text("보유 4개")
-    expect(page.locator("#notice")).to_contain_text("슈퍼볼 1개")
+    expect(page.locator("#event-toast")).to_contain_text("슈퍼볼 1개")
+    expect(page.locator("#event-toast")).to_contain_text("70P")
     page.evaluate("window.replayBuy = true")
     buy.press("Enter")
     expect(page.locator("#notice")).to_contain_text("다시")
@@ -1013,7 +1038,7 @@ def check_shop(page, base):
     expect(great).to_contain_text("보유 4개")
     page.reload()
     expect(page.locator("#home .bag-wallet")).to_contain_text("70P")
-    nav.get_by_role("button", name="상점").click()
+    nav.get_by_role("button", name="트레이너").click()
     expect(wallet).to_have_text("70P")
     expect(great).to_contain_text("보유 4개")
 
@@ -1044,6 +1069,190 @@ def check_themes(page, base):
                             assert any(rgb == (244,61,67) for _,rgb in icon.getcolors())
                 screenshot(page,f"pokedex-{scene}-{'dark' if dark else 'light'}-{width}")
     page.set_viewport_size({"width":320,"height":760})
+
+
+def check_encounter_outline(page):
+    sprite = page.locator(".ring-stage .art")
+    assert sprite.evaluate("""el => {
+      const image=el.getBoundingClientRect(), stage=el.parentElement.getBoundingClientRect();
+      return image.top>stage.top && image.bottom<stage.bottom && image.left>stage.left && image.right<stage.right;
+    }""")
+    # Pass the ring across Minior's spikes. Only transparent pixels may reveal the stroke.
+    clear = Image.open(BytesIO(sprite.screenshot(style=".timing-ring {visibility:hidden!important}"))).convert("RGB")
+    crossing = Image.open(BytesIO(sprite.screenshot(style=".timing-ring {transform:scale(.62)!important}"))).convert("RGB")
+    diff = ImageChops.difference(clear, crossing)
+    with Image.open(ROOT/"sprites/dex/774.png") as source:
+        alpha = source.convert("RGBA").getchannel("A").resize(clear.size, Image.Resampling.BILINEAR)
+    opaque = alpha.filter(ImageFilter.MinFilter(3)).point(lambda value: 255 if value==255 else 0)
+    assert sum(count for count,color in diff.getcolors(diff.width*diff.height) if max(color)>20)>15
+    for channel in diff.split():
+        assert not any(channel.histogram(opaque)[3:])
+
+
+def check_empty_ball(page):
+    master = page.locator('.ball-option[data-ball="masterBall"]')
+    expect(master).to_be_disabled()
+    assert float(master.evaluate("el => getComputedStyle(el).opacity")) < .65
+    bar = Image.open(BytesIO(master.locator(".chance-track i").screenshot())).convert("RGB")
+    pixel = bar.getpixel((bar.width//2, bar.height//2))
+    assert max(pixel)-min(pixel)<12, pixel
+
+
+def check_field_guide(page, base):
+    tabs = page.get_by_role("navigation").get_by_role("button")
+    page.set_viewport_size({"width":390, "height":820})
+    page.goto(base+"?scene=shiny-encounter&hour=10")
+    expect(tabs).to_have_text(["탐험","파티","도감","트레이너"])
+    expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
+    expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 발견!")
+    expect(page.locator(".wild")).to_have_attribute("data-period", "day")
+    expect(page.locator(".wild")).to_have_attribute("data-weather", "")
+    expect(page.locator("#ball-guide")).not_to_have_attribute("open", "")
+    expect(page.locator(".catch-button")).to_have_text("던지기")
+    assert not any("%" in text for text in page.locator(".ball-option").all_inner_texts())
+    screenshot(page, "shiny-encounter-light")
+    page.evaluate("""() => {
+      window.replayedBanners=0;
+      new MutationObserver(changes=>{
+        for (const change of changes) if (change.addedNodes.length) window.replayedBanners++;
+      }).observe(document.getElementById('event-toast'),{childList:true});
+    }""")
+    with page.expect_response(lambda r:r.request.method=="POST" and r.request.post_data_json["name"]=="game.get"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+    assert page.evaluate("window.replayedBanners") == 0
+    page.reload()
+    expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
+    expect(page.locator("#event-toast")).to_be_empty()
+    check_empty_ball(page)
+    check_width(page)
+    page.locator("#ball-guide summary").press("Enter")
+    expect(page.locator("#ball-guide p").first).to_be_visible()
+    page.locator('[data-ball="quickBall"]').first.press("Space")
+    expect(page.locator("#ball-guide p").first).to_be_visible()
+    page.locator(".catch-button").press("Enter")
+    expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 포획!")
+    assert game_snapshot(page)["shinyDex"]["caught"] == 1
+    page.get_by_role("navigation").get_by_role("button", name="파티").click()
+    expect(page.locator("#party .member", has_text="✦ 메테노")).to_be_visible()
+
+    for hour, period in ((5,"dawn"), (17,"dusk"), (23,"night")):
+        page.goto(base+("?scene=night" if period=="night" else f"?scene=wild&hour={hour}"))
+        expect(page.locator(".wild")).to_have_attribute("data-period", period)
+    page.evaluate("document.documentElement.classList.add('dark')")
+    check_empty_ball(page)
+    check_encounter_outline(page)
+    check_width(page)
+    screenshot(page, "encounter-night-dark")
+
+    for width, columns, dark in ((360,4,False),(420,5,True)):
+        page.set_viewport_size({"width":width,"height":820})
+        page.goto(base+"?scene=dex-grid")
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
+        tiles = page.locator(".dex-item")
+        expect(tiles).to_have_count(20)
+        first_gen=page.get_by_role("button", name="1세대 5 / 151", exact=True)
+        second_gen=page.get_by_role("button", name="2세대 0 / 100", exact=True)
+        for ring,label,has_progress in ((first_gen,"1세대 5 / 151",True),(second_gen,"2세대 0 / 100",False)):
+            expect(ring).to_have_attribute("title",label)
+            fill=ring.locator("i").evaluate("el => parseFloat(getComputedStyle(el).getPropertyValue('--progress'))")
+            assert (fill>=10 if has_progress else fill==0)
+        assert page.locator(".dex-list").evaluate("g => getComputedStyle(g).gridTemplateColumns.split(' ').length") == columns
+        assert tiles.evaluate_all("""items => items.every(item =>
+            item.querySelector('img').getBoundingClientRect().bottom <= item.querySelector('.dex-info').getBoundingClientRect().top)""")
+        expect(tiles.locator(".silhouette").first).to_be_visible()
+        expect(page.locator('.dex-item[data-id="5"] .shiny-star')).to_have_attribute("aria-label","이로치 발견")
+        expect(page.locator('.dex-item[data-id="1"] .shiny-star')).to_have_attribute("aria-label","이로치 잡음")
+        assert "다음 호출" not in page.locator(".dex-list").inner_text()
+        check_width(page)
+        screenshot(page, "dex-grid-"+("dark" if dark else "light"))
+        page.locator('.dex-item[data-id="5"]').press("Enter")
+        expect(page.get_by_role("dialog")).to_have_accessible_name("✦ 리자드")
+        expect(page.get_by_role("dialog")).to_contain_text("조우 가능한 호출")
+        page.keyboard.press("Escape")
+        second_gen.press("Enter")
+        expect(page.get_by_label("세대 필터")).to_have_value("2")
+        expect(tiles.first).to_contain_text("#0152")
+        expect(page.locator("#gen-progress button")).to_have_count(9)
+
+    page.goto(base+"?scene=trainer")
+    expect(page.locator("#trainer-card")).to_contain_text("✦ 이로치 포획1종")
+    expect(page.locator("#trainer-card")).to_contain_text("포켓머니190P")
+    expect(page.locator("#trainer-activity")).to_be_hidden()
+    check_width(page)
+    screenshot(page, "trainer-light")
+    page.locator("#sync-pill").press("Enter")
+    expect(page.locator("#account-form")).to_be_visible()
+    expect(page.locator('.tabs [aria-current]')).to_have_text("트레이너")
+
+    page.goto(base+"?scene=shiny-party")
+    member=page.locator("#party .member", has_text="✦ 이상해씨")
+    expect(member).to_be_visible()
+    page.evaluate("document.documentElement.classList.add('dark')")
+    member.press("Enter")
+    expect(page.get_by_role("dialog")).to_have_accessible_name("✦ 이상해씨")
+    check_width(page)
+    screenshot(page, "shiny-party-detail-dark")
+    for scene, kind in (("toast-buy","buy"),("toast-catch","caught"),("toast-escape","fled"),("toast-hatch","hatch"),("toast-hatch-encounter","hatch")):
+        page.goto(base+"?scene="+scene)
+        expect(page.locator("#event-toast")).to_have_attribute("data-kind",kind)
+        expect(page.locator("#event-toast strong")).to_be_visible()
+    assert game_snapshot(page)["state"]["lastResult"]["kind"] == "encounter"
+    page.goto(base+"?scene=toast-evolution")
+    expect(page.locator(".evolution-scene")).to_be_visible()
+
+    # Exercise both host outcomes regardless of which shiny packs are installed.
+    def supply_png(route):
+        call=route.request.post_data_json
+        if call["name"]=="dex.sprite" and call["input"].get("shiny"):
+            assert call["input"]=={"id":774,"shiny":True}
+            route.fulfill(json={"url":"data:image/png;base64,"+b64encode((ROOT/"sprites/dex/774.png").read_bytes()).decode()})
+        else:
+            route.continue_()
+    page.route("**/fixture/*", supply_png)
+    page.goto(base+"?scene=shiny-encounter&images=data")
+    shiny=page.locator(".ring-stage img")
+    expect(shiny).to_have_attribute("src",re.compile("^data:image/png;base64,"))
+    expect(shiny).not_to_have_class(re.compile("shiny-fallback"))
+    page.unroute("**/fixture/*", supply_png)
+    def missing_shiny(route):
+        call=route.request.post_data_json
+        if (call["name"]=="dex.sprite" and call["input"].get("shiny")) or call["name"] in ("buddy.battle","buddy.sprite"):
+            route.fulfill(json={"url":None,"shinyFallback":True})
+        else:
+            route.continue_()
+    page.route("**/fixture/*", missing_shiny)
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(base+"?scene=shiny-encounter&images=data")
+    expect(shiny).to_have_class(re.compile("shiny-fallback"))
+    expect(shiny).to_have_js_property("naturalWidth",Image.open(ROOT/"sprites/dex/774.png").width)
+    expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 발견!")
+    assert not page.locator("#event-toast").evaluate("e => e.getAnimations({subtree:true}).length")
+    page.goto(base+"?scene=shiny-buddy&images=data")
+    expect(page.locator(".buddy-hero .hero-title")).to_have_text("✦ 이상해씨")
+    expect(page.locator("#buddy-art .shiny-fallback")).to_have_attribute("src",re.compile("^data:image/png;base64,"))
+    page.goto(base+"?scene=shiny-buddy-wild&images=data")
+    expect(page.locator("#buddy-idle-art .shiny-fallback")).to_have_attribute("src",re.compile("^data:image/png;base64,"))
+    page.unroute("**/fixture/*", missing_shiny)
+    page.emulate_media(reduced_motion="no-preference")
+    for method, scene, path, selector in (
+        ("buddy.battle","shiny-buddy","sprites/battle/1.webp","#buddy-art .buddy-battle"),
+        ("buddy.sprite","shiny-buddy-wild","pets/panel-idle/1.webp","#buddy-idle-art .buddy-idle"),
+    ):
+        packet="data:image/webp;base64,"+b64encode((ROOT/path).read_bytes()).decode()
+        def supply_webp(route):
+            call=route.request.post_data_json
+            if call["name"]==method:
+                assert call["input"]=={"speciesId":1}
+                route.fulfill(json={"url":packet})
+            else:
+                route.continue_()
+        page.route("**/fixture/*",supply_webp)
+        page.goto(base+"?scene="+scene)
+        expect(page.locator(selector)).to_have_attribute("src",packet)
+        expect(page.locator(selector)).to_have_css("filter","none")
+        page.unroute("**/fixture/*",supply_webp)
+    print("PASS: Four terrain palettes, compact timing controls, generation grid, trainer links, shiny art and fallbacks, and event overlays.")
 
 
 def run(page, base):
@@ -1080,8 +1289,8 @@ def run(page, base):
     expect(page.locator(".ring-stage .buddy-idle, #home .buddy-battle")).to_have_count(0)
     check_idle_frames(page)
     expect(page.locator("#wild-countdown")).to_contain_text("남음")
-    expect(page.locator(".ball-option").first).to_contain_text("기본 14%")
-    expect(page.locator('.ball-option[data-ball="greatBall"]')).to_contain_text("기본 21%")
+    expect(page.locator(".ball-option").first).to_have_accessible_name(re.compile("기본 14%"))
+    expect(page.locator('.ball-option[data-ball="greatBall"]')).to_have_accessible_name(re.compile("기본 21%"))
     check_width(page)
     screenshot(page, "wild-320")
     page.set_viewport_size({"width": 760, "height": 720})
@@ -1112,14 +1321,15 @@ def run(page, base):
     page.get_by_label("세대 필터").select_option("1")
     expect(page.locator(".dex-item").first).to_contain_text("꼬부기")
     click("다음")
-    expect(page.locator(".pager")).to_contain_text("17")
+    expect(page.locator(".pager")).to_contain_text("21")
     query.fill("없는포켓몬")
     expect(page.get_by_text("조건에 맞는 포켓몬이 없어요.", exact=False)).to_be_visible()
     tab("탐험")
     click("슈퍼볼", False)
     expect(page.locator('[data-ball="greatBall"]')).to_have_attribute("aria-pressed", "true")
     page.evaluate("""document.addEventListener('click',event => {
-      if (event.target.closest('[data-action=throw]')) document.body.dataset.atThrow=document.getElementById('live-timing').textContent;
+      if (event.target.closest('[data-action=throw]')) document.body.dataset.atThrow=
+        document.getElementById('live-timing').textContent+' '+document.getElementById('live-chance').textContent;
     }, {capture:true})""")
     page.get_by_role("button", name="볼 던지기").focus()
     page.keyboard.press("Enter")
@@ -1127,7 +1337,10 @@ def run(page, base):
     expect(result).to_contain_text("잡았어요! 메테노")
     text = result.inner_text()
     timing, percent = map(float, re.search(r"타이밍 ([\d.]+)배 · 적용 확률 ([\d.]+)%", text).groups())
-    assert abs(percent - min(95, 21 * timing)) < .01
+    roll = game_snapshot(page)["state"]["lastResult"]
+    assert abs(roll["chance"]*100 - min(95, 21 * timing)) < 1e-8
+    formatted = page.evaluate("""n => new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:1}).format(n)""",roll["chance"])
+    expect(result.locator(".capture-result")).to_contain_text("적용 확률 "+formatted)
     before = page.locator("body").get_attribute("data-at-throw")
     assert list(map(float, re.findall(r"[\d.]+", before))) == [timing,percent], before
     expect(page.locator("#home")).to_contain_text("슈퍼볼 2")
@@ -1144,8 +1357,8 @@ def run(page, base):
     expect(dialog).to_have_accessible_name("이상해풀")
     check_evolution_scene(page, 1, 2, "이상해씨 → 이상해풀")
     expect(dialog.locator("#companion-manifest")).to_have_value("pets/2.codex-pet/pet.json")
-    expect(dialog.get_by_role("status")).to_contain_text("이상해풀")
-    expect(dialog.get_by_role("status")).to_contain_text("진화")
+    expect(dialog.locator("#dialog-notice")).to_contain_text("이상해풀")
+    expect(dialog.locator("#dialog-notice")).to_contain_text("진화")
     page.keyboard.press("Escape")
     expect(page.locator("#notice")).to_contain_text("이상해풀")
     tab("탐험")
@@ -1177,7 +1390,8 @@ def run(page, base):
     expect(page.locator(".roster-layout > div").last).to_contain_text("이상해풀")
     check_width(page)
     screenshot(page, "party-320")
-    tab("저장")
+    tab("트레이너")
+    click("저장 및 계정", exact=True)
     page.get_by_label("클라이언트 ID", exact=True).fill("fixture")
     page.get_by_label("데스크톱 클라이언트 보안 비밀번호").fill("dummy")
     click("계정 연결 준비")
@@ -1189,7 +1403,7 @@ def run(page, base):
     dialog.get_by_role("button", name="연결 해제").click()
     expect(page.locator("#sync-pill")).to_have_text("로컬 저장")
     visit("conflict")
-    tab("저장")
+    page.locator("#sync-pill").click()
     click("클라우드 · 두 번째 PC")
     expect(dialog).to_contain_text("두 번째 PC")
     click("취소")
@@ -1262,6 +1476,10 @@ if __name__ == "__main__":
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 run(page, url)
                 page.close()
+                field = browser.new_page(locale="ko-KR")
+                field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_field_guide(field, url)
+                field.close()
                 capture = browser.new_page(locale="ko-KR", viewport={"width":320, "height":760})
                 capture.on("pageerror", lambda exc: errors.append(str(exc)))
                 capture.clock.install()

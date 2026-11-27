@@ -17,8 +17,7 @@
       <button type="button" data-nav="home" aria-current="page">탐험</button>
       <button type="button" data-nav="party">파티</button>
       <button type="button" data-nav="dex">도감</button>
-      <button type="button" data-nav="shop">상점</button>
-      <button type="button" data-nav="sync">저장</button>
+      <button type="button" data-nav="trainer">트레이너</button>
     </nav>
     <button type="button" id="wild-link" class="wild-link" data-nav="home" hidden></button>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
@@ -27,16 +26,24 @@
       <section id="party" aria-label="파티" hidden></section>
       <section id="dex" aria-label="전국도감" hidden>
         <div class="section-head"><h2>전국도감</h2><span id="dex-progress" class="counter"></span></div>
+        <div class="gen-card"><h3>세대별 포획</h3><div id="gen-progress"></div></div>
         <label class="search"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="도감번호 또는 발견한 이름 검색" aria-label="도감번호 또는 발견한 포켓몬 이름 검색" maxlength="80"></label>
         <div class="filters">
           <select id="type-filter" aria-label="타입 필터"></select>
           <select id="gen-filter" aria-label="세대 필터"></select>
         </div>
-        <details class="explainer"><summary>등장 확률은 어떻게 정해지나요?</summary><p>조우 가능한 도구 호출마다 4% 확률로 포켓몬이 나타나요. 최근 도구 20회의 유형에 따라 등장 비율이 바뀌며, 일반 무리의 모든 타입에 기본 확률이 있어요.</p><p>도구 500회부터 조우의 1%가 특별한 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>
         <div id="dex-rows" aria-live="polite"></div>
       </section>
-      <section id="shop" aria-label="상점" hidden>
-        <div class="section-head"><h2>상점</h2></div>
+      <section id="trainer" aria-label="트레이너" hidden>
+        <div class="section-head"><h2>트레이너</h2></div>
+        <div id="trainer-card"></div>
+        <!-- Future research and report cards mount here only when data is available. -->
+        <div id="trainer-activity"></div>
+        <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
+          <button type="button" data-nav="shop">상점</button>
+          <button type="button" data-nav="sync">저장 및 계정</button>
+        </div>
+      <section id="shop" aria-label="상점">
         <div id="shop-wallet" class="wallet"></div>
         <details class="explainer"><summary>포켓머니 적립 방법</summary><div id="shop-rules"></div></details>
         <div class="block">
@@ -73,6 +80,7 @@
           <button type="button" class="primary" data-action="open-auth">Google 로그인 열기 ↗</button>
         </div>
       </section>
+      </section>
     </main>
   </div>
   <dialog id="detail" aria-labelledby="dialog-title">
@@ -91,5 +99,8 @@
       <p>동행이 바뀌거나 진화하면 새 동행의 파일을 가져오세요. 이미 가져온 펫은 <strong>애완동물 선택</strong>에서 고르세요.</p>
     </details>
   </dialog>
+  <div id="event-stack">
+    <div id="event-toast" class="event-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  </div>
 </body>
 </html>
