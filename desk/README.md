@@ -57,7 +57,7 @@
 
 <p align="center"><img src="screenshots/settings.png" width="156" alt="기본·야간 밝기와 조명 시간"> <img src="screenshots/settings-life.png" width="156" alt="시계 표시와 화면 끄기 옵션"> <img src="screenshots/settings-info.png" width="156" alt="연결된 보드 정보"></p>
 
-이 보드는 기존 5 kHz에서 시각 동기화 전의 주간 밝기(듀티 191)는 보였고, 야간 밝기(64)에서는 화면이 완전히 어두웠습니다. 현재는 주간과 야간 모두 10–100% 슬라이더를 듀티 192–255의 제곱 곡선에 대응시킵니다. 기본 야간 25%는 194, 주간 75%는 225이며, 절전으로 화면이 꺼지면 0입니다. 보드에 저장된 기존 백분율이 그대로 적용됩니다. [야간 경계·슬라이더·절전 측정](screenshots/display-check.json)
+기존 5 kHz에서는 야간 듀티 64에서 화면이 꺼진 듯 보였습니다. 이 보드를 160 Hz로 점검했을 때 사용자는 마지막 단계인 듀티 32에서도 숫자를 뚜렷하게 읽을 수 있었습니다. 이 값에 맞춰 주간과 야간 모두 10–100% 슬라이더를 듀티 32–255의 제곱 곡선에 대응시킵니다. 기본 야간 25%는 듀티 38, 주간 75%는 148이며, 절전으로 화면이 꺼지면 0입니다. 저장된 밝기 백분율에도 같은 곡선이 적용됩니다. [야간 경계·슬라이더·절전 측정](screenshots/display-check.json)
 
 ### 눈으로 최저 밝기 찾기
 
@@ -69,7 +69,7 @@ node desk/bridge/main.mjs --backlight-sweep --port COM8
 
 기기와 터미널에 255, 224, 192, 160, 128, 112, 96, 80, 64, 48, 32가 4초씩 표시됩니다. 화면에서 안정적으로 읽을 수 있었던 마지막 숫자와 주파수를 기록하세요. 비교하려면 같은 명령에 `--hz 1000`을 붙이세요. 160·1000·2000·5000·20000 Hz를 지원합니다. PNG에는 그림만 담기므로 실제 밝기는 패널에서 확인합니다. [보드에서 캡처한 점검 화면](screenshots/backlight-sweep.png)
 
-종료하거나 Ctrl+C를 누르면 원래 조명이 돌아옵니다. PC와의 통신이 끊기면 마지막 단계에서 7초 뒤에 보드가 자동 복원합니다. COM8에서 1 kHz·듀티 192로 설정한 뒤 다음 명령을 보내지 않았을 때 원래 야간 설정인 160 Hz·194로 돌아오는 것을 확인했습니다. 점검 중에는 게임과 저장된 설정을 건드리지 않습니다. 하한을 보정할 때는 `BacklightFloor` 한 곳을 수정해 다시 플래시합니다. [하한 설정](firmware/include/desk_settings.h)
+종료하거나 Ctrl+C를 누르면 원래 조명이 돌아옵니다. PC와의 통신이 끊기면 마지막 단계에서 7초 뒤에 보드가 현재 시각에 맞는 밝기를 자동 복원합니다. 점검 중에는 게임과 저장된 설정을 건드리지 않습니다. 다른 보드에서 하한을 보정할 때는 `BacklightFloor` 한 곳을 수정해 다시 플래시합니다. [하한 설정](firmware/include/desk_settings.h)
 
 GPIO38은 HIGH에서 켜지며 이 펌웨어에서는 LEDC 채널 0을 단독 사용합니다. ESPHome의 같은 보드 설정은 150 Hz, Espressif의 보드 설정은 1 kHz입니다. 일부 보드가 높은 주파수에서 어두워진다는 사례에 따라 기존 8비트 해상도로 구동할 수 있는 160 Hz를 기본값으로 정했습니다. [ESPHome 보드 설정](https://devices.esphome.io/devices/guition-esp32-s3-4848s040/) · [Espressif 보드 정의](https://github.com/esp-arduino-libs/ESP32_Display_Panel/blob/master/src/board/supported/jingcai/BOARD_JINGCAI_ESP32_4848S040C_I_Y_3.h) · [동일 모델의 저주파 구동 사례](https://github.com/jtenniswood/espcontrol/blob/main/devices/guition-esp32-s3-4848s040/device/device.yaml)
 
