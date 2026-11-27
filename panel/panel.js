@@ -389,7 +389,7 @@ function homeView() {
     buddyArt(id,false,member.shiny),'buddy-hero',reactionSlot('home-reaction')+'<div id="buddy-progress"></div>');
   const result = state.lastResult;
   const rolled = result && Object.hasOwn(ballNames,result.ball) && Number.isFinite(result.timing) && Number.isFinite(result.chance);
-  const outcome = result && !(active && result.kind==='encounter') ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
+  const outcome = result && !['success','failure'].includes(result.kind) && !(active && result.kind==='encounter') ? '<div class="outcome" role="status" tabindex="-1"><strong>'+escapeHtml(result.message)+'</strong>' +
     (rolled ? '<p class="minor capture-result">'+ballIcon(result.ball)+escapeHtml(ballNames[result.ball])+' · 타이밍 '+result.timing.toFixed(2)+'배 · 적용 확률 '+percent(result.chance)+'</p>' : '') + '</div>' : '';
   const wait = Date.now() < state.cooldownUntil;
   const nextText = wait ? '다음 조우까지 <strong id="cooldown"></strong> 남았어요.' :
@@ -1065,8 +1065,8 @@ function presentEvent(previous,result,fromAction) {
   let hatch='';
   if (old && state.eggs.length<old.eggs.length) {
     if (roll?.kind==='hatch') hatch=roll.message.replace(/^알에서 태어났어요!\s*/,'');
-    else if (roll?.kind==='encounter' || roll?.kind==='research') {
-      // One token update can hatch an egg, then replace the result with a new encounter.
+    else {
+      // A milestone or another encounter can own the headline on a hatch.
       const remaining=new Set(state.eggs.map(egg=>egg.id));
       const hatchedIds=new Set(old.eggs.filter(egg=>!remaining.has(egg.id)).map(egg=>egg.speciesId));
       const newborn=Object.values(state.box).filter(p=>!old.box[p.uid] && hatchedIds.has(p.speciesId));
@@ -1079,15 +1079,16 @@ function presentEvent(previous,result,fromAction) {
   }
   if (!old) return;
   if (!roll) return;
-  if (wasCaught(old,state)) {
+  const outcome=throwOutcome(old,state);
+  if (outcome==='caught') {
     const shiny=roll.shiny || old.encounter.shiny;
     toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',previous.encounterSpecies?.name ?? roll.message);
-  } else if (['expired','fled','missed'].includes(roll.kind) && old.encounter &&
-    (!wild || fromAction || old.lastResult?.message!==roll.message)) {
-    toast('fled',roll.kind==='missed' ? '볼에서 빠져나왔어요' : '야생 포켓몬이 떠났어요',previous.encounterSpecies?.name ?? '');
+  } else if (outcome==='fled' || (outcome==='missed' && (fromAction || state.items[roll.ball]<old.items[roll.ball] || !old.encounter.hasThrown)) ||
+    (old.encounter && !wild && (roll.kind==='expired' || old.encounter.expiresAt<=Date.now()))) {
+    toast('fled',outcome==='missed' ? '볼에서 빠져나왔어요' : '야생 포켓몬이 떠났어요',previous.encounterSpecies?.name ?? '');
   } else if (hatch) {
     toast('hatch','알이 부화했어요!',hatch);
-  } else if (roll.kind==='buy' && result.shop.purchaseSeq!==previous.shop.purchaseSeq) {
+  } else if ((fromAction || roll.kind==='buy') && result.shop.purchaseSeq>previous.shop.purchaseSeq) {
     toast('buy','구매 완료 · 잔액 '+num(result.shop.balance)+'P',roll.message);
   }
 }
@@ -1132,7 +1133,7 @@ function setSnapshot(result, fromAction = false) {
   presentEvolution(previous,result);
   presentEvent(previous,result,fromAction);
   presentFieldEvents(previous?.state,result.state);
-  if (fromAction && (last?.kind==='buy' || pendingClaim)) showNotice('');
+  if (fromAction && (result.shop.purchaseSeq>previous?.shop.purchaseSeq || pendingClaim)) showNotice('');
   else if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
 }
 
@@ -1254,18 +1255,17 @@ function beginCapture(event) {
   };
 }
 
-function wasCaught(old,state) {
+function throwOutcome(old,state) {
   const roll=state.lastResult;
-  return (roll?.kind==='caught' || (roll?.kind==='research' && roll.ball)) && old?.encounter && !state.encounter &&
-    Object.values(state.box).some(member=>!old.box[member.uid] && member.speciesId===old.encounter.speciesId);
+  if (!old?.encounter || !Object.hasOwn(ballNames,roll?.ball) || !Number.isFinite(roll.timing) || !Number.isFinite(roll.chance)) return null;
+  if (state.encounter) return state.encounter.id===old.encounter.id && state.encounter.hasThrown ? 'missed' : null;
+  const caught=Object.values(state.box).some(member=>!old.box[member.uid] && member.speciesId===old.encounter.speciesId);
+  return caught ? 'caught' : 'fled';
 }
 function captureOutcome(event,state) {
   const roll=state.lastResult;
-  if (roll?.ball!==event.ball || roll.timing!==event.timing || !Number.isFinite(roll.chance)) return null;
-  if (roll.kind==='missed' && state.encounter?.id===event.encounterId) return 'missed';
-  if (wasCaught(game.state,state)) return 'caught';
-  if (!state.encounter && (roll.kind==='caught' || roll.kind==='fled')) return roll.kind;
-  return null;
+  if (game.state.encounter?.id!==event.encounterId || roll?.ball!==event.ball || roll.timing!==event.timing) return null;
+  return throwOutcome(game.state,state);
 }
 
 async function act(event) {
@@ -1273,6 +1273,7 @@ async function act(event) {
   pendingAction=true; snapshotSeq++; freezeTiming=true;
   const isThrow=event.type==='throw';
   const claim=event.type==='research.claim';
+  const previousBoard=game.state.research;
   if (claim) pendingClaim=event.id;
   try {
     const finishCapture=isThrow ? beginCapture(event) : null;
@@ -1290,7 +1291,8 @@ async function act(event) {
     if (claim) {
       const research=next.state.research;
       const received=event.id==='bonus' ? research?.bonus : research?.tasks?.find(task=>task.id===event.id);
-      if (next.state.lastResult?.kind==='research.claim' && received?.claimed)
+      const prior=event.id==='bonus' ? previousBoard?.bonus : previousBoard?.tasks?.find(task=>task.id===event.id);
+      if (research?.date===previousBoard?.date && prior && !prior.claimed && received?.claimed)
         fieldToast(event.id==='bonus' ? 'bonus' : 'research','보상을 받았어요!',rewardText(received.reward));
       else showNotice(next.state.lastResult?.message ?? '현재 리서치 진행을 확인해 주세요.');
     }

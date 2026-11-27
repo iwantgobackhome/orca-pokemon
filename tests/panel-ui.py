@@ -169,7 +169,7 @@ def check_capture_finish(page, kind):
         page.screenshot(path=SHOTS / f"outcome-{kind}.png", clip=stage.bounding_box())
 
 
-def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=False, reduced=False):
+def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=False, reduced=False, headline=None):
     snapshot = game_snapshot(page)
     initial = snapshot["state"]
     outcomes = page.locator(".outcome")
@@ -228,7 +228,7 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     assert not {"caught", "missed", "fled"}.intersection(page.evaluate("window.capturePhases"))
     reply = delivered.value.json()["state"]
     result = reply["lastResult"]
-    assert result["kind"] == expected_kind, result
+    assert result["kind"] == (headline or expected_kind), result
     assert result["ball"] == ball
     assert result["chance"] == snapshot["captureByTiming"][ball][round((result["timing"] - 1) * 100)]
     if ball == "masterBall":
@@ -240,7 +240,7 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
         assert abs(result["chance"] - min(.95, base * result["timing"])) < 1e-9
     page.evaluate("window.releaseThrow()")
     if check_flight:
-        check_capture_finish(page, result["kind"])
+        check_capture_finish(page, expected_kind)
         page.clock.resume()
     expect(outcomes).to_contain_text(result["message"])
     expect(outcomes).to_contain_text(ball_name)
@@ -260,6 +260,7 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     }]
     assert game_snapshot(page)["state"]["items"] == stock
     page.evaluate("window.restoreThrowBridge()")
+    return reply
 
 
 def check_capture_scenes(page, base):
@@ -313,6 +314,27 @@ def check_capture_scenes(page, base):
     visit("flee")
     check_throw(page, "ball", "fled", check_flight=True)
     expect(page.locator(".ring-stage")).to_have_count(0)
+
+    for scene, outcome in (("friendship-miss","missed"),("friendship-flee","fled")):
+        visit(scene)
+        reply=check_throw(page, "ball", outcome, headline="friendship")
+        assert reply["buddyView"]["tier"]["name"]=="단짝"
+        expect(page.locator("#event-toast strong")).to_have_text("볼에서 빠져나왔어요" if outcome=="missed" else "야생 포켓몬이 떠났어요")
+
+    page.goto(base + "?scene=weekly-shiny-catch")
+    expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
+    before=game_snapshot(page)["state"]
+    assert before["weeklyReport"]["current"]["week"]=="2026-W47" and before["encounter"]["shiny"]
+    reply=check_throw(page, "ball", "caught", headline="weekly")
+    assert reply["weeklyReport"]["current"]["week"]=="2026-W48"
+    assert reply["weeklyReport"]["current"]["totals"]["shinies"]==1
+    assert reply["lastResult"]["shiny"] and reply["shinyDex"]["caught"]==before["shinyDex"]["caught"]+1
+    toast=page.locator("#event-toast")
+    expect(toast.locator("strong")).to_have_text("✦ 이로치 포획!")
+    expect(toast.get_by_role("button",name="리포트 보기")).to_be_visible()
+    expect(toast).to_have_attribute("data-kind","weekly")
+    toast.get_by_role("button",name="리포트 보기").press("Enter")
+    expect(page.locator("#report-last-card")).to_contain_text("2026-W47")
 
     page.emulate_media(reduced_motion="reduce")
     visit("last-only")
@@ -1511,7 +1533,10 @@ def check_friendship_and_report(page, base):
                 check_width(page)
                 screenshot(page, "buddy-bubble-" + theme)
             if scene=="buddy-night" and width==360:
+                # Exercise wrapping with the actual line in a narrower text column.
+                line.evaluate("e=>e.style.maxWidth='7em'")
                 assert line.evaluate("e=>e.clientHeight>1.5*parseFloat(getComputedStyle(e).lineHeight)")
+                assert line.evaluate("e=>e.clientHeight<=2*parseFloat(getComputedStyle(e).lineHeight)+1")
 
         for index, name in enumerate(("처음 만난 사이","알아가는 중","친한 사이","단짝","최고의 파트너")):
             visit("tier-" + str(index))
@@ -1543,6 +1568,7 @@ def check_friendship_and_report(page, base):
         expect(menu.get_by_role("button",name="리포트")).to_have_attribute("aria-pressed","true")
         data = game_snapshot(page)["state"]["weeklyReport"]
         current, last = data["current"], data["previous"]
+        assert current["totals"]["newDex"]>0 and current["totals"]["researchClaimed"]>0
         card = page.locator("#report-current")
         expect(card.get_by_role("heading", name=current["topTool"]["title"])).to_be_visible()
         for label, field in (("포획","catches"),("작업 성공","successes"),("야생 조우","encounters"),
@@ -1550,7 +1576,10 @@ def check_friendship_and_report(page, base):
             expect(card.get_by_text(label,exact=True).locator("+ dd")).to_have_text(f'{current["totals"][field]:,}')
         expect(card.locator(".week-best")).to_contain_text("✦ " + current["bestCatch"]["name"])
         expect_shiny_art(card.locator(".week-best img"), f'sprites/dex-shiny/{current["bestCatch"]["speciesId"]}.png')
-        expect(card.locator(".week-types .type")).to_have_count(len(current["topTypes"]))
+        chips=card.locator(".week-types .type")
+        expect(chips).to_have_count(3)
+        assert {row["type"] for row in current["topTypes"]}=={"water","electric","fire"}
+        assert set(chips.all_text_contents())=={"물","전기","불꽃"}
         expect(card.locator(".week-days li")).to_have_count(7)
         expect(card.locator(".week-days .active")).to_have_count(current["totals"]["activeDays"])
         expect(card.locator(".week-delta")).to_contain_text("직전 주 대비")
@@ -1595,13 +1624,18 @@ def check_friendship_and_report(page, base):
     visit("buddy-failure")
     page.emulate_media(reduced_motion="no-preference")
     expect(page.locator("#home-reaction p")).to_be_visible()
+    assert game_snapshot(page)["state"]["lastResult"]["kind"]=="failure"
+    expect(page.locator("#event-toast")).to_be_empty()
     page.evaluate("""() => {
       window.bubblePops=0;
       const slot=document.querySelector('#home-reaction'), animate=slot.animate;
       slot.animate=(...args)=>{window.bubblePops++;return animate.apply(slot,args)};
     }""")
     updated=page.evaluate("() => window.orca.plugin.request('fixture.done')")
+    assert updated["state"]["lastResult"]["kind"]=="success"
     expect(page.locator("#home-reaction")).to_have_text(updated["state"]["buddyView"]["reaction"]["text"])
+    expect(page.locator("#home .outcome")).to_have_count(0)
+    expect(page.locator("#event-toast")).to_be_empty()
     page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
     page.wait_for_timeout(350)
     assert page.evaluate("window.bubblePops===1")

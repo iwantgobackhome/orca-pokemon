@@ -27,9 +27,14 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
-  const field=scene==='weather-settings' ? fields['field-clear-day'] : Object.hasOwn(fields,scene) ? fields[scene] : null
+  if (scene==='weekly-shiny-catch') return new Date(2026,10,22,23,58).getTime()
+  if (scene==='toast-weekly') return new Date(2026,10,23,0,1).getTime()
+  if (scene.startsWith('report-') || scene.startsWith('tier-') || ['buddy-caught','buddy-failure','buddy-friendship',
+    'toast-friendship','toast-pickup','toast-research-auto','friendship-miss','friendship-flee'].includes(scene)) return new Date(2026,10,27,14,0).getTime()
+  const field=scene==='weather-settings' ? fields['field-clear-day'] :
+    ['buddy-night','buddy-night-wild'].includes(scene) ? {period:'night',weather:'clear'} : Object.hasOwn(fields,scene) ? fields[scene] : null
   const hour=field ? {dawn:6,day:11,dusk:18,night:22}[params.get('period') ?? field.period] :
-    ['night','buddy-night','buddy-night-wild'].includes(scene) ? 23 : params.has('hour') ? Number(params.get('hour')) : null
+    scene==='night' ? 23 : params.has('hour') ? Number(params.get('hour')) : null
   if (hour===null) return wallTime
   if (!Number.isInteger(hour) || hour<0 || hour>23) throw new Error('Invalid preview hour')
   const at=new Date(2026,5,1,hour,15)
@@ -43,6 +48,45 @@ function encounterRolls(state,target,now) {
   const sum=Object.values(weights).reduce((a,b)=>a+b,0)
   const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
   return [0.01,(before+weights[target]/2)/sum,0.1]
+}
+function meet(state,id,now,tool='read',shiny=false) {
+  const rolls=encounterRolls(state,id,now)
+  if (shiny) rolls[2]=0
+  const next=transition(state,{type:'tool',name:tool},catalog,now,()=>rolls.shift() ?? .1)
+  if (next.encounter?.speciesId!==id || !!next.encounter.shiny!==shiny) throw new Error('Preview encounter did not match its scene')
+  return next
+}
+function catchWild(state,now) {
+  return transition(state,{type:'throw',encounterId:state.encounter.id,ball:'ball',timing:1},catalog,now,()=>0)
+}
+
+// Play through local weeks with one gap. Encounters, catches, claims, active days,
+// titles and comparison values all come from the reducer and host.
+let reportSave
+function recordedWeeks() {
+  if (reportSave) return structuredClone(reportSave)
+  const monday=new Date(2026,8,28,10).getTime()
+  let state=transition(createGame(monday),{type:'starter',speciesId:1},catalog,monday,()=>.5)
+  for (const [week,count] of [3,4,2,0,5,7,4,6,8].entries()) {
+    for (let i=0;i<count;i++) {
+      const day=[0,1,3,4][Math.floor(4*i/count)]
+      const now=monday+(7*week+day)*86400000+i*300000
+      const play=(event,rng=()=>.8)=>{ state=transition(state,event,catalog,now,rng) }
+      play({type:'tick'},()=>0)
+      const tool=week===8 ? 'write' : 'shell'
+      for (let j=0;j<1+week%3;j++) play({type:'done',id:'work-'+week+'-'+i+'-'+j,outcome:'success'})
+      if (i===0) play({type:'done',id:'retry-'+week,outcome:'failure'})
+      for (let j=0;j<5;j++) play({type:'tool',name:tool})
+      const speciesId=week===8 && i===count-1 ? 58 : [54,25,4][i%3]
+      state=meet(state,speciesId,now,tool,week===8 && i===1)
+      state=catchWild(state,now)
+      for (const task of state.research.tasks) {
+        if (task.progress===task.target && !task.claimed) play({type:'research.claim',id:task.id})
+      }
+    }
+  }
+  reportSave=state
+  return structuredClone(reportSave)
 }
 function prepareResearch(state,scene,now) {
   // The generator supplies today's real task definitions, IDs and reward rules.
@@ -78,12 +122,13 @@ async function weatherFetch(url) {
 }
 async function fixture(scene,params=new URLSearchParams()) {
   const wallTime=Date.now(), now=sceneTime(scene,params,wallTime)
-  let state = createGame(now)
+  const start=['toast-weekly','toast-research-auto'].includes(scene) ? now-86400000 : now
+  let state = createGame(start)
   if (!['starter','research-empty'].includes(scene)) {
     const speciesId=scene==='wartortle' ? 7 : 1
-    state = transition(state,{type:'starter',speciesId},catalog,now,()=>0.1)
+    state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
-    for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,now)
+    for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
     state.party = state.party.slice(0,2)
     state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3,masterBall:0}
     state.counters.tools=527
@@ -93,12 +138,13 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.eggs[0].tokens=84500
     state.lastResult=null
   }
-  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','buddy-night-wild','toast-catch','toast-escape'].includes(scene)) {
+  if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','buddy-night-wild',
+    'weekly-shiny-catch','friendship-miss','friendship-flee','toast-catch','toast-escape'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
-  if (scene==='shiny-encounter') markShinyEncounter(state)
+  if (scene==='shiny-encounter' || scene==='weekly-shiny-catch') markShinyEncounter(state)
   const field=Object.hasOwn(fields,scene)
   if (field || (scene.startsWith('research-') && scene!=='research-empty') || ['toast-research','toast-bonus'].includes(scene))
     prepareResearch(state,scene,now)
@@ -116,7 +162,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     addPokemon(state,802,12,now,undefined,true)
     state.buddy=state.party.at(-1)
   }
-  if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer','report-this-week','report-last-week','toast-weekly'].includes(scene)) {
+  if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer'].includes(scene)) {
     state.box[state.buddy].shiny=true
     addPokemon(state,4,12,now)
     for (const id of [2,5,10,12,15,17,18,19]) state.dex[id]='seen'
@@ -172,6 +218,25 @@ async function fixture(scene,params=new URLSearchParams()) {
   if (scene==='companions') {
     for (const id of [2,3,4,5,6,8,9,597,1025]) addPokemon(state,id,16,now)
   }
+  if (/^tier-[0-4]$/.test(scene)) state.box[state.buddy].friendship=[38,88,126,186,241][Number(scene.at(-1))]
+  if (scene==='buddy-caught') {
+    state.box[state.buddy].friendship=186
+    prepareResearch(state,'research-bonus-claimed',now)
+    state=catchWild(meet(state,25,now),now)
+  }
+  if (scene==='buddy-failure') state=transition(state,{type:'done',id:'first-attempt',outcome:'failure'},catalog,now,()=>.5)
+  if (['buddy-friendship','toast-friendship','toast-pickup'].includes(scene)) {
+    state.box[state.buddy].friendship=scene==='toast-pickup' ? 186 : 148
+    state=transition(state,{type:'done',id:'pair-work',outcome:'success'},catalog,now,()=>.03)
+  }
+  if (scene==='toast-research-auto') prepareResearch(state,'research-ready',start)
+  if (scene==='toast-weekly') state=transition(state,{type:'tool',name:'read'},catalog,start,()=>.9)
+  if (scene==='report-this-week' || scene==='report-last-week') state=recordedWeeks()
+  if (scene==='report-empty') delete state.weekly // A returning trainer's first week with reporting enabled.
+  if (scene==='friendship-miss' || scene==='friendship-flee') {
+    state.box[state.buddy].friendship=149
+    state.buddySince=now-28*60000
+  }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
@@ -194,7 +259,7 @@ function bridge(session,clockOffset) {
       const listeners=new Map();
       const url=new URL(location.href);
       const scene=url.searchParams.get('scene');
-      const offset=${JSON.stringify(clockOffset)};
+        let offset=${JSON.stringify(clockOffset)};
       if (offset) {
         const Clock=Date;
         window.Date=class extends Clock {
@@ -211,6 +276,7 @@ function bridge(session,clockOffset) {
             const response=await fetch('/fixture/'+${JSON.stringify(session)},{
               method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,input})});
             if (!response.ok) throw new Error('Fixture request failed');
+            if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
             if (['game.action','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
             return result;
@@ -270,67 +336,17 @@ function bridge(session,clockOffset) {
     })();
   </script>`
 }
-// PHASE3-STUB-BEGIN
-// Display-only snapshots for the two parallel engine branches. Other scenes exercise
-// the old host without the optional views. Never write these values into a game save.
-function phase3Preview(result,scene) {
-  const tierSamples=[
-    {value:38,tier:{name:'처음 만난 사이',min:0,next:70}},
-    {value:88,tier:{name:'알아가는 중',min:70,next:100}},
-    {value:126,tier:{name:'친한 사이',min:100,next:150}},
-    {value:186,tier:{name:'단짝',min:150,next:220}},
-    {value:241,tier:{name:'최고의 파트너',min:220,next:null}},
-  ]
-  const reactions={
-    caught:{key:'caught',text:'새 친구가 생겼네! 우리 셋이 같이 걸어 볼까?'},
-    failure:{key:'failure',text:'잠깐 쉬어 가자. 네 곁에서 기다릴게.'},
-    night:{key:'night',text:'밤하늘에 반짝이는 별을 바라보면서 오늘은 우리 둘이 천천히 걸어가자.'},
-    friendship:{key:'friendship',text:'이제는 네 발걸음 소리만 들어도 알겠어!'},
-  }
-  const results={
-    'toast-friendship':{kind:'friendship',message:'이상해씨와 단짝이 되었어요!'},
-    'toast-pickup':{kind:'pickup',message:'이상해씨가 슈퍼볼 1개를 주워 왔어요!'},
-    'toast-research-auto':{kind:'research.auto',message:'어제 달성한 리서치 보상 40P를 받았어요.'},
-    'toast-weekly':{kind:'weekly',message:'지난 주의 모험 기록이 도착했어요.'},
-  }
-  if (!/^(buddy-(caught|failure|night|night-wild|friendship)|tier-[0-4]|report-(this-week|last-week|empty))$/.test(scene) && !Object.hasOwn(results,scene)) return result
-  const {state}=result
-  const sample=tierSamples[scene.startsWith('tier-') ? Number(scene.at(-1)) : 3]
-  state.box[state.buddy].friendship=sample.value
-  for (const member of Object.values(state.box))
-    member.friendshipTier=member.uid===state.buddy ? sample.tier : tierSamples[1].tier
-  const key=scene==='buddy-night-wild' ? 'night' : scene.slice(6)
-  state.buddyView={tier:sample.tier,reaction:reactions[key] ?? reactions.caught,pickupsToday:1}
-  if (scene==='buddy-failure' && state.counters.successes>32) state.buddyView.reaction=reactions.friendship
-  if (Object.hasOwn(results,scene)) state.lastResult=results[scene]
-  const current={
-    week:'2026-W48',totals:{tools:128,successes:19,failures:2,encounters:15,catches:8,shinies:1,newDex:4,researchClaimed:6,activeDays:4},
-    topTool:{group:'write',title:'코드 장인',count:78},
-    topTypes:[{type:'grass',count:4},{type:'electric',count:3},{type:'water',count:1}],
-    bestCatch:{speciesId:1,name:'이상해씨',shiny:true,score:1234},activeDays:['2026-11-23','2026-11-24','2026-11-26','2026-11-27'],
-    delta:{tools:32,successes:6,failures:-1,encounters:5,catches:2,shinies:1,newDex:1,researchClaimed:2,activeDays:1},
-  }
-  const previous={
-    week:'2026-W47',totals:{tools:96,successes:13,failures:3,encounters:10,catches:6,shinies:0,newDex:3,researchClaimed:4,activeDays:3},
-    topTool:{group:'shell',title:'터미널 마법사',count:52},topTypes:[{type:'electric',count:4},{type:'water',count:2}],
-    bestCatch:{speciesId:25,name:'피카츄',shiny:false,score:65},activeDays:['2026-11-16','2026-11-20','2026-11-22'],delta:null,
-  }
-  const history=[
-    {week:'2026-W40',catches:3,successes:7},{week:'2026-W41',catches:4,successes:12},
-    {week:'2026-W42',catches:2,successes:9},{week:'2026-W44',catches:5,successes:15},
-    {week:'2026-W45',catches:7,successes:19},{week:'2026-W46',catches:4,successes:11},{week:'2026-W47',catches:6,successes:13},
-  ]
-  const empty={week:'2026-W48',totals:{tools:0,successes:0,failures:0,encounters:0,catches:0,shinies:0,newDex:0,researchClaimed:0,activeDays:0},
-    topTool:null,topTypes:[],bestCatch:null,activeDays:[],delta:null}
-  state.weeklyReport=scene==='report-empty' ? {current:empty,previous:null,history:[]} : {current,previous,history}
-  return result
-}
-// PHASE3-STUB-END
 
 async function run(model,name,input) {
   // Each scripted duplicate encounter takes place after the real cooldown.
   if (model.scene==='candy' && name==='fixture.tool')
     model.clockOffset=Math.max(model.clockOffset,model.state.cooldownUntil-Date.now())
+  // Cross the boundary on the throw itself, after the initial tick and sprite reads.
+  if (name==='game.action' && input?.type==='throw' && !model.advanced &&
+      ['weekly-shiny-catch','friendship-flee','friendship-miss'].includes(model.scene)) {
+    model.advanced=true
+    model.clockOffset+=3*60000
+  }
   const now=Date.now()+model.clockOffset
   let state
   switch (name) {
@@ -364,8 +380,8 @@ async function run(model,name,input) {
       const action=playerAction(input)
       if (action.type==='throw') {
         // The first miss leaves this encounter available for a successful retry.
-        const miss=firstMissScenes.has(model.scene) && model.throws++===0
-        model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : ['flee','toast-escape'].includes(model.scene) ? [0.99,0.01] : []
+        const miss=(firstMissScenes.has(model.scene) || model.scene==='friendship-miss') && model.throws++===0
+        model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : ['flee','toast-escape','friendship-flee'].includes(model.scene) ? [0.99,0.01] : []
       }
       state=await model.session.action(action)
       break
@@ -401,7 +417,7 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  return phase3Preview({...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution},model.scene)
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()
@@ -427,7 +443,8 @@ export async function startPanelPreview(port = 0) {
         for await (const part of req) { body+=part; if (body.length>4000) throw new Error('Oversized request') }
         const {name,input}=JSON.parse(body)
         const output=await run(model,name,input)
-        res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(output)); return
+        res.writeHead(200,{'Content-Type':'application/json',...(model.advanced && {'X-Preview-Offset':model.clockOffset})})
+        res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
       if (!/^(panel\/panel\.(css|js)|sprites\/dex\/\d{1,4}\.png)$/.test(file)) { res.writeHead(404); res.end(); return }
