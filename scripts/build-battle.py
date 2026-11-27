@@ -94,7 +94,7 @@ def encode(poses, starts, elapsed, bounds, side, limit, quality):
     return output.getvalue()
 
 
-def render(data, pixel_art=False):
+def render(data, pixel_art=False, pixel_side=172):
     poses, starts, elapsed, bounds, count = read_poses(data, pixel_art)
     if len(poses) < 2:
         raise ValueError("The source has only one pose")
@@ -104,7 +104,7 @@ def render(data, pixel_art=False):
     if pixel_art:
         width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
         durations = [b - a for a, b in zip(starts, starts[1:] + [elapsed])]
-        for scale in range(max(1, 172 // max(width, height)), 0, -1):
+        for scale in range(max(1, pixel_side // max(width, height)), 0, -1):
             size = (width * scale, height * scale)
             frames = [ImageOps.expand(pose.crop(bounds).resize(size, Image.Resampling.NEAREST),
                                       max(scale, 2), fill=(0, 0, 0, 0)) for pose in poses]
