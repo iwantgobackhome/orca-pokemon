@@ -40,6 +40,21 @@ export type WeatherCity = { name: string; lat: number; lon: number }
 export type WeatherSettings = { mode: 'game' | 'real'; city?: WeatherCity }
 export type Weather = 'clear' | 'rain' | 'partlyCloudy' | 'cloudy' | 'windy' | 'snow' | 'fog'
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
+export type WeeklyStats = {
+  week: string
+  tools: Partial<Record<ToolGroup, number>>
+  successes: number
+  failures: number
+  encounters: number
+  catches: number
+  shinies: number
+  newDex: number
+  researchClaimed: number
+  activeDays: string[]
+  bestCatch?: { speciesId: number; shiny: boolean; score: number }
+  topTypes: Record<string, number>
+}
+export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export type GameState = {
   version: 1
   starterId: number | null
@@ -54,6 +69,8 @@ export type GameState = {
   shinyDex?: Record<string, 'seen' | 'caught'>
   encounter: Encounter | null
   counters: { tools: number; successes: number; failures: number }
+  weekly?: WeeklyStats
+  weeklyHistory?: WeeklyStats[]
   eggs: Egg[]
   recentTools: string[]
   cooldownUntil: number

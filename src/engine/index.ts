@@ -6,6 +6,7 @@ import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, trackResearch } from './research.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
+import { isoWeek, trackWeekly } from './weekly.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
 export { researchTitle } from './research.ts'
@@ -13,6 +14,7 @@ export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
+export { weeklyReport } from './weekly.ts'
 
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return
@@ -166,12 +168,14 @@ function setParty(state: GameState, uids: string[], now: number) {
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
   const today = localDay(now)
+  const week = isoWeek(today)
+  const newWeek = previous.weekly && previous.weekly.week < week
   // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
   const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue && !newResearchDay) {
+  if (!expired && !friendshipDue && !newResearchDay && !newWeek) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -260,6 +264,12 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   }
   if (state.research?.date === today) {
     trackResearch(previous, state, event, catalog, actionResult, evolutions.length > 0 || actionResult?.kind === 'evolved')
+  }
+  const archivedWeek = trackWeekly(previous, state, event, catalog, today, week, actionResult)
+  if (archivedWeek) {
+    const feedback = state.lastResult === oldResult ? null : state.lastResult
+    state.lastResult = { ...feedback, kind: 'weekly', message: archivedWeek + ' 주간 리포트가 도착했어요.' +
+      (feedback ? ' ' + feedback.message : '') }
   }
   return state
 }
