@@ -696,7 +696,8 @@ test('friendship from a completed task or elapsed time evolves the buddy and ret
   const caught = step(wild, toss(wild, 'ball', 1.2), at + 1, sequence(0))
   assert.deepEqual(caught.box[uid], { ...buddy.box[uid], speciesId: 25, friendship: 220 })
   const { message, ...roll } = caught.lastResult
-  assert.deepEqual(roll, { kind: 'caught', chance: captureChance(45, 'ball', 1.2), timing: 1.2, ball: 'ball', at: at + 1 })
+  assert.deepEqual(roll, { kind: 'friendship', chance: captureChance(45, 'ball', 1.2), timing: 1.2, ball: 'ball', at: at + 1 })
+  assert.match(message, /최고의 파트너/)
   assert.match(message, /이상해씨.*사탕 1개.*피츄 → 피카츄/)
   assert.deepEqual(caught.candies, { 1: 1 })
   assert.ok(validateGame(caught))

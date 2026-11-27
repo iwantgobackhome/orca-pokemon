@@ -2,12 +2,15 @@ import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progre
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
-import type { GameState } from './types.ts'
+import type { GameState, WeeklyStats } from './types.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
+import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
+const caughtTypes = new Set(pokedex.flatMap(species => species.types))
+const weeklyFields = new Set<string>(['week', 'tools', ...weeklyCounters, 'activeDays', 'topTypes', 'bestCatch'])
 
 function record(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -52,10 +55,10 @@ function validResult(value: unknown) {
   if (!record(value) || !validId(value.kind) || typeof value.message !== 'string' || !value.message.length || !validShiny(value) ||
       (Object.hasOwn(value, 'at') && !integer(value.at)) ||
       (Object.hasOwn(value, 'researchBonus') && typeof value.researchBonus !== 'boolean')) return false
-  const researchThrow = value.kind === 'research' && ['ball', 'chance', 'timing'].some(k => Object.hasOwn(value, k))
-  if (researchThrow || ['caught', 'fled', 'missed'].includes(value.kind)) {
+  const hasRoll = ['ball', 'chance', 'timing'].some(k => Object.hasOwn(value, k))
+  if (hasRoll || ['caught', 'fled', 'missed'].includes(value.kind)) {
     if (value.ball === 'masterBall') {
-      return (value.kind === 'caught' || researchThrow) && value.chance === 1 && validThrowTiming(value.timing)
+      return value.kind !== 'fled' && value.kind !== 'missed' && value.chance === 1 && validThrowTiming(value.timing)
     }
     return typeof value.chance === 'number' && value.chance >= 0 && value.chance <= 0.95 &&
       validThrowTiming(value.timing) && isBall(value.ball)
@@ -67,6 +70,37 @@ function validDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const day = new Date(value + 'T00:00:00Z')
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+
+function validWeek(value: unknown): value is WeeklyStats {
+  if (!record(value) || Object.keys(value).some(k => !weeklyFields.has(k))) return false
+  const {week, catches, shinies, tools, topTypes, activeDays} = value
+  if (typeof week !== 'string' || !/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) ||
+      week > isoWeek(week.slice(0, 4) + '-12-28') || !weeklyCounters.every(k => integer(value[k])) ||
+      !integer(catches) || !integer(shinies, 0, catches) ||
+      !record(tools) || !Object.entries(tools).every(([k, n]) => Object.hasOwn(TOOL_TYPES, k) && integer(n)) ||
+      !record(topTypes) || !Object.entries(topTypes).every(([k, n]) => caughtTypes.has(k) && integer(n, 0, catches)) ||
+      !Array.isArray(activeDays) || activeDays.length > 7 || new Set(activeDays).size !== activeDays.length ||
+      !activeDays.every(d => validDate(d) && isoWeek(d) === week)) return false
+  if (!Object.hasOwn(value, 'bestCatch')) return true
+  const best = value.bestCatch
+  return catches > 0 && record(best) && Object.keys(best).every(k => ['speciesId', 'shiny', 'score'].includes(k)) &&
+    speciesId(best.speciesId) && typeof best.shiny === 'boolean' && (!best.shiny || shinies > 0) &&
+    integer(best.score, best.shiny ? 1024 : 0, (best.shiny ? 1024 : 0) + 767)
+}
+
+function validWeeklyStats(state: Record<string, unknown>) {
+  const current = state.weekly
+  if (Object.hasOwn(state, 'weekly') && !validWeek(current)) return false
+  if (!Object.hasOwn(state, 'weeklyHistory')) return true
+  const history = state.weeklyHistory
+  if (!Array.isArray(history) || history.length > WEEKLY_HISTORY_LIMIT) return false
+  let previous = ''
+  for (const entry of history) {
+    if (!validWeek(entry) || !hasWeeklyActivity(entry) || entry.week <= previous) return false
+    previous = entry.week
+  }
+  return !previous || (record(current) && typeof current.week === 'string' && previous < current.week)
 }
 
 function validWallet(value: unknown) {
@@ -95,7 +129,7 @@ function validBaseline(value: unknown, hasWallet: boolean) {
 }
 
 export function validateGame(value: unknown): value is GameState {
-  if (!record(value) || value.version !== 1 || !integer(value.nextId, 1) ||
+  if (!record(value) || value.version !== 1 || !integer(value.nextId, 1) || !validWeeklyStats(value) ||
       !integer(value.buddySince) || !integer(value.cooldownUntil) || !integer(value.bugBoostUntil) ||
       !integer(value.tokenRemainder, 0, 999) || !record(value.daily) || typeof value.daily.date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(value.daily.date) || !integer(value.daily.rawExp) ||

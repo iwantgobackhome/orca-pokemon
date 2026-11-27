@@ -82,6 +82,7 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/동행 · 알아가는 중 · 꼬부기 “.+”/)
   assert.match(output,/게임 날씨 · (맑음|비|구름 조금|흐림|강풍|눈|안개) · (새벽|낮|해질녘|밤)/)
   assert.match(output,/야생 이상해씨 ✦ 발견!/)
+  assert.match(output,/이번 주 · 탐색가 · 작업 성공 0회 · 포획 1마리 · 활동 1일/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)
   assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14% · 마스터볼 100%/)

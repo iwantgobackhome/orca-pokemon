@@ -4,6 +4,7 @@ import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction } from '../engine/reactions.ts'
+import { weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { environmentView } from '../engine/environment.ts'
 import {
@@ -204,6 +205,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
       research: researchSnapshot(state.research, today),
+      weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
     shop: { ...walletView(state, now), prices: SHOP_PRICES, rules: COIN_RULES },

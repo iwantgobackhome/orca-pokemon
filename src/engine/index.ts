@@ -7,6 +7,7 @@ import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
+import { isoWeek, trackWeekly } from './weekly.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
 export { researchTitle } from './research.ts'
@@ -14,6 +15,7 @@ export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
 export { validateGame } from './validate.ts'
+export { weeklyReport } from './weekly.ts'
 
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return
@@ -170,13 +172,15 @@ function setParty(state: GameState, uids: string[], now: number) {
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
   const today = localDay(now)
+  const week = isoWeek(today)
+  const newWeek = previous.weekly && previous.weekly.week < week
   // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
   const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
   const resetPickups = previous.pickups && previous.pickups.date < today
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue && !newResearchDay && !resetPickups) {
+  if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -260,28 +264,21 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       if (path.length) evolutions.push(path.join(' → ') + ' (' + uid + ')')
     }
   }
-  if (evolutions.length) {
-    const message = '진화했어요! ' + evolutions.join(', ')
-    if (state.lastResult && state.lastResult !== oldResult) state.lastResult.message += ' ' + message
-    else state.lastResult = { kind: 'evolved', message }
+  const evolution = evolutions.length ? { kind: 'evolved', message: '진화했어요! ' + evolutions.join(', ') } : null
+  const research = state.research?.date === today
+    ? trackResearch(previous, state, event, catalog, actionResult, !!evolution || actionResult?.kind === 'evolved') : null
+  const archivedWeek = trackWeekly(previous, state, event, catalog, today, week, actionResult)
+  const weekly = archivedWeek ? { kind: 'weekly', message: archivedWeek + ' 주간 리포트가 도착했어요.' } : null
+  const success = state.buddy && state.counters.successes > previous.counters.successes
+    ? { kind: 'success', message: '작업을 마쳤어요!' } : null
+
+  // Set the headline once. Keep the roll and every same-transition message even when a milestone wins.
+  const milestones = [weekly, rollover, tierUp(previous, state, catalog), pickup].filter((r): r is GameResult => !!r)
+  const headline = milestones[0] ?? research ?? actionResult ?? evolution ?? success
+  if (headline) {
+    const details = [...milestones, actionResult, evolution, research].filter((r): r is GameResult => !!r)
+    state.lastResult = { ...actionResult, ...rollover, ...headline,
+      message: details.map(r => r.message).join(' ') || headline.message, ...(headline.kind !== 'invalid' && { at: now }) }
   }
-  if (state.research?.date === today) {
-    trackResearch(previous, state, event, catalog, actionResult, evolutions.length > 0 || actionResult?.kind === 'evolved')
-  }
-  const notices = [rollover, tierUp(previous, state, catalog), pickup].filter((notice): notice is GameResult => !!notice)
-  if (notices.length) {
-    const result = state.lastResult !== oldResult ? state.lastResult : null
-    // Preserve direct action feedback (including a throw's odds) when milestones coincide.
-    const directAction = ['throw', 'buy', 'candy', 'evolve', 'research.claim', 'starter', 'buddy', 'party'].includes(event.type)
-    if (result && actionResult && directAction) {
-      result.message += ' ' + notices.map(notice => notice.message).join(' ')
-    } else {
-      if (result) notices.push(result)
-      state.lastResult = { ...notices[0], message: notices.map(notice => notice.message).join(' ') }
-    }
-  } else if (state.buddy && state.lastResult === oldResult && state.counters.successes > previous.counters.successes) {
-    state.lastResult = { kind: 'success', message: '작업을 마쳤어요!' }
-  }
-  if (state.lastResult && state.lastResult !== oldResult && state.lastResult.kind !== 'invalid') state.lastResult.at = now
   return state
 }

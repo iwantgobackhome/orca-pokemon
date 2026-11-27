@@ -102,7 +102,7 @@ export function validResearchDefinition(kind: string, params: Record<string, unk
 
 // Read committed effects of this transition. A failed, stale or duplicate action never counts.
 export function trackResearch(previous: GameState, state: GameState, event: GameEvent, catalog: Species[],
-    result: GameResult | null, evolved: boolean) {
+    result: GameResult | null, evolved: boolean): GameResult | null {
   const wild = previous.encounter
   const caught = event.type === 'throw' && result?.kind === 'caught' && wild ? wild : null
   const met = !!state.encounter && state.encounter.id !== wild?.id
@@ -129,11 +129,7 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
     task.progress = Math.min(task.target, task.progress + Number(count))
     if (task.progress === task.target) titles.push(researchTitle(task))
   }
-  if (titles.length) {
-    const feedback = result || evolved ? state.lastResult : null
-    state.lastResult = { ...feedback, kind: 'research',
-      message: (feedback ? feedback.message + ' ' : '') + '리서치 완료! ' + titles.join(' · ') }
-  }
+  return titles.length ? { kind: 'research', message: '리서치 완료! ' + titles.join(' · ') } : null
 }
 
 const rewardFull = '보상을 보관할 공간이 부족해요. 포켓머니나 볼을 사용한 뒤 다시 받아 주세요.'
