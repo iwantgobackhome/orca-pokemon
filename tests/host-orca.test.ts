@@ -212,6 +212,35 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   assert.equal(caught.state.items.quickBall, 2)
 })
 
+test('mounted game.action claims completed research once, and reloads it with the wallet and daily token allowance', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const host = mockHost({results:{'agent.listSessions':{sessions:[], truncated:false}}})
+  let worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const action = (event: unknown) => worker.request('game.action', event)
+  const before = await action({type:'starter', speciesId:4})
+  const task = before.state.research.tasks.find((t: {kind: string}) => t.kind === 'success')
+  assert.equal(task.target, 2)
+  const intent = {type:'research.claim', id:task.id}
+  await assert.rejects(action({...intent, coins:100}), /요청 값/)
+  assert.match((await action(intent)).state.lastResult.message, /아직 완료/)
+  for (const i of [1,2]) {
+    await worker.emit('agent.status.changed', {workspaceId:null, paneKey:'research', state:'done', receivedAt:i,
+      mainAgent:{state:'done', outcome:'success', stateStartedAt:i}})
+  }
+  const completed = await worker.request('game.get')
+  assert.equal(completed.state.lastResult.kind, 'research')
+  const [paid, replay] = await Promise.all([action(intent), action(intent)])
+  assert.deepEqual(paid.shop, {...before.shop, balance:30})
+  assert.equal(replay.shop.balance, 30)
+  assert.match(replay.state.lastResult.message, /이미 받은/)
+  await worker.deactivate()
+  worker = await mountWorker(main, {host})
+  const saved = await worker.request('game.get')
+  assert.deepEqual(saved.state.research, paid.state.research)
+  assert.deepEqual(saved.shop, paid.shop)
+})
+
 test('mounted worker earns only new observed tokens on a signed legacy save and serializes shop requests', async t => {
   const pc = legacyDevice(fakeGoogle())
   t.after(() => pc.save.dispose())
@@ -224,7 +253,11 @@ test('mounted worker earns only new observed tokens on a signed legacy save and 
   t.after(() => worker.deactivate())
   const get = () => worker.request('game.get')
   const action = (event: unknown) => worker.request('game.action', event)
-  await t.waitFor(() => assert.ok(host.callsOf('storage.set').length))
+  // Daily research can write the legacy upgrade before the first token poll finishes.
+  await t.waitFor(() => {
+    const saved = JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game
+    assert.ok(Object.values(saved.tokenBaseline).includes(usage.totalTokens))
+  })
   const legacy = await get()
   assert.deepEqual(legacy.shop, {balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES})
   assert.ok(legacy.state.daily.rawExp > 10000)

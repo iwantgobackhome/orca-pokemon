@@ -29,12 +29,15 @@ export type Pokemon = {
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
-export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean }
+export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
 export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean }
 export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number }
 // An ordinary increasing session needs only one number. An old, unobserved
 // session keeps [last], and a rolled-back session keeps [last, highWater].
 export type TokenBaseline = number | [last: number] | [last: number, highWater: number]
+export type ResearchTask = { id: string; kind: string; params: Record<string, string | number>; target: number; progress: number; claimed: boolean }
+export type Weather = 'clear' | 'rain' | 'partlyCloudy' | 'cloudy' | 'windy' | 'snow' | 'fog'
+export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
 export type GameState = {
   version: 1
   starterId: number | null
@@ -43,6 +46,7 @@ export type GameState = {
   buddy: string | null
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
   wallet?: Wallet
+  research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
   shinyDex?: Record<string, 'seen' | 'caught'>
@@ -74,6 +78,7 @@ export type GameEvent =
   | { type: 'workspace'; id: string }
   | { type: 'throw'; encounterId: string; ball: Ball; timing: number }
   | { type: 'buy'; ball: Ball; expectedPurchaseSeq: number }
+  | { type: 'research.claim'; id: string }
   | { type: 'buddy'; uid: string }
   | { type: 'party'; uids: string[] }
   | { type: 'candy'; uid: string; expectedCount: number }

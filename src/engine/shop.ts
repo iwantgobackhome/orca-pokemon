@@ -2,7 +2,7 @@ import type { Ball, GameState, Wallet } from './types.ts'
 
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
 export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10_000, dailyCap: 500 })
-const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
+export const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
 const firstTierTokens = COIN_RULES.firstCoins * COIN_RULES.firstTokensPerCoin
 export const MAX_DAY_TOKENS = firstTierTokens + (COIN_RULES.dailyCap - COIN_RULES.firstCoins) * COIN_RULES.laterTokensPerCoin
 
@@ -30,6 +30,17 @@ export function walletView(state: GameState, now: number) {
   const wallet = state.wallet
   return { balance: wallet?.balance ?? 0, purchaseSeq: wallet?.purchaseSeq ?? 0,
     earnedToday: wallet?.date === localDay(now) ? coinsFor(wallet.dayTokens) : 0 }
+}
+
+export function ensureWallet(state: GameState, today: string): Wallet {
+  if (!state.wallet) {
+    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0 }
+    // Each pre-wallet session sets its own floor on its next token observation.
+    for (const [id, baseline] of Object.entries(state.tokenBaseline)) {
+      if (typeof baseline === 'number') state.tokenBaseline[id] = [baseline]
+    }
+  }
+  return state.wallet
 }
 
 export function creditTokens(wallet: Wallet, tokens: number, today: string) {

@@ -75,7 +75,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     })), Math.min(boundary - now, 2147483647)).unref()
   }
 
-  function published(game: GameState, event?: GameEvent, _previous?: GameState, evolved = false) {
+  function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false) {
     if (closed) return
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
@@ -95,7 +95,9 @@ export default async function activate(orca: OrcaWorkerApi) {
       if (syncState.status === 'synced') {
         syncState = { ...syncState, status: 'pending', message: '이 PC에 저장했습니다. 다음 Google 백업을 기다립니다.' }
       }
-      const priority = evolved || event.type === 'starter' || (event.type === 'throw' && game.lastResult?.kind === 'caught')
+      // A successful throw can also complete research and use the research toast.
+      const caught = event.type === 'throw' && previous && game.nextId > previous.nextId
+      const priority = evolved || event.type === 'starter' || caught
       scheduleBackup(priority ? 2500 : CLOUD_INTERVAL)
     }
     notify()

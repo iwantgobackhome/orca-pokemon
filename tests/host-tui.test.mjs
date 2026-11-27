@@ -92,6 +92,27 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/이상해씨 ✦ · 포켓머니/)
 })
 
+test('interactive TUI shows daily progress and claims the selected earned reward once', {timeout:10000}, async t => {
+  const output = await playTui(t, [
+    ['0 종료','7'], ['보상을 받을 번호','3'], ['0 종료','7'], ['보상을 받을 번호','3'], ['0 종료','0'],
+  ], {
+    setup: `
+      const at=Date.now()
+      state=transition(state,{type:'starter',speciesId:7},rows,at,rng)
+      for (const id of ['first','second']) state=transition(state,{type:'done',id,outcome:'success'},rows,at,rng)
+    `,
+    afterAction: `
+      assert.deepEqual(payload, {type:'research.claim', id:state.research.tasks[2].id})
+      assert.equal(state.wallet.balance,30)
+    `,
+  })
+  assert.match(output, /오늘의 리서치 · 1\/3 완료/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 받기 가능/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 수령 완료/)
+  assert.match(output, /보너스 · 슈퍼볼 1개 \+ 하이퍼볼 1개/)
+  assert.match(output, /이미 받은 리서치 보상/)
+})
+
 test('interactive TUI reopens a missed encounter, spends Ultra then Quick, and displays retry odds', {timeout:10000}, async t => {
   const output = await playTui(t, [
     ['0 종료','2'], ['엔터 돌아가기','2'], // Empty Great Ball.

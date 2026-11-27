@@ -3,9 +3,11 @@ import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounte
   encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, isBall } from './shop.ts'
+import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
+import { claimResearch, generateResearch, trackResearch } from './research.ts'
 
-export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
+export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
@@ -156,10 +158,13 @@ function setParty(state: GameState, uids: string[], now: number) {
 }
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
+  const today = localDay(now)
+  // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
+  const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue) {
+  if (!expired && !friendshipDue && !newResearchDay) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -171,6 +176,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     })) return previous
   }
   const state = structuredClone(previous)
+  if (newResearchDay) state.research = generateResearch(previous, catalog, today, now, rng)
   const oldResult = state.lastResult
   if (state.encounter && state.encounter.hasThrown === undefined) {
     state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
@@ -194,11 +200,13 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       state.starterId = species.id
       addPokemon(state, species.id, 5, now)
       addEgg(state, catalog, now, rng)
+      state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
       break
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
     case 'buy': buyBall(state, event.ball, event.expectedPurchaseSeq); break
+    case 'research.claim': claimResearch(state, event.id, today); break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break
@@ -218,6 +226,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'evolve': evolve(state, event.uid, event.to, catalog); break
     case 'tick': break
   }
+  const actionResult = state.lastResult === oldResult ? null : state.lastResult
   // Only the previous party and a candy recipient can have earned growth.
   // Comparing the actual stats also excludes zero EXP shares and capped gains.
   const candidates = new Set(previous.party)
@@ -235,6 +244,9 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     const message = '진화했어요! ' + evolutions.join(', ')
     if (state.lastResult && state.lastResult !== oldResult) state.lastResult.message += ' ' + message
     else state.lastResult = { kind: 'evolved', message }
+  }
+  if (state.research?.date === today) {
+    trackResearch(previous, state, event, catalog, actionResult, evolutions.length > 0 || actionResult?.kind === 'evolved')
   }
   return state
 }

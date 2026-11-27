@@ -22,7 +22,7 @@ function seeded(seed) {
   }
 }
 const step = (s, e, at = now, rng = sequence()) => transition(s, e, catalog, at, rng)
-const start = () => step(createGame(now), { type: 'starter', speciesId: 1 }, now, sequence(0))
+const start = () => step(createGame(now), { type: 'starter', speciesId: 1 }, now, () => 0)
 const odds = state => encounterOdds(state, catalog, now)
 const toss = (s, ball = 'ball', timing = 1) => ({ type: 'throw', encounterId: s.encounter.id, ball, timing })
 function aim(id, table) {
@@ -50,7 +50,7 @@ test('starter choice is mandatory, single-use and awards a buddy, dex mark and a
   const rejected = step(original, { type: 'starter', speciesId: 25 })
   assert.equal(rejected.starterId, null)
   for (const speciesId of [1, 4, 7]) {
-    const s = step(original, { type: 'starter', speciesId }, now, sequence(0))
+    const s = step(original, { type: 'starter', speciesId }, now, () => 0)
     assert.equal(s.box[s.buddy].speciesId, speciesId)
     assert.equal(s.box[s.buddy].level, 5)
     assert.deepEqual(s.party, [s.buddy])
@@ -270,7 +270,7 @@ test('success rewards are idempotent, every fifth gives a usable Great Ball, fri
   assert.equal(caught.lastResult.timing, 1.5)
   assert.equal(caught.lastResult.kind, 'caught')
   assert.equal(step(s, { type: 'tick' }, now + 1_800_000).box[s.buddy].friendship, 81)
-  assert.equal(step(s, { type: 'tick' }, now + 500 * 1_800_000).box[s.buddy].friendship, 255)
+  assert.equal(step(s, { type: 'tick' }, now + 500 * 1_800_000, quiet).box[s.buddy].friendship, 255)
   assert.ok(validateGame(caught))
 })
 
@@ -571,7 +571,7 @@ test('party membership, buddy switch and confirmation-only branched evolution re
   assert.deepEqual(evolutionOptions(s, uid, catalog), [])
   assert.equal(step(s, { type: 'evolve', uid, to: 134 }).box[uid].speciesId, 133)
   s = tokens(tokens(s, 0), 500_000_000)
-  s = step(s, { type: 'tick' }, now + 100 * 1_800_000)
+  s = step(s, { type: 'tick' }, now + 100 * 1_800_000, quiet)
   assert.equal(s.box[uid].level, 50)
   assert.equal(s.box[uid].exp, 0)
   assert.equal(s.box[uid].speciesId, 133)

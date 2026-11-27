@@ -1,0 +1,185 @@
+import { evolutionOptions, speciesIndex } from './evolution.ts'
+import { encounterHasThrown } from './odds.ts'
+import { candyFor } from './progression.ts'
+import { ballInventory, ballNames, ensureWallet, SHOP_PRICES } from './shop.ts'
+import type { Ball, GameEvent, GameResult, GameState, ResearchTask, Species, TimeOfDay, Weather } from './types.ts'
+
+type Reward = { coins?: number; balls?: Partial<Record<Ball, number>> }
+const rules = {
+  encounter: { target: 3, reward: { coins: 20 } },
+  success: { target: 2, reward: { coins: 30 } },
+  newDex: { target: 1, reward: { coins: 30 } },
+  catchWeather: { target: 1, reward: { balls: { greatBall: 1 } } },
+  catchTime: { target: 1, reward: { coins: 40 } },
+  catchType: { target: 1, reward: { coins: 40 } },
+  catchBall: { target: 1, reward: { balls: { ball: 2 } } },
+  quickFirst: { target: 1, reward: { coins: 60 } },
+  useCandy: { target: 1, reward: { balls: { greatBall: 1 } } },
+  evolve: { target: 1, reward: { balls: { ultraBall: 1 } } },
+} satisfies Record<string, { target: number; reward: Reward }>
+type Kind = keyof typeof rules
+const bonusReward = { balls: { greatBall: 1, ultraBall: 1 } }
+const typeNames: Record<string, string> = { normal: '노말', fire: '불꽃', water: '물', electric: '전기', grass: '풀', ice: '얼음',
+  fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트',
+  dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' }
+const weatherNames: Record<Weather, string> = { clear: '맑음', rain: '비', partlyCloudy: '구름 조금', cloudy: '흐림',
+  windy: '바람', snow: '눈', fog: '안개' }
+const timeNames: Record<TimeOfDay, string> = { dawn: '새벽', day: '낮', dusk: '해질녘', night: '밤' }
+const researchBalls: Ball[] = ['ball', 'greatBall', 'ultraBall', 'quickBall']
+
+function pick<T>(items: T[], rng: () => number): T {
+  return items[Math.floor(rng() * items.length)]
+}
+
+export function researchWeatherChoice(rng: () => number): Weather {
+  return pick(Object.keys(weatherNames) as Weather[], rng)
+}
+
+export function generateResearch(state: GameState, catalog: Species[], date: string, now: number, rng: () => number) {
+  const ordinary = catalog.filter(s => !s.special)
+  const types = [...new Set(ordinary.flatMap(s => s.types))].filter(t => Object.hasOwn(typeNames, t))
+  const inventory = ballInventory(state.items)
+  const balls = researchBalls.filter(b => inventory[b] > 0 || (state.wallet?.balance ?? 0) >= SHOP_PRICES[b])
+  const easy: Kind[] = ['encounter', 'success']
+  if (ordinary.some(s => !state.dex[s.id])) easy.push('newDex')
+  const medium: Kind[] = ['catchWeather', 'catchTime']
+  if (types.length) medium.push('catchType')
+  if (balls.length) medium.push('catchBall')
+  if (balls.includes('quickBall')) medium.push('quickFirst')
+  const members = Object.keys(state.box)
+  if (members.some(uid => {
+    const candy = candyFor(state, uid, catalog)
+    return candy && candy.count > 0 && candy.expGain > 0
+  })) medium.push('useCandy')
+  if (members.some(uid => evolutionOptions(state, uid, catalog).length > 0)) medium.push('evolve')
+
+  const kinds = [pick(easy, rng), pick(medium, rng)]
+  kinds.push(pick([...easy, ...medium].filter(k => !kinds.includes(k)), rng))
+  const tasks = kinds.map((kind): ResearchTask => {
+    const params: ResearchTask['params'] = {}
+    if (kind === 'catchType') params.type = pick(types, rng)
+    if (kind === 'catchBall') params.ball = pick(balls, rng)
+    if (kind === 'catchWeather') params.weather = researchWeatherChoice(rng)
+    // A live encounter can be caught with its original stamp. Every local day also ends at night.
+    if (kind === 'catchTime') params.timeOfDay = (state.encounter && state.encounter.expiresAt > now && state.encounter.timeOfDay) || 'night'
+    return { id: date + '/' + kind, kind, params, target: rules[kind].target, progress: 0, claimed: false }
+  })
+  return { date, tasks, bonusClaimed: false }
+}
+
+export function researchTitle({ kind, params, target }: ResearchTask): string {
+  switch (kind) {
+    case 'encounter': return '야생 포켓몬 ' + target + '마리 만나기'
+    case 'success': return '작업 ' + target + '회 성공하기'
+    case 'newDex': return '도감에 새 포켓몬 ' + target + '종 등록하기'
+    case 'catchType': return typeNames[params.type] + ' 타입 포켓몬 ' + target + '마리 잡기'
+    case 'catchBall': return ballNames[params.ball as Ball] + '로 포켓몬 ' + target + '마리 잡기'
+    case 'quickFirst': return '첫 투구에 퀵볼로 포켓몬 잡기'
+    case 'catchWeather': return '날씨가 ‘' + weatherNames[params.weather as Weather] + '’일 때 만난 포켓몬 잡기'
+    case 'catchTime': return timeNames[params.timeOfDay as TimeOfDay] + '에 만난 포켓몬 잡기'
+    case 'useCandy': return '포켓몬에게 계열 사탕 1개 주기'
+    case 'evolve': return '포켓몬 1마리 진화시키기'
+    default: return '일일 리서치'
+  }
+}
+
+export function validResearchDefinition(kind: string, params: Record<string, unknown>, target: unknown): boolean {
+  if (!Object.hasOwn(rules, kind) || target !== rules[kind as Kind].target) return false
+  const keys = Object.keys(params)
+  switch (kind) {
+    case 'catchType': return keys.length === 1 && typeof params.type === 'string' && Object.hasOwn(typeNames, params.type)
+    case 'catchBall': return keys.length === 1 && researchBalls.includes(params.ball as Ball)
+    case 'catchWeather': return keys.length === 1 && typeof params.weather === 'string' && Object.hasOwn(weatherNames, params.weather)
+    case 'catchTime': return keys.length === 1 && typeof params.timeOfDay === 'string' && Object.hasOwn(timeNames, params.timeOfDay)
+    default: return keys.length === 0
+  }
+}
+
+// Read committed effects of this transition. A failed, stale or duplicate action never counts.
+export function trackResearch(previous: GameState, state: GameState, event: GameEvent, catalog: Species[],
+    result: GameResult | null, evolved: boolean) {
+  const wild = previous.encounter
+  const caught = event.type === 'throw' && result?.kind === 'caught' && wild ? wild : null
+  const met = !!state.encounter && state.encounter.id !== wild?.id
+  const titles: string[] = []
+  for (const task of state.research!.tasks) {
+    if (task.progress >= task.target) continue
+    let count: number | boolean = false
+    switch (task.kind) {
+      case 'encounter': count = met; break
+      case 'success': count = state.counters.successes > previous.counters.successes; break
+      case 'newDex':
+        if (met || evolved || result?.kind === 'starter' || result?.kind === 'hatch' || caught)
+          count = Object.keys(state.dex).length - Object.keys(previous.dex).length
+        break
+      case 'catchType': count = !!caught && !!speciesIndex(catalog).byId.get(caught.speciesId)?.types.includes(String(task.params.type)); break
+      case 'catchBall': count = !!caught && result?.ball === task.params.ball; break
+      case 'quickFirst': count = !!caught && result?.ball === 'quickBall' && !encounterHasThrown(caught, previous.lastResult); break
+      case 'catchWeather': count = !!caught && caught.weather === task.params.weather; break
+      case 'catchTime': count = !!caught && caught.timeOfDay === task.params.timeOfDay; break
+      case 'useCandy': count = result?.kind === 'candy'; break
+      case 'evolve': count = evolved; break
+    }
+    if (!count) continue
+    task.progress = Math.min(task.target, task.progress + Number(count))
+    if (task.progress === task.target) titles.push(researchTitle(task))
+  }
+  if (titles.length) {
+    const feedback = result || evolved ? state.lastResult : null
+    state.lastResult = { ...feedback, kind: 'research',
+      message: (feedback ? feedback.message + ' ' : '') + '리서치 완료! ' + titles.join(' · ') }
+  }
+}
+
+function grantReward(state: GameState, reward: Reward, date: string): boolean {
+  const inventory = ballInventory(state.items)
+  const balls = Object.entries(reward.balls ?? {}) as [Ball, number][]
+  if ((state.wallet?.balance ?? 0) > Number.MAX_SAFE_INTEGER - (reward.coins ?? 0) ||
+      balls.some(([ball, count]) => inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
+    state.lastResult = { kind: 'invalid', message: '보상을 보관할 공간이 부족해요. 포켓머니나 볼을 사용한 뒤 다시 받아 주세요.' }
+    return false
+  }
+  if (reward.coins) {
+    ensureWallet(state, date).balance += reward.coins
+  }
+  for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
+  return true
+}
+
+function allClaimed(tasks: ResearchTask[]): boolean {
+  return tasks.length === 3 && tasks.every(task => task.claimed)
+}
+
+export function claimResearch(state: GameState, id: string, today: string) {
+  const research = state.research
+  const reject = (message: string) => {
+    state.lastResult = { kind: 'invalid', message }
+  }
+  if (!research) return reject('첫 포켓몬을 고르면 오늘의 리서치가 열려요.')
+  if (research.date !== today) return reject(research.date + ' 리서치는 해당 날짜에 받을 수 있어요.')
+  if (id === 'bonus') {
+    if (research.bonusClaimed) return reject('이미 받은 리서치 보상이에요.')
+    if (!allClaimed(research.tasks)) return reject('리서치 보상 세 개를 모두 받으면 보너스가 열려요.')
+    if (!grantReward(state, bonusReward, today)) return
+    research.bonusClaimed = true
+    state.lastResult = { kind: 'research.claim', message: '리서치 보너스로 슈퍼볼과 하이퍼볼을 1개씩 받았어요.' }
+  } else {
+    const task = research.tasks.find(t => t.id === id)
+    if (!task) return reject('오늘의 리서치를 확인해 주세요.')
+    if (task.claimed) return reject('이미 받은 리서치 보상이에요.')
+    if (task.progress < task.target) return reject('아직 완료하지 않은 리서치예요.')
+    if (!grantReward(state, rules[task.kind as Kind].reward, today)) return
+    task.claimed = true
+    state.lastResult = { kind: 'research.claim', message: '리서치 보상을 받았어요. ' + researchTitle(task) }
+  }
+}
+
+export function researchSnapshot(research: GameState['research'], today: string) {
+  const tasks = (research?.tasks ?? []).map(task => ({
+    id: task.id, kind: task.kind, params: { ...task.params }, title: researchTitle(task),
+    target: task.target, progress: task.progress, done: task.progress === task.target, claimed: task.claimed,
+    reward: structuredClone(rules[task.kind as Kind].reward) as Reward,
+  }))
+  return { date: research?.date ?? today, tasks, bonus: { reward: structuredClone(bonusReward), claimed: research?.bonusClaimed ?? false,
+    available: !!research && research.date === today && !research.bonusClaimed && allClaimed(research.tasks) } }
+}
