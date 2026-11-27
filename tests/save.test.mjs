@@ -6,6 +6,7 @@ import { candyFor, transition, walletView } from '../src/engine/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
+import { assertCaught } from './capture-assertions.mjs'
 
 const primary = 'pokemon.save.v1'
 const signing = 'pokemon.signing.v1'
@@ -17,7 +18,7 @@ function catchDuplicate(state) {
   const wild = transition(state, { type: 'tool', name: 'Read' }, catalog, at, () => 0)
   assert.equal(wild.encounter.speciesId, 1)
   const caught = transition(wild, { type: 'throw', encounterId: wild.encounter.id, ball: 'ball', timing: 1 }, catalog, at, () => 0)
-  assert.equal(caught.lastResult.kind, 'caught')
+  assertCaught(wild, caught)
   return caught
 }
 
@@ -70,6 +71,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     assert.equal(legacy.lastResult.kind, kind)
     delete legacy.shinyDex
     delete legacy.encounter.shiny
+    delete legacy.encounter.weather
+    delete legacy.encounter.timeOfDay
+    delete legacy.toolsSinceCompletion
     delete legacy.lastResult.shiny
     delete legacy.encounter.hasThrown
     delete legacy.items.quickBall
@@ -95,6 +99,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     assert.deepEqual(read, legacy)
     assert.deepEqual(view.state.shinyDex, {seen:0, caught:0})
     assert.equal(view.state.encounter.shiny, false)
+    assert.equal(Object.hasOwn(view.state.encounter, 'weather'), false)
+    assert.equal(Object.hasOwn(view.state.encounter, 'timeOfDay'), false)
+    assert.deepEqual(view.state.settings.weather, { mode: 'game' })
     assert.equal(view.state.encounter.hasThrown, hasThrown)
     assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0, masterBall: 0 })
     assert.equal(b.host.data.get(primary), stored)
@@ -171,7 +178,7 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
   assert.deepEqual(await b.save.load(), missed)
   const caught = await throwing.action(masterThrow)
   assert.equal(caught.lastResult.chance, 1)
-  assert.equal(caught.lastResult.kind, 'caught')
+  assertCaught(missed, caught)
   assert.equal(caught.items.masterBall, 0)
   assert.equal((await throwing.action(masterThrow)).lastResult.kind, 'unavailable')
   assert.deepEqual(await b.save.load(), caught)

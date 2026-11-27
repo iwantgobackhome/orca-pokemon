@@ -8,6 +8,61 @@ import { captureChance, COIN_RULES, createGame, nextLevelExp, SHOP_PRICES, trans
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
+import { assertCaught } from './capture-assertions.mjs'
+
+test('mounted weather handlers persist opt-in settings, keep offline readings, and discard a reply after opting out', async t => {
+  const start = Date.now()
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: start })
+  const host = mockHost({ results: { 'agent.listSessions': { sessions: [], truncated: false } } })
+  const city = { name: '서울', lat: 37.5, lon: 127 }
+  const pending = Promise.withResolvers<Response>(), reached = Promise.withResolvers<void>()
+  let forecasts = 0, offline = false
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.hostname === 'geocoding-api.open-meteo.com') {
+      if (offline) throw Error('private provider details')
+      return Response.json({ results: [{ name: city.name, latitude: city.lat, longitude: city.lon, country: '대한민국' }] })
+    }
+    assert.equal(url.hostname, 'api.open-meteo.com')
+    forecasts++
+    if (offline) throw Error('private provider details')
+    if (forecasts === 3) { reached.resolve(); return pending.promise }
+    return Response.json({ current: { weather_code: 75, wind_speed_10m: 10 } })
+  })
+  let worker = await mountWorker(main, { host })
+  t.after(async () => { pending.resolve(Response.json({})); await worker.deactivate() })
+  const set = (input: unknown) => worker.request('weather.set', input)
+  await worker.request('game.action', { type: 'starter', speciesId: 1 })
+  assert.deepEqual((await worker.request('game.get')).state.settings, { weather: { mode: 'game' } })
+  await assert.rejects(worker.request('weather.search', { query: '서울', host: 'private' }), /요청 값/)
+  await assert.rejects(set({ mode: 'real', city: { ...city, lat: '37.5' } }), /요청 값/)
+  assert.deepEqual(await worker.request('weather.search', { query: '서울' }), { results: [{ ...city, country: '대한민국' }] })
+  assert.equal(forecasts, 0)
+  const enabled = await set({ mode: 'real', city })
+  assert.equal(enabled.state.environment.weatherSource, 'real')
+  assert.equal(enabled.state.environment.weather, 'snow')
+  await worker.deactivate()
+  worker = await mountWorker(main, { host })
+  assert.deepEqual((await worker.request('game.get')).state.settings.weather, { mode: 'real', city })
+  offline = true
+  assert.deepEqual(await worker.request('weather.search', { query: '서울' }), { results: [] })
+  t.mock.timers.tick(3_600_000)
+  await t.waitFor(() => assert.equal(forecasts, 2))
+  const retained = await worker.request('game.get')
+  assert.equal(retained.state.environment.weatherSource, 'real')
+  assert.equal(retained.state.environment.weather, 'snow')
+  assert.equal(forecasts, 2)
+  t.mock.timers.setTime(start + 3 * 3_600_000 + 1)
+  assert.equal((await worker.request('game.get')).state.environment.weatherSource, 'game')
+  offline = false
+  const updating = set({ mode: 'real' })
+  await reached.promise
+  const disabled = await set({ mode: 'game' })
+  assert.equal(disabled.state.environment.weatherSource, 'game')
+  pending.resolve(Response.json({ current: { weather_code: 63, wind_speed_10m: 5 } }))
+  assert.equal((await updating).state.settings.weather.mode, 'game')
+  assert.equal((await set({ mode: 'real' })).state.environment.weatherSource, 'game')
+  assert.equal(forecasts, 3)
+})
 
 test('dex.page keeps numeric lookups and odds available while name searches follow discovery', async t => {
   t.mock.method(Math, 'random', () => 0)
@@ -141,7 +196,8 @@ for (const outcome of ['caught', 'fled', 'expired'] as const) {
     assert.partialDeepStrictEqual(latestBar(), buddyBar)
     await worker.hooks.fire('agent.tool.after', { agent: 'claude', tool: 'Read', workspaceId: null, input: {} })
     assert.partialDeepStrictEqual(latestBar(), encounterBar)
-    const { state: { encounter } } = await worker.request('game.get')
+    const { state: before } = await worker.request('game.get')
+    const { encounter } = before
 
     if (outcome === 'expired') {
       t.mock.timers.tick(encounter.expiresAt - Date.now())
@@ -153,7 +209,8 @@ for (const outcome of ['caught', 'fled', 'expired'] as const) {
       assert.partialDeepStrictEqual(latestBar(), buddyBar)
     }
     const { state } = await worker.request('game.get')
-    assert.equal(state.lastResult.kind, outcome)
+    if (outcome === 'caught') assertCaught(before, state)
+    else assert.equal(state.lastResult.kind, outcome)
     assert.equal(state.encounter, null)
     assert.deepEqual(worker.refusals, [])
   })
@@ -207,9 +264,38 @@ test('mounted worker grants stacked milestone rewards and quotes the current Qui
   assert.ok(retry.capture.quickBall < fresh.captureByTiming.quickBall[30])
   roll = 0
   const caught = await action({ ...toss, ball: 'quickBall' })
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(retry.state, caught.state)
   assert.equal(caught.state.lastResult.chance, retry.capture.quickBall)
   assert.equal(caught.state.items.quickBall, 2)
+})
+
+test('mounted game.action claims completed research once, and reloads it with the wallet and daily token allowance', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const host = mockHost({results:{'agent.listSessions':{sessions:[], truncated:false}}})
+  let worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const action = (event: unknown) => worker.request('game.action', event)
+  const before = await action({type:'starter', speciesId:4})
+  const task = before.state.research.tasks.find((t: {kind: string}) => t.kind === 'success')
+  assert.equal(task.target, 2)
+  const intent = {type:'research.claim', id:task.id}
+  await assert.rejects(action({...intent, coins:100}), /요청 값/)
+  assert.match((await action(intent)).state.lastResult.message, /아직 완료/)
+  for (const i of [1,2]) {
+    await worker.emit('agent.status.changed', {workspaceId:null, paneKey:'research', state:'done', receivedAt:i,
+      mainAgent:{state:'done', outcome:'success', stateStartedAt:i}})
+  }
+  const completed = await worker.request('game.get')
+  assert.equal(completed.state.lastResult.kind, 'research')
+  const [paid, replay] = await Promise.all([action(intent), action(intent)])
+  assert.deepEqual(paid.shop, {...before.shop, balance:30})
+  assert.equal(replay.shop.balance, 30)
+  assert.match(replay.state.lastResult.message, /이미 받은/)
+  await worker.deactivate()
+  worker = await mountWorker(main, {host})
+  const saved = await worker.request('game.get')
+  assert.deepEqual(saved.state.research, paid.state.research)
+  assert.deepEqual(saved.shop, paid.shop)
 })
 
 test('mounted worker earns only new observed tokens on a signed legacy save and serializes shop requests', async t => {
@@ -224,7 +310,11 @@ test('mounted worker earns only new observed tokens on a signed legacy save and 
   t.after(() => worker.deactivate())
   const get = () => worker.request('game.get')
   const action = (event: unknown) => worker.request('game.action', event)
-  await t.waitFor(() => assert.ok(host.callsOf('storage.set').length))
+  // Daily research can write the legacy upgrade before the first token poll finishes.
+  await t.waitFor(() => {
+    const saved = JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game
+    assert.ok(Object.values(saved.tokenBaseline).includes(usage.totalTokens))
+  })
   const legacy = await get()
   assert.deepEqual(legacy.shop, {balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES})
   assert.ok(legacy.state.daily.rawExp > 10000)
@@ -280,7 +370,7 @@ test('mounted worker spends a purchased Master Ball on the matching encounter an
   assert.equal((await action({...toss, encounterId:'expired'})).state.items.masterBall, 1)
   roll.mock.mockImplementation(() => .999999)
   const caught = await action(toss)
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(wild.state, caught.state)
   assert.equal(caught.state.lastResult.chance, 1)
   assert.equal(caught.state.items.masterBall, 0)
   assert.equal(caught.shop.purchaseSeq, 1)
@@ -315,7 +405,7 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   const wild = await worker.request('game.get')
   assert.equal(wild.encounterSpecies.id, 1)
   const caught = await action({type:'throw', encounterId:wild.state.encounter.id, ball:'ball', timing:1.25})
-  assert.equal(caught.state.lastResult.kind, 'caught')
+  assertCaught(wild.state, caught.state)
   assert.match(caught.state.lastResult.message, /사탕/)
   assert.equal(caught.state.lastResult.chance, captureChance(catalog[0].captureRate, 'ball', 1.25))
   assert.equal(Object.keys(caught.state.box).length, 3)

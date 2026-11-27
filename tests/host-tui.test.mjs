@@ -79,6 +79,7 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/검색 결과가 없어요\./)
   assert.match(output,/1 이상해씨 \/ 4 파이리 \/ 7 꼬부기/)
   assert.match(output,/함께 모험을 시작해요! 꼬부기/)
+  assert.match(output,/게임 날씨 · (맑음|비|구름 조금|흐림|강풍|눈|안개) · (새벽|낮|해질녘|밤)/)
   assert.match(output,/야생 이상해씨 ✦ 발견!/)
   assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
   assert.match(output,/774 \?\?\? · 미발견/)
@@ -86,10 +87,31 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5% · 마스터볼 100%/)
   assert.doesNotMatch(output,/피카츄|메테노|유성의 모습|코어의 모습/)
   assert.match(output,/1 이상해씨 · 발견 · ✦ 이로치 발견/)
-  assert.match(output,/잡았어요! 이상해씨 ✦/)
+  assert.match(output,/잡았어요! 이상해씨[^\n]* ✦/)
   assert.match(output,/1 이상해씨 · 잡음 · ✦ 이로치 잡음/)
   assert.match(output,/p-4 · 도감 1번 ✦ · 레벨 1/)
   assert.match(output,/이상해씨 ✦ · 포켓머니/)
+})
+
+test('interactive TUI shows daily progress and claims the selected earned reward once', {timeout:10000}, async t => {
+  const output = await playTui(t, [
+    ['0 종료','7'], ['보상을 받을 번호','3'], ['0 종료','7'], ['보상을 받을 번호','3'], ['0 종료','0'],
+  ], {
+    setup: `
+      const at=Date.now()
+      state=transition(state,{type:'starter',speciesId:7},rows,at,rng)
+      for (const id of ['first','second']) state=transition(state,{type:'done',id,outcome:'success'},rows,at,rng)
+    `,
+    afterAction: `
+      assert.deepEqual(payload, {type:'research.claim', id:state.research.tasks[2].id})
+      assert.equal(state.wallet.balance,30)
+    `,
+  })
+  assert.match(output, /오늘의 리서치 · 1\/3 완료/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 받기 가능/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 수령 완료/)
+  assert.match(output, /보너스 · 슈퍼볼 1개 \+ 하이퍼볼 1개/)
+  assert.match(output, /이미 받은 리서치 보상/)
 })
 
 test('interactive TUI reopens a missed encounter, spends Ultra then Quick, and displays retry odds', {timeout:10000}, async t => {

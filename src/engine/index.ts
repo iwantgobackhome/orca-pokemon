@@ -3,9 +3,12 @@ import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounte
   encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, isBall } from './shop.ts'
+import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
+import { claimResearch, generateResearch, trackResearch } from './research.ts'
+import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 
-export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, Species } from './types.ts'
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
+export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
@@ -25,18 +28,22 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
     const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
     if (species) {
       const form = pickForm(species, rng)
+      const { weather, timeOfDay } = encounterEnvironment(state, now)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
-        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, ...(form ? { form: form.name } : {}) }
+        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
-      if (rng() < SHINY_ODDS) markShinyEncounter(state)
+      const streakReady = (state.successStreak ?? 0) >= SHINY_STREAK
+      if (rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
+      if (streakReady) state.successStreak = 0
     }
   }
 }
 
 function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
   rollEncounter(state, catalog, now, rng)
+  state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
 }
@@ -107,8 +114,10 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
 
 function onDone(state: GameState, id: string, outcome: string, now: number) {
   if (!validId(id) || state.rewardedDone.includes(id)) return
-  if (outcome !== 'success' && outcome !== 'failure') return
+  if (outcome !== 'success' && outcome !== 'failure' && outcome !== 'cancellation' && outcome !== 'cancel') return
+  recordCompletion(state, outcome, now)
   state.rewardedDone.push(id)
+  if (outcome === 'cancel' || outcome === 'cancellation') return
   if (outcome === 'failure') {
     state.counters.failures++
     state.bugBoostUntil = now + ENCOUNTER_MS
@@ -156,10 +165,13 @@ function setParty(state: GameState, uids: string[], now: number) {
 }
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
+  const today = localDay(now)
+  // A fresh PC remains eligible for cloud restore until its trainer chooses a starter.
+  const newResearchDay = previous.starterId !== null && (!previous.research || previous.research.date < today)
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue) {
+  if (!expired && !friendshipDue && !newResearchDay) {
     if (event.type === 'tick') return previous
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
@@ -171,6 +183,13 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     })) return previous
   }
   const state = structuredClone(previous)
+  // A weather update can itself be the day's first event. Use its effective source for today's tasks.
+  if (event.type === 'weather.set') setWeather(state, event)
+  if (event.type === 'weather' && state.settings?.weather?.mode === 'real' && event.at <= now &&
+      (!state.realWeather || state.realWeather.at > now || event.at >= state.realWeather.at)) {
+    state.realWeather = { kind: event.kind, at: event.at }
+  }
+  if (newResearchDay) state.research = generateResearch(state, catalog, today, now, rng)
   const oldResult = state.lastResult
   if (state.encounter && state.encounter.hasThrown === undefined) {
     state.encounter.hasThrown = encounterHasThrown(state.encounter, oldResult)
@@ -194,11 +213,13 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       state.starterId = species.id
       addPokemon(state, species.id, 5, now)
       addEgg(state, catalog, now, rng)
+      state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
       break
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
     case 'buy': buyBall(state, event.ball, event.expectedPurchaseSeq); break
+    case 'research.claim': claimResearch(state, event.id, today); break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break
@@ -218,6 +239,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'evolve': evolve(state, event.uid, event.to, catalog); break
     case 'tick': break
   }
+  const actionResult = state.lastResult === oldResult ? null : state.lastResult
   // Only the previous party and a candy recipient can have earned growth.
   // Comparing the actual stats also excludes zero EXP shares and capped gains.
   const candidates = new Set(previous.party)
@@ -235,6 +257,9 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     const message = '진화했어요! ' + evolutions.join(', ')
     if (state.lastResult && state.lastResult !== oldResult) state.lastResult.message += ' ' + message
     else state.lastResult = { kind: 'evolved', message }
+  }
+  if (state.research?.date === today) {
+    trackResearch(previous, state, event, catalog, actionResult, evolutions.length > 0 || actionResult?.kind === 'evolved')
   }
   return state
 }
