@@ -18,6 +18,8 @@ const catalog = await readCatalog()
 const local = {status:'local',message:'이 PC에 저장하고 있습니다.',lastSyncedAt:null}
 const firstMissScenes=new Set(['miss','discovery','quick-retry','last-monster','last-only','shop-wild'])
 const fields={
+  'idle-rain-day':{weather:'rain',period:'day'},
+  'idle-clear-night':{weather:'clear',period:'night'},
   'field-clear-day':{id:4,weather:'clear',period:'day'},
   'field-rain-night':{id:54,weather:'rain',period:'night'},
   'field-partly-cloudy-dawn':{id:133,weather:'partlyCloudy',period:'dawn'},
@@ -148,9 +150,18 @@ async function fixture(scene,params=new URLSearchParams()) {
   const field=Object.hasOwn(fields,scene)
   if (field || (scene.startsWith('research-') && scene!=='research-empty') || ['toast-research','toast-bonus'].includes(scene))
     prepareResearch(state,scene,now)
-  if (field) {
+  if (field && fields[scene].id) {
     const rolls=encounterRolls(state,fields[scene].id,now)
     state=transition(state,{type:'tool',name:'read'},catalog,now,()=>rolls.shift() ?? 0.1)
+  }
+  if (scene.startsWith('idle-')) {
+    state.gauge={tokens:42000,rolls:0,toolMark:state.counters.tools}
+    state.box[state.buddy].friendship=186
+  }
+  if (scene==='party-grid') {
+    for (const [id,level] of [[4,14],[35,18],[54,11],[58,12],[92,13],[131,22]]) addPokemon(state,id,level,now)
+    state.box[state.buddy].friendship=186
+    state.candies={1:3}
   }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1

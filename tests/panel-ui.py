@@ -53,7 +53,10 @@ def check_growth_meters(page, base):
     hero, dialog = page.locator(".buddy-hero"), page.get_by_role("dialog")
     state = game_snapshot(page)["state"]
     uid = state["buddy"]
-    expect_member_meters(hero, state["box"][uid])
+    start = state["box"][uid]
+    hearts = hero.get_by_role("meter", name="친밀도")
+    expect(hearts).to_have_attribute("aria-valuenow", str(start["friendship"]))
+    expect(hero.get_by_role("meter", name="경험치")).to_have_count(0)
     art = hero.locator("#buddy-art img.buddy-battle")
     expect(art).to_be_visible()
     art.evaluate("img => {window.growthArt = img; window.growthSlot = img.parentElement}")
@@ -62,26 +65,21 @@ def check_growth_meters(page, base):
         check_width(page)
         assert hero.evaluate("""el => {
           const rect = sel => el.querySelector(sel).getBoundingClientRect();
-          const title = rect('.hero-title'), art = rect('#buddy-art'), meters = rect('.growth-meters');
-          return title.right <= art.left && art.bottom <= meters.top && title.bottom <= meters.top &&
-            Array.from(el.querySelectorAll('.growth-row')).every(row => {
-              const [label, bar, value] = Array.from(row.children, e => e.getBoundingClientRect());
-              return label.left >= meters.left && label.right < bar.left && bar.width > 60 &&
-                bar.right < value.left && value.right <= meters.right + 1;
-            });
+          const bubble = rect('#home-reaction'), art = rect('#buddy-art'), footer = rect('.field-caption');
+          return bubble.bottom <= art.top + 1 && art.bottom <= footer.top + 1;
         }""")
         screenshot(page, "growth-hero-" + ("dark" if dark else "light") + "-320")
     updated = page.evaluate("() => window.orca.plugin.request('fixture.done')")["state"]["box"][uid]
     assert updated["friendship"] == 255 and updated["exp"] == state["box"][uid]["exp"] + 5
-    expect_member_meters(hero, updated)
+    expect(hearts).to_have_attribute("aria-valuenow", str(updated["friendship"]))
     page.locator(f'#home button[data-uid="{uid}"]').click()
     expect_member_meters(dialog, updated)
-    for index, level in enumerate((49, 49, 50)):
+    for index, gain in enumerate((1, 1, 2)):
         with page.expect_response(lambda r: r.request.method == "POST" and
                                   r.request.post_data_json["name"] == "game.action") as change:
             dialog.get_by_role("button", name="사탕 1개 사용").click()
         member = change.value.json()["state"]["box"][uid]
-        assert member["level"] == level
+        assert member["level"] == start["level"] + gain
         expect_member_meters(dialog, member)
         if index == 0:
             check_candy_themes(page, "growth-detail-level-up")
@@ -89,12 +87,13 @@ def check_growth_meters(page, base):
     expect(dialog.get_by_role("button", name="최고 레벨")).to_be_disabled()
     check_candy_themes(page, "growth-detail-cap")
     page.keyboard.press("Escape")
-    expect_member_meters(hero, member)
+    page.get_by_role("navigation").get_by_role("button", name="탐험").click()
+    expect(hero.locator("#buddy-level")).to_have_text(f"Lv. {member['level']}")
     assert art.evaluate("img => img === window.growthArt && img.parentElement === window.growthSlot")
     screenshot(page, "growth-hero-cap-320")
     page.emulate_media(reduced_motion="reduce")
-    expect_member_meters(hero, member)
-    assert not hero.locator(".growth-meters").evaluate("el => el.getAnimations({subtree:true}).length")
+    expect(hearts).to_have_attribute("aria-valuenow", str(member["friendship"]))
+    assert not hearts.evaluate("el => el.getAnimations({subtree:true}).length")
     page.emulate_media(reduced_motion="no-preference")
 
 
@@ -172,7 +171,7 @@ def check_capture_finish(page, kind):
 def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=False, reduced=False, headline=None):
     snapshot = game_snapshot(page)
     initial = snapshot["state"]
-    outcomes = page.locator(".outcome")
+    outcomes = page.locator("#event-toast")
     previous = outcomes.all_inner_texts()
     option = page.locator(f'.ball-option[data-ball="{ball}"]')
     expect(option).to_have_attribute("aria-pressed", "true")
@@ -223,7 +222,7 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     if not reduced:
         expect(page.locator(".ring-stage")).to_have_attribute("data-capture-phase", "wiggle")
         expect(page.locator(".ring-stage .art")).to_have_css("opacity", "0")
-    assert outcomes.all_inner_texts() in ([], previous)
+    assert outcomes.all_inner_texts() in ([""], previous)
     assert page.evaluate("window.throwCalls.length") == 1
     assert not {"caught", "missed", "fled"}.intersection(page.evaluate("window.capturePhases"))
     reply = delivered.value.json()["state"]
@@ -242,7 +241,10 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     if check_flight:
         check_capture_finish(page, expected_kind)
         page.clock.resume()
-    expect(outcomes).to_contain_text(result["message"])
+    expected_title = {"caught":"포획 성공!", "missed":"볼에서 빠져나왔어요", "fled":"야생 포켓몬이 떠났어요"}[expected_kind]
+    if expected_kind == "caught" and initial["encounter"]["shiny"]:
+        expected_title = "✦ 이로치 포획!"
+    expect(outcomes.locator("strong")).to_have_text(expected_title)
     expect(outcomes).to_contain_text(ball_name)
     expect(outcomes).to_contain_text("적용 확률")
     phases = page.evaluate("window.capturePhases")
@@ -376,8 +378,8 @@ def check_capture_scenes(page, base):
     expect(page.locator("#live-chance")).to_have_text("100%")
     expect(page.locator("#live-timing")).to_have_text("1.00배 · 확정")
     check_throw(page, "masterBall", "caught", double_input=True, check_flight=True)
-    expect(page.locator(".capture-result")).to_contain_text("마스터볼")
-    expect(page.locator(".capture-result")).to_contain_text("적용 확률 100%")
+    expect(page.locator("#event-toast")).to_contain_text("마스터볼")
+    expect(page.locator("#event-toast")).to_contain_text("적용 확률 100%")
     assert game_snapshot(page)["shop"]["purchaseSeq"] == before["shop"]["purchaseSeq"] + 2
 
 
@@ -483,8 +485,8 @@ def check_candy(page, base):
         page.evaluate("() => window.orca.plugin.request('fixture.tool')")
         expect(page.locator(".hero-title")).to_have_text("피카츄")
         page.get_by_role("button", name="볼 던지기").click()
-        result = page.locator(".outcome")
-        expect(result).to_contain_text("잡았어요")
+        result = page.locator("#event-toast")
+        expect(result).to_contain_text("포획 성공")
         expect(result).to_contain_text("사탕")
         expect(result).to_contain_text("적용 확률")
         assert "피츄" not in result.inner_text()
@@ -660,8 +662,8 @@ def check_battle_hero(page, base):
         page.set_viewport_size({"width":width, "height":800})
         check_width(page)
         stage.scroll_into_view_if_needed()
-        box, info = stage.bounding_box(), page.locator("#home .hero-info").bounding_box()
-        assert box["x"] >= info["x"] + info["width"] - 1
+        box, info = stage.bounding_box(), page.locator("#home .field-caption").bounding_box()
+        assert box["y"] + box["height"] <= info["y"] + 1
         animated = Image.open(BytesIO(stage.screenshot())).convert("RGB")
         blank = Image.open(BytesIO(stage.screenshot(style="#buddy-art > * {visibility:hidden!important}"))).convert("RGB")
         left, top, right, bottom = painted_difference(animated, blank).getbbox()
@@ -706,7 +708,7 @@ def check_battle_hero(page, base):
 def check_idle_frames(page):
     stage, sheet = expect_idle_art(page, 1, "이상해씨")
     bounds = stage.bounding_box()
-    assert 36 <= bounds["width"] <= 43
+    assert 56 <= bounds["width"] <= 68
     with Image.open(ROOT / "pets/1.codex-pet/spritesheet.webp") as atlas:
         strip = atlas.crop((0, 0, 1536, 208)).resize((768, 104), Image.Resampling.NEAREST).convert("RGBA")
 
@@ -962,7 +964,7 @@ def check_discovery(page, base):
         expect(page.locator(".hero-title")).to_have_text("메테노")
         expect(page.locator(".ring-stage img")).to_have_css("filter", "none")
         page.get_by_role("button", name="볼 던지기").click()
-        expect(page.locator(".outcome")).to_contain_text("다시 던질 수 있어요" if status=="발견" else "잡았어요")
+        expect(page.locator("#event-toast")).to_contain_text("다시 던질 수 있어요" if status=="발견" else "포획 성공!")
         tabs.get_by_role("button", name="도감").click()
         expect(row).to_contain_text("메테노")
         expect(row.locator(".discovery")).to_have_text(status)
@@ -1059,7 +1061,7 @@ def check_shop(page, base):
     expect(wallet).to_have_text("70P")
     expect(great).to_contain_text("보유 4개")
     page.reload()
-    expect(page.locator("#home .bag-wallet")).to_contain_text("70P")
+    expect(page.locator("#home .hero")).to_be_visible()
     nav.get_by_role("button", name="트레이너").click()
     expect(wallet).to_have_text("70P")
     expect(great).to_contain_text("보유 4개")
@@ -1289,6 +1291,89 @@ def check_field_guide(page, base):
     print("PASS: Four terrain palettes, compact timing controls, generation grid, trainer links, shiny art and fallbacks, and event overlays.")
 
 
+def check_sidebar_layout(page, base):
+    tabs = page.get_by_role("navigation")
+    for theme in ("light", "dark"):
+        def visit(scene, width=390):
+            page.set_viewport_size({"width":width, "height":650})
+            page.goto(base+"?scene="+scene)
+            page.emulate_media(reduced_motion="reduce")
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+
+        visit("discovery")
+        expect(page.locator("#home .hero-title")).to_have_text("이상해씨")
+        expect(page.locator(".next-encounter")).to_have_count(0)
+        visit("buddy-caught")
+        expect(page.locator("#cooldown")).to_have_text(re.compile(r"\d+:\d\d"))
+        expect(page.locator("#event-toast")).to_be_empty()
+        expect(page.locator("#home .outcome, #home .capture-result")).to_have_count(0)
+
+        for scene, weather, period in (("idle-rain-day", "rain", "day"), ("idle-clear-night", "clear", "night")):
+            visit(scene)
+            field = page.locator("#home .hero")
+            expect(field).to_have_count(1)
+            expect(field).to_have_attribute("data-weather", weather)
+            expect(field).to_have_attribute("data-period", period)
+            expect(field.locator("#buddy-art canvas")).to_be_visible()
+            expect(field.locator("#home-reaction p")).to_be_visible()
+            expect(page.locator("#field-notes > *")).to_have_count(2)
+            expect(page.locator("#home .research-link")).to_contain_text("2/3")
+            expect(page.locator("#home .next-encounter progress")).to_have_attribute("value", "42000")
+            check_width(page)
+            screenshot(page, "explore-"+scene+"-"+theme)
+            if scene=="idle-rain-day":
+                page.set_viewport_size({"width":320, "height":650})
+                check_width(page)
+                screenshot(page, "explore-320-"+theme)
+                boost = page.get_by_role("button", name="조우 보너스 자세히 보기")
+                boost.press("Enter")
+                popover = page.locator("#boost-list")
+                expect(popover).to_be_visible()
+                box = popover.bounding_box()
+                assert 0 <= box["x"] and box["x"]+box["width"] <= 320
+                page.keyboard.press("Escape")
+                expect(boost).to_be_focused()
+
+        visit("field-rain-night")
+        expect(page.locator("#buddy-idle-art img.buddy-idle")).to_be_visible()
+        expect(page.locator("#field-notes")).to_be_empty()
+        page.locator('.ball-option[data-ball="quickBall"]').click()
+        expect(page.locator("#throw-ball-label")).to_have_text("퀵볼")
+        check_width(page)
+        screenshot(page, "explore-wild-balls-"+theme)
+
+        visit("party-grid")
+        tabs.get_by_role("button", name="파티").click()
+        grid = page.locator("#party .party-grid")
+        cards = grid.get_by_role("button")
+        expect(cards).to_have_count(6)
+        expect(cards.first.locator(".badge")).to_have_text("동행")
+        expect(page.locator(".box-grid .member")).to_have_count(4)
+        for width, columns in ((320,2), (360,2), (390,3), (420,3)):
+            page.set_viewport_size({"width":width, "height":650})
+            assert grid.evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length") == columns
+            check_width(page)
+        page.set_viewport_size({"width":390, "height":650})
+        screenshot(page, "party-grid-"+theme)
+        cards.first.click()
+        dialog = page.get_by_role("dialog")
+        state = game_snapshot(page)["state"]
+        expect_member_meters(dialog, state["box"][state["buddy"]])
+        expect(dialog.locator("#party-edit, #companion-guide")).to_have_count(2)
+        expect(dialog.locator("#party-edit")).not_to_have_attribute("open", "")
+        screenshot(page, "party-detail-"+theme)
+        dialog.locator("#party-edit summary").press("Enter")
+        expect(dialog.get_by_role("button", name="앞으로")).to_be_disabled()
+        dialog.get_by_role("button", name="뒤로").press("Enter")
+        expect(cards.nth(1)).to_have_attribute("data-uid", state["buddy"])
+        cards.nth(1).press("Enter")
+        dialog.locator("#party-edit summary").press("Enter")
+        dialog.get_by_role("button", name="앞으로").press("Enter")
+        expect(cards.first).to_have_attribute("data-uid", state["buddy"])
+        assert state["party"] == game_snapshot(page)["state"]["party"]
+    page.emulate_media(reduced_motion="no-preference")
+
+
 def check_weather_and_research(page, base):
     scenes = (
         ("field-clear-day", "clear", "day", "맑음"),
@@ -1317,7 +1402,7 @@ def check_weather_and_research(page, base):
                 assert state["environment"]["weatherSource"] == "game"
                 assert state["encounter"]["weather"] == state["environment"]["weather"] == weather
                 assert state["encounter"]["timeOfDay"] == state["environment"]["timeOfDay"] == variant
-                expect(page.locator(".field-boosts .type")).to_have_count(len(state["environment"]["boostedTypes"]))
+                expect(page.locator(".field-boosts, .research-link")).to_have_count(0)
                 assert not field.locator(".landscape").evaluate("e => e.getAnimations({subtree:true}).length")
                 check_width(page)
                 if variant == period and weather in ("rain", "snow", "fog"):
@@ -1325,12 +1410,18 @@ def check_weather_and_research(page, base):
                 frame = Image.open(BytesIO(field.screenshot(animations="disabled"))).convert("RGB")
                 crops.append(frame.getpixel((frame.width//2, 8)))
             assert len(set(crops)) == 4, (weather, theme, crops)
-        page.get_by_role("button", name="조우 보너스 자세히 보기").press("Enter")
-        expect(page.get_by_role("dialog")).to_contain_text("시간대")
-        expect(page.get_by_role("dialog")).to_contain_text("날씨")
-        page.keyboard.press("Escape")
         page.emulate_media(reduced_motion="no-preference")
         assert field.locator(".weather-layer").evaluate("e=>e.getAnimations({subtree:true}).length > 0")
+        page.goto(base + "?scene=idle-rain-day")
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", dark)
+        state = game_snapshot(page)["state"]
+        expect(page.locator(".field-boosts .type")).to_have_count(len(state["environment"]["boostedTypes"]))
+        page.get_by_role("button", name="조우 보너스 자세히 보기").press("Enter")
+        expect(page.locator("#boost-list")).to_be_visible()
+        for boost in state["environment"]["boosts"]:
+            expect(page.locator("#boost-list")).to_contain_text(boost["label"])
+        page.keyboard.press("Escape")
+        expect(page.locator("#boost-list")).to_be_hidden()
         page.locator(".research-link").click()
         expect(tabs.locator("[aria-current]")).to_have_text("트레이너")
         research = page.locator("#research")
@@ -1492,7 +1583,6 @@ def check_weather_and_research(page, base):
             assert state["lastResult"]["kind"] == ("research.claim" if kind=="bonus" else "research")
     page.goto(base + "?scene=field-rain-night")
     page.get_by_role("button", name="볼 던지기").click()
-    expect(page.locator(".outcome")).to_contain_text("리서치 완료")
     expect(page.locator("#event-toast")).to_contain_text("포획 성공")
     assert game_snapshot(page)["state"]["lastResult"]["kind"] == "research"
     expect(page.locator("#event-toast")).to_contain_text("리서치 달성!")
@@ -1518,6 +1608,10 @@ def check_friendship_and_report(page, base):
             assert reaction["key"] == key
             wild = scene.endswith("-wild")
             bubble = page.locator("#party-reaction" if wild else "#home-reaction")
+            if wild:
+                expect(bubble).to_be_hidden()
+                page.get_by_role("button", name="동행의 말 듣기").press("Enter")
+            expect(bubble).to_be_visible()
             expect(bubble).to_have_text(reaction["text"])
             expect(bubble).to_have_attribute("aria-live","polite")
             assert not bubble.evaluate("e=>e.getAnimations().length")
@@ -1525,9 +1619,8 @@ def check_friendship_and_report(page, base):
             assert line.evaluate("e=>e.clientHeight<=2*parseFloat(getComputedStyle(e).lineHeight)+1")
             assert line.evaluate("e=>getComputedStyle(e).webkitLineClamp==='2'")
             art = page.locator("#buddy-idle-art" if wild else "#buddy-art")
-            for other in ([art, page.locator(".timer")] if wild else [art]):
-                a, b = other.bounding_box(), bubble.bounding_box()
-                assert a["y"] + a["height"] <= b["y"] + 1
+            a, b = art.bounding_box(), bubble.bounding_box()
+            assert b["y"] + b["height"] <= a["y"] + 1
             if scene=="buddy-caught":
                 expect(page.locator("#buddy-art canvas")).to_be_visible()
                 check_width(page)
@@ -1545,10 +1638,8 @@ def check_friendship_and_report(page, base):
             assert tier["name"] == name
             dialog = page.get_by_role("dialog")
             expect(dialog.locator(".tier-badge")).to_have_text(name)
-            meter = dialog.get_by_role("meter", name="친밀도 단계")
-            expect(meter).to_have_attribute("aria-valuenow", str(1 if tier["next"] is None else member["friendship"]-tier["min"]))
-            expect(meter).to_have_attribute("aria-valuemax", str(1 if tier["next"] is None else tier["next"]-tier["min"]))
-            expect(meter).to_have_attribute("aria-valuetext", re.compile(name))
+            expect_member_meters(dialog, member)
+            expect(dialog.locator(".tier-next")).to_have_text("최고 단계" if tier["next"] is None else f'다음 친밀도 단계까지 {tier["next"]-member["friendship"]}')
             if index==3:
                 check_width(page)
                 screenshot(page, "party-friendship-" + theme)
@@ -1611,7 +1702,7 @@ def check_friendship_and_report(page, base):
         expect(toast).to_have_attribute("data-kind",kind)
         expect(toast).to_contain_text(game_snapshot(page)["state"]["lastResult"]["message"])
         if kind=="weekly":
-            page.locator("#home-party .member").first.press("Enter")
+            page.locator('#home [data-action="buddy-detail"]').press("Enter")
             expect(page.get_by_role("dialog").get_by_role("button",name="리포트 보기")).to_be_visible()
             toast.get_by_role("button",name="리포트 보기").press("Enter")
             expect(page.locator("#report")).to_be_visible()
@@ -1672,7 +1763,7 @@ def run(page, base):
     expect(page.locator(".hero-title")).to_have_text("메테노")
     expect(page.locator(".ring-stage img")).to_have_attribute("data-sprite", "774")
     expect_idle_art(page, 1, "이상해씨")
-    expect(page.locator("#home .member .buddy-idle")).to_have_count(1)
+    expect(page.locator("#home .field-companion .buddy-idle")).to_have_count(1)
     expect(page.locator(".ring-stage .buddy-idle, #home .buddy-battle")).to_have_count(0)
     check_idle_frames(page)
     expect(page.locator("#wild-countdown")).to_contain_text("남음")
@@ -1720,17 +1811,19 @@ def run(page, base):
     }, {capture:true})""")
     page.get_by_role("button", name="볼 던지기").focus()
     page.keyboard.press("Enter")
-    result = page.locator(".outcome")
-    expect(result).to_contain_text("잡았어요! 메테노")
+    result = page.locator("#event-toast")
+    expect(result).to_contain_text("포획 성공!")
+    expect(result).to_contain_text("메테노")
     text = result.inner_text()
     timing, percent = map(float, re.search(r"타이밍 ([\d.]+)배 · 적용 확률 ([\d.]+)%", text).groups())
     roll = game_snapshot(page)["state"]["lastResult"]
     assert abs(roll["chance"]*100 - min(95, 21 * timing)) < 1e-8
     formatted = page.evaluate("""n => new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:1}).format(n)""",roll["chance"])
-    expect(result.locator(".capture-result")).to_contain_text("적용 확률 "+formatted)
+    expect(result).to_contain_text("적용 확률 "+formatted)
     before = page.locator("body").get_attribute("data-at-throw")
     assert list(map(float, re.findall(r"[\d.]+", before))) == [timing,percent], before
-    expect(page.locator("#home")).to_contain_text("슈퍼볼 2")
+    assert game_snapshot(page)["state"]["items"]["greatBall"] == 2
+    expect(page.locator("#home .outcome")).to_have_count(0)
     expect_battle_art(page, 1, "이상해씨")
     expect(page.locator("#home .buddy-idle")).to_have_count(0)
     assert idle_reads == [1]
@@ -1865,6 +1958,7 @@ if __name__ == "__main__":
                 page.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_sidebar_layout(field, url)
                 check_field_guide(field, url)
                 check_weather_and_research(field, url)
                 check_friendship_and_report(field, url)
