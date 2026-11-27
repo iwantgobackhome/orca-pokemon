@@ -99,6 +99,22 @@ static lv_obj_t *text(lv_obj_t *parent,int x,int y,const String &s,int color=ink
   lv_label_set_text(o,s.c_str());lv_obj_set_pos(o,x,y);return o;
 }
 static void center(lv_obj_t *o,int cx,int y){lv_obj_set_style_text_align(o,LV_TEXT_ALIGN_CENTER,0);lv_obj_update_layout(o);lv_obj_set_pos(o,cx-lv_obj_get_width(o)/2,y);}
+void uiSweep(int duty,int hz){
+  static lv_obj_t *card=nullptr;
+  if(card){lv_obj_delete(card);card=nullptr;}
+  if(duty<0)return;
+  card=box(lv_layer_top(),0,0,240,240,paper);
+  center(text(card,0,0,"화면 밝기",ink,true),120,32);
+  // Large, fixed-contrast seven-segment digits keep each test frame comparable.
+  const uint8_t mask[]={63,6,91,79,102,109,125,7,127,111};
+  const int sx[]={4,28,28,4,0,0,4},sy[]={0,5,36,62,36,5,31};
+  const int digits[]={duty/100,duty/10%10,duty%10};
+  for(int i=0;i<3;i++)for(int j=0;j<7;j++){
+    bool vertical=j!=0 && j!=3 && j!=6;
+    if(mask[digits[i]]&(1<<j))box(card,52+i*51+sx[j],85+sy[j],vertical?7:26,vertical?26:7,ink,1);
+  }
+  center(text(card,0,0,String(hz)+" Hz   /   255",moss),120,185);
+}
 static void hide(lv_obj_t *o,bool off){
   if(!o || lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN)==off)return;
   if(off)lv_obj_add_flag(o,LV_OBJ_FLAG_HIDDEN);else lv_obj_remove_flag(o,LV_OBJ_FLAG_HIDDEN);
@@ -676,7 +692,10 @@ void uiStats(JsonDocument &d){
   int missing=0;for(int i=0;i<count;i++)if(actors[i].key&&!findSprite(actors[i].key,actors[i].row))missing++;
   lv_mem_monitor_t mem;lv_mem_monitor(&mem);d["lvFree"]=mem.free_size;d["lvLargest"]=mem.free_biggest_size;
   d["scene"]=scene;d["count"]=count;d["missing"]=missing;d["frames"]=presented;d["ms"]=millis();d["touch"]=touchProduct;d["result"]=lastResult;
-  d["pwm"]=ledcRead(0);d["level"]=options.level;d["nightLevel"]=options.nightLevel;d["off"]=panelOff;
+  d["pwm"]=readBacklightDuty();d["pwmHz"]=readBacklightHz();d["pwmFloor"]=BacklightFloor;
+  d["sweep"]=sweepActive();d["level"]=options.level;d["nightLevel"]=options.nightLevel;d["off"]=panelOff;
+  d["timeoutMinutes"]=offMinutes[options.timeout];d["inactiveMs"]=millis()-touchedAt;
+  if(scene=="settings")d["settingsTab"]=settingsTab;
   d["auto"]=options.automatic;d["homeClock"]=options.homeClock;d["twelve"]=options.twelve;d["freePSRAM"]=ESP.getFreePsram();
   for(int i=0;i<count;i++)d["motion"].add(actors[i].shown);
   d["page"]=page;d["drag"]=dragging;d["detail"]=memberDetail;

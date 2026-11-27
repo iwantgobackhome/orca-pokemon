@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startLink,localSeconds } from './link.mjs'
 import { SerialPortMock } from 'serialport'
+import { sweepBacklight } from './backlight.mjs'
 
 test('serial reader recovers after a split header, CRC mismatch and invalid length',()=>{
   const good=frame(T.PATCH,37,{v:2})
@@ -27,6 +28,11 @@ test('screenshot expands exactly the physical pixels and validates run boundarie
   }
   const png=PNG.sync.read(screenshot(h))
   assert.deepEqual([png.width,png.height,png.data.readUInt32BE(0)],[480,480,0xff0000ff])
+  h.writeUInt16LE(0x07e0,10);h.writeUInt16LE(0x001f,14)
+  const mixed=PNG.sync.read(screenshot(h))
+  assert.equal(mixed.data.readUInt32BE(65534*4),0xff0000ff)
+  assert.equal(mixed.data.readUInt32BE(65535*4),0x00ff00ff)
+  assert.equal(mixed.data.readUInt32BE(2*65535*4),0x0000ffff)
   assert.throws(()=>screenshot(h.subarray(0,16)))
 })
 test('session keeps its party member across reordered, joined and completed turns',()=>{
@@ -125,6 +131,7 @@ test('live USB only forwards physical GT911 commands for its current exclusive s
   emit(T.HELLO,2,reply);await t.waitFor(()=>assert.ok(link.current?.wild))
   await assert.rejects(link.mockTap({x:120,y:195}))
   await assert.rejects(link.captureFrame(100))
+  await assert.rejects(link.backlight({duty:32}))
   const offer=(seq,extra)=>emit(T.THROW,seq,{id:game.wild.id,ball:0,timing:1,...extra})
   offer(5,{});offer(6,{...hello,origin:'injected'});offer(7,{...hello,origin:'gt911',session:'stale'})
   offer(8,{...hello,origin:'gt911',mode:'mock'})
@@ -133,6 +140,57 @@ test('live USB only forwards physical GT911 commands for its current exclusive s
   offer(9,{...hello,origin:'gt911'});offer(9,{...hello,origin:'gt911'})
   await t.waitFor(()=>assert.equal(requests.length,1))
   assert.equal(requests[0].encounterId,game.wild.id)
+})
+
+test('maintenance negotiates its own session and sends no game traffic or touch',async t=>{
+  let device
+  const packets=[],requests=[]
+  class Port extends EventEmitter {
+    constructor({path,lock}){super();this.path=path;assert.equal(lock,true);device=this}
+    open(done){this.isOpen=true;done()}
+    close(done){this.isOpen=false;done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        const body=JSON.parse(data);packets.push(type)
+        if(type===T.HELLO){
+          assert.equal(body.mode,'maintenance')
+          this.session=body.session
+          this.emit('data',frame(T.HELLO,seq,{...body,device:'orca-desk'}))
+        }
+        if(type===T.BACKLIGHT){
+          assert.equal(body.session,this.session)
+          this.emit('data',frame(T.BACKLIGHT_ACK,seq,{ok:true,active:true,pwm:body.duty,hz:body.hz}))
+        }
+      })(bytes);done()
+    }
+  }
+  const link=startLink({portName:'desk-test',Serial:Port,backlightTest:true,request:m=>requests.push(m),log:()=>{}})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>assert.ok(link.ready))
+  device.emit('data',frame(T.THROW,12,{session:device.session,id:'wild-1',mode:'maintenance',origin:'gt911'}))
+  await link.poll();await assert.rejects(link.mockTap({x:1,y:1}))
+  assert.equal((await link.backlight({duty:32,hz:1000})).pwm,32)
+  assert.deepEqual(requests,[])
+  assert.ok(packets.includes(T.CLOCK))
+  assert.ok(packets.every(type=>[T.HELLO,T.CLOCK,T.BACKLIGHT].includes(type)))
+})
+
+test('sweep holds acknowledged raw duties for four seconds and always restores on exit',async()=>{
+  for(const interrupt of [false,true]){
+    const duties=[],controller=new AbortController()
+    const link={ready:true,async backlight({duty,restore,hz}){
+      duties.push(restore?'restore':duty)
+      return {pwm:restore?194:duty,hz,active:!restore}
+    }}
+    const run=sweepBacklight(link,{hz:160,log:()=>{},signal:controller.signal,hold:async ms=>{
+      assert.equal(ms,4000)
+      if(interrupt)controller.abort()
+    }})
+    if(interrupt)await assert.rejects(run,{name:'AbortError'})
+    else await run
+    assert.deepEqual(duties,interrupt?[255,'restore']:[255,224,192,160,128,112,96,80,64,48,32,'restore'])
+  }
 })
 
 test('mock capture waits for exclusive handoff and its throws never reach the live worker',async t=>{

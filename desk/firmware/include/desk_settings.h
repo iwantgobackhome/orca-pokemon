@@ -9,4 +9,11 @@ void initOptions();
 void optionsSession(bool mock);
 void storeOptions();
 void dimPanel(int minute,bool off);
-extern int backlightDuty;
+// The slider and NVS store percentages. Adjust only this floor after a visual sweep.
+constexpr int BacklightFloor=192;
+constexpr int BacklightHz=160;
+int readBacklightDuty();
+int readBacklightHz();
+bool setSweepDuty(int duty,int hz);
+void endSweep();
+bool sweepActive();

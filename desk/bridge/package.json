@@ -7,10 +7,10 @@
     "test": "node --test bridge.spec.mjs"
   },
   "dependencies": {
-    "pngjs": "7.0.0",
     "serialport": "13.0.0"
   },
   "devDependencies": {
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "pngjs": "7.0.0"
   }
 }

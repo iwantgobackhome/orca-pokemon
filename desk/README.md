@@ -57,7 +57,21 @@
 
 <p align="center"><img src="screenshots/settings.png" width="156" alt="기본·야간 밝기와 조명 시간"> <img src="screenshots/settings-life.png" width="156" alt="시계 표시와 화면 끄기 옵션"> <img src="screenshots/settings-info.png" width="156" alt="연결된 보드 정보"></p>
 
-야간 기본값 25%에서는 듀티 64/255, 주간 기본값 75%에서는 191/255를 읽었습니다. 3분 절전에서 180.762초 뒤 듀티 0을 확인했고 첫 터치로 같은 화면이 다시 켜졌습니다. 실제로 바꾼 설정은 보드의 NVS에 저장됩니다. 모의 화면의 변경은 임시 복사본에서만 적용됩니다. PNG에는 LCD 백라이트 밝기가 담기지 않아 캡처와 함께 보드의 PWM 듀티를 읽었습니다. [10% 밝기 화면](screenshots/settings-low.png) · [PWM 측정](screenshots/brightness-check.json) · [야간 경계와 절전 측정](screenshots/display-check.json)
+이 보드는 기존 5 kHz에서 시각 동기화 전의 주간 밝기(듀티 191)는 보였고, 야간 밝기(64)에서는 화면이 완전히 어두웠습니다. 현재는 주간과 야간 모두 10–100% 슬라이더를 듀티 192–255의 제곱 곡선에 대응시킵니다. 기본 야간 25%는 194, 주간 75%는 225이며, 절전으로 화면이 꺼지면 0입니다. 보드에 저장된 기존 백분율이 그대로 적용됩니다. [야간 경계·슬라이더·절전 측정](screenshots/display-check.json)
+
+### 눈으로 최저 밝기 찾기
+
+보드를 보는 사람이 있는 상태에서 저장소 루트에서 실행하세요.
+
+```powershell
+node desk/bridge/main.mjs --backlight-sweep --port COM8
+```
+
+기기와 터미널에 255, 224, 192, 160, 128, 112, 96, 80, 64, 48, 32가 4초씩 표시됩니다. 화면에서 안정적으로 읽을 수 있었던 마지막 숫자와 주파수를 기록하세요. 비교하려면 같은 명령에 `--hz 1000`을 붙이세요. 160·1000·2000·5000·20000 Hz를 지원합니다. PNG에는 그림만 담기므로 실제 밝기는 패널에서 확인합니다. [보드에서 캡처한 점검 화면](screenshots/backlight-sweep.png)
+
+종료하거나 Ctrl+C를 누르면 원래 조명이 돌아옵니다. PC와의 통신이 끊기면 마지막 단계에서 7초 뒤에 보드가 자동 복원합니다. COM8에서 1 kHz·듀티 192로 설정한 뒤 다음 명령을 보내지 않았을 때 원래 야간 설정인 160 Hz·194로 돌아오는 것을 확인했습니다. 점검 중에는 게임과 저장된 설정을 건드리지 않습니다. 하한을 보정할 때는 `BacklightFloor` 한 곳을 수정해 다시 플래시합니다. [하한 설정](firmware/include/desk_settings.h)
+
+GPIO38은 HIGH에서 켜지며 이 펌웨어에서는 LEDC 채널 0을 단독 사용합니다. ESPHome의 같은 보드 설정은 150 Hz, Espressif의 보드 설정은 1 kHz입니다. 일부 보드가 높은 주파수에서 어두워진다는 사례에 따라 기존 8비트 해상도로 구동할 수 있는 160 Hz를 기본값으로 정했습니다. [ESPHome 보드 설정](https://devices.esphome.io/devices/guition-esp32-s3-4848s040/) · [Espressif 보드 정의](https://github.com/esp-arduino-libs/ESP32_Display_Panel/blob/master/src/board/supported/jingcai/BOARD_JINGCAI_ESP32_4848S040C_I_Y_3.h) · [동일 모델의 저주파 구동 사례](https://github.com/jtenniswood/espcontrol/blob/main/devices/guition-esp32-s3-4848s040/device/device.yaml)
 
 긴 이름과 대사도 같은 글꼴로 조판합니다. [날뛰는우레와 두 줄 대사](screenshots/idle-long.png)
 
@@ -77,7 +91,7 @@ Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡
 | ST7701S 제어 CS / SCK / SDA | 39 / 48 / 47 |
 | DE / VSYNC / HSYNC / PCLK | 18 / 17 / 16 / 21 |
 | R0–4, G0–5, B0–4 | 11·12·13·14·0 / 8·20·3·46·9·10 / 4·5·6·7·15 |
-| 백라이트 | 38, LEDC PWM 5 kHz |
+| 백라이트 | 38, LEDC PWM 160 Hz, 8비트, HIGH에서 켜짐 |
 | GT911 SDA / SCL | 19 / 45, 400 kHz |
 
 Arduino_GFX의 Guition 86BOX용 `st7701_type9_init_operations`와 RGB 타이밍을 사용합니다. GT911의 두 주소 0x5D와 0x14를 검사하고 제품 ID를 읽습니다. [Arduino_GFX 보드 정의](https://github.com/moononournation/Arduino_GFX/blob/master/examples/PDQgraphicstest/Arduino_GFX_dev_device.h) · [Espressif의 Jingcai 보드 설정](https://github.com/esp-arduino-libs/ESP32_Display_Panel/blob/master/src/board/supported/jingcai/BOARD_JINGCAI_ESP32_4848S040C_I_Y_3.h)
@@ -119,7 +133,7 @@ orca plugin logs local.pokemon --json
 
 ## 모의 촬영과 실기 검증
 
-개발용 PC에서 처음 한 번 `npm.cmd ci --prefix desk/bridge`로 의존성을 설치하세요. 촬영 도구는 USB 포트를 단독으로 빌리고, 모의 모드는 플러그인에 게임 요청을 보내지 않습니다. 야생 화면의 투구 단추에는 ‘모의’가 표시되고 설정의 정보 탭에서 연결 모드를 확인할 수 있습니다. 실사용 브리지는 같은 연결에서 GT911이 직접 읽은 투구만 워커에 전달합니다. 개발 도구의 실제 도감 연결은 읽기 전용입니다. 종료하면 워커가 USB를 다시 엽니다. [USB 전송 규약](PROTOCOL.md) · [실제 투구 감사 메모](LIVE-THROW-AUDIT.md)
+Windows x64에서는 저장소에 포함된 USB 드라이버와 Node 내장 zlib만으로 `shot`과 조명 점검을 바로 실행할 수 있습니다. 브리지 개발 테스트나 다른 운영체제에서는 `npm.cmd ci --prefix desk/bridge`로 의존성을 먼저 설치하세요. 촬영 도구는 USB 포트를 단독으로 빌리고, 모의 모드는 플러그인에 게임 요청을 보내지 않습니다. 야생 화면의 투구 단추에는 ‘모의’가 표시되고 설정의 정보 탭에서 연결 모드를 확인할 수 있습니다. 실사용 브리지는 같은 연결에서 GT911이 직접 읽은 투구만 워커에 전달합니다. 개발 도구의 실제 도감 연결은 읽기 전용입니다. 종료하면 워커가 USB를 다시 엽니다. [USB 전송 규약](PROTOCOL.md) · [실제 투구 감사 메모](LIVE-THROW-AUDIT.md)
 
 ```powershell
 node desk/bridge/main.mjs --mock --scene work-6

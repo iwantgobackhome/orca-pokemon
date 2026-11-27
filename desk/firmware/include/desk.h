@@ -3,7 +3,7 @@
 #include <ArduinoJson.h>
 #include <lvgl.h>
 
-enum Packet : uint8_t { Hello=1, Full, Patch, Need, Art, Throw, Result, Shot, Pixels, Stats, Metrics, MockTap, Clock, FrameStep=15 };
+enum Packet : uint8_t { Hello=1, Full, Patch, Need, Art, Throw, Result, Shot, Pixels, Stats, Metrics, MockTap, Clock, FrameStep=15, Backlight, BacklightAck };
 void packet(Packet type, uint16_t sequence, const void *data, size_t n);
 void jsonPacket(Packet type, uint16_t sequence, const JsonDocument &doc);
 void serialStep();
@@ -47,4 +47,5 @@ bool hostConnected();
 bool inRoom();
 void uiResult(uint16_t seq, const char *id, const char *result);
 void uiStats(JsonDocument &doc);
+void uiSweep(int duty,int hz);
 extern bool simulated;

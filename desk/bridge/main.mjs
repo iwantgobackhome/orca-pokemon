@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startLink,localSeconds } from './link.mjs'
 import { claimMaintenance } from './maintenance.mjs'
+import { sweepBacklight } from './backlight.mjs'
 import { screenshot, T } from './protocol.mjs'
 import { scenarios } from './mock.mjs'
 
@@ -16,6 +17,18 @@ const portName=option('--port'), mock=args.includes('--mock'), capture=args.incl
 const motion=args.includes('--capture-motion')
 const verifyPages=args.includes('--check-navigation')
 const verifyDisplay=args.includes('--check-display')
+const sweep=args.includes('--backlight-sweep')
+const hz=args.includes('--hz')?Number(option('--hz')):undefined
+if(sweep){
+  for(let i=0;i<args.length;i++){
+    if(args[i]==='--backlight-sweep')continue
+    if(!['--port','--hz'].includes(args[i]) || !args[i+1] || args[i+1].startsWith('--'))
+      throw Error('단독 점검 명령입니다. --port COM8, --hz 1000처럼 값을 지정하세요.')
+    i++
+  }
+}
+if(args.includes('--hz') && (!sweep || ![160,1000,2000,5000,20000].includes(hz)))
+  throw Error('--backlight-sweep --hz 160|1000|2000|5000|20000')
 if(args.includes('--live-throw-once')) throw Error('실제 투구는 보드의 터치로만 할 수 있어요.')
 const captureLive=args.includes('--capture-live')
 const captureWild=args.includes('--capture-live-wild')
@@ -58,7 +71,7 @@ if(captureWild){
 }
 
 const release=await claimMaintenance()
-const link=startLink({request,portName,mock,readOnly,previewScenes:!(verifyPages || verifyDisplay),initialScene:option('--scene','idle-day')})
+const link=startLink({request,portName,mock,readOnly,backlightTest:sweep,previewScenes:!(verifyPages || verifyDisplay),initialScene:option('--scene','idle-day')})
 const {choose,poll,send,rpc}=link
 async function stats() {
   try{return JSON.parse(await rpc(T.STATS,T.METRICS))}
@@ -203,20 +216,33 @@ async function verifyBacklight(){
   const noon=Date.UTC(2026,10,28,12)/1000
   const readings={}
   try {
-    for(const [name,offset,wanted] of [['day',0,191],['start',11*3600,64],['beforeEnd',-5*3600-2,64],['end',-5*3600,191]]){
+    const {pwmFloor,pwmHz}=await stats()
+    const mapped=level=>pwmFloor+Math.round((255-pwmFloor)*((level-10)/90)**2)
+    readings.pwmFloor=pwmFloor;readings.hz=pwmHz
+    for(const [name,offset,wanted] of [['day',0,mapped(75)],['start',11*3600,mapped(25)],['beforeEnd',-5*3600-2,mapped(25)],['end',-5*3600,mapped(75)]]){
       await send(T.CLOCK,{local:noon+offset})
       await until(async()=>(await stats()).pwm===wanted)
       readings[name]=wanted
     }
     await link.mockTap({x:220,y:228});await until(async()=>(await stats()).scene==='settings')
-    await link.mockTap({x:120,y:45});await link.mockTap({x:160,y:183})
+    for(const [name,y,hour] of [['day',86,12],['night',190,23]]){
+      await send(T.CLOCK,{local:noon+(hour-12)*3600});await delay(150)
+      for(const [x,pct] of [[22,10],[216,100]]){
+        await link.mockTap({x,y})
+        const key=name==='day'?'level':'nightLevel'
+        await until(async()=>{const s=await stats();return s[key]===pct && s.pwm===mapped(pct)})
+        readings[name+pct]=mapped(pct)
+      }
+    }
+    await link.mockTap({x:120,y:45});await until(async()=>(await stats()).settingsTab===1)
+    await link.mockTap({x:160,y:183});await until(async()=>(await stats()).timeoutMinutes===3)
     const start=await stats();let end
     // Exercise the real inactivity timer. Serial requests do not count as touches.
     for(let n=0;n<40;n++){
       await delay(5000);end=await stats()
       if(end.off && end.pwm===0)break
     }
-    if(!end.off || end.pwm!==0)throw Error('실제 백라이트가 꺼지지 않았습니다.')
+    if(!end.off || end.pwm!==0)throw Error('절전 확인 실패 · '+JSON.stringify(end))
     readings.offAfterMs=end.ms-start.ms
     await link.mockTap({x:220,y:228})
     await until(async()=>{const awake=await stats();return awake.scene===end.scene && !awake.off && awake.pwm>0})
@@ -255,8 +281,8 @@ async function evidence() {
       await send(T.CLOCK,{local:Date.UTC(2026,10,28,12)/1000});await delay(120)
       await link.mockTap({x:100,y:86,phase:'down'});await link.mockTap({x:22,y:86,phase:'up'})
       const low=await stats()
-      if(low.pwm!==26 || low.level!==10)throw Error('백라이트 PWM 검증 실패 '+JSON.stringify(low))
-      await shot('settings-low');await writeFile(path.join(folder,'brightness-check.json'),JSON.stringify({port:portName||'auto',level:low.level,pwm:low.pwm,range:255,mode:low.mode},null,2)+'\n')
+      if(low.pwm!==low.pwmFloor || low.level!==10)throw Error('백라이트 PWM 검증 실패 '+JSON.stringify(low))
+      await shot('settings-low');await writeFile(path.join(folder,'brightness-check.json'),JSON.stringify({port:portName||'auto',level:low.level,pwm:low.pwm,pwmHz:low.pwmHz,range:255,mode:low.mode},null,2)+'\n')
       await link.mockTap({x:120,y:45});await shot('settings-life')
       await link.mockTap({x:200,y:45});await shot('settings-info')
       await link.mockTap({x:40,y:45});await link.mockTap({x:162,y:85});await send(T.CLOCK,{local:localSeconds()})
@@ -357,7 +383,16 @@ const cycling=setInterval(()=>{
 },16000)
 let io
 try {
-  if(verifyDisplay) await verifyBacklight()
+  if(sweep){
+    const controller=new AbortController()
+    const cancel=()=>controller.abort()
+    process.once('SIGINT',cancel);process.once('SIGTERM',cancel)
+    try{
+      await until(()=>{controller.signal.throwIfAborted();return link.ready})
+      await sweepBacklight(link,{hz,signal:controller.signal})
+    }finally{process.off('SIGINT',cancel);process.off('SIGTERM',cancel)}
+  }
+  else if(verifyDisplay) await verifyBacklight()
   else if(verifyPages) await verifyNavigation()
   else if(motion) await captureMotion()
   else if(captureLive || captureWild) await liveEvidence()
@@ -381,5 +416,5 @@ try {
     console.log((portName||'USB 자동 찾기')+' · '+(mock?'모의 장면':readOnly?'Orca 읽기 전용':'Orca')+' · shot 이름 / stats / quit')
   }
 } catch(e) {console.error(e.message);process.exitCode=1}
-finally {if(verifyDisplay||verifyPages||motion||captureLive||captureWild||capture||args.includes('--shot'))await stop()}
+finally {if(sweep||verifyDisplay||verifyPages||motion||captureLive||captureWild||capture||args.includes('--shot'))await stop()}
 process.on('SIGINT',stop)

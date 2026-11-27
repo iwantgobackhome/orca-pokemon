@@ -16,10 +16,10 @@ const {SerialPort}=process.platform==='win32' && process.arch==='x64'
 export function localSeconds(date=new Date()){
   return Math.floor(date.getTime()/1000)-date.getTimezoneOffset()*60
 }
-export function startLink({request,portName,managed=false,mock=false,readOnly=false,previewScenes=true,initialScene='idle-day',
+export function startLink({request,portName,managed=false,mock=false,readOnly=false,backlightTest=false,previewScenes=true,initialScene='idle-day',
   log=console.log,Serial=SerialPort,maintenance=isMaintained,retryMs=1700}){
   const conversions=new AbortController()
-  const mode=mock?'mock':managed && !readOnly?'live':'read-only'
+  const mode=backlightTest?'maintenance':mock?'mock':managed && !readOnly?'live':'read-only'
   let scenarioStart=0
   let session=''
   let source, project, current, previous, scenario, lastFull=0
@@ -70,6 +70,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
     inflight=true
     try {
       if(!lastClock || (Date.now()-lastClock>=30000 && !(mock && scenario==='disconnected'))) await syncClock()
+      if(backlightTest)return
       const raw=mock?source.snapshot():await request('desk.snapshot')
       if (link!==transport || mode!==epoch || !raw) return
       const view=project(raw)
@@ -119,7 +120,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   async function action(body, number) {
     if (acting || stopping || handled.has(number)) return
     if (body.session!==session || body.mode!==mode || (mode==='live' && body.origin!=='gt911') ||
-        (mode==='mock' && !['gt911','injected'].includes(body.origin)) || mode==='read-only') {
+        (mode==='mock' && !['gt911','injected'].includes(body.origin)) || !['live','mock'].includes(mode)) {
       log('USB 투구 거절 · 세션 또는 입력 출처 불일치')
       return
     }
@@ -228,6 +229,12 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   const reconnect=setInterval(()=>void scan(),retryMs),polling=setInterval(()=>void poll(),1250)
   reconnect.unref();polling.unref();void scan()
   return {choose,poll,send,rpc,get ready(){return ready},get current(){return current},
+    async backlight(body){
+      if(!ready || mode!=='maintenance')throw Error('백라이트 점검 연결이 필요합니다.')
+      const result=JSON.parse(await rpc(T.BACKLIGHT,T.BACKLIGHT_ACK,{...body,session}))
+      if(!result.ok)throw Error('장치가 PWM 설정을 거절했습니다.')
+      return result
+    },
     get version(){return version},get scenario(){return scenario},async mockTap(body){
       if(!ready || mode!=='mock')throw Error('모의 장치 연결이 필요합니다.')
       await send(T.TAP,{...body,session})

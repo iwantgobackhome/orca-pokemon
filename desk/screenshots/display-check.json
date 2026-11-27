@@ -1,9 +1,15 @@
 {
   "mode": "mock",
-  "day": 191,
-  "start": 64,
-  "beforeEnd": 64,
-  "end": 191,
-  "offAfterMs": 180762,
+  "pwmFloor": 192,
+  "hz": 160,
+  "day": 225,
+  "start": 194,
+  "beforeEnd": 194,
+  "end": 225,
+  "day10": 192,
+  "day100": 255,
+  "night10": 192,
+  "night100": 255,
+  "offAfterMs": 180706,
   "firstTouchWokeWithoutNavigating": true
 }

@@ -15,7 +15,7 @@ The firmware caps incoming payloads at 180000 bytes and discards an unfinished f
 
 | Type | Direction | Payload and behavior |
 |---|---|---|
-| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock` or `read-only`. The board echoes all three with `device:"orca-desk"`. A boot announcement has an empty session. A new session clears the previous view, pending gestures and throw. |
+| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock`, `read-only` or `maintenance`. The board echoes all three with `device:"orca-desk"`. A boot announcement has an empty session. A new session clears the previous view, pending gestures, throw and any PWM override. |
 | 2 FULL | PC → board | `{session,v,base,view}` replaces the snapshot. Session and mode are established by HELLO. |
 | 3 PATCH | PC → board | Same envelope. Replace the supplied top-level fields when the session and base revision match. Revisions are uint16. |
 | 4 NEED | Board → PC | Little-endian uint16 key and uint8 motion row (0–8) of a missing visible sprite. Retried after 500 ms. |
@@ -29,6 +29,10 @@ The firmware caps incoming payloads at 180000 bytes and discards an unfinished f
 | 13 CLOCK | PC → board | `{local}` is Unix seconds plus the PC's current UTC offset. The board ticks between syncs and while offline. |
 | 14 | — | Retired. The firmware ignores this command. |
 | 15 FRAME_STEP | PC → board | Mock session only. `{session,dt,reset,resume}` holds the scene clock, optionally restarts its entrance, advances 0–8000 ms, flushes LVGL or the page slide, then returns PIXELS from the physical display. With `resume:true` it returns to real time. Touch sampling, heartbeat and transport timeouts use uptime. |
+| 16 BACKLIGHT | PC → board | Maintenance session only. `{session,duty,hz?}` displays and applies an 8-bit raw duty (1–255). Supported rates in Hz are 160 (default), 1000, 2000, 5000 and 20000. `{session,restore:true}` ends maintenance, removes the test card and reapplies the scheduled brightness, including a timed screen-off. |
+| 17 BACKLIGHT_ACK | Board → PC | Same sequence, `{ok,active,hz,pwm}`. The board reads the latched LEDC duty (full on is reported as 255) and timer frequency. These are electrical settings. Visibility is observed on the panel. |
+
+Maintenance neither polls the game nor accepts gestures or updates to the game view. Its temporary override never enters the saved settings. After seven seconds without a calibration step or handshake the board releases maintenance and restores its schedule, even when the host disappears. STATS exposes `pwmFloor`, `pwmHz` and `sweep` alongside the existing fields.
 
 ## View and recovery
 
