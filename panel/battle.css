@@ -208,6 +208,10 @@
 .intro-trainer .trainer-portrait {width:100%;height:100%;filter:drop-shadow(3px 4px 0 #17333963)}
 .intro-trainer img {width:128px;height:192px}
 .intro-bubble {position:absolute;left:4%;top:21%;max-width:50%;padding:10px;background:#f6faec;color:#223943;box-shadow:2px 3px #23383e66}
+.battle-arena[data-intro] .intro-trainer {inset:0;margin:auto}
+.battle-arena[data-intro] .intro-bubble {left:6px;max-width:calc(50% - 74px);top:50%;transform:translateY(-50%);padding:7px;overflow-wrap:anywhere}
+.battle-arena[data-intro=trainer] :is(.fighter-art,.fighter-plate,.perch),
+.battle-arena[data-intro=foe] .ally:is(.fighter-art,.fighter-plate,.perch) {visibility:hidden}
 .intro-scene .fighter-plate {opacity:.35}
 @media(prefers-reduced-motion:reduce) {.intro-wipe,.fx-burst {visibility:hidden}}
 .confetti-bit {position:absolute;width:6px;height:12px;top:0}

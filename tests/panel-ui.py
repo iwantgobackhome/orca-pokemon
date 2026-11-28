@@ -87,6 +87,22 @@ def check_battle_presentation(page, base):
 
     initial=action("start")["battle"]
     until(".intro-trainer")
+    arena=board.locator(".battle-arena")
+    def expect_entrants(*sides):
+        for side in ("foe","ally"):
+            for part in ("fighter-art","fighter-plate","perch"):
+                element=arena.locator(f".{part}.{side}")
+                if side in sides:
+                    expect(element).to_be_visible()
+                else:
+                    expect(element).to_be_hidden()
+
+    expect_entrants()
+    assert arena.locator(".intro-trainer").evaluate("""actor=>{
+      const stage=actor.offsetParent;
+      return Math.abs(actor.offsetLeft*2+actor.offsetWidth-stage.clientWidth)<=1 &&
+        Math.abs(actor.offsetTop*2+actor.offsetHeight-stage.clientHeight)<=1;
+    }""")
     trainer=board.locator(".intro-trainer img")
     expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/idle.png")
     expect(trainer).to_have_js_property("naturalWidth",64)
@@ -96,12 +112,19 @@ def check_battle_presentation(page, base):
     frame("battle-intro")
     board.locator(".intro-skip").evaluate("el=>el.click()")
     expect(board.locator(".intro-bubble")).to_have_text("“"+initial["opponent"]["lines"]["greeting"]+"”")
+    expect_entrants()
     board.locator(".intro-skip").evaluate("el=>el.click()")
     until('.intro-trainer [data-pose=throw]')
     expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/throw.png")
     expect(trainer).to_have_js_property("naturalWidth",64)
     page.clock.run_for(95)
     frame("battle-throw")
+    expect_entrants()
+    until('.battle-arena[data-intro="foe"]')
+    expect(arena.locator(".intro-trainer")).to_have_count(0)
+    expect_entrants("foe")
+    until('.battle-arena[data-intro="ally"]')
+    expect_entrants("foe","ally")
     until('.battle-moves button:enabled')
     expect(board.locator('.typed-move')).to_contain_text("효과 굉장")
     page.evaluate("""() => {

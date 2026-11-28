@@ -79,9 +79,18 @@ async function releaseFighter(s,side,thrower) {
   s.animate(ball,[{transform:`translate(${x}px,${y}px) rotate(-135deg) scale(.65)`},
     {transform:`translate(${x*.5}px,${y*.5-28}px) rotate(-32deg) scale(.95)`,offset:.48},
     {transform:'rotate(22deg) scale(1.15)'}],260);
+  if (thrower) s.animate(thrower,[{transform:'translateX(0)',opacity:1,offset:.45},
+    {transform:'translateX(-36px)',opacity:0}],260,{fill:'forwards'});
   await s.pause(260);
   ball.remove();
+  thrower?.remove();
   unit.style.opacity='';
+  if (s.arena.dataset.intro) {
+    s.arena.dataset.intro=side;
+    const plate=s.arena.querySelector('.fighter-plate.'+side);
+    s.animate(plate,[{transform:'translateX('+(side==='foe' ? '-110%' : '110%')+')'},
+      {transform:'translateX(0)'}],300);
+  }
   const ring=s.at(side,'fx-burst');
   s.animate(ring,[{transform:'translate(-50%,-50%) scale(.15)',opacity:1},{transform:'translate(-50%,-50%) scale(1.8)',opacity:0}],275);
   s.animate(unit,[{transform:'scale(.12)',filter:'brightness(3)'},{transform:'scale(1.12)',offset:.7},{transform:'scale(1)',filter:'none'}],300);
@@ -90,8 +99,7 @@ async function releaseFighter(s,side,thrower) {
 }
 async function introBattle(s,b) {
   const trainer=b.opponent, title=trainer.mode==='trainer' ? trainer.className : ({gym:'관장',elite:'사천왕',champion:'챔피언'}[trainer.mode]);
-  s.arena.classList.add('intro-scene');
-  for (const side of ['ally','foe']) s.art(side).style.opacity='0';
+  s.arena.dataset.intro='trainer';
   const skip=document.createElement('button');
   skip.type='button'; skip.className='intro-skip'; skip.textContent='넘기기 ›';
   s.board.querySelector('.battle-caption').append(skip);
@@ -110,8 +118,6 @@ async function introBattle(s,b) {
   actor.innerHTML=portrait(trainer,'throw');
   s.caption(particleWord(trainer.name,'은','는')+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
   await releaseFighter(s,'foe',actor);
-  s.animate(actor,[{transform:'translateX(0)',opacity:1},{transform:'translateX(90%)',opacity:0}],250);
-  await s.pause(250); actor.remove();
   s.caption('가랏, '+b.ally.name+'!');
   await releaseFighter(s,'ally');
   await s.pause(360);
