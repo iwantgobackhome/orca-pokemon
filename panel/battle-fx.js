@@ -19,7 +19,7 @@ function prepareBattlePlayback(event,previous,next) {
   const intro=event.type==='battle.start' && !previous && next.battle.phase==='intro';
   if (!intro && !(event.type==='battle.act' && previous?.id===next.battle.id && next.battle.seq===previous.seq+1 && next.battleEvents?.length)) return;
   battlePlayback={before:intro ? next.battle : previous, after:next.battle, events:next.battleEvents ?? [], intro,
-    mounted:false, controller:new AbortController()};
+    mounted:false, reduced:buddyMotion.matches, controller:new AbortController()};
 }
 function particleWord(name,closed,open) {
   const code=name.charCodeAt(name.length-1)-0xac00;
@@ -33,7 +33,7 @@ function fxNode(parent,klass,html='') {
 function scenePlayer(replay) {
   const board=$('battle'), arena=board.querySelector('.battle-arena'), layer=arena.querySelector('.fx-layer');
   const textNode=board.querySelector('.caption-text'), status=board.querySelector('.battle-caption [role=status]');
-  const reduced=buddyMotion.matches, signal=replay.controller.signal;
+  const reduced=replay.reduced, signal=replay.controller.signal;
   let advance=null;
   const duration=ms=>reduced ? Math.min(65,ms) : Math.round(ms*(battleFast ? .52 : 1));
   function pause(ms) {

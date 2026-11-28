@@ -126,6 +126,8 @@ def check_battle_presentation(page, base):
     expect(board.locator(".caption-text")).to_have_text(turn["battle"]["lastLine"])
     expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuenow",str(turn["battle"]["ally"]["hp"]))
     page.emulate_media(reduced_motion="reduce")
+    page.clock.run_for(32)
+    expect(board.locator(".fighter-art.ally img")).to_have_js_property("currentSrc",base.rsplit("/panel/",1)[0]+f'/sprites/dex/{turn["battle"]["ally"]["speciesId"]}.png')
     action("guard")
     expect(board).to_have_attribute("aria-busy","true")
     assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length") == 0

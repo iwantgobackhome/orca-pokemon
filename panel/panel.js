@@ -1654,7 +1654,7 @@ document.querySelector('.tabs').addEventListener('keydown',event=>{
 });
 buddyMotion.addEventListener('change',()=>{
   if (buddyArtwork && $('buddy-art')) void showBuddyBattle(buddyArtwork);
-  if (page==='battle') { stopBattlePlayback(); renderPage(); }
+  if (battlePlayback && battlePlayback.reduced!==buddyMotion.matches) { stopBattlePlayback(); renderPage(); }
 });
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) { cancelCapture?.(); stopBattlePlayback(); scheduleAutoBattle(); }
