@@ -1,6 +1,7 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { creditBattleGauge } from './battle/gauge.ts'
 import { recordJournal } from './journal.ts'
 import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
@@ -107,7 +108,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   if (!totals.size) return 0
   const today = localDay(now)
   if (state.buddy) ensureWallet(state, today)
-  let coinTokens = 0
+  let newPeakTokens = 0
   for (const [id, total] of totals) {
     const baseline = state.tokenBaseline[id]
     const before = Array.isArray(baseline) ? baseline[0] : baseline
@@ -119,7 +120,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
       // known peak, with no second dictionary of session IDs or poll history.
       const peak = Array.isArray(baseline) ? baseline[1] : baseline
       if (peak !== undefined && total > peak) {
-        coinTokens = Math.min(MAX_DAY_TOKENS, coinTokens + (total - peak))
+        newPeakTokens = Math.min(Number.MAX_SAFE_INTEGER, newPeakTokens + (total - peak))
       }
       const floor = peak ?? before ?? total
       state.tokenBaseline[id] = total < floor ? [total, floor] : total
@@ -127,7 +128,10 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
       state.tokenBaseline[id] = total
     }
   }
-  if (state.wallet && state.buddy) creditTokens(state.wallet, coinTokens, today)
+  if (state.wallet && state.buddy) {
+    creditTokens(state.wallet, Math.min(MAX_DAY_TOKENS, newPeakTokens), today)
+    if (newPeakTokens) Object.assign(state, creditBattleGauge(state, { type: 'tokens', amount: newPeakTokens }, now))
+  }
   if (!state.buddy || earned === 0) return earned
   if (state.daily.date !== today) state.daily = { date: today, rawExp: 0 }
   const tokens = state.tokenRemainder + earned

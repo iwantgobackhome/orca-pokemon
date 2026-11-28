@@ -62,7 +62,7 @@ export function pickForm(species: Species, rng: () => number) {
   return undefined
 }
 
-function typeWeights(state: GameState) {
+export function typeWeights(state: Pick<GameState, 'recentTools'>) {
   const weights = new Map<string, number>()
   for (const group of state.recentTools) {
     for (const type of TOOL_TYPES[group as keyof typeof TOOL_TYPES]) {

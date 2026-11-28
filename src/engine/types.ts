@@ -1,3 +1,5 @@
+import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, TrainerDay } from './battle/types.ts'
+
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type Species = {
   id: number
@@ -73,6 +75,11 @@ export type GameState = {
   buddy: string | null
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
   wallet?: Wallet
+  battleGauge?: number
+  battleGaugeCredit?: GaugeCredit
+  battle?: BattleState
+  trainerDay?: TrainerDay
+  league?: LeagueProgress
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
@@ -110,6 +117,9 @@ export type GameState = {
 
 export type GameEvent =
   | { type: 'starter'; speciesId: number }
+  | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
+  | { type: 'battle.act'; id: string; seq: number; action: BattleAction }
+  | { type: 'battle.dismiss'; id: string }
   | { type: 'tool'; name: string }
   | { type: 'done'; id: string; outcome: string }
   | { type: 'tokens'; sessions: { id: string; total: number }[] }

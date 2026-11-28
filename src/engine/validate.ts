@@ -7,6 +7,10 @@ import { journalKinds } from './types.ts'
 import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
+import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
+import { gymIds, leagueRunIds, lockReason } from './battle/opponents.ts'
+import { maxHp, stageMult } from './battle/rules.ts'
+import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -161,6 +165,83 @@ function validBaseline(value: unknown, hasWallet: boolean) {
     (value.length === 1 || (value.length === 2 && integer(value[1]) && value[1] > value[0]))
 }
 
+const difficulties = ['easy', 'normal', 'hard']
+
+function validLeague(value: unknown): value is LeagueProgress {
+  if (!record(value) || !integer(value.badges, 0, gymIds.length) || !integer(value.eliteWins, 0, 4) ||
+      !integer(value.clears) || (value.badges < 8 && (value.eliteWins > 0 || value.clears > 0))) return false
+  if (!value.clears) return !Object.hasOwn(value, 'lastClearWeek')
+  const week = value.lastClearWeek
+  return typeof week === 'string' && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) && week <= isoWeek(week.slice(0, 4) + '-12-28')
+}
+
+function validTeam(value: unknown, box: Record<string, unknown>, ally: boolean): value is Team {
+  if (!record(value) || !Array.isArray(value.members) || value.members.length !== 3 ||
+      !integer(value.active, 0, value.members.length - 1) || !integer(value.gauge, 0, 100) || typeof value.endured !== 'boolean') return false
+  const participants = new Set<string>()
+  for (const member of value.members) {
+    if (!record(member) || !speciesId(member.speciesId) || !integer(member.level, 1, MAX_LEVEL) ||
+        !integer(member.friendship, 0, 255) || !validShiny(member)) return false
+    const species = pokedex[member.speciesId - 1], mult = stageMult(species), hp = maxHp(member.level, mult)
+    const types = member.types
+    if (member.name !== species.name || member.multiplier !== mult || member.maxHp !== hp ||
+        !integer(member.hp, 0, hp) || !Array.isArray(types) ||
+        types.length !== species.types.length || !species.types.every((t, i) => t === types[i])) return false
+    if (ally) {
+      if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return false
+      participants.add(member.uid)
+    } else if (Object.hasOwn(member, 'uid')) return false
+  }
+  return value.members[value.active].hp > 0 || value.members.every(member => member.hp === 0)
+}
+
+function shortText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256
+}
+
+function validOpponent(opponent: unknown, day: string): opponent is Omit<Opponent, 'party'> {
+  if (!record(opponent) || !shortText(opponent.id) || !shortText(opponent.name) || !shortText(opponent.className) ||
+      !shortText(opponent.title) || !shortText(opponent.theme) || !caughtTypes.has(opponent.theme) ||
+      !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
+      !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
+  if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
+    opponent.id === 'trainer/' + day + '/' + opponent.difficulty
+  if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
+  if (opponent.mode === 'elite') return leagueRunIds.slice(0, 4).includes(opponent.id)
+  return opponent.mode === 'champion' && opponent.id === leagueRunIds[4]
+}
+
+function validTrainerDay(daily: unknown): daily is TrainerDay {
+  return record(daily) && validDate(daily.date) && record(daily.results) &&
+    Object.entries(daily.results).every(([key, result]) => difficulties.includes(key) &&
+      (result === 'won' || result === 'lost' || result === 'exhausted'))
+}
+
+function validBattleFields(state: Record<string, unknown>, box: Record<string, unknown>, nextId: number) {
+  const credit = state.battleGaugeCredit, daily = state.trainerDay, league = state.league
+  if ((Object.hasOwn(state, 'battleGauge') && !integer(state.battleGauge, 0, 100)) ||
+      (Object.hasOwn(state, 'battleGaugeCredit') && (!record(credit) || !validDate(credit.date) ||
+        !integer(credit.earned, 0, DAILY_GAUGE_CAP) || !integer(credit.tokens, 0, TOKENS_PER_GAUGE - 1))) ||
+      (Object.hasOwn(state, 'trainerDay') && !validTrainerDay(daily)) ||
+      (Object.hasOwn(state, 'league') && !validLeague(league))) return false
+  if (!Object.hasOwn(state, 'battle')) return true
+  const battle = state.battle
+  if (!record(battle) || !shortText(battle.id) || !/^battle-[1-9]\d*$/.test(battle.id) ||
+      !integer(Number(battle.id.slice(7)), 1, nextId - 1) || !validDate(battle.startedDay) ||
+      !validOpponent(battle.opponent, battle.startedDay) || !integer(battle.rng, 0, 0xffffffff) ||
+      !integer(battle.seq) || typeof battle.auto !== 'boolean' || !shortText(battle.lastLine) ||
+      (battle.toolType !== null && (typeof battle.toolType !== 'string' || !caughtTypes.has(battle.toolType))) ||
+      !validTeam(battle.ally, box, true) || !validTeam(battle.foe, box, false)) return false
+  const allyAlive = battle.ally.members.some(member => member.hp > 0)
+  const foeAlive = battle.foe.members.some(member => member.hp > 0)
+  if (battle.phase === 'won') return allyAlive && !foeAlive
+  if (battle.phase === 'lost') return !allyAlive && foeAlive
+  const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined }
+  if (!allyAlive || !foeAlive || battle.ally.gauge !== state.battleGauge || lockReason(progress, battle.opponent, battle.startedDay)) return false
+  if (battle.phase === 'intro') return [...battle.ally.members, ...battle.foe.members].every(member => member.hp === member.maxHp)
+  return battle.phase === 'turn'
+}
+
 export function validateGame(value: unknown): value is GameState {
   if (!record(value) || value.version !== 1 || !integer(value.nextId, 1) || !validWeeklyStats(value) ||
       !integer(value.buddySince) || !integer(value.cooldownUntil) || !integer(value.bugBoostUntil) ||
@@ -195,7 +276,8 @@ export function validateGame(value: unknown): value is GameState {
       !value.recentTools.every(t => typeof t === 'string' && Object.hasOwn(TOOL_TYPES, t)) || !validResult(value.lastResult)) return false
 
   const { box, party, buddy, dex, encounter, eggs, starterId, nextId } = value
-  if (!record(box) || !validDex(dex) || !ids(party) || party.length > 6 || !Array.isArray(eggs) || eggs.length > 3) return false
+  if (!record(box) || !validDex(dex) || !ids(party) || party.length > 6 || !Array.isArray(eggs) || eggs.length > 3 ||
+      !validBattleFields(value, box, nextId)) return false
   if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
       !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return false
   if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return false
