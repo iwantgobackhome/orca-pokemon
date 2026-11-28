@@ -7,7 +7,7 @@ import { createGame, eligibleEncounterOdds, markShinyEncounter, SHOP_PRICES, tra
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
-import { previewDate } from '../src/engine/season.ts'
+import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
@@ -172,11 +172,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.lastResult=null
   }
   if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','buddy-night-wild',
-    'weekly-shiny-catch','friendship-miss','friendship-flee','toast-catch','toast-escape','season-wild'].includes(scene)) {
+    'weekly-shiny-catch','friendship-miss','friendship-flee','toast-catch','toast-escape'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
+  if (scene==='season-wild') state=meet(state,activeEvent(now)?.featured[0] ?? 774,now)
   if (scene==='shiny-encounter' || scene==='weekly-shiny-catch') markShinyEncounter(state)
   const field=Object.hasOwn(fields,scene)
   if (field || (scene.startsWith('research-') && scene!=='research-empty') || ['toast-research','toast-bonus'].includes(scene))

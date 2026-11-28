@@ -3,6 +3,8 @@ import { encounterEnvironment, environmentMultiplier } from './environment.ts'
 import { activeEvent, seasonAt } from './season.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
+const FEATURED_SPECIAL_SHARE = 0.02
+export const FEATURED_CAPTURE_RATE = 45
 export const SHINY_ODDS = 1 / 512
 export const COOLDOWN_MS = 180_000
 export const ENCOUNTER_MS = 600_000
@@ -78,28 +80,42 @@ function speciesWeight(species: Species, weights: Map<string, number>, bugBoost 
 
 // Unconditional per tool call. A call uses the PRECEDING 20 names and only then
 // records its own group. This makes the displayed odds exact for any next name.
-export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number): Record<number, number> {
+export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number, active = activeEvent(now)): Record<number, number> {
   const table: Record<number, number> = {}
   const weights = typeWeights(state)
   const env = encounterEnvironment(state, now)
-  const season = seasonAt(now), event = activeEvent(now)?.event
+  const season = seasonAt(now), featured = active?.featured ?? []
   const bigTask = (state.bigTaskBoostUntil ?? 0) > now
   let ordinary = 0
   let special = 0
+  let featuredSpecialCount = 0
   for (const species of catalog) {
+    const isFeatured = featured.includes(species.id)
+    if (isFeatured && species.special) {
+      featuredSpecialCount++
+      continue
+    }
     const base = speciesWeight(species, weights)
     const adjusted = state.bugBoostUntil > now ? speciesWeight(species, weights, true) : base
-    const weight = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask, season, event))
+    const capped = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask, season, active?.event))
+    // Apply the spotlight after the environment cap so featured species always get the full 3×.
+    const weight = isFeatured ? 3 * capped : capped
     table[species.id] = weight
     if (species.special) special += weight
     else ordinary += weight
   }
   const chances = state.counters.tools + (state.gauge?.rolls ?? 0)
-  const specialShare = chances + 1 >= 500 && special > 0 ? (ordinary ? 0.01 : 1) : 0
+  // Event guests have their own share from the first roll and never draw from the unlocked 1% pool.
+  const unlocked = chances + 1 >= 500 && special > 0
+  const eventShare = featuredSpecialCount ? (ordinary || unlocked ? FEATURED_SPECIAL_SHARE : 1) : 0
+  const specialShare = unlocked ? (ordinary ? 0.01 : 1 - eventShare) : 0
+  const ordinaryShare = 1 - eventShare - specialShare
   for (const species of catalog) {
-    const share = species.special ? specialShare : 1 - specialShare
-    const subtotal = species.special ? special : ordinary
-    table[species.id] = state.starterId === null ? 0 : ENCOUNTER_CHANCE * share * table[species.id] / subtotal
+    let probability: number
+    if (species.special && featured.includes(species.id)) probability = eventShare / featuredSpecialCount
+    else if (species.special) probability = specialShare * table[species.id] / special
+    else probability = ordinaryShare * table[species.id] / ordinary
+    table[species.id] = state.starterId === null ? 0 : ENCOUNTER_CHANCE * probability
   }
   return table
 }

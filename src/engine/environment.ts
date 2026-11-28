@@ -1,4 +1,5 @@
 import type { GameState, Species, TimeOfDay, Weather, WeatherCity, WeatherSettings } from './types.ts'
+import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import { activeEvent, SEASON_FACTOR, seasonAt, seasons, type SeasonalEvent } from './season.ts'
 
 export const HOUR_MS = 3_600_000
@@ -117,7 +118,8 @@ export function environmentView(state: GameState, now: number, active = activeEv
     boosts.push({ kind: 'bug', label: '작업 실패 · 벌레 타입 가중치 3배', until: state.bugBoostUntil })
   }
   return { ...env, season, eventId: event?.id ?? null,
-    event: active && { name: active.event.name, background: active.event.background, daysRemaining: active.daysRemaining },
+    event: active && { name: active.event.name, background: active.event.background, daysRemaining: active.daysRemaining,
+      featured: active.featured.map(id => pokedex[id - 1].name) },
     boostedTypes: [...boostedTypes], boosts }
 }
 

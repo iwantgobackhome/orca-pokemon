@@ -6,6 +6,7 @@ export type SeasonalEvent = {
   id: string
   name: string
   priority: number
+  featured?: number[] | { zodiac: boolean }
   period?: Period
   dates?: Record<string, Period | undefined>
   background: string
@@ -22,6 +23,10 @@ export const seasons = {
   winter: { name: '겨울', types: ['ice'] },
 }
 export const SEASON_FACTOR = 1.2
+const zodiac: Record<string, number[] | undefined> = {
+  2026: [77], 2027: [179, 831], 2028: [56, 190],
+  2029: [255], 2030: [58, 506], 2031: [498],
+}
 
 export function seasonAt(now: number): keyof typeof seasons {
   const month = new Date(now).getMonth() + 1
@@ -38,16 +43,25 @@ function periodEnd(today: string, year: number, period?: Period) {
   return start <= today && today <= end ? end : null
 }
 
+function featuredForPeriod(event: SeasonalEvent, end: string) {
+  if (Array.isArray(event.featured)) return event.featured
+  // Both holidays end in their zodiac year, including a New Year starting on December 31.
+  if (event.featured?.zodiac) return zodiac[end.slice(0, 4)] ?? []
+  return []
+}
+
 export function activeEvent(now: number, definitions = events) {
   const date = new Date(now), year = date.getFullYear()
   const today = year + '-' + [date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
-  let active: { event: SeasonalEvent; daysRemaining: number } | null = null
+  let active: { event: SeasonalEvent; daysRemaining: number; featured: number[] } | null = null
   for (const event of definitions) {
     if (active && event.priority <= active.event.priority) continue
     const end = periodEnd(today, year, event.period ?? event.dates?.[year]) ??
       periodEnd(today, year - 1, event.period ?? event.dates?.[year - 1])
-    // ISO date-only strings count local calendar days without 23/25-hour DST offsets.
-    if (end) active = { event, daysRemaining: (Date.parse(end) - Date.parse(today)) / 86_400_000 }
+    if (end) {
+      // ISO date-only strings count local calendar days without 23/25-hour DST offsets.
+      active = { event, featured: featuredForPeriod(event, end), daysRemaining: (Date.parse(end) - Date.parse(today)) / 86_400_000 }
+    }
   }
   return active
 }

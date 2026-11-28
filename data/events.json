@@ -1,6 +1,7 @@
 [
   {
     "id": "christmas", "name": "크리스마스", "priority": 100,
+    "featured": [225, 234],
     "period": { "start": "12-18", "end": "12-26" }, "background": "christmas",
     "boost": { "types": ["ice"], "factor": 1.6 },
     "research": {
@@ -14,42 +15,66 @@
   },
   {
     "id": "new-year", "name": "새해맞이", "priority": 70,
+    "featured": { "zodiac": true },
     "period": { "start": "12-31", "end": "01-03" }, "background": "sunrise",
     "boost": { "types": ["fire", "electric"], "factor": 1.4 },
     "lines": ["{name}와 나란히 앉아 새해 첫 소원을 빌어요."]
   },
   {
     "id": "seollal", "name": "설날", "priority": 80,
+    "featured": { "zodiac": true },
     "dates": {
       "2026": { "start": "02-16", "end": "02-18" },
       "2027": { "start": "02-06", "end": "02-08" },
       "2028": { "start": "01-26", "end": "01-28" },
       "2029": { "start": "02-12", "end": "02-14" },
-      "2030": { "start": "02-02", "end": "02-04" }
+      "2030": { "start": "02-02", "end": "02-04" },
+      "2031": { "start": "01-22", "end": "01-24" }
     },
     "background": "silk", "boost": { "types": ["normal", "fairy"], "factor": 1.4 },
     "lines": ["{name}와 복주머니 끈을 묶고 새해 인사를 나눠요."]
   },
   {
     "id": "cherry-blossom", "name": "벚꽃 산책", "priority": 30,
+    "featured": [420, 421],
     "period": { "start": "04-01", "end": "04-10" }, "background": "blossom",
     "boost": { "types": ["grass", "fairy"], "factor": 1.4 },
     "lines": ["벚꽃잎이 빙글 돌아 {name}의 발등에 내려앉아요."]
   },
   {
     "id": "summer-sea", "name": "여름 바다", "priority": 20,
+    "featured": [131, 183],
     "period": { "start": "07-01", "end": "08-31" }, "background": "coast",
     "boost": { "types": ["water"], "factor": 1.4 },
     "lines": ["{name}와 파도가 물러간 자리에 작은 조개껍데기를 모아요."]
   },
   {
+    "id": "chilseok", "name": "칠월칠석", "priority": 80,
+    "featured": [385],
+    "dates": {
+      "2026": { "start": "08-16", "end": "08-22" },
+      "2027": { "start": "08-05", "end": "08-11" },
+      "2028": { "start": "08-23", "end": "08-29" },
+      "2029": { "start": "08-13", "end": "08-19" },
+      "2030": { "start": "08-02", "end": "08-08" }
+    },
+    "background": "milky-way", "boost": { "types": ["steel", "psychic", "fairy"], "factor": 1.4 },
+    "research": {
+      "kind": "chilseokPsychic", "type": "psychic", "target": 1,
+      "title": "칠석 별빛 조사 · 에스퍼 타입 1마리 잡기", "reward": { "balls": { "greatBall": 2 } }
+    },
+    "lines": ["{name}와 은하수 양쪽에서 반짝이는 별을 하나씩 찾아요.", "{name} 곁에 앉아 별똥별에 소원을 빌어요."]
+  },
+  {
     "id": "halloween", "name": "할로윈", "priority": 70,
+    "featured": [710, 711, 92, 778],
     "period": { "start": "10-25", "end": "10-31" }, "background": "lantern",
     "boost": { "types": ["ghost", "dark"], "factor": 1.5 },
     "lines": ["{name}의 그림자가 호박등 옆에서 한 뼘 더 길어졌어요."]
   },
   {
     "id": "chuseok", "name": "추석", "priority": 80,
+    "featured": [488, 35, 36],
     "dates": {
       "2026": { "start": "09-24", "end": "09-26" },
       "2027": { "start": "09-14", "end": "09-16" },
