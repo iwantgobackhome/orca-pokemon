@@ -399,7 +399,7 @@ function homeView() {
   const active = !!state.encounter;
   const id=currentBuddyId(game);
   if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
-  replace('home','<div class="home-layout"><div id="home-hero"></div><div id="field-notes"></div></div>');
+  replace('home','<div class="home-layout"><div id="home-hero"></div><div id="wild-trainers"></div><div id="field-notes"></div></div>');
   const scene=fieldScene(state.environment,state.settings?.weather);
   const mainHero=active ? catchView() : '<div class="hero wild buddy-hero"'+scene.attrs+'>'+scene.landscape+
     '<div class="field-heading">'+scene.label+'<div id="field-bonus"></div></div>'+
@@ -411,6 +411,7 @@ function homeView() {
   const guideOpen=$('ball-guide')?.open;
   const guideFocused=document.activeElement===$('ball-guide')?.querySelector('summary');
   replace('home-hero',mainHero);
+  replace('wild-trainers',active ? trainerBattleLink() : '');
   if (guideOpen && $('ball-guide')) $('ball-guide').open=true;
   if (guideFocused) $('ball-guide')?.querySelector('summary').focus({preventScroll:true});
   if (!active) {
@@ -518,7 +519,7 @@ function renderFieldNotes(state) {
     '<header class="journal-heading"><h4>최근 소식</h4><span id="journal-toggle"></span></header>'+
     '<ol id="journal-list"></ol><p id="journal-empty" hidden>오늘 첫 기록을 기다려요</p></section>');
   if (walkers) replace('walkers',walkers);
-  replace('field-research',researchLink(state.research));
+  replace('field-research',researchLink(state.research)+trainerBattleLink());
   replace('field-next',nextEncounter(state));
   const today=state.today;
   replace('today-numbers','<div><dt>오늘 포획</dt><dd title="'+num(today.catches)+'">'+tokenFormat.format(today.catches)+'</dd></div>'+
@@ -576,7 +577,7 @@ function researchView(research) {
     '<ul class="research-tasks">'+rows+'</ul>'+bonusCard);
 }
 function trainerSections() {
-  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true,report:!!game?.state.weeklyReport?.current};
+  const available={shop:true,research:!!game?.state.research,battle:!!game?.battleBoard,weather:!!game?.state.settings?.weather,sync:true,report:!!game?.state.weeklyReport?.current};
   if (game && !available[trainerSection]) trainerSection='shop';
   for (const [key,enabled] of Object.entries(available)) {
     const tab=document.querySelector('.trainer-links [data-nav="'+key+'"]');
@@ -672,6 +673,8 @@ function trainerView() {
   replace('trainer-tier',tierMeter(buddy,state.buddyView?.tier));
   replace('trainer-metrics',metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join(''));
   trainerSections();
+  $('trainer-card').hidden=trainerSection==='battle';
+  if (trainerSection==='battle') renderBattle();
   if (trainerSection==='shop') shopView();
   if (trainerSection==='research') researchView(state.research);
   if (trainerSection==='weather') weatherView();
@@ -994,7 +997,7 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  const deepLink=['shop','sync','weather','research','report'].includes(next);
+  const deepLink=['shop','sync','weather','research','report','battle'].includes(next);
   if (page==='trainer' && trainerSection==='weather' && next!=='weather') { clearCitySearch(); editingRealWeather=false; }
   if (deepLink) { trainerSection=next; next='trainer'; }
   if (!['home','party','dex','trainer'].includes(next)) return;
@@ -1018,6 +1021,7 @@ function navigate(next) {
   if (page==='trainer' && trainerSection==='sync') void refreshSync();
 }
 function renderPage() {
+  scheduleAutoBattle();
   renderStatus();
   const encountered = game?.encounterSpecies;
   $('wild-link').hidden = page==='home' || !encountered;
@@ -1410,6 +1414,7 @@ async function act(event) {
   if (pendingAction || !game) return;
   pendingAction=true; snapshotSeq++; freezeTiming=true;
   const isThrow=event.type==='throw';
+  const isBattle=event.type.startsWith('battle.');
   const claim=event.type==='research.claim';
   const previousBoard=game.state.research;
   if (claim) pendingClaim=event.id;
@@ -1423,9 +1428,13 @@ async function act(event) {
     const outcome=isThrow && captureOutcome(event,next.state);
     if (outcome) await finishCapture?.(outcome);
     if (isThrow) cancelCapture?.();
-    else if (event.type!=='candy') closeModal();
+    else if (!isBattle && event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
-    pendingThrow=null; pendingAction=false; setSnapshot(next,true);
+    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle);
+    if (isBattle && page==='trainer' && trainerSection==='battle') {
+      showNotice(event.type==='battle.start' && !next.battle ? '도전 조건이나 파티가 바뀌었어요. 상대와 팀을 다시 확인해 주세요.' : '');
+      if (event.type!=='battle.act') $('battle').focus({preventScroll:true});
+    }
     if (claim) {
       const research=next.state.research;
       const received=event.id==='bonus' ? research?.bonus : research?.tasks?.find(task=>task.id===event.id);
@@ -1507,6 +1516,7 @@ document.addEventListener('click',event => {
   if (!button || button.disabled) return;
   const {action,nav:target,id,uid,choice,index}=button.dataset;
   if (target) { navigate(target); return; }
+  if (action?.startsWith('battle-')) { handleBattleButton(button); return; }
   const state=game?.state;
   switch (action) {
     case 'weekly-open':

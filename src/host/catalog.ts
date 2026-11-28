@@ -4,11 +4,12 @@ import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
-import { weeklySnapshot } from '../engine/weekly.ts'
+import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
+import { listChallenges, leagueProgress, toBattleView, TRAINER_PRIZE } from '../engine/battle/index.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -220,6 +221,21 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
+    battle: state.battle ? {
+      ...toBattleView(state.battle, catalog), opponent: state.battle.opponent, active: state.battle.ally.active,
+      members: state.battle.ally.members.map(({ name, hp, speciesId, shiny }) => ({ name, hp, speciesId, shiny })),
+      log: state.battle.log ?? [state.battle.lastLine], reward: state.battle.reward ?? null,
+    } : null,
+    battleBoard: buddy ? {
+      league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
+      gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
+      opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
+        id: row.id, mode: row.mode, title: row.title, className: row.className, name: row.name, theme: row.theme,
+        badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
+        level: Math.max(...row.party.map(p => p.level)), prize: row.difficulty ? TRAINER_PRIZE[row.difficulty] : 0,
+        available: row.available, reason: row.reason,
+      })),
+    } : null,
     shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES, ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,

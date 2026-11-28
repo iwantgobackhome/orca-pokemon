@@ -34,6 +34,86 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_trainer_battle(page, base):
+    page.set_viewport_size({"width":360, "height":810})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(base + "?scene=battle")
+    board = page.locator("#battle")
+    home = page.locator(".trainer-battle-link")
+
+    def capture(name, full_page=False):
+        page.evaluate("window.scrollTo(0, 0)")
+        for theme in ("light", "dark"):
+            page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+            check_width(page)
+            screenshot(page, name + "-" + theme, full_page=full_page)
+
+    def click_action(name, **fields):
+        button = board.locator(f'[data-action="battle-{name}"]' + "".join(f'[data-{k}="{v}"]' for k,v in fields.items()))
+        with page.expect_response(lambda r: r.request.method == "POST" and r.request.post_data_json["name"] == "game.action") as change:
+            button.click()
+        return change.value.json()
+
+    expect(home).to_contain_text("1/3")
+    expect(page.locator("#buddy-art .buddy-battle")).to_be_visible()
+    capture("explore-trainers")
+    home.click()
+    expect(board.locator(".opponent-row")).to_have_count(3)
+    expect(board.locator(".gym-card")).to_have_count(8)
+    expect(board.locator(".gym-card.earned")).to_have_count(2)
+    expect(board.locator(".gym-card:disabled")).to_have_count(5)
+    expect(board.locator(".league-row:disabled")).to_have_count(5)
+    capture("battle-list", full_page=True)
+    board.locator(".opponent-row").first.click()
+    choices = board.locator(".team-choice")
+    expect(choices).to_have_count(4)
+    expect(board.locator('.team-choice[aria-pressed="true"]')).to_have_count(3)
+    choices.nth(2).click()
+    expect(board.get_by_role("button", name="배틀 시작")).to_be_disabled()
+    choices.nth(3).click()
+    start = click_action("start")["battle"]
+    assert [p["speciesId"] for p in start["members"]] == [1,25,7]
+    expect(board.locator(".battle-quote")).to_contain_text(start["opponent"]["lines"]["greeting"])
+    guarded = click_action("guard")["battle"]
+    assert guarded["seq"] == start["seq"] + 1 and guarded["gauge"] == 100
+    for fighter in board.locator(".fighter").all():
+        picture = fighter.locator("img").bounding_box()
+        assert picture["y"] + picture["height"] <= fighter.locator("strong").bounding_box()["y"] + 1
+    capture("battle-turn")
+    assert click_action("ultimate")["battle"]["gauge"] < 100
+    board.locator('[data-action="battle-switch"]').click()
+    assert click_action("slot", slot=1)["battle"]["active"] == 1
+    click_action("attack", move="electric")
+    before_auto = click_action("toggle")["battle"]
+    assert before_auto["auto"]
+    page.get_by_role("navigation").get_by_role("button", name="탐험").click()
+    expect(home).to_contain_text("결과 보기", timeout=35000)
+    home.click()
+    expect(board.locator(".battle-result.won")).to_be_visible()
+    won = game_snapshot(page)["battle"]
+    assert won["seq"] > before_auto["seq"] and won["reward"]["coins"] == 30
+    expect(board.locator(".battle-quote")).to_contain_text(won["opponent"]["lines"]["defeat"])
+    expect(board.locator(".battle-payout")).to_contain_text("+30P")
+    capture("battle-won")
+    assert click_action("dismiss")["battle"] is None
+    expect(board.locator(".opponent-row").first).to_be_disabled()
+    board.locator(".opponent-row").last.click()
+    lost = click_action("start")["battle"]
+    for _ in range(70):
+        if lost["phase"] == "lost":
+            break
+        lost = click_action("guard")["battle"]
+    expect(board.locator(".battle-result.lost")).to_be_visible()
+    expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
+    assert lost["reward"]["friendshipPerMember"] == 1
+    capture("battle-lost")
+    click_action("dismiss")
+    expect(board.locator(".opponent-row").last).to_contain_text("재도전")
+    page.get_by_role("navigation").get_by_role("button", name="탐험").click()
+    expect(home).to_contain_text("2/3")
+    print("PASS: Trainer entry, 3-member selection, guard/ultimate/switch/type moves, timed auto turns, win/loss rewards, rematch and dismissal at 360px in both themes.")
+
+
 def check_season(page, base):
     page.set_viewport_size({"width": 360, "height": 700})
     page.goto(base + "?scene=season&date=2026-12-24")
@@ -2066,6 +2146,7 @@ if __name__ == "__main__":
                 page.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_trainer_battle(field, url)
                 check_season(field, url)
                 check_explore_journal(field, url)
                 check_sidebar_layout(field, url)

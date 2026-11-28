@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createGame, transition, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
 import type { WeatherCity } from '../engine/types.ts'
+import type { BattleStartRequest } from './requests.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
 type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
@@ -86,7 +87,9 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   }
   return {
     get evolution() { return evolution },
-    action: (event: GameEvent, fromHost = false) => serial(() => apply(event, fromHost)),
+    action: (event: GameEvent | BattleStartRequest, fromHost = false) => serial(() =>
+      apply(event.type === 'battle.start' && !('seed' in event)
+        ? { ...event, seed: Math.floor(rng() * 0x100000000) } : event, fromHost)),
     weather: (event: Extract<GameEvent, {type:'weather'}>, city: WeatherCity) => serial(() => apply(event, false, city)),
     get: () => serial(() => apply({type: 'tick'}, false)),
     // The restore result can already be older than a local action by this point.

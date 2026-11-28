@@ -1,5 +1,7 @@
 export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
+export const BATTLE_LOG_LIMIT = 48
+export type BattleReward = { coins: number; expPerMember: number; friendshipPerMember: number }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Dialogue = { greeting: string; victory: string; defeat: string }
 export type TeamMember = { speciesId: number; level: number; uid?: string; friendship?: number; shiny?: boolean }
@@ -39,6 +41,8 @@ export type BattleState = {
   phase: BattlePhase
   auto: boolean
   lastLine: string
+  log?: string[]
+  reward?: BattleReward
 }
 export type Move = { type: 'attack'; moveType: string } | { type: 'guard' } | { type: 'ultimate' }
   | { type: 'switch'; slot: number }

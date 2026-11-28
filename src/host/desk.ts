@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
+import { toBattleView } from '../engine/battle/combat.ts'
+import { seasonState } from '../engine/season.ts'
 import { journalText } from '../engine/journal.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
@@ -94,6 +96,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     else if (gaugeTokens > 0) nextEncounter = { kind: 'tokens', current: gaugeTokens, target: TOKENS_PER_ROLL }
   }
   return {
+    battle: game.battle ? toBattleView(game.battle, catalog) : null, season: seasonState(now),
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],
       catches, tokens, coins: earnedToday, earnedToday, dailyCap, capReached,

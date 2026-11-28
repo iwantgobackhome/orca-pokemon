@@ -236,11 +236,17 @@ test('old and active signed saves round-trip, resume exact outcomes and reject i
   const restored = await device(env, pc.host).save.load()
   assert.deepEqual(restored, g)
   assert.deepEqual(act(restored, { type: 'auto' }), act(g, { type: 'auto' }))
+  const beforePanel = structuredClone(g)
+  delete beforePanel.battle.log
+  assert.ok(validateGame(beforePanel))
+  assert.equal(act(beforePanel, {type:'guard'}).state.battle.log[0], beforePanel.battle.lastLine)
   for (const mutate of [
     x => { x.battle.ally.active = 3 }, x => { x.battle.foe.members[1].hp = -1 },
     x => { x.battle.ally.members[0].multiplier = 0 }, x => { x.battle.ally.members[0].types.push('rock') },
     x => { x.battleGauge = 101 }, x => { x.battleGauge = 42 }, x => { x.battle.rng = 2 ** 32 },
     x => { x.battle.phase = 'won' }, x => { x.battle.ally.members[1].uid = x.battle.ally.members[0].uid },
+    x => { x.battle.log = Array(256).fill('기록') }, x => { x.battle.log = [null] },
+    x => { x.battle.reward = {coins:30, expPerMember:20, friendshipPerMember:2} },
     x => { x.battle.opponent.id = trainer('hard') }, x => { x.battleGaugeCredit = { date: day, earned: 101, tokens: 0 } },
     x => { x.league = { badges: 3, eliteWins: 1, clears: 0 } }, x => { x.league = { badges: 8, eliteWins: 5, clears: 1 } },
     x => { x.trainerDay = { date: day, results: { easy: 'unknown' } } },

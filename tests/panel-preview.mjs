@@ -30,6 +30,7 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
+  if (scene==='battle') return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
     return date ? previewDate(new Date(wallTime).setHours(18,0,0,0),date) : wallTime
@@ -193,6 +194,13 @@ async function fixture(scene,params=new URLSearchParams()) {
     for (const [id,level] of [[4,14],[35,18],[54,11],[58,12],[92,13],[131,22]]) addPokemon(state,id,level,now)
     state.box[state.buddy].friendship=186
     state.candies={1:3}
+  }
+  if (scene==='battle') {
+    state.party=Object.keys(state.box)
+    state.league={badges:2,eliteWins:0,clears:0}
+    state.trainerDay={date:state.daily.date,results:{normal:'won'}}
+    state.battleGauge=85
+    state.box[state.buddy].friendship=186
   }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1
@@ -497,7 +505,7 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      if (!/^(panel\/panel\.(css|js)|sprites\/dex\/\d{1,4}\.png)$/.test(file)) { res.writeHead(404); res.end(); return }
+      if (!/^(panel\/(panel\.(css|js)|battle\.js)|sprites\/dex\/\d{1,4}\.png)$/.test(file)) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
     } catch { if (!res.headersSent) res.writeHead(400); res.end() }

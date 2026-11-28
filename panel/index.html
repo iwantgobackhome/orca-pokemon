@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>오르카 포켓몬</title>
   <link rel="stylesheet" href="./panel.css">
+  <script src="./battle.js" defer></script>
   <script src="./panel.js" defer></script>
 </head>
 <body>
@@ -41,6 +42,7 @@
         <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
           <button type="button" data-nav="shop">상점</button>
           <button type="button" data-nav="research" hidden>리서치</button>
+          <button type="button" data-nav="battle" hidden>배틀</button>
           <button type="button" data-nav="weather" hidden>날씨</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
           <button type="button" data-nav="report" hidden>리포트</button>
@@ -51,6 +53,7 @@
         <div id="report-history"></div>
       </section>
       <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden><div id="trainer-activity"></div></section>
+      <section id="battle" aria-label="포켓몬 배틀" tabindex="-1" hidden></section>
       <section id="weather" class="card weather-settings" aria-labelledby="weather-heading" hidden>
         <h3 id="weather-heading">날씨</h3>
         <div class="weather-switch" role="group" aria-label="날씨 선택">
