@@ -19,12 +19,12 @@ function checkPng(path) {
   const data = readFileSync(new URL(path, panel))
   assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', path)
   assert.equal(data.subarray(12, 16).toString(), 'IHDR', path)
-  assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [64, 96], path)
+  assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], manifest.size, path)
   assert.deepEqual([...data.subarray(24, 26)], [8, 6], path) // Eight-bit RGBA
 }
 
 test('all daily jobs resolve all three named variants and both shipped poses', () => {
-  assert.deepEqual(manifest.size, [64, 96])
+  assert.deepEqual(manifest.size, [128, 192])
   assert.deepEqual(Object.values(manifest.jobs).map(j => j.className).sort(),
     trainers.jobs.map(j => j.name).sort())
   for (const job of Object.values(manifest.jobs)) {
@@ -76,4 +76,19 @@ test('the challenge list, active battle and restored opponent use the same sprit
   for (const row of [null, {}, { className: 'constructor' }, { id: '../../panel/index.html' }]) {
     assert.equal(trainerArtUrl(row), '')
   }
+})
+
+test('restored pre-roster job titles retain portraits and an unnamed trainer hashes its id', () => {
+  for (const [previous, current] of [
+    ['테스트 장인', 'QA 엔지니어'], ['픽셀 디자이너', '인터페이스 디자이너'],
+    ['로그 수집가', 'SRE / 온콜 엔지니어'], ['문서 작가', '테크 블로거'],
+  ]) {
+    const saved = { mode: 'trainer', id: 'trainer/2026-11-25/normal', name: '노을', className: previous }
+    assert.equal(trainerArtUrl(saved, 'throw'), trainerArtUrl({ ...saved, className: current }, 'throw'))
+    checkPng(trainerArtUrl(saved, 'throw'))
+  }
+  const unnamed = { id: 'trainer/2026-11-25/easy', className: '프론트엔드 개발자' }
+  const first = trainerArtUrl(unnamed)
+  assert.equal(first, trainerArtUrl({ ...unnamed }))
+  assert.equal(first, trainerArtUrl({ ...unnamed, name: unnamed.id }))
 })

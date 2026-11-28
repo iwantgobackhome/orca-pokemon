@@ -13,6 +13,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 
 ROOT = Path(__file__).resolve().parents[1]
+TRAINER_WIDTH = json.loads((ROOT / "data/trainer-art.json").read_text("utf-8"))["size"][0]
 SHOTS = Path(os.environ["PANEL_SHOTS"]) if os.getenv("PANEL_SHOTS") else None
 BALL_NAMES = {"ball":"몬스터볼", "greatBall":"슈퍼볼", "ultraBall":"하이퍼볼", "quickBall":"퀵볼", "masterBall":"마스터볼"}
 
@@ -149,7 +150,7 @@ def check_battle_presentation(page, base):
     }""")
     trainer=board.locator(".intro-trainer img")
     expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/idle.png")
-    expect(trainer).to_have_js_property("naturalWidth",64)
+    expect(trainer).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     assert trainer.bounding_box()["height"]==192
     expect(board.locator(".caption-text")).to_have_text("관장 샘주가 승부를 걸어왔다!")
     page.clock.run_for(420)
@@ -160,7 +161,7 @@ def check_battle_presentation(page, base):
     board.locator(".intro-skip").evaluate("el=>el.click()")
     until('.intro-trainer [data-pose=throw]')
     expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/throw.png")
-    expect(trainer).to_have_js_property("naturalWidth",64)
+    expect(trainer).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     page.clock.run_for(95)
     frame("battle-throw")
     expect_entrants()
@@ -237,7 +238,7 @@ def check_battle_presentation(page, base):
     expect(board.locator(".battle-result.won")).to_be_visible()
     defeat=board.locator(".battle-quote .trainer-portrait img")
     expect(defeat).to_have_attribute("src","../sprites/trainers/league/gym-spout/lose.png")
-    expect(defeat).to_have_js_property("naturalWidth",64)
+    expect(defeat).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     frame("battle-gym-won")
     print("PASS: Trainer idle, throw and league defeat portraits, skippable intro, ordered combat, reduced motion and snapshot recovery.")
 
@@ -274,7 +275,7 @@ def check_trainer_battle(page, base):
     expect(board.locator(".opponent-row").first).to_contain_text("패배 시 최대 30코인을 잃어요.")
     for portrait in board.locator(".opponent-row .trainer-portrait img").all():
         expect(portrait).to_have_attribute("src",re.compile(r"^\.\./sprites/trainers/jobs/[a-z-]+/v[012]-idle\.png$"))
-        expect(portrait).to_have_js_property("naturalWidth",64)
+        expect(portrait).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     expect(board.locator(".gym-card")).to_have_count(8)
     expect(board.locator(".gym-card.earned")).to_have_count(2)
     expect(board.locator(".gym-card:disabled")).to_have_count(5)
@@ -348,14 +349,27 @@ def check_trainer_battle(page, base):
     board.locator(".opponent-row").last.click()
     lost = click_action("start")["battle"]
     for _ in range(70):
-        if lost["phase"] == "lost":
+        if lost["phase"] in ("won", "lost"):
             break
-        turn = click_action("guard") if lost["guardsLeft"] else click_action("attack", move=lost["ally"]["types"][0])
+        # Earn KO experience first, then yield turns to exercise the loss recap.
+        reserve = next((i for i, member in enumerate(lost["members"]) if member["hp"] and i != lost["active"]), None)
+        if lost["foeRemaining"] == 3:
+            move = max(lost["ally"]["types"], key=lambda t: lost["moveHints"].get(t, 1))
+            turn = click_action("attack", move=move)
+        elif lost["guardsLeft"]:
+            turn = click_action("guard")
+        elif reserve is not None:
+            board.locator('[data-action="battle-switch"]').click()
+            turn = click_action("slot", slot=reserve)
+        else:
+            move = min(lost["ally"]["types"], key=lambda t: lost["moveHints"].get(t, 1))
+            turn = click_action("attack", move=move)
         lost = turn["battle"]
+    assert lost["phase"] == "lost", (lost["phase"], lost["seq"])
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
-    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22
+    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22, lost["reward"]
     expect(board.locator(".loss-amount")).to_contain_text("−22P")
     capture("battle-lost")
     click_action("dismiss")
@@ -366,7 +380,7 @@ def check_trainer_battle(page, base):
     tab.click()
     portrait=board.locator(".opponent-row .trainer-portrait img").first
     expect(portrait).to_have_attribute("src",re.compile("^data:image/png;base64,"))
-    expect(portrait).to_have_js_property("naturalWidth",64)
+    expect(portrait).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     print("PASS: Trainer tab, data-only image frames, team and moves, timed auto turns, rewards and rematch at 360px in both themes.")
 
 

@@ -1,6 +1,6 @@
-# 오늘의 트레이너 직업 제안
+# 오늘의 트레이너 36직업
 
-개발·운영 직군 34개와 협업 직군 2개로 구성했다. 선호 타입은 `data/trainers.json`의 `jobs[].types`에 들어가는 영문 키다. 인사·승리·패배는 각각 `lines.greeting`, `lines.victory`, `lines.defeat`이며, 승패는 대사를 말하는 상대 트레이너 기준이다.
+개발·운영 직군 34개와 협업 직군 2개로 구성했다. 각 직업에는 세 외형이 있다. 같은 이름의 상대는 같은 직업에서 같은 외형으로 다시 만난다. 표의 선호 타입과 인사·승리·패배 대사는 실제 직업 데이터에 반영했다. 승패는 대사를 말하는 상대 트레이너 기준이다. [직업 데이터](../data/trainers.json) · [패널 대표 외형](media/preview/trainers-sheet.png) · [desk 도트](media/preview/trainers-desk-sheet.png)
 
 ## 화면과 기기
 

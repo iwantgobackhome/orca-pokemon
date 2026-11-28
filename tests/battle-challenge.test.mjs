@@ -91,6 +91,31 @@ test('daily generator uses distinct jobs and names, preferred types and reachabl
   assert.ok(variety.size > 75 && jobs.size >= 22)
 })
 
+test('all 36 jobs draw three eligible teammates at levels 10, 20, 30 and 50', () => {
+  assert.equal(new Set(trainers.jobs.map(job => job.id)).size, 36)
+  const levels = [10, 20, 30, 50]
+  const remaining = new Set(trainers.jobs.flatMap(job => job.types.map(type => job.name + '/' + type)))
+  const floor = new Map(gates.minLevel.flatMap(group => group.speciesIds.map(id => [id, group.level])))
+  for (let d = 0; d < 1500 && remaining.size; d++) {
+    const seed = new Date(Date.UTC(2026, 0, d + 1)).toISOString().slice(0, 10)
+    const row = generateTrainers(seed, [10, 10, 10], dex)[1]
+    if (!remaining.delete(row.className + '/' + row.theme)) continue
+    for (const level of levels) {
+      const eligible = candidates(dex, level)
+      const normal = generateTrainers(seed, [level, level, level], dex)[1]
+      assert.equal(normal.className, row.className)
+      assert.equal(normal.theme, row.theme)
+      assert.equal(new Set(normal.party.map(p => p.speciesId)).size, 3)
+      for (const slot of normal.party) {
+        assert.equal(slot.level, level)
+        assert.ok(level >= (floor.get(slot.speciesId) ?? 1))
+        assert.ok(eligible.some(s => s.id === slot.speciesId && s.types.includes(normal.theme)))
+      }
+    }
+  }
+  assert.deepEqual([...remaining], [], 'preferred job/type pairs missing from actual generated parties')
+})
+
 test('work gauge uses tool hooks and independent token high-water deltas without changing rolls', () => {
   let g = player()
   const snapshot = structuredClone(g)
