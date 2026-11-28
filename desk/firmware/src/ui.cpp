@@ -1,5 +1,6 @@
 #include "desk.h"
 #include "desk_settings.h"
+#include "battle_fx.h"
 #include <math.h>
 #include <time.h>
 #include <esp_timer.h>
@@ -12,8 +13,10 @@ static const int ballColors[]={0xd87c70,0x729aa9,0xbfa14e,0x6eafb4,0xa880ae};
 static const char *ballNames[]={"몬스터볼","슈퍼볼","하이퍼볼","퀵볼","마스터볼"};
 static JsonDocument model;
 static JsonDocument battleView; // Retain the result even if the next host snapshot clears it.
+static JsonDocument battleFrom; // Two plates and their HP before a contiguous turn.
+static bool battleIntro=false;
 static String finishedBattle,beforeBattle;
-static uint32_t battleResultAt;
+static uint32_t battleResultUntil;
 static String scene="sleep",wildId,pendingId,resultText,lastResult;
 static uint32_t entered=0,throwAt=0,revealAt=0,lastAnim=0,lastAsk=0;
 static uint16_t actionSeq=0;
@@ -226,8 +229,11 @@ static lv_obj_t *groundShadow(int x,int y) {
 static void actor(int i,uint16_t key,int x,int ground,const String &id,const String &state) {
   auto &a=actors[i];a.key=key;a.id=id;a.state=state;a.x=x;a.y=ground;a.frame=-1;a.shown=-1;a.row=0;a.rowAt=uiNow();
   a.shadow=groundShadow(x,ground);a.image=imageAt(x,ground);lv_image_set_antialias(a.image,false);
-  a.egg=box(root,x-6,ground-15,13,16,0xf3dbaf,7);border(a.egg,0x8d806c);
-  box(a.egg,2,6,4,3,0x86a190,1);box(a.egg,7,10,3,2,0x86a190);
+  if(scene=="battle")a.egg=ball(root,x-6,ground-15,0,14);
+  else{
+    a.egg=box(root,x-6,ground-15,13,16,0xf3dbaf,7);border(a.egg,0x8d806c);
+    box(a.egg,2,6,4,3,0x86a190,1);box(a.egg,7,10,3,2,0x86a190);
+  }
   if(christmasRoom && i==0 && key){
     companionGift=imageAt(x,ground,ornamentArt(Ornament::Parcel));
     lv_image_set_pivot(companionGift,0,0);
@@ -341,53 +347,91 @@ static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,
   lv_obj_set_height(label,desk_small.line_height);
   return label;
 }
-static void meter(lv_obj_t *parent,int x,int y,int width,int value,int limit,int color){
-  box(parent,x,y,width,5,0xd2c6ac,2);
-  if(value>0)box(parent,x,y,max(1,min(value,limit)*width/limit),5,color,2);
-}
-static void fighterCard(JsonObjectConst fighter,int x,int y,int remaining){
+struct FighterPlate { lv_obj_t *name,*level,*count,*fill,*trail,*hp; int value,maximum,lag; };
+static FighterPlate plates[2];
+static lv_obj_t *battleBadge,*battlePhase,*gaugeFill,*gaugeNumber;
+static int battleOffset;
+static void fighterCard(int slot,int x,int y){
+  auto &p=plates[slot];
   auto *card=box(root,x,y,137,49,paper,4);border(card,0x987c66);
-  oneLine(card,6,3,87,fighter["name"]|"",ink);
-  auto *level=oneLine(card,91,3,39,String("Lv.")+String(fighter["lv"]|1),moss);
-  lv_obj_set_style_text_align(level,LV_TEXT_ALIGN_RIGHT,0);
-  int limit=constrain(fighter["maxHp"]|1,1,65535);
-  int hp=constrain(fighter["hp"]|0,0,limit);
-  meter(card,6,20,123,hp,limit,hp*4<=limit?0xc17265:hp*2<=limit?0xd9a94e:0x619779);
-  text(card,6,29,String("HP ")+String(hp)+"/"+String(limit),ink);
-  auto *team=oneLine(card,83,29,47,String("남은 ")+String(remaining),faded);
-  lv_obj_set_style_text_align(team,LV_TEXT_ALIGN_RIGHT,0);
+  p.name=oneLine(card,6,3,87,"",ink);
+  p.level=oneLine(card,91,3,39,"",moss);
+  lv_obj_set_style_text_align(p.level,LV_TEXT_ALIGN_RIGHT,0);
+  box(card,6,20,123,5,0xd2c6ac,2);
+  p.trail=box(card,6,20,123,5,0xe5aa80,2);p.fill=box(card,6,20,123,5,moss,2);
+  p.hp=text(card,6,29,"",ink);
+  p.count=oneLine(card,83,29,47,"",faded);
+  lv_obj_set_style_text_align(p.count,LV_TEXT_ALIGN_RIGHT,0);
+  p.value=p.maximum=p.lag=-1;
+}
+void battle::fighter(int slot,JsonObjectConst f,int remaining){
+  auto &a=actors[slot];auto &p=plates[slot];
+  uint16_t key=f["art"]|0;
+  if(key!=a.key){
+    lv_image_set_src(a.image,nullptr);a.key=key;a.frame=a.shown=-1;a.rowAt=uiNow();
+    hide(a.image,true);
+  }
+  lv_label_set_text(p.name,f["name"]|"");lv_label_set_text_fmt(p.level,"Lv.%d",f["lv"]|1);
+  lv_label_set_text_fmt(p.count,"남은 %d",remaining);
+}
+void battle::health(int slot,int hp,int maximum,int lag){
+  auto &p=plates[slot];
+  if(p.value!=hp || p.maximum!=maximum){
+    lv_label_set_text_fmt(p.hp,"HP %d/%d",hp,maximum);
+    lv_obj_set_width(p.fill,max(1,hp*123/maximum));hide(p.fill,!hp);
+    int color=hp*4<=maximum?0xc17265:hp*2<=maximum?0xd9a94e:0x619779;
+    lv_obj_set_style_bg_color(p.fill,lv_color_hex(color),0);
+  }
+  if(p.lag!=lag || p.maximum!=maximum){
+    lv_obj_set_width(p.trail,max(1,lag*123/maximum));hide(p.trail,!lag);
+  }
+  p.value=hp;p.maximum=maximum;p.lag=lag;
+}
+void battle::status(JsonObjectConst b){
+  auto phase=b["phase"];
+  lv_obj_set_style_bg_color(battleBadge,lv_color_hex(phase=="lost"?0x935856:phase=="won"?0x47755f:0x596b62),0);
+  bool intro=phase=="intro" && !battleView["turn"]["events"].size();
+  lv_label_set_text(battlePhase,phase=="lost"?"패배":phase=="won"?"승리":intro?"배틀 시작":"배틀 중");
+  int gauge=constrain(b["gauge"]|0,0,100);
+  lv_obj_set_width(gaugeFill,max(1,133*gauge/100));hide(gaugeFill,!gauge);
+  lv_obj_set_style_bg_color(gaugeFill,lv_color_hex(gauge==100?0xd3a249:0x7493a0),0);
+  lv_label_set_text_fmt(gaugeNumber,"%d%%",gauge);
+}
+void battle::shake(int pixels){
+  if(battleOffset==pixels)return;
+  battleOffset=pixels;
+  for(uint32_t i=0;i<lv_obj_get_child_count(root);i++)
+    lv_obj_set_style_translate_x(lv_obj_get_child(root,i),pixels,0);
 }
 static void battleRoom(){
   auto b=battleView.as<JsonObjectConst>();
-  String phase=b["phase"]|"turn";
   auto *top=box(root,0,0,240,41,0x394c49);
   oneLine(top,8,3,138,b["title"]|"배틀",paper);
   String opponent=b["opponentClass"]|"";
   if(opponent.length())opponent+=" ";
   opponent+=b["opponentName"]|"";
   oneLine(top,8,21,143,opponent,0xe5d4af);
-  auto *badge=box(top,159,4,74,16,phase=="lost"?0x935856:phase=="won"?0x47755f:0x596b62,3);
-  center(text(badge,0,0,phase=="won"?"승리":phase=="lost"?"패배":phase=="intro"?"배틀 시작":"배틀 중",paper),37,1);
+  battleBadge=box(top,159,4,74,16,moss,3);
+  battlePhase=oneLine(battleBadge,0,1,74,"",paper);
+  lv_obj_set_style_text_align(battlePhase,LV_TEXT_ALIGN_CENTER,0);
   center(text(top,0,0,b["auto"]==true?"자동 전투":"수동 전투",0xe6d6b6),196,22);
 
   count=2;
   actor(0,b["foe"]["art"]|0,187,104,"foe","");
   actor(1,b["ally"]["art"]|0,48,170,"ally","");
-  if(actors[0].key & 2048)spark[0]=mark(root,216,65,0xffe394);
-  if(actors[1].key & 2048)spark[1]=mark(root,15,134,0xffe394);
-  fighterCard(b["foe"],6,50,b["foeRemaining"]|0);
-  fighterCard(b["ally"],97,119,b["allyRemaining"]|0);
+  spark[0]=mark(root,216,65,0xffe394);spark[1]=mark(root,15,134,0xffe394);
+  fighterCard(0,6,50);fighterCard(1,97,119);
 
   auto *log=box(root,0,177,240,63,paper);
   box(log,0,0,240,2,0xa78970);
-  int gauge=constrain(b["gauge"]|0,0,100);
-  text(log,8,7,"필살기",moss);
-  meter(log,51,11,133,gauge,100,gauge==100?0xd3a249:0x7493a0);
-  auto *percent=oneLine(log,187,7,44,String(gauge)+"%",moss);
-  lv_obj_set_style_text_align(percent,LV_TEXT_ALIGN_RIGHT,0);
-  box(log,8,27,224,1,0xdac8a9);
-  auto *line=oneLine(log,8,37,224,b["lastLine"]|"",ink);
-  lv_label_set_long_mode(line,LV_LABEL_LONG_SCROLL_CIRCULAR);
+  text(log,8,4,"필살기",moss);
+  box(log,51,9,133,5,0xd2c6ac,2);gaugeFill=box(log,51,9,133,5,moss,2);
+  gaugeNumber=oneLine(log,187,4,44,"",moss);lv_obj_set_style_text_align(gaugeNumber,LV_TEXT_ALIGN_RIGHT,0);
+  box(log,8,21,224,1,0xdac8a9);
+  auto *emphasis=oneLine(log,8,24,224,"",0x934a3b);
+  auto *line=oneLine(log,8,43,224,"",ink);
+  battleOffset=0;
+  battle::mount(root,line,emphasis,b,battleFrom.as<JsonObjectConst>(),battleIntro,uiNow());
 }
 static void driftPetals(uint32_t age){
   if(!cherryPetals[0])return;
@@ -654,7 +698,7 @@ static void navigation(){
 static void build(bool transition){
   String ids[6];int xx[6],yy[6],old=count;
   for(int i=0;i<old;i++){ids[i]=actors[i].id;xx[i]=actors[i].x;yy[i]=actors[i].y;}
-  lv_obj_clean(root);bubble=bubbleTail=petNote=floatMark=flight=wipe=shine=mote=nullptr;
+  battle::reset();lv_obj_clean(root);bubble=bubbleTail=petNote=floatMark=flight=wipe=shine=mote=nullptr;
   memset(segments,0,sizeof(segments));memset(colon,0,sizeof(colon));memset(knob,0,sizeof(knob));memset(levels,0,sizeof(levels));
   clockFace=calendar=petSpeech=leaf=banner=bookmark=nullptr;memset(love,0,sizeof(love));memset(steam,0,sizeof(steam));
   lastMinute=-1;
@@ -699,8 +743,9 @@ void uiInit(){
 static JsonDocument deferred;
 static String desiredPage(){
   if(!battleView.isNull()){
-    if(finishedBattle!=(battleView["id"]|"") || uiNow()-battleResultAt<3500)return "battle";
+    if(finishedBattle!=(battleView["id"]|"") || (int32_t)(battleResultUntil-uiNow())>0)return "battle";
     battleView.clear();
+    battleFrom.clear();
   }
   if(scene=="battle"){
     returnUntil=uiNow()+3000;
@@ -732,20 +777,30 @@ static bool updateBattle(JsonObjectConst b){
   String id=b["id"]|"";
   if(!id.length()){
     if(battleView.isNull() || finishedBattle==(battleView["id"]|""))return false;
-    battleView.clear();
+    battleView.clear();battleFrom.clear();
     return true;
   }
   if(id==finishedBattle)return false;
-  if(id!=(battleView["id"]|"")){
+  bool fresh=id!=(battleView["id"]|"");
+  if(fresh){
     if(scene!="battle")beforeBattle=dragging?fromScene:scene=="sleep"?desiredPage():scene;
     if(pressed)wakePress=true;
     pressed=swiped=dragging=snapping=false;slider=-1;
     wakeDisplay();
   }else if(b["seq"].as<uint64_t>()<=battleView["seq"].as<uint64_t>())return false;
+  battleFrom.clear();
+  uint64_t seq=b["seq"].as<uint64_t>();
+  if(!fresh && seq==battleView["seq"].as<uint64_t>()+1 && b["turn"]["seq"]==seq &&
+     b["turn"]["events"].is<JsonArrayConst>() && b["turn"]["events"].size()<=16){
+    for(const char *key:{"ally","foe","allyRemaining","foeRemaining","phase","gauge"})
+      battleFrom[key].set(battleView[key]);
+  }
+  battleIntro=fresh && seq==0 && b["phase"]=="intro";
+  lastAsk=millis()-501;
   battleView.set(b);
   if(b["phase"]=="won" || b["phase"]=="lost"){
     finishedBattle=id;
-    battleResultAt=uiNow();
+    battleResultUntil=uiNow()+3500;
   }
   return true;
 }
@@ -777,11 +832,13 @@ void uiState(const JsonDocument &view){
     (scene=="wild" && wildId!=wild);
   if(change){chosen=0;confirmed=false;lastResult="";memberDetail=-1;}
   build(change);
+  if(scene=="battle" && battleChanged && finishedBattle==(battleView["id"]|""))
+    battleResultUntil=uiNow()+battle::duration()+3500;
 }
 void uiSleep(){
   settingsTab=0;slider=-1;pressed=swiped=dragging=snapping=false;holdUntil=attentionAt=returnUntil=0;memberDetail=-1;page=0;
   preview=lastWaiting=dismissWild=noticedWild="";
-  battleView.clear();beforeBattle=finishedBattle="";
+  battleView.clear();battleFrom.clear();beforeBattle=finishedBattle="";battleIntro=false;
   throwAt=revealAt=0;deferred.clear();pendingId=lastResult="";model.clear();
   if(scene!="sleep"){scene="sleep";build(true);}
 }
@@ -836,11 +893,16 @@ void uiFrame(int dt,bool reset){
     frozen=true;
   }
   if(reset && !dragging && !throwAt){build(true);entered=layoutAt=virtualMs;}
-  virtualMs+=dt;lastAnim=virtualMs-30;uiStep();
+  virtualMs+=dt;lastAnim=virtualMs-33;uiStep();
   if(!dragging)lv_refr_now(nullptr);
 }
 bool visibleKey(uint16_t key,uint8_t row){
   for(int i=0;i<count;i++)if(actors[i].key==key && (actors[i].row==row || actors[i].shown==row))return true;
+  // Keep the arriving row in cache while the outgoing fighter finishes its move.
+  if(scene=="battle" && row==0){
+    for(JsonObjectConst e:battleView["turn"]["events"].as<JsonArrayConst>())
+      if((e["incoming"]["art"]|0)==key)return true;
+  }
   return false;
 }
 static void setResult(const String &value){
@@ -894,7 +956,10 @@ void uiStats(JsonDocument &d){
   int missing=0;for(int i=0;i<count;i++)if(actors[i].key&&!findSprite(actors[i].key,actors[i].row))missing++;
   lv_mem_monitor_t mem;lv_mem_monitor(&mem);d["lvFree"]=mem.free_size;d["lvLargest"]=mem.free_biggest_size;
   d["scene"]=scene;d["count"]=count;d["missing"]=missing;d["frames"]=presented;d["ms"]=millis();d["touch"]=touchProduct;d["result"]=lastResult;
-  if(scene=="battle")d["battlePhase"]=battleView["phase"];
+  if(scene=="battle"){
+    d["battlePhase"]=battleView["phase"];d["battleSeq"]=battleView["seq"];
+    d["turnMs"]=battle::duration();d["allyHp"]=plates[1].value;d["foeHp"]=plates[0].value;
+  }
   d["pwm"]=readBacklightDuty();d["pwmHz"]=readBacklightHz();d["pwmFloor"]=BacklightFloor;
   d["sweep"]=sweepActive();d["level"]=options.level;d["nightLevel"]=options.nightLevel;d["off"]=panelOff;
   d["timeoutMinutes"]=offMinutes[options.timeout];d["inactiveMs"]=millis()-touchedAt;
@@ -917,7 +982,7 @@ void uiStep(){
       auto &a=actors[i];if(a.key && !findSprite(a.key,a.row)){uint8_t need[]={(uint8_t)a.key,(uint8_t)(a.key>>8),(uint8_t)a.row};packet(Need,0,need,3);}
     }
   }
-  if(now-lastAnim<22)return;
+  if(now-lastAnim<(scene=="battle"?33U:22U))return;
   lastAnim=now;
   if(options.timeout && !panelOff && millis()-touchedAt>=offMinutes[options.timeout]*60000UL){panelOff=true;dimPanel(minuteOfDay,true);}
   if(dragging){
@@ -957,6 +1022,7 @@ void uiStep(){
     }
   }
   moveWeather(age);
+  if(scene=="battle")battle::step(now);
   driftPetals(age);
   if(colon[0])for(auto *c:colon)lv_obj_set_style_bg_opa(c,(age/500)%2?72:255,0);
   if(wipe){if(age>260){lv_obj_delete(wipe);wipe=nullptr;}else lv_obj_set_style_bg_opa(wipe,(260-age)*160/260,0);}
@@ -971,7 +1037,8 @@ void uiStep(){
   for(int i=0;i<count;i++){
     auto &a=actors[i];
     int px=a.x,py=a.y,row=0;
-    if(la<440){float part=1-la/440.f;px+=roundf((a.fromX-a.x)*part*part);py+=roundf((a.fromY-a.y)*part*part);}
+    if(scene=="battle"){px+=battle::poses[i].dx;py+=battle::poses[i].dy;}
+    else if(la<440){float part=1-la/440.f;px+=roundf((a.fromX-a.x)*part*part);py+=roundf((a.fromY-a.y)*part*part);}
     if(scene=="desk"){
       // A lap has two walks separated by a stop to look about. Both motion
       // rows point in the direction of travel, including at the turnaround.
@@ -1042,6 +1109,12 @@ void uiStep(){
       float beat=count>1?((now-a.rowAt+i*127)/90)*.09f:(now-a.rowAt)*.001f;
       float strength=s->sparse?1.f:.55f;
       int sx=256,sy=256,tilt=0;
+      if(scene=="battle"){
+        auto &pose=battle::poses[i];sx=sy=pose.scale;
+        lv_obj_set_style_image_opa(a.image,pose.opacity,0);
+        lv_obj_set_style_image_recolor(a.image,lv_color_white(),0);
+        lv_obj_set_style_image_recolor_opa(a.image,pose.white,0);
+      }
       if(row==1 || row==2 || row==7)py-=roundf(strength*2*fabsf(sinf(beat*8)));
       if(row==3){tilt=roundf(33*strength*sinf(beat*5));py-=roundf(strength*fabsf(sinf(beat*5)));}
       if(row==4){
@@ -1057,12 +1130,13 @@ void uiStep(){
     if(scene=="sleep"){
       lv_obj_set_pos(a.image,px-28,py-52+int(2*sin(age*.002)));lv_obj_set_y(floatMark,93+int(3*sin(age*.002)));continue;
     }
-    if(!s){hide(a.image,true);hide(a.egg,false);if(i==0)hide(companionGift,true);lv_obj_set_pos(a.egg,px-6,py-15);continue;}
+    bool invisible=scene=="battle" && !battle::poses[i].opacity;
+    if(!s){hide(a.image,true);hide(a.egg,invisible);hide(a.shadow,invisible);if(i==0)hide(companionGift,true);lv_obj_set_pos(a.egg,px-6,py-15);continue;}
     int period=0;for(int f=0;f<s->frames;f++)period+=s->delays[f];
     int phase=((now-a.rowAt)+i*180)%period,f=0;
     while(f+1<s->frames && phase>=s->delays[f])phase-=s->delays[f++];
     if(f!=a.frame || a.shown!=s->row){lv_image_set_src(a.image,&s->images[f]);a.frame=f;a.shown=s->row;}
-    hide(a.egg,true);hide(a.image,throwAt && now-throwAt>440 && lastResult!="missed");
+    hide(a.egg,true);hide(a.image,invisible || (throwAt && now-throwAt>440 && lastResult!="missed"));
     if(scene=="work"){px-=count==1?9:6;py+=count==1?2:3;}
     int left=px-s->images[f].header.w/2;
     int top=py-s->footY[f];
@@ -1075,7 +1149,7 @@ void uiStep(){
     const int shadowWidth=constrain(s->images[f].header.w/2-max(0,floorY-py)*2,12,33);
     lv_obj_set_width(a.shadow,shadowWidth);
     lv_obj_set_pos(a.shadow,left+s->footX[f]-shadowWidth/2,floorY-2);
-    hide(a.shadow,scene=="wild" && throwAt && now-throwAt>440);
+    hide(a.shadow,invisible || (scene=="wild" && throwAt && now-throwAt>440));
   }
   if(millis()-lastAsk>500){
     lastAsk=millis();
@@ -1083,13 +1157,20 @@ void uiStep(){
       auto &a=actors[i];
       if(a.key && !findSprite(a.key,a.row)){uint8_t need[]={(uint8_t)a.key,(uint8_t)(a.key>>8),(uint8_t)a.row};packet(Need,0,need,3);}
     }
+    if(scene=="battle")for(JsonObjectConst e:battleView["turn"]["events"].as<JsonArrayConst>()){
+      int key=e["incoming"]["art"]|0;
+      if(key && key!=actors[0].key && key!=actors[1].key && !findSprite(key,0)){
+        uint8_t need[]={(uint8_t)key,(uint8_t)(key>>8),0};packet(Need,0,need,3);
+      }
+    }
   }
   if(scene=="desk" && bubble){
     const uint32_t phase=age%22000;
     bool silent=happy || phase>7600 || (actors[0].row==6 && (!christmasRoom || phase>3500));
     hide(bubble,silent);hide(bubbleTail,silent);
   }
-  for(int i=0;i<4;i++)if(spark[i])hide(spark[i],(age/180+i)%5==0);
+  for(int i=0;i<4;i++)if(spark[i])hide(spark[i],(age/180+i)%5==0 ||
+    (scene=="battle" && (!(actors[i].key&2048) || !battle::poses[i].opacity)));
   if(throwAt){
     uint32_t t=now-throwAt;float p=min(1.f,t/500.f);
     hide(flight,false);lv_obj_set_pos(flight,36+int(78*p)+(t>500?int(3*sin(t*.035)):0),162-int(26*p+67*sinf(p*PI)));

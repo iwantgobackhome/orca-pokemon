@@ -1,0 +1,114 @@
+#include "desk.h"
+#include "desk_settings.h"
+#include <fstream>
+#include <vector>
+#include <iostream>
+#include <cassert>
+// Host only. The firmware UI and decoded ART rows render through the same RGB565 path.
+bool simulated=true,off=false;
+String linkSession="mock",linkMode="mock",linkPort="preview";
+DeskOptions options; Esp ESP;
+uint32_t t=100, presented=0; char touchProduct[5]="sim";
+static size_t minimumFree=SIZE_MAX;
+uint32_t millis(){return t;}
+bool hostConnected(){return true;}
+void storeOptions(){}
+void dimPanel(int,bool b){off=b;}
+int readBacklightDuty(){return off?0:148;}
+int readBacklightHz(){return 160;}
+bool sweepActive(){return false;}
+void saveSlide(int){}
+void drawSlide(int){}
+void jsonPacket(Packet type,uint16_t,const JsonDocument &){assert(type!=Throw);}
+static std::string dir;
+void packet(Packet type,uint16_t,const void *data,size_t n){
+  if(type!=Need)return;
+  const uint8_t *p=(const uint8_t*)data;
+  int key=p[0]+256*p[1];
+  std::ifstream f(dir+"/"+std::to_string(key)+"-"+std::to_string(p[2])+".bin",std::ios::binary);
+  std::vector<uint8_t> art{std::istreambuf_iterator<char>(f),{}};
+  if(!art.empty())cacheSprite(art.data(),art.size());
+}
+alignas(8) uint16_t buf[240*24], screen[480*480];
+void flush(lv_display_t *d,const lv_area_t *a,uint8_t *bytes){
+  const uint16_t *b=(uint16_t*)bytes;
+  for(int y=a->y1;y<=a->y2;y++)for(int x=a->x1;x<=a->x2;x++){
+    auto *s=screen+y*960+x*2;*s=s[1]=s[480]=s[481]=*b++;
+  }
+  if(lv_display_flush_is_last(d))presented++;
+  lv_display_flush_ready(d);
+}
+void advance(int ms){for(int i=0;i<ms;i++){++t;uiStep();lv_timer_handler();}lv_refr_now(nullptr);}
+void shot(std::string name){
+  JsonDocument d;uiStats(d);
+  minimumFree=std::min(minimumFree,d["lvFree"].as<size_t>());
+  if(name.find("frame-")!=0){
+    std::string stats;serializeJson(d,stats);std::cout<<name<<" "<<stats<<std::endl;
+  }
+  assert(d["missing"]==0);
+  std::ofstream f(dir+"/"+name+".rgb",std::ios::binary);
+  uint16_t side=480;f.write((char*)&side,2);f.write((char*)&side,2);
+  for(size_t start=0;start<480U*480U;){uint16_t c=screen[start], len=1;while(start+len<480U*480U && len<65535 && screen[start+len]==c)len++;
+    f.write((char*)&len,2);f.write((char*)&c,2);start+=len;}
+}
+JsonDocument view(const std::string &name){
+  std::ifstream f(dir+"/"+name+".json");JsonDocument d;auto e=deserializeJson(d,f);assert(!e);return d;
+}
+void scene(const char *name){JsonDocument d;uiStats(d);assert(d["scene"]==name);}
+JsonDocument stats(){JsonDocument d;uiStats(d);return d;}
+bool hasLabel(lv_obj_t *o,const char *s){
+  if(lv_obj_check_type(o,&lv_label_class) && !strcmp(lv_label_get_text(o),s))return true;
+  for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)if(hasLabel(lv_obj_get_child(o,i),s))return true;
+  return false;
+}
+int main(int argc,char**argv){
+  if(argc!=2)return 1;
+  dir=argv[1];lv_init();for(int i=0;i<6;i++)lv_mem_add_pool(malloc(48*1024),48*1024);
+  lv_tick_set_cb(millis);auto*d=lv_display_create(240,240);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
+  lv_display_set_buffers(d,buf,nullptr,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
+  uiInit();uiClock(1798118640);int frame=0;
+  for(int seq=0;seq<=5;seq++){
+    auto v=view("won"+std::to_string(seq));uiState(v);scene("battle");
+    int ms=stats()["turnMs"];if(seq>0)assert(ms>=2000 && ms<=4000);
+    for(int at=100;at<ms+200;at+=100){
+      advance(100);
+      if(at==300)uiState(v); // an unrelated update or repeated FULL must not rewind
+      if(!stats()["missing"].as<int>())shot("frame-"+std::to_string(++frame));
+      if(seq==1 && at==300)shot("attack");
+      if(seq==4 && at==700){assert(hasLabel(lv_screen_active(),"효과가 굉장했다!"));shot("super");}
+      if(seq==5 && at==300)shot("ultimate");
+      if(seq==5 && at==1900)shot("faint");
+      if(seq==5 && at==2600)shot("won");
+    }
+    assert(stats()["foeHp"]==v["battle"]["foe"]["hp"]);
+    assert(stats()["allyHp"]==v["battle"]["ally"]["hp"]);
+  }
+  // Recover current end-state without re-running attacks; retain a cleared result.
+  auto empty=view("won0");empty["battle"]=nullptr;uiState(empty);advance(3100);scene("battle");
+  advance(500);scene("desk");
+  uiState(view("won5"));scene("desk");
+  uiState(view("lost0"));advance(600);uiState(view("lost3"));advance(50);assert(stats()["turnMs"]==0);
+  uiState(view("lost4"));advance(200);assert(stats()["turnMs"].as<int>()>0);
+  uiState(view("lost5"));assert(stats()["allyHp"]==28);advance(3350);scene("battle");shot("lost");
+  uiSleep();uiState(view("lost5"));advance(550);assert(stats()["turnMs"]==0 && stats()["allyHp"]==0);
+  // The last legal guard still shows its shield. Reward events use the caption lane.
+  uiSleep();uiState(view("won3"));auto reward=view("won4");auto events=reward["battle"]["turn"]["events"].to<JsonArray>();
+  auto guard=events.add<JsonObject>();guard["kind"]="guard";guard["side"]="ally";guard["line"]="꼬부기의 방어!";
+  auto gain=events.add<JsonObject>();gain["kind"]="exp";gain["line"]="경험치 획득!";
+  auto loss=events.add<JsonObject>();loss["kind"]="coinsLost";loss["line"]="10코인을 떨어뜨렸다…";
+  uiState(reward);assert(stats()["turnMs"]==2000);advance(300);assert(hasLabel(lv_screen_active(),"방어!"));
+  advance(900);assert(hasLabel(lv_screen_active(),"경험치 획득!"));
+  advance(650);assert(hasLabel(lv_screen_active(),"10코인을 떨어뜨렸다…"));
+  advance(250);assert(stats()["allyHp"]==28);
+  // Re-enter, interrupt and clear successive battles; the LVGL pool remains bounded.
+  uint32_t low=0,high=0;
+  for(int i=0;i<20;i++){
+    uiSleep();uiState(view("won0"));advance(50);uiState(view("won1"));advance(150);uiState(view("won3"));advance(100);
+    uiSleep();lv_refr_now(nullptr);uint32_t n=stats()["lvFree"];
+    if(!i)low=high=n;low=std::min(low,n);high=std::max(high,n);
+  }
+  std::cout<<"PASS ordered playback, duplicate, interrupt, gap, reconnect, result hold, future lines and cleanup. "
+    <<"Minimum sampled LVGL free: "<<minimumFree<<" bytes. Idle free spread: "<<high-low<<" bytes."<<std::endl;
+  assert(high-low<512);
+  std::ofstream(dir+"/frames.txt")<<frame;
+}

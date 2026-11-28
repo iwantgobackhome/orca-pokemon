@@ -56,6 +56,31 @@ test('both mock battles replay turns, replacements and a terminal result before 
   assert.equal(view.battle,null);assert.equal(view.season,null)
 })
 
+test('only a matching turn travels, with ordered events, bounded text and incoming art',()=>{
+  const game=mockGame('battle-won').snapshot(0)
+  const b=game.battle
+  b.seq=8
+  b.turn={seq:8,events:[
+    {kind:'ultimate',side:'ally',moveType:'electric',damage:20,critical:true,effectiveness:2,line:'전기 공격!'},
+    {kind:'switch',side:'foe',incoming:b.foe,line:'교대!'},
+    {kind:'exp',side:'ally',line:'경험치 20 · 레벨 업',amount:20},
+    {kind:'coinsLost',side:'ally',amount:40,line:'포켓머니 감소'},
+    {kind:'futureReward',line:'새 보상'},
+  ]}
+  const project=projection(),turn=project(game).battle.turn
+  assert.equal(turn.seq,b.seq)
+  assert.deepEqual(turn.events[0],b.turn.events[0])
+  assert.deepEqual(turn.events[1].incoming,project(game).battle.foe)
+  assert.deepEqual(turn.events.slice(2),[{kind:'exp',line:'경험치 20 · 레벨 업'},{kind:'coinsLost',line:'포켓머니 감소'},{kind:'futureReward',line:'새 보상'}])
+  b.turn.seq--
+  assert.ok(!('turn' in project(game).battle))
+  b.turn={seq:8,events:Array.from({length:16},()=>({...b.turn.events[1],line:'🌟'.repeat(120),
+    incoming:{...b.foe,name:'🌟'.repeat(50)}}))}
+  assert.ok(frame(T.FULL,1,{session:'x'.repeat(36),v:1,view:project(game)}).readUInt32LE(7)<16000)
+  b.turn.events.push({kind:'exp',line:'경험치'})
+  assert.ok(!('turn' in project(game).battle))
+})
+
 test('each event can be replayed in the window and clock with its full event ID',()=>{
   const expected={winter:['christmas','new-year','seollal'],spring:['cherry-blossom'],
     summer:['summer-sea','chilseok'],autumn:['halloween','chuseok']}
@@ -86,7 +111,7 @@ test('Christmas previews cover three local lighting periods while preserving hos
 })
 
 test('USB snapshots introduce, replace and clear optional overlays through ordinary v3 patches',async t=>{
-  const packets=[]
+  const packets=[],requests=[]
   let game=mockGame('wild-normal').snapshot()
   class Port extends EventEmitter {
     constructor({path}){super();this.path=path}
@@ -102,16 +127,18 @@ test('USB snapshots introduce, replace and clear optional overlays through ordin
     }
   }
   const link=startLink({managed:true,portName:'test',Serial:Port,maintenance:async()=>false,
-    log:()=>{},request:async()=>game})
+    log:()=>{},request:async(method,input)=>{requests.push([method,input]);return game}})
   t.after(()=>link.stop())
   await t.waitFor(()=>assert.ok(link.current))
   const [initial]=packets, mock=mockGame('battle-lost')
+  assert.deepEqual(requests[0],['desk.snapshot',{latest:true}])
   assert.equal(initial.type,T.FULL)
   assert.equal(initial.view.battle,null)
   game.battle=mock.snapshot(0).battle
   game.season={season:'spring',eventId:null}
   await link.poll()
   const intro=packets.at(-1)
+  assert.deepEqual(requests.at(-1),['desk.snapshot',undefined])
   assert.equal(intro.base,initial.v)
   assert.equal(intro.type,T.PATCH)
   assert.deepEqual(Object.keys(intro.view).sort(),['battle','season'])

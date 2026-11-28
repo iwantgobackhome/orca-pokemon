@@ -62,9 +62,17 @@ test('mounted battle actions serialize against coding updates and deliver both r
   assert.equal((await action({type:'battle.dismiss',id:b.id})).battle.seq,b.seq)
   const [first,replay] = await Promise.all([action(move('guard')),action(move('guard'))])
   assert.equal(first.battle.seq,b.seq+1)
+  assert.equal(first.battle.guardsLeft,b.guardsLeft-1)
   assert.deepEqual(first.battle,replay.battle)
   b = first.battle
-  assert.equal((await read()).battle.phase,'turn')
+  const shown = (await read()).battle
+  assert.equal(shown.phase,'turn')
+  assert.equal(shown.turn.seq,b.seq)
+  assert.ok(shown.turn.events.some(e=>e.kind==='guard' && e.side==='ally'))
+  assert.deepEqual(shown.turn.events.map(e=>e.line),first.battleEvents.map(e=>e.line))
+  assert.deepEqual((await read()).battle.turn,shown.turn)
+  assert.deepEqual(replay.battleEvents,[])
+  assert.ok(!('turn' in JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game.battle))
   for (let i=0; i<80 && b.phase==='turn'; i++) b=(await action(move('auto'))).battle
   assert.equal(b.phase,'won')
   assert.ok(b.reward.expPerMember>0 && b.log.length>3)
@@ -75,12 +83,17 @@ test('mounted battle actions serialize against coding updates and deliver both r
   const next=(await action({...start,opponentId:'gym-port',uids:party.party.slice(3)})).battle
   const won=(await read()).battle
   assert.deepEqual([won.id,won.phase,won.foeRemaining],[b.id,'won',0])
+  assert.equal(won.turn.seq,b.seq)
+  assert.ok(won.turn.events.some(e=>e.kind==='won'))
   assert.equal((await read()).battle.id,next.id)
   b=next
   for (let i=0; i<100 && ['intro','turn'].includes(b.phase); i++) b=(await action(move(b.guardsLeft ? 'guard' : 'auto'))).battle
   assert.equal(b.phase,'lost')
-  assert.equal((await read()).battle.allyRemaining,0)
+  const lost=(await read()).battle
+  assert.equal(lost.allyRemaining,0)
+  assert.ok(lost.turn.events.some(e=>e.kind==='lost'))
   await action({type:'battle.dismiss',id:b.id})
+  assert.equal((await worker.request('desk.snapshot',{latest:true})).battle,null)
   assert.equal((await read()).battle,null)
 })
 

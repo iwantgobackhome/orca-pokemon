@@ -52,9 +52,21 @@ type BattleView = {
   title: string, opponentName: string, opponentClass?: string,
   ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
   gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
-  auto: boolean, seq: number
+  auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number,
+  turn?: { seq: number, events: DeskEvent[] }
+}
+type DeskEvent = {
+  kind: string, line: string, side?: 'ally' | 'foe',
+  moveType?: string, damage?: number, effectiveness?: number, critical?: boolean,
+  incoming?: Omit<Fighter, 'types'>
 }
 ```
+
+`turn`에는 서명된 저장에 성공한 마지막 턴의 이벤트가 발생 순서대로 들어간다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 경험치·상금 등 새 종류에는 `kind`와 `line`만 있어도 자막을 표시한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
+
+USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 이후에는 빈 요청으로 조회하며, 플레이어가 두 조회 사이에 닫은 승패 화면도 받을 수 있다.
+
+경험치 획득과 레벨업이 함께 일어나면 `exp` 자막 두 줄을 차례대로 재생한다. `coinsLost`는 떨어뜨린 코인 수가 담긴 엔진 문장을 표시한다. `guardsLeft`와 `foeGuardsLeft`는 PC의 남은 방어 횟수이며, 장비의 보호막은 실제로 전달받은 `guard` 이벤트마다 한 번 나타난다.
 
 ## 응답 예시
 

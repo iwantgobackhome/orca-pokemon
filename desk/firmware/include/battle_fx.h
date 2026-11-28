@@ -1,0 +1,19 @@
+#pragma once
+#include "desk.h"
+
+namespace battle {
+// Slots follow the desk's drawing order: opponent above, ally below.
+struct Pose { int dx=0,dy=0,scale=256,white=0,opacity=255; };
+extern Pose poses[2];
+void mount(lv_obj_t *parent,lv_obj_t *line,lv_obj_t *emphasis,JsonObjectConst current,
+           JsonObjectConst previous,bool intro,uint32_t now);
+void step(uint32_t now);
+void reset();
+uint32_t duration();
+
+// Update the existing LVGL actors and plates in place.
+void fighter(int slot,JsonObjectConst member,int remaining);
+void health(int slot,int hp,int maximum,int trail);
+void status(JsonObjectConst snapshot);
+void shake(int pixels);
+}
