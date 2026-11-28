@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
 import { frame, decoder, screenshot, T } from './protocol.mjs'
-import { mockGame } from './mock.mjs'
+import { mockGame,scenarios } from './mock.mjs'
 import { projection } from './view.mjs'
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -54,8 +54,20 @@ test('both mock battles replay turns, replacements and a terminal result before 
   }
   const raw=mockGame('idle-day').snapshot(), view=projection()(raw)
   assert.equal(view.battle,null);assert.equal(view.season,null)
-  const season=projection()(mockGame('clock-christmas').snapshot()).season
-  assert.deepEqual(season,{season:'winter',eventId:'christmas'})
+})
+
+test('each event can be replayed in the window and clock with its full event ID',()=>{
+  const expected={winter:['christmas','new-year','seollal'],spring:['cherry-blossom'],
+    summer:['summer-sea','chilseok'],autumn:['halloween','chuseok']}
+  for(const [season,ids] of Object.entries(expected))for(const eventId of ids){
+    for(const room of ['idle','clock']){
+      const name=room+'-'+eventId
+      assert.ok(scenarios.includes(name))
+      const mock=mockGame(name),view=projection()(mock.snapshot())
+      assert.deepEqual(view.season,{season,eventId})
+      assert.equal(view.time,mock.eventDate.getHours()>=18?'night':'day')
+    }
+  }
 })
 
 test('USB snapshots introduce, replace and clear optional overlays through ordinary v3 patches',async t=>{
