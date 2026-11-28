@@ -1,0 +1,80 @@
+{
+  "tool": "Codex built-in image generation",
+  "timing": "Elapsed wall seconds from issuing each call to its returned image, including queueing. Calls in each group submitted together; groups sequential.",
+  "group_wall_seconds": {
+    "idle": 124.795,
+    "action": 213.574
+  },
+  "attempts": [
+    {
+      "character": "frontend",
+      "pose": "idle",
+      "group": "idle",
+      "reference": null,
+      "elapsed_seconds": 23.789
+    },
+    {
+      "character": "frontend",
+      "pose": "throw",
+      "group": "action",
+      "reference": "frontend-idle.png",
+      "elapsed_seconds": 35.21
+    },
+    {
+      "character": "sre",
+      "pose": "idle",
+      "group": "idle",
+      "reference": null,
+      "elapsed_seconds": 92.601
+    },
+    {
+      "character": "sre",
+      "pose": "throw",
+      "group": "action",
+      "reference": "sre-idle.png",
+      "elapsed_seconds": 119.096
+    },
+    {
+      "character": "samju",
+      "pose": "idle",
+      "group": "idle",
+      "reference": null,
+      "elapsed_seconds": 124.795
+    },
+    {
+      "character": "samju",
+      "pose": "throw",
+      "group": "action",
+      "reference": "samju-idle.png",
+      "elapsed_seconds": 75.971
+    },
+    {
+      "character": "samju",
+      "pose": "lose",
+      "group": "action",
+      "reference": "samju-idle.png",
+      "elapsed_seconds": 177.492
+    },
+    {
+      "character": "byeolmoa",
+      "pose": "idle",
+      "group": "idle",
+      "reference": null,
+      "elapsed_seconds": 58.127
+    },
+    {
+      "character": "byeolmoa",
+      "pose": "throw",
+      "group": "action",
+      "reference": "byeolmoa-idle.png",
+      "elapsed_seconds": 213.574
+    },
+    {
+      "character": "byeolmoa",
+      "pose": "lose",
+      "group": "action",
+      "reference": "byeolmoa-idle.png",
+      "elapsed_seconds": 156.134
+    }
+  ]
+}
