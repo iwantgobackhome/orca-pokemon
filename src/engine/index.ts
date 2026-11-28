@@ -1,6 +1,7 @@
 import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+  encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
 import { ballInventory, buyBall, buyEventProduct, isBall, localDay } from './shop.ts'
@@ -34,12 +35,14 @@ export function markShinyEncounter(state: GameState) {
 function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
   // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
-    const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
+    const active = activeEvent(now)
+    const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now, active), rng)
     if (species) {
       const form = pickForm(species, rng)
+      const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
       const { weather, timeOfDay } = encounterEnvironment(state, now)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
-        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
+        captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }

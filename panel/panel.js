@@ -275,6 +275,18 @@ const christmasTree='<svg class="christmas-tree" viewBox="0 0 84 116" aria-hidde
   '<g fill="#c9eef2"><circle cx="32" cy="60" r="2.6"/><circle cx="57" cy="90" r="2.8"/></g>'+
   '<path fill="#ffdb80" d="m39 3 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/>'+
   '<path fill="#be5254" d="M52 98h18v13H52z"/><path fill="#f4ca7a" d="M59 98h4v13h-4z"/></svg>';
+const milkyWay='<svg class="milky-way" viewBox="0 0 360 136" preserveAspectRatio="none" aria-hidden="true">'+
+  '<defs><pattern id="galaxy-stars" width="29" height="15" patternUnits="userSpaceOnUse">'+
+  '<circle cx="3" cy="12" r=".8" fill="#eee6ff"/><circle cx="14" cy="6" r=".65" fill="#d4edff"/>'+
+  '<circle cx="24" cy="10" r=".5" fill="#fff0c5"/><circle cx="19" cy="2" r=".55" fill="#ddd2ff"/></pattern></defs>'+
+  '<g fill="none" stroke-linecap="round"><path d="M-20 117Q96 118 168 67T380 -3" stroke="#ac9ad9" opacity=".19" stroke-width="36"/>'+
+  '<path d="M-17 126Q85 116 175 64T380 -6" stroke="#91c1e3" opacity=".23" stroke-width="17"/>'+
+  '<path d="M-10 114Q87 120 172 65T380 -2" stroke="url(#galaxy-stars)" opacity=".9" stroke-width="24"/></g>'+
+  '<g fill="#eee6ff"><circle cx="34" cy="45" r="1.3"/><circle cx="79" cy="102" r="1.6"/><circle cx="130" cy="32" r="1"/>'+
+  '<circle cx="165" cy="72" r="1.3"/><circle cx="189" cy="17" r="1.6"/><circle cx="213" cy="55" r="1"/>'+
+  '<circle cx="256" cy="25" r="1.4"/><circle cx="280" cy="59" r="1"/><circle cx="343" cy="47" r="1.5"/></g>'+
+  '<path fill="#fff0b8" d="m212 20 1.7 5.3L219 27l-5.3 1.7L212 34l-1.7-5.3L205 27l5.3-1.7z'+
+  'M95 78l1.2 4 4.1 1.2-4.1 1.2-1.2 4-1.2-4-4.1-1.2 4.1-1.2z"/></svg>';
 function fieldScene(environment,settings) {
   const period=Object.hasOwn(periodNames,environment?.timeOfDay) ? environment.timeOfDay : dayPeriod();
   const weather=Object.hasOwn(weatherNames,environment?.weather) ? environment.weather : '';
@@ -283,9 +295,11 @@ function fieldScene(environment,settings) {
   const event=environment?.event;
   const weatherLabel='<span class="field-label">'+(weather ? '<span aria-hidden="true">'+icon+'</span> '+weatherNames[weather]+' · ' : '')+
     '<span class="period-name">'+periodNames[period]+'</span>'+source+'</span>';
-  const label=event ? '<div class="field-details">'+weatherLabel+'<small class="festival-label">'+escapeHtml(event.name)+
-    ' · '+(event.daysRemaining ? num(event.daysRemaining)+'일 남음' : '오늘까지')+'</small></div>' : weatherLabel;
-  const landscape='<div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i>'+
+  const featured=event?.featured?.length ? '<small class="festival-featured">주인공 '+escapeHtml(event.featured.join('·'))+'</small>' : '';
+  const label=event ? '<div class="field-details">'+weatherLabel+'<div class="festival-info"><small class="festival-label">'+escapeHtml(event.name)+
+    ' · '+(event.daysRemaining ? num(event.daysRemaining)+'일 남음' : '오늘까지')+'</small>'+featured+'</div></div>' : weatherLabel;
+  const landscape='<div class="landscape" aria-hidden="true">'+(event?.background==='milky-way' ? milkyWay : '')+
+    '<i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i>'+
     (weather ? '<i class="weather-layer"></i>' : '')+
     (event?.background==='christmas' ? christmasTree+'<i class="holiday-lights"></i><i class="holiday-snow"></i>' : '')+'</div>';
   return {attrs:attr('period',period)+attr('weather',weather)+attr('season',environment?.season ?? '')+
