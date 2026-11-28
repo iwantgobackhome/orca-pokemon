@@ -70,6 +70,21 @@ test('each event can be replayed in the window and clock with its full event ID'
   }
 })
 
+test('Christmas previews cover three local lighting periods while preserving host weather and dialogue',()=>{
+  for(const room of ['idle','clock'])for(const [band,hour] of [['day',14],['dusk',17],['night',21]]){
+    const name=room+'-christmas'+(band==='day'?'':'-'+band)
+    assert.ok(scenarios.includes(name))
+    const mock=mockGame(name),raw=mock.snapshot(),project=projection()
+    assert.equal(mock.eventDate.getHours(),hour)
+    assert.equal(project(raw).line,'메리 크리스마스!')
+    for(const weather of ['clear','rain','fog']){
+      const view=project({...raw,weather,line:'창밖을 봐!'})
+      assert.deepEqual(view.season,{season:'winter',eventId:'christmas'})
+      assert.deepEqual([view.time,view.weather,view.line],[band,weather,'창밖을 봐!'])
+    }
+  }
+})
+
 test('USB snapshots introduce, replace and clear optional overlays through ordinary v3 patches',async t=>{
   const packets=[]
   let game=mockGame('wild-normal').snapshot()

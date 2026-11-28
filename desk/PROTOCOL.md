@@ -53,6 +53,8 @@ Each successful worker poll produces a revision, including an empty PATCH as a h
 | Display text | Fighter names, opponent name/class and title fit within 40 Unicode code points each. The last log entry fits within 96. The bridge folds whitespace to a single space and adds an ellipsis when it truncates. The device scrolls a log line that exceeds the display width. |
 | `season` | `null` or `{season:"spring"\|"summer"\|"autumn"\|"winter",eventId:string\|null}`. The window and clock have distinct decorations for `christmas`, `new-year`, `seollal`, `cherry-blossom`, `summer-sea`, `chilseok`, `halloween` and `chuseok`. A null or unknown event ID uses the season's ornament. |
 
+With `season.eventId: "christmas"`, the window and clock show continuous snowfall in a lodge lit for the supplied `time`. Send the usual `weather` and companion `line`. The firmware uses the synchronized local date to add more snow and brighten the star on December 24 and 25.
+
 Use a distinct ID for each match and increase `seq` on each change, including the terminal phase. Supply the terminal snapshot for at least one successful poll before clearing it. A battle takes priority over navigation, wakes the display and consumes gestures. On the first won/lost update the board starts a 3.5-second result timer. Clearing the field during this hold preserves the result, and repeating that result leaves the timer running. The bridge can finish serving the last pair of result sprites during this interval. A new battle ID can take over immediately. After the hold (or when an unfinished battle is cleared), the previous page resumes.
 
 ## Sprite format

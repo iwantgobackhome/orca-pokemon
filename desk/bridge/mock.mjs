@@ -1,6 +1,6 @@
 import { balls } from './view.mjs'
 const events={
-  christmas:{season:'winter',date:'2026-12-24T14:24:00'},
+  christmas:{season:'winter',date:'2026-12-24T14:24:00',line:'메리 크리스마스!'},
   'new-year':{season:'winter',date:'2026-12-31T23:59:50',line:'세 번만 더 세면 새해야!'},
   seollal:{season:'winter',date:'2026-02-17T11:10:00',line:'저 연, 구름까지 닿을까?'},
   'cherry-blossom':{season:'spring',date:'2026-04-05T14:15:00',line:'꽃잎이 코끝에 앉았어.'},
@@ -9,10 +9,11 @@ const events={
   halloween:{season:'autumn',date:'2026-10-31T20:31:00',line:'호박이 나한테 웃었어!'},
   chuseok:{season:'autumn',date:'2026-09-25T19:25:00',line:'달 속에 토끼가 보여.'},
 }
+const seasonalScenes=[...Object.keys(events),'christmas-dusk','christmas-night'].flatMap(id=>['idle-'+id,'clock-'+id])
 export const scenarios=['idle-day','idle-night','idle-dusk','idle-rain','idle-snow','idle-fog','idle-long','work-1','work-3','work-6',
   'work-dusk','work-rain','work-snow','work-fog',
   'state-working','state-waiting-input','state-idle','state-done','state-failed','work-quiet','party','today','clock-day','clock-night','settings','wild-normal','wild','disconnected',
-  'battle-won','battle-lost',...Object.keys(events).flatMap(id=>['idle-'+id,'clock-'+id])]
+  'battle-won','battle-lost',...seasonalScenes]
 const names=['피카츄','이상해씨','파이리','꼬부기','이브이','고라파덕']
 const ids=[25,1,4,7,133,54]
 const allies=[
@@ -60,12 +61,15 @@ export function mockGame(scenario) {
     agents:Array.from({length:n},(_,i)=>({id:'mock-'+i,kind:i%2?'claude':'codex',state:states[i],changedAt:now})),
     balls:Object.fromEntries(balls.map((b,i)=>[b,[12,6,4,2,1][i]])),
     wild:scenario.startsWith('wild')?{id:'mock-meadow-'+scenario,name:'이브이',speciesId:133,shiny:scenario==='wild',expiresAt:now+600000}:null}
-  const eventId=scenario.slice(scenario.indexOf('-')+1)
+  const variant=scenario.slice(scenario.indexOf('-')+1)
+  const christmasBand=variant==='christmas-night'?'night':variant==='christmas-dusk'?'dusk':null
+  const eventId=christmasBand?'christmas':variant
   const event=(scenario.startsWith('idle-') || scenario.startsWith('clock-')) && Object.hasOwn(events,eventId) && events[eventId]
   const eventDate=event?new Date(event.date):null
   if(event){
+    if(christmasBand)eventDate.setHours(christmasBand==='night'?21:17)
     data.season={season:event.season,eventId}
-    data.timeOfDay=eventDate.getHours()>=18?'night':'day'
+    data.timeOfDay=christmasBand ?? (eventDate.getHours()>=18?'night':'day')
     if(event.line)data.line=event.line
   }
   let battleStart

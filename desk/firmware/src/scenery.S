@@ -4,6 +4,10 @@
 scenery_atlas:
 .incbin "assets/scenery.bin"
 .balign 4
+.global christmas_atlas
+christmas_atlas:
+.incbin "assets/christmas.bin"
+.balign 4
 .global table_pixels
 table_pixels:
 .incbin "assets/tables.bin"

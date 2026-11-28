@@ -53,19 +53,22 @@ bool cacheSprite(const uint8_t *p,size_t n){
   free(slot->pixels);*slot=next;return true;
 }
 extern "C" {
-  extern const uint32_t scenery_atlas[];
+  extern const uint32_t scenery_atlas[],christmas_atlas[];
   extern const uint8_t table_pixels[],badge_pixels[];
 }
-const lv_image_dsc_t *backdrop(int room,int light,int weather) {
+const lv_image_dsc_t *backdrop(RoomArt room,int light,int weather) {
   static uint16_t *buf=nullptr;
   static lv_image_dsc_t desc={};
   if(!buf)buf=(uint16_t*)ps_malloc(240*240*2);
   if(!buf)abort();
-  const int index=room==2?30:room*15+light*5+weather;
+  const auto *atlas=room==RoomArt::Christmas?christmas_atlas:scenery_atlas;
+  const int index=room==RoomArt::Christmas?light:room==RoomArt::Field?30:
+                  (room==RoomArt::Workshop?15:0)+light*5+weather;
+  static const uint32_t *previousAtlas=nullptr;
   static int previous=-1;
-  if(previous==index)return &desc;
-  previous=index;
-  const auto *p=reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(scenery_atlas)+scenery_atlas[index]);
+  if(previous==index && previousAtlas==atlas)return &desc;
+  previous=index;previousAtlas=atlas;
+  const auto *p=reinterpret_cast<const uint16_t*>(reinterpret_cast<const uint8_t*>(atlas)+atlas[index]);
   int i=0;
   while(i<240*240){int n=*p++;uint16_t color=*p++;while(n--)buf[i++]=color;}
   lv_image_cache_drop(&desc);

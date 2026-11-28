@@ -56,29 +56,27 @@ def snowflake():
     return im
 
 
-def tree():
-    im, d = canvas(29, 39)
-    d.rectangle((12,28,16,35), fill='#725044')
-    d.polygon([(9,33),(20,33),(18,38),(11,38)], fill='#a85d48')
-    d.rectangle((8,33,20,34), fill='#d58c5f')
-    for top, bottom, half in [(16,30,14),(10,23,11),(4,15,7)]:
-        d.polygon([(14,top),(14+half,bottom-2),(17,bottom),(14-half,bottom-1)], fill='#315e52')
-        d.polygon([(14,top),(14+half-2,bottom-4),(16,bottom-2),(16-half,bottom-3)], fill='#51866a')
-    for x,y,c in [(11,12,'#ed9a83'),(17,16,'#f6ca75'),(7,21,'#e6b861'),
-                  (15,23,'#d9786d'),(22,26,'#91c7c3'),(8,28,'#e99778')]:
-        d.rectangle((x,y,x+2,y+2), fill=c)
-        d.point((x,y), fill='#fff1c4')
-    d.polygon([(14,0),(15,2),(18,2),(16,4),(16,6),(14,5),(12,6),(12,4),(10,2),(13,2)], fill='#ffd779')
+def parcel():
+    im, d = canvas(17, 16)
+    d.rectangle((1,5,15,15),fill='#534d41')
+    d.rectangle((2,6,14,14),fill='#659575')
+    d.rectangle((11,6,14,14),fill='#46705f')
+    d.rectangle((0,4,16,7),fill='#89ab82')
+    d.rectangle((6,4,9,14),fill='#b34049')
+    d.line((7,5,7,13),fill='#f18572')
+    d.line([(7,4),(4,1),(2,1),(3,3),(7,4),(10,1),(13,1),(12,3),(9,4)],fill='#c65252',width=2)
+    d.rectangle((7,3,9,5),fill='#ffe0a0')
     return im
 
 
-def lights():
-    im, d = canvas(42, 10)
-    d.line([(0,0),(8,2),(16,4),(26,4),(34,2),(41,0)], fill='#526b59')
-    for x,y,c in [(6,2,'#f8ba95'),(16,4,'#ffdf84'),(27,4,'#9ad4c5'),(37,2,'#e99d9e')]:
-        d.rectangle((x,y,x+1,y+2), fill='#65715b')
-        d.rectangle((x-1,y+2,x+2,y+4), fill=c)
-        d.point((x,y+3), fill='#fff6cc')
+def bulb_glow():
+    im, d = canvas(11, 11)
+    d.ellipse((0,0,10,10),fill=(255,158,63,28))
+    d.ellipse((2,2,8,8),fill=(255,187,68,69))
+    d.line((2,5,8,5),fill=(255,212,134,191))
+    d.line((5,2,5,8),fill=(255,212,134,191))
+    d.rectangle((4,4,6,6),fill='#ffe2a1')
+    d.point((5,5),fill='#fffadc')
     return im
 
 
@@ -344,7 +342,7 @@ def wish_star():
 if __name__ == '__main__':
     out = Path(__file__).resolve().parents[1] / 'assets' / 'ornaments.bin'
     with out.open('wb') as stream:
-        for draw in (blossom, sunflower, maple, snowflake, tree, lights, fireworks, countdown,
+        for draw in (blossom, sunflower, maple, snowflake, parcel, bulb_glow, fireworks, countdown,
                      luck_pouch, kite, cherry_bough, petal, swim_ring, shells, pumpkin, bat,
                      harvest_moon, songpyeon, milky_way, magpie_bridge, wish_star):
             im = draw()
