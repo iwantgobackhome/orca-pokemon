@@ -260,10 +260,11 @@ async function evidence() {
   for (const name of [...firstScenes,...scenarios.filter(name=>!firstScenes.includes(name))]) {
     if(subset.length && !subset.includes(name))continue
     choose(name);await poll(true)
-    const want=name.startsWith('idle')?'desk':name.startsWith('wild')?'wild':name==='disconnected'?'sleep':name.startsWith('clock-')?'clock':['settings','party','today'].includes(name)?name:'work'
+    const want=name.startsWith('idle')?'desk':name.startsWith('wild')?'wild':name.startsWith('battle-')?'battle':name==='disconnected'?'sleep':name.startsWith('clock-')?'clock':['settings','party','today'].includes(name)?name:'work'
     await until(async()=>{
       const s=await stats()
-      return s.scene===want && s.missing===0 && (want==='sleep' || (link.current && s.version===link.version && (want!=='work'||s.count===Math.max(1,link.current.workers.length))))
+      return s.scene===want && s.missing===0 && (want!=='battle' || s.battlePhase===name.slice(7)) &&
+        (want==='sleep' || (link.current && s.version===link.version && (want!=='work'||s.count===Math.max(1,link.current.workers.length))))
     })
     await delay(850)
     if (!subset.length && ['idle-day','work-6','idle-rain','work-rain','party','today','clock-day','clock-night'].includes(name)) {

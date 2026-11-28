@@ -9,6 +9,97 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { startLink,localSeconds } from './link.mjs'
 import { SerialPortMock } from 'serialport'
 import { sweepBacklight } from './backlight.mjs'
+import { crc32 } from 'node:zlib'
+
+test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bounded display fields',()=>{
+  const game=mockGame('battle-won').snapshot(0)
+  game.season={season:'winter',eventId:'christmas'}
+  Object.assign(game.battle.foe,{name:'긴이름🌟'.repeat(64),hp:0,level:100})
+  Object.assign(game.battle,{foeRemaining:0,gauge:100,lastLine:'이겼어요!\n마지막 한 턴'})
+  const view=projection()(game)
+  const envelope={session:'mock',base:65535,v:0,view}
+  const bytes=frame(T.FULL,65535,envelope)
+  assert.equal(bytes.readUInt32LE(7),Buffer.byteLength(JSON.stringify(envelope)))
+  assert.ok(bytes.readUInt32LE(7)<16000)
+  assert.equal(bytes.readUInt32LE(bytes.length-4),crc32(bytes.subarray(4,-4)))
+  const corrupt=Buffer.from(bytes)
+  corrupt[corrupt.indexOf(Buffer.from('이겼어요'))]^=1
+  const got=[],push=decoder((type,n,data)=>got.push([type,n,JSON.parse(data)]))
+  push(corrupt);push(bytes.subarray(0,12));push(bytes.subarray(12))
+  assert.deepEqual(got,[[T.FULL,65535,envelope]])
+  const b=got[0][2].view.battle
+  assert.equal(b.foe.art,0x8000|2<<12|2048|133)
+  assert.equal(b.ally.art,0x8000|2<<12|25)
+  assert.deepEqual([b.foe.hp,b.foe.maxHp,b.foe.lv,b.foeRemaining,b.gauge],[0,70,100,0,100])
+  assert.equal(Array.from(b.foe.name).length,40)
+  assert.ok(b.foe.name.endsWith('…') && !b.foe.name.includes('\ufffd'))
+  assert.equal(b.lastLine,'이겼어요! 마지막 한 턴')
+  assert.deepEqual(view.season,game.season)
+})
+
+test('both mock battles replay turns, replacements and a terminal result before clearing',()=>{
+  for(const outcome of ['won','lost']){
+    const mock=mockGame('battle-'+outcome), project=projection()
+    const frames=Array.from({length:7},(_,turn)=>project(mock.snapshot(100+2200*turn)).battle)
+    const battle=frames.slice(0,6)
+    assert.deepEqual(battle.map(b=>b.phase),['intro','turn','turn','turn','turn',outcome])
+    assert.deepEqual(battle.map(b=>b.seq),[0,1,2,3,4,5])
+    assert.equal(new Set(battle.map(b=>b.id)).size,1)
+    assert.notEqual(battle[0].foe.art,battle[3].foe.art)
+    assert.deepEqual([battle[0].auto,battle[5].auto],[false,true])
+    const loser=outcome==='won'?'foe':'ally'
+    assert.equal(battle[5][loser].hp,0)
+    assert.equal(battle[5][loser+'Remaining'],0)
+    assert.equal(frames[6],null)
+  }
+  const raw=mockGame('idle-day').snapshot(), view=projection()(raw)
+  assert.equal(view.battle,null);assert.equal(view.season,null)
+  const season=projection()(mockGame('clock-christmas').snapshot()).season
+  assert.deepEqual(season,{season:'winter',eventId:'christmas'})
+})
+
+test('USB snapshots introduce, replace and clear optional overlays through ordinary v3 patches',async t=>{
+  const packets=[]
+  let game=mockGame('wild-normal').snapshot()
+  class Port extends EventEmitter {
+    constructor({path}){super();this.path=path}
+    open(done){this.isOpen=true;done()}
+    close(done){this.isOpen=false;done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,n,data)=>{
+        const body=JSON.parse(data)
+        if(type===T.HELLO)this.emit('data',frame(T.HELLO,n,{...body,device:'orca-desk'}))
+        if(type===T.FULL || type===T.PATCH)packets.push({type,...body})
+      })(bytes);done()
+    }
+  }
+  const link=startLink({managed:true,portName:'test',Serial:Port,maintenance:async()=>false,
+    log:()=>{},request:async()=>game})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>assert.ok(link.current))
+  const [initial]=packets, mock=mockGame('battle-lost')
+  assert.equal(initial.type,T.FULL)
+  assert.equal(initial.view.battle,null)
+  game.battle=mock.snapshot(0).battle
+  game.season={season:'spring',eventId:null}
+  await link.poll()
+  const intro=packets.at(-1)
+  assert.equal(intro.base,initial.v)
+  assert.equal(intro.type,T.PATCH)
+  assert.deepEqual(Object.keys(intro.view).sort(),['battle','season'])
+  assert.equal(intro.view.battle.foe.hp,70)
+  Object.assign(game.season,{season:'winter',eventId:'christmas'})
+  await link.poll()
+  assert.deepEqual(packets.at(-1).view,{season:{season:'winter',eventId:'christmas'}})
+  game.battle=mock.snapshot(11000).battle
+  await link.poll()
+  assert.equal(packets.at(-1).view.battle.ally.hp,0)
+  delete game.battle;delete game.season
+  await link.poll()
+  assert.deepEqual(packets.at(-1).view,{battle:null,season:null})
+  assert.equal(link.current.scene,'wild')
+})
 
 test('serial reader recovers after a split header, CRC mismatch and invalid length',()=>{
   const good=frame(T.PATCH,37,{v:2})

@@ -3,6 +3,24 @@ export { balls }
 export const spriteKey = (p,role) => p ? 0x8000 | p.speciesId | (p.shiny ? 2048 : 0) | (role<<12) : 0
 const priorities = {'waiting-input':0, working:1, failed:2, done:3, idle:4}
 const celebrateMs=75_000, departMs=90_000, idleMs=15_000, farewellMs=8_000
+const bounded = (value, min, max) => Math.max(min, Math.min(max, Math.trunc(value) || 0))
+function displayLine(value, limit) {
+  const letters = Array.from((value ?? '').replace(/\s+/gu, ' ').trim())
+  return letters.length > limit ? letters.slice(0,limit-1).join('')+'…' : letters.join('')
+}
+function fighter(p) {
+  const maxHp = bounded(p.maxHp,1,65535)
+  return {art:spriteKey(p,2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
+    hp:bounded(p.hp,0,maxHp), maxHp}
+}
+function battleView(b) {
+  if (!b?.id || !b.ally || !b.foe) return null
+  return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
+    title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
+    opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
+    allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
+    gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96)}
+}
 export function projection() {
   const seats = new Map()
   let lastActive = -Infinity
@@ -46,7 +64,9 @@ export function projection() {
         hint:s.today?.nextEncounter?.kind==='cooldown'?'풀숲이 쉬는 중 · '+Math.ceil(s.today.nextEncounter.remainingMs/60000)+'분':
           s.today?.nextEncounter?.kind==='tokens'?'다음 발자국까지 '+Math.ceil((s.today.nextEncounter.target-s.today.nextEncounter.current)/1000)+'천 토큰':'작업할 때 풀숲을 살펴봐요.',
         news:s.today?.news?.[0]??''},
-      wild, balls:balls.map(b=>s.balls[b]||0),
+      wild, battle:battleView(s.battle),
+      season:s.season ? {season:s.season.season,eventId:s.season.eventId ?? null} : null,
+      balls:balls.map(b=>s.balls[b]||0),
       research:[s.research.filter(t=>t.progress>=t.target).length,s.research.length]
     }
   }

@@ -22,6 +22,10 @@ def make_fonts(font_dir, converter):
         symbols="".join(sorted({c for c in source+"".join(map(chr,range(32,127))) if ord(c) in cmap and ord(c)>=32}))
         # Use ranges instead of passing quotes or shell punctuation through the CLI.
         ranges=",".join(hex(ord(c)) for c in symbols)
+        if suffix=="small":
+            # Battle logs and trainer names arrive at runtime. A range keeps the
+            # complete set of modern Hangul syllables within the CLI length limit.
+            ranges=",".join(hex(ord(c)) for c in symbols if not 0xac00<=ord(c)<=0xd7a3)+",0xac00-0xd7a3"
         out=FW/"src"/("desk_"+suffix+".c")
         subprocess.run(["node",converter,"--font",font,"--range",ranges,"--size",str(size),"--bpp","1",
             "--no-compress","--no-kerning","--format","lvgl","--lv-include","lvgl.h","-o",out.name],cwd=out.parent,check=True)

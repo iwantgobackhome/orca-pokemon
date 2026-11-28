@@ -51,6 +51,16 @@
 <p align="center"><img src="media/wild-shiny.gif" width="240" alt="이로치 이브이가 풀숲에 뛰어드는 순간"> <img src="media/throw.gif" width="240" alt="모의 볼이 날아가 흔들린 뒤 포획 결과가 나타나는 모습"></p>
 <p align="center"><img src="screenshots/disconnected.png" width="240" alt="달빛이 드는 창가에서 PC 연결을 기다리는 잠만보"></p>
 
+### 배틀과 시즌 장식
+
+PC 패널에서 배틀이 시작되면 꺼진 화면이 켜지고, 보던 방 위에 배틀이 열립니다. 위쪽에 상대 포켓몬, 아래쪽에 내 포켓몬이 보입니다. 두 HP 바와 팀별 남은 수, 필살기 게이지, 마지막 행동을 확인할 수 있습니다. 전투 조작은 PC 패널에서 합니다. 승리·패배 결과는 3.5초 동안 표시한 뒤 원래 방으로 돌아갑니다.
+
+<p align="center"><img src="screenshots/preview-battle-turn.png" width="156" alt="이로치 이브이와 피카츄의 배틀, 남은 HP와 필살기 게이지"> <img src="screenshots/preview-battle-won.png" width="156" alt="자동 전투 승리"> <img src="screenshots/preview-battle-lost.png" width="156" alt="패배 결과"></p>
+
+창가와 시계 마루에는 봄꽃, 해바라기, 단풍잎, 눈송이가 계절에 맞춰 나타납니다. 크리스마스에는 창틀에 전구가 걸리고 작은 트리와 눈송이가 방을 꾸밉니다. 이 절의 그림은 PC에서 펌웨어의 LVGL 화면을 렌더링하고 브리지의 PNG 인코더로 저장한 미리보기입니다.
+
+<p align="center"><img src="screenshots/preview-idle-christmas.png" width="192" alt="전구와 눈송이로 장식한 창가의 크리스마스 트리"> <img src="screenshots/preview-clock-christmas.png" width="192" alt="시계 마루의 크리스마스 장식"></p>
+
 ### 기기 설정
 
 **조명**에서 기본 밝기와 야간 밝기를 각각 10–100%로 조절합니다. 야간 조명은 기본 23:00–07:00에 켜지며 시작과 끝은 30분씩 조정합니다. 두 시각이 같으면 하루 종일 야간 밝기를 씁니다. **생활**에서 자동 장면 이동, 돌아올 방, 시계 형식을 바꿀 수 있습니다. 자동 이동을 끄면 소식 배너를 눌러 직접 방문합니다. 화면 끄기는 기본 해제이고, 3·10·30분 중 하나를 고를 수 있습니다. 꺼진 화면은 첫 터치나 새 야생·도움 요청으로 켜집니다. **정보**에는 펌웨어 버전, PC 연결 상태와 USB 포트가 보입니다.
@@ -137,6 +147,10 @@ Windows x64에서는 저장소에 포함된 USB 드라이버와 Node 내장 zlib
 
 ```powershell
 node desk/bridge/main.mjs --mock --scene work-6
+node desk/bridge/main.mjs --mock --scene battle-won
+node desk/bridge/main.mjs --mock --scene battle-lost
+node desk/bridge/main.mjs --mock --scene idle-christmas
+node desk/bridge/main.mjs --mock --scene clock-christmas
 node desk/bridge/main.mjs --mock --capture-all
 node desk/bridge/main.mjs --mock --capture-motion
 node desk/bridge/main.mjs --mock --check-navigation
@@ -144,6 +158,8 @@ node desk/bridge/main.mjs --mock --check-display
 py desk/tools/make_gif.py desk/media/frames desk/media --batch
 node desk/bridge/main.mjs --capture-live
 ```
+
+`battle-won`과 `battle-lost`는 첫 조회부터 2.2초 간격으로 인트로, 네 번의 턴, 승패 결과를 재생합니다. 같은 장면을 다시 선택하면 처음부터 볼 수 있습니다.
 
 `--capture-all`은 480 × 480 패널의 RGB565 프레임버퍼를 읽어 PNG로 저장합니다. `--capture-motion`은 같은 장치의 모의 장면에서 애니메이션 시각을 고정하고 일정한 시간만 전진시킨 뒤, 각 2 × 2 도트에서 한 픽셀을 읽습니다. 번호순 240 × 240 PNG와 프레임 간격은 `desk/media/frames/`에 남습니다. GIF 조립은 디더링을 끄고 도트의 경계를 유지합니다. 일부 장면만 다시 찍으려면 `--capture-all --only-scenes party,settings`를 함께 사용합니다.
 
@@ -179,7 +195,7 @@ node desk/bridge/main.mjs --capture-live
 
 `npm run verify`의 200개 테스트, USB 브리지의 8개 테스트와 도트 변환기의 5개 테스트를 통과했습니다. `npm run typecheck`도 통과했습니다. 보드에서 수동 선택 2분, 새 도움 요청, 야생에서 원래 페이지로 복귀, 드래그 중 투구 차단, 자동 전환 해제와 시계 마루 귀가를 확인했습니다. [실기 이동 검증](screenshots/navigation-check.json) · [스와이프 중간](screenshots/swipe.png) · [도움 요청 배너](screenshots/waiting-banner.png) · [야생 방문 배너](screenshots/wild-banner.png)
 
-화면은 GT911 제품 ID `911`인 480 × 480 실기에서 촬영했습니다. 잠만보 화면의 시계가 자정을 넘기는 동작도 확인했습니다. [시계 측정](screenshots/clock-check.json) · [도감 읽기 형식](SNAPSHOT.md) · [자정 경고 조사](MIDNIGHT.md)
+COM8 측정 화면은 GT911 제품 ID `911`인 480 × 480 실기에서 촬영했습니다. 잠만보 화면의 시계가 자정을 넘기는 동작도 확인했습니다. [시계 측정](screenshots/clock-check.json) · [도감 읽기 형식](SNAPSHOT.md) · [자정 경고 조사](MIDNIGHT.md)
 
 ## 문제가 생겼을 때
 

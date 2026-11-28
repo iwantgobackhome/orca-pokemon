@@ -29,6 +29,8 @@
 | `line` | 패널에 나오는 동행의 한국어 대사. 표시할 대사가 없으면 빈 문자열이다. |
 | `agents` | 상태를 관측한 에이전트 창 배열. `id`는 창을 구별하는 익명 식별자(16진수 24자리)이며 배열은 이 값의 오름차순이다. `kind`는 `claude`, `codex`, `gemini`, `opencode`, `omp`, `antigravity`, `aider`, `cursor`, `copilot` 중 하나이며 알 수 없으면 `null`이다. `state`는 `working`, `waiting-input`, `idle`, `done`, `failed` 중 하나다. `changedAt`은 해당 상태가 시작된 절대 시각이다. |
 | `wild` | 현재 만난 야생 포켓몬. `id`는 조우 식별자, `speciesId`는 전국도감 번호, `name`은 한국어 종 이름, `shiny`는 이로치 여부다. `expiresAt`은 조우 만료 시각, `leftMs`는 조회 시점의 남은 시간이다. 유효한 조우가 없으면 `null`이다. |
+| `battle` | 선택 필드. 진행 중이거나 막 끝난 `BattleView`를 넣고 평소에는 생략하거나 `null`을 준다. 같은 배틀의 상태가 바뀔 때마다 `seq`를 증가시킨다. 장비가 결과를 받을 수 있도록 적어도 한 번의 조회에 `won` 또는 `lost`를 포함한다. |
+| `season` | 선택 필드. `seasonState(now)`의 반환값이며 예시는 `{"season":"winter","eventId":"christmas"}`다. 이벤트가 없는 계절에는 `eventId`가 `null`이다. 필드를 생략하거나 `null`을 주면 장식을 치운다. |
 | `balls` | 종류별 보유 개수. `ball`(몬스터볼), `greatBall`(슈퍼볼), `ultraBall`(하이퍼볼), `quickBall`(퀵볼), `masterBall`(마스터볼) 다섯 정수 필드를 모두 제공한다. |
 | `weather` | 현재 필드 날씨. `clear`(맑음), `rain`(비), `partlyCloudy`(구름 조금), `cloudy`(흐림), `windy`(강풍), `snow`(눈), `fog`(안개). |
 | `timeOfDay` | 현재 시간대. `dawn`(새벽), `day`(낮), `dusk`(해질녘), `night`(밤). |
@@ -37,6 +39,22 @@
 **파티원**은 `speciesId`(전국도감 번호), `name`(한국어 종 이름), `level`(1~100), `affection`(친밀도 0~255), `shiny`(이로치 여부)로 표시한다.
 
 **보상** 객체의 `coins`는 지급할 포켓머니다. `balls`는 지급할 볼 종류와 수량으로 이뤄진 객체이며, 종류 이름은 최상위 `balls`와 같다. 보상에 해당하는 항목만 들어간다.
+
+PC 호스트는 아래 형식의 엔진 뷰를 그대로 담는다. 브리지가 양쪽 `speciesId`와 `shiny`로 장비용 그림 키를 만든다. [USB 전송 형식](PROTOCOL.md#battle-and-seasonal-overlays)
+
+```ts
+type Fighter = {
+  speciesId: number, name: string, level: number, hp: number, maxHp: number,
+  types: string[], shiny?: boolean
+}
+type BattleView = {
+  id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion',
+  title: string, opponentName: string, opponentClass?: string,
+  ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
+  gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
+  auto: boolean, seq: number
+}
+```
 
 ## 응답 예시
 
