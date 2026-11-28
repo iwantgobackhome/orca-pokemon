@@ -866,6 +866,27 @@ async function loadDex() {
     if (seq===dexSeq) replace('dex-rows','<div class="card stack"><p>도감을 불러오지 못했어요.</p>'+btn('다시 불러오기','dex-retry')+'</div>');
   }
 }
+const statNames = ['HP', '공격', '방어', '특수공격', '특수방어', '스피드'];
+const ratingNames = ['평범', '괜찮음', '훌륭', '최고'];
+function statBar(value, max) {
+  return '<span class="stat-bar"><progress aria-hidden="true" max="'+max+'" value="'+value+'"></progress><b>'+num(value)+'</b></span>';
+}
+function statDetails(base, member) {
+  if (!base) return '';
+  const title = member ? '능력치' : '종족치';
+  const summary = member ? '' : '<span class="stat-total">합계 <b>'+num(base.reduce((a,b)=>a+b,0))+'</b></span>';
+  const rows = statNames.map((name,i) => '<tr><th scope="row">'+name+'</th>'+
+    (member ? '<td class="stat-actual">'+num(member.stats[i])+'</td>' : '')+
+    '<td>'+statBar(base[i],255)+'</td>'+(member ? '<td class="stat-iv">'+statBar(member.ivs[i],31)+'</td>' : '')+'</tr>');
+  const rating = member?.ivRating;
+  const appraisal = rating ? '<div class="iv-appraisal"><span>개체치 평가</span><span class="iv-stars" role="img" aria-label="별 3개 중 '+
+    rating.stars+'개">'+'★'.repeat(rating.stars)+'☆'.repeat(3-rating.stars)+'</span><strong>'+
+    ratingNames[rating.stars]+' · '+num(rating.percent)+'%</strong></div>' : '';
+  return '<section class="stat-detail">'+titleRow(title,summary)+
+    '<table class="stat-table" aria-label="'+title+'"><thead><tr><th scope="col">항목</th>'+
+    (member ? '<th scope="col">실능력치</th>' : '')+'<th scope="col">종족치</th>'+
+    (member ? '<th scope="col">개체치 / 31</th>' : '')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'+appraisal+'</section>';
+}
 function dexDetails(row) {
   const forms = row.forms ?? [];
   const odds = n => percent(n,dexPercentFormat);
@@ -879,7 +900,7 @@ function dexDetails(row) {
     ['포획 수치',form.captureRate], ...ballOdds(form),
   ])).join('');
   return '<div class="portrait">'+dexArt(row)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(row.types)+
-    '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+facts([
+    '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+statDetails(row.stats)+facts([
       ['등장 조건',lock],['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)],
     ])+'<details class="explainer"><summary>ⓘ 등장 확률</summary><p>조우 가능한 호출마다 4% 확률로 만나요. 최근 도구 20회의 유형에 따라 종별 등장 비율이 달라져요.</p>'+
     '<p>500번째 기회부터 조우의 1%가 특별 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>'+
@@ -1002,7 +1023,8 @@ function memberDialog(uid) {
     (tier ? '<span class="tier-badge">'+escapeHtml(tier.name)+'</span>' : '')+tagList(species.get(member.speciesId)?.types)+
     (member.form ? '<p class="minor">'+escapeHtml(member.form)+'</p>' : '')+'</div></div>'+memberMeters(member)+
     (tier ? '<p class="tier-next">'+(tier.next===null ? '최고 단계' : '다음 친밀도 단계까지 '+num(tier.next-member.friendship))+'</p>' : '')+
-    candyControls(uid,candy,member)+evolutions+'<div class="actions">'+actionButtons+'</div>'+(hint ? '<p class="subline">'+hint+'</p>' : '')+
+    statDetails(species.get(member.speciesId)?.stats,member)+candyControls(uid,candy,member)+evolutions+
+    '<div class="actions">'+actionButtons+'</div>'+(hint ? '<p class="subline">'+hint+'</p>' : '')+
     (inside ? '<details id="party-edit"><summary>파티 편성 정보'+(reorder ? ' · 순서 변경' : '')+'</summary><p class="minor">동행은 경험치의 100%, 다른 파티원은 30%를 받아요.</p>'+reorder+'</details>' : ''),
     {kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
   if (editing && $('party-edit')) $('party-edit').open=true;

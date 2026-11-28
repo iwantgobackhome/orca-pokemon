@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
+import { ivRating, legacyIvs, statsFor } from '../engine/stats.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
@@ -9,7 +10,7 @@ import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
-import { listChallenges, leagueProgress, toBattleView, typeEffectiveness, TRAINER_PRIZE } from '../engine/battle/index.ts'
+import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, typeEffectiveness, TRAINER_OFFSET } from '../engine/battle/index.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -24,6 +25,7 @@ export async function readCatalog(): Promise<Species[]> {
   const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
   if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
     row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Array.isArray(row.stats) || row.stats.length !== 6 || row.stats.some(n => !Number.isInteger(n) || n < 1 || n > 255) ||
     !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
     throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
   }
@@ -179,12 +181,16 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
-  const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
-    uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
-    friendshipTier: friendshipTier(p.friendship),
-    nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
-    caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
-  }]))
+  const pokemon = Object.fromEntries(Object.values(box).map(p => {
+    const ivs = p.ivs ?? legacyIvs(p)
+    return [p.uid, {
+      uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+      friendshipTier: friendshipTier(p.friendship),
+      nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
+      caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
+      ivs, stats: statsFor(catalog[p.speciesId - 1], p.level, ivs), ivRating: ivRating(ivs),
+    }]
+  }))
   const buddyView = buddy && buddySpecies ? {
     tier: pokemon[buddy].friendshipTier,
     reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment), active?.event),
@@ -204,7 +210,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const options: Record<string, number[]> = {}
   const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
   for (const uid of Object.keys(box)) {
-    options[uid] = evolutionOptions(state, uid, catalog)
+    options[uid] = battle && ['intro', 'turn'].includes(battle.phase) && battle.ally.members.some(p => p.uid === uid) ? [] : evolutionOptions(state, uid, catalog)
     const candy = candyFor(state, uid, catalog)
     if (candy) candyByMember[uid] = candy
   }
@@ -228,7 +234,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ name, hp, maxHp, speciesId, shiny }) => ({ name, hp, maxHp, speciesId, shiny })),
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny }) => ({
+        uid, name, hp, maxHp, speciesId, shiny, exp: pokemon[uid!].exp, nextLevelExp: pokemon[uid!].nextLevelExp })),
       moveHints: Object.fromEntries(battle.ally.members[battle.ally.active].types.map(type =>
         [type, typeEffectiveness(type, battle.foe.members[battle.foe.active].types)])),
       log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
@@ -239,7 +246,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
         id: row.id, mode: row.mode, title: row.title, className: row.className, name: row.name, theme: row.theme,
         badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
-        level: Math.max(...row.party.map(p => p.level)), prize: row.difficulty ? TRAINER_PRIZE[row.difficulty] : 0,
+        levels: row.party.map(p => p.level), level: Math.max(...row.party.map(p => p.level)),
+        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: prizeFor(row),
+        prize: row.mode === 'gym' && gymIds.indexOf(row.id) < (state.league?.badges ?? 0) ? 0 : prizeFor(row),
         available: row.available, reason: row.reason,
       })),
     }) : null,

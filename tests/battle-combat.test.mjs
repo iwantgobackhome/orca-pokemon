@@ -53,7 +53,7 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   const snapshot = structuredClone(b)
   const view = toBattleView(b, dex)
   assert.deepEqual(Object.keys(view).sort(), ['id','mode','title','opponentName','opponentClass','ally','foe','allyRemaining',
-    'foeRemaining','gauge','lastLine','phase','auto','seq'].sort())
+    'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq'].sort())
   assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 90, maxHp: 90, types: ['normal'], shiny: true })
   assert.equal(view.allyRemaining, 2)
   assert.ok(!Object.hasOwn(view.foe, 'shiny'))
@@ -67,6 +67,26 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   assert.deepEqual([toggled.seq, toggled.auto, toggled.rng, toggled.ally.gauge], [1, true, b.rng, 0])
   for (const move of [{ type: 'switch', slot: 3 }, { type: 'switch', slot: 0 }, { type: 'attack', moveType: 'fire' }, { type: 'ultimate' }]) {
     assert.equal(applyAction(b, move).state, b)
+  }
+})
+
+test('each side has two shared guards across switches, including legacy battles and AI choices', () => {
+  let b = match([mon(52, 60), mon(52, 60)], [mon(52, 10)])
+  delete b.ally.guardsLeft
+  delete b.foe.guardsLeft
+  assert.equal(toBattleView(b, dex).guardsLeft, 2)
+  b = applyAction(b, {type:'guard'}).state
+  assert.equal(b.ally.guardsLeft, 1)
+  b = applyAction(b, {type:'switch', slot:1}).state
+  b = applyAction(b, {type:'guard'}).state
+  assert.equal(toBattleView(b, dex).guardsLeft, 0)
+  assert.strictEqual(applyAction(b, {type:'guard'}).state, b)
+  for (const side of ['foe','ally']) {
+    b[side].members[b[side].active].hp = 1
+    b[side].guardsLeft = 1
+    assert.equal(aiMove(b, side, 0).type, 'guard')
+    b[side].guardsLeft = 0
+    assert.equal(aiMove(b, side, 0).type, 'attack')
   }
 })
 

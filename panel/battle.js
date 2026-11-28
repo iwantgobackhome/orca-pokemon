@@ -77,12 +77,14 @@ function opponentButton(row,body,css,label='') {
   return `<button type="button" class="${css}" data-action="battle-choose"${attr('id',row.id)}${attr('type',row.theme)}
     ${label ? 'aria-label="'+escapeHtml(label)+'"' : ''} ${disabled(!row.available)} title="${escapeHtml(row.reason || label)}">${body}</button>`;
 }
+function lossNotice(row) { return '패배 시 최대 '+row.lossCap+'코인을 잃어요.'; }
 function trainerCard(row,result) {
   const stars={easy:1,normal:2,hard:3}[row.difficulty];
   const status={won:'승리',lost:'패배',exhausted:'패배'}[result];
   return opponentButton(row,`<span class="portrait-window">${portrait(row)}</span>
     <span class="trainer-card-copy"><small>${escapeHtml(row.className)}</small><strong>${escapeHtml(row.name)}</strong>
-    <span class="trainer-rank"><i aria-hidden="true">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</i> ${difficultyNames[row.difficulty]} · ${typeNames[row.theme]}</span></span>
+    <span class="trainer-rank"><i aria-hidden="true">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</i> ${difficultyNames[row.difficulty]} · ${typeNames[row.theme]}</span>
+    <small>Lv. ${row.levels.join(' / ')}</small><small>${lossNotice(row)}</small></span>
     <span class="prize"><b>${row.prize}<small>P</small></b>
     ${status ? '<em class="stamp '+(result==='won' ? 'win' : '')+'">'+status+'</em>' : ''}<small>${row.available ? (status ? '재도전 ›' : '도전 ›') : '도전 완료'}</small></span>`, 'opponent-row');
 }
@@ -98,18 +100,18 @@ function battleList(board) {
   const medals=gyms.map((row,i)=>{
     const earned=i<league.badges, status=earned ? '획득' : next===row ? '다음 도전' : '잠김';
     return opponentButton(row,`<span class="gym-medal">${mark(row.theme)}</span><small>${escapeHtml(row.badge.replace(/ 배지$/,''))}</small>`,
-      'gym-card '+(earned ? 'earned' : next===row ? 'next' : 'locked'),row.title+' · '+row.badge+' · '+status);
+      'gym-card '+(earned ? 'earned' : next===row ? 'next' : 'locked'),row.title+' · '+row.badge+' · '+status+' · '+lossNotice(row));
   }).join('');
   const path=run.map((row,i)=>opponentButton(row,`<span class="league-face">${portrait(row)}</span><small>${escapeHtml(row.name)}</small>
     <b>${i<league.eliteWins ? '승리' : row.available ? '도전 ›' : 'Lv.'+row.level}</b>`,
-    'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level)).join('');
+    'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level+' · '+lossNotice(row))).join('');
   return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge,true)}</header>
     ${game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : ''}
     <section class="battle-block">${titleRow('오늘의 트레이너',countTag(remainingDaily(board)+'명 남음'))}
     <div class="trainer-deck">${trainers.map(r=>trainerCard(r,results[r.difficulty])).join('')}</div></section>
     <section class="battle-block">${titleRow('체육관 배지',countTag(league.badges+' / 8'))}
     <div class="badge-case">${medals}</div>
-    ${next ? opponentButton(next,`${portrait(next)}<span><small>다음 체육관 · ${typeNames[next.theme]}</small><strong>${escapeHtml(next.title)}</strong><small>관장 ${escapeHtml(next.name)} · Lv. ${next.level}</small></span><b>›</b>`,'next-gym') : ''}</section>
+    ${next ? opponentButton(next,`${portrait(next)}<span><small>다음 체육관 · ${typeNames[next.theme]}</small><strong>${escapeHtml(next.title)}</strong><small>관장 ${escapeHtml(next.name)} · Lv. ${next.level}</small><small>${lossNotice(next)}</small></span><b>›</b>`,'next-gym') : ''}</section>
     <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
     <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>`;
 }
@@ -125,7 +127,11 @@ function teamPicker(row) {
       ${disabled(order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny)}
       <span><strong>${escapeHtml(shinyName(sName(p.speciesId),p.shiny))}</strong><small>Lv. ${p.level}</small></span><b>${order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
+  const levels=row.mode==='trainer' ? selectedTeam.map(uid=>Math.max(1,Math.min(100,game.state.box[uid].level+row.levelOffset))).sort((a,b)=>a-b) : row.levels;
+  const preview=row.mode==='trainer' && selectedTeam.length<3 ? '3마리를 고르면 상대 레벨이 정해져요.' : '상대 Lv. '+levels.join(' / ');
   return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+trainerQuote(row,row.greeting)+
+    '<p class="battle-stakes"><strong>'+preview+'</strong><span>승리 상금 '+row.prize+'P · 패배 시 잔액의 10%</span><span>'+lossNotice(row)+'</span></p>'+
+    '<details class="battle-help"><summary>KO 경험치 안내</summary>상대를 쓰러뜨린 포켓몬은 경험치를 전부, 살아 있는 팀원은 절반을 받아요. 코딩 경험치가 쌓이면 오늘의 KO 보상이 커져요. 하루 4번째 KO부터 상한이 줄고, 10번째부터는 소량을 받아요.</details>'+
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
     '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
@@ -135,10 +141,11 @@ function battleSprite(p) {
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
 function fighterPlate(p,remaining,side) {
+  const xp=side==='ally' ? `<div class="plate-exp"><span>EXP</span><div role="progressbar" aria-label="${escapeHtml(p.name)} 경험치" aria-valuemin="0" aria-valuemax="${p.nextLevelExp ?? 1}" aria-valuenow="${p.nextLevelExp ? p.exp : 1}" class="exp-track"><i style="transform:scaleX(${p.nextLevelExp ? p.exp/p.nextLevelExp : 1})"></i></div></div>` : '';
   return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
     <div class="fighter-types">${tagList(p.types)}<span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
     <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
-    <span class="hp-number">HP <b>${p.hp}</b> / ${p.maxHp}</span></div>`;
+    <span class="hp-number">HP <b>${p.hp}</b> / <span>${p.maxHp}</span></span>${xp}</div>`;
 }
 function battleLog(b) {
   return `<details class="battle-log" ${logExpanded ? 'open' : ''}><summary>배틀 기록 <small>${b.log.length}줄</small></summary>
@@ -148,15 +155,16 @@ function battleResult(b) {
   const won=b.phase==='won', {reward,opponent}=b, league=game.battleBoard.league;
   const progress=b.mode==='gym' && won ? opponent.badge+' 보유 · 배지 '+league.badges+'/8' :
     ['elite','champion'].includes(b.mode) ? '리그 '+league.clears+'회 클리어 · 현재 '+league.eliteWins+'연승' : '';
-  const stats=reward ? [['경험치',reward.expPerMember,''],['친밀도',reward.friendshipPerMember,''],
-    ...(reward.coins ? [['포켓머니',reward.coins,'P']] : [])] : [];
+  const stats=reward ? [['팀 경험치',reward.totalExp ?? reward.expPerMember*b.members.length,'','+'],
+    ...(reward.levelsGained===undefined ? [] : [['레벨 업',reward.levelsGained,'회','']]),['친밀도',reward.friendshipPerMember,'','+'],
+    won ? ['상금',reward.coins,'P','+'] : ['잃은 돈',reward.coinsLost ?? 0,'P','−']] : [];
   return `<header class="battle-result ${b.phase}"><div class="result-emblem" aria-hidden="true">${won ? '✦' : '❖'}</div>
     <h2>${won ? '배틀 승리!' : '배틀 패배'}</h2><p>${escapeHtml(opponent.title)} · ${escapeHtml(opponent.name)}</p>
     <div class="result-team">${b.members.map(p=>art(p.speciesId,'',p.shiny)).join('')}</div></header>
     ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle')}
-    <section class="battle-payout">${titleRow(won ? '승리 보상' : '참가 보상')}
-    <dl class="battle-rewards">${stats.map(([k,v,s])=>`<div><dt>${k}</dt><dd>+<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')}</dl>
-    <small>${stats.length ? '경험치와 친밀도는 참가한 3마리에게 각각 지급했어요.' : escapeHtml(game.state.lastResult?.message)}</small>
+    <section class="battle-payout">${titleRow(won ? '승리 보상' : '배틀 정산')}
+    <dl class="battle-rewards">${stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt>${k}</dt><dd>${v ? sign : ''}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')}</dl>
+    <small>${stats.length ? '경험치는 팀 합계예요. 친밀도는 참가한 3마리가 각각 얻었어요.' : escapeHtml(game.state.lastResult?.message)}</small>
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
 function activeBattle(b) {
@@ -170,13 +178,14 @@ function activeBattle(b) {
   const reserve=switching && !b.auto ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
     ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';
   const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}">${battleSprite(b[side])}</div>
-    ${fighterPlate(b[side],b[side+'Remaining'],side)}`).join('');
+    ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
+  const guards=b.guardsLeft, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span>${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
     ${charge(b.gauge)}<div class="battle-moves">${moves}</div>
     <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}
-      ${btn('⬡ 방어','battle-guard','','',manual)}${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}
+      <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <span aria-hidden="true" class="guard-shields">${[1,2].map(i=>'<i class="'+(i>guards ? 'spent' : '')+'">🛡</i>').join('')}</span></button>${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}
     <div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
     <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}`;
 }

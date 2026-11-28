@@ -52,7 +52,11 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   const restored = await restarted.save.load()
   assert.deepEqual(restored, expected)
   const attempt = transition(restored, { type: 'candy', uid: restored.buddy, expectedCount: 1 }, catalog, restored.buddySince, () => 0)
-  assert.deepEqual(attempt.box, expected.box)
+  for (const [uid, { ivs, ...member }] of Object.entries(attempt.box)) {
+    assert.equal(ivs.length, 6)
+    assert.deepEqual(member, expected.box[uid])
+  }
+  assert.deepEqual(Object.keys(attempt.box), Object.keys(expected.box))
   assert.equal(candyFor(attempt, restored.buddy, catalog).count, 0)
   assert.equal(await restarted.save.syncNow(), null)
   assert.equal((await restarted.save.status()).status, 'synced')
@@ -278,7 +282,7 @@ test('shiny catches, family candy and the evolved individual survive local resta
   const uid = original.buddy
   const spent = transition(restored, { type: 'candy', uid, expectedCount: 2 }, catalog, restored.cooldownUntil, () => 0)
   assert.deepEqual(spent.candies, { 1: 1 })
-  assert.deepEqual(spent.box[uid], { ...original.box[uid], speciesId: 2, level: 16, exp: 220 })
+  assert.deepEqual(spent.box[uid], { ...restored.box[uid], speciesId: 2, level: 16, exp: 220 })
   assert.equal(spent.dex[2], 'caught')
   await b.save.write(spent, restored)
   const afterSpend = device(g, b.host)

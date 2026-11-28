@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import trainers from '../data/trainers.json' with { type: 'json' }
-import { createGame, transition, validateGame } from '../src/engine/index.ts'
-import { addPokemon } from '../src/engine/progression.ts'
+import { createGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
+import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
+import { candidates } from '../src/engine/battle/opponents.ts'
+import { koBase, koExp } from '../src/engine/battle/experience.ts'
+import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
   leagueOpponents, leagueRunIds, listChallenges, playBattleAction } from '../src/engine/battle/index.ts'
@@ -56,8 +59,8 @@ test('daily generator uses distinct jobs and names, preferred types and reachabl
   }
   const generated = generateTrainers(day, [12, 15, 18], dex)
   assert.deepEqual(generated, generateTrainers(day, [12, 15, 18], dex))
-  assert.deepEqual(generated.map(row => row.party[0].level), [12, 15, 19])
-  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 5])
+  assert.deepEqual(generated.map(row => row.party.map(p => p.level)), [[9,12,15], [12,15,18], [15,18,21]])
+  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 4])
   assert.deepEqual(generateTrainers(day, [100, 100, 100], dex).map(row => row.party[0].level), [97, 100, 100])
   const variety = new Set(), jobs = new Set()
   const incoming = new Map()
@@ -81,7 +84,7 @@ test('daily generator uses distinct jobs and names, preferred types and reachabl
         assert.ok(species.types.includes(row.theme))
         assert.equal(species.special, false)
         assert.ok(species.baseStage || incoming.get(speciesId).some(eligible))
-        assert.ok(!species.evolvesTo.some(eligible))
+        assert.ok(!species.evolvesTo.some(rule => eligible(rule) && !gates.minLevel.some(g => g.speciesIds.includes(rule.to) && g.level > level)))
       }
     }
   }
@@ -121,6 +124,120 @@ test('work gauge uses tool hooks and independent token high-water deltas without
   assert.ok(!Object.hasOwn(snapshot, 'battleGauge'))
 })
 
+test('trainer preview follows the first three; selected team determines the actual ordered levels', () => {
+  const game = player()
+  for (const [i, level] of [43,27,27,8].entries()) game.box[game.party[i]].level = level
+  const row = listChallenges(game, dex, at).find(r => r.id === trainer('normal'))
+  assert.deepEqual(row.party.map(p => p.level), [27,27,43])
+  assert.deepEqual(beginChallenge(game, row.id, dex, at, 9).battle.foe.members.map(p => p.speciesId), row.party.map(p => p.speciesId))
+  const chosen = [game.party[1],game.party[0],game.party[3]]
+  const battle = beginChallenge(game, row.id, dex, at, 9, chosen).battle
+  assert.deepEqual(battle.foe.members.map(p => p.level), [8,27,43])
+  assert.deepEqual(battle.ally.members.map(p => p.uid), chosen)
+  for (const field of ['id','name','className','theme']) assert.equal(battle.opponent[field],row[field])
+})
+
+test('curated floors apply to every eligible slot and leave pre-evolutions available', () => {
+  for (const level of [1,10,19,20,30,34,35,49,50,100]) {
+    const pool = new Set(candidates(dex, level).map(p => p.id))
+    for (const gate of gates.minLevel.filter(g => g.level > level)) {
+      for (const id of gate.speciesIds) assert.ok(!pool.has(id), dex[id-1].name + ' at ' + level)
+    }
+    if (level >= 50) for (const id of [987,992,1006]) assert.ok(pool.has(id))
+    for (const id of [793,799,804]) assert.ok(!pool.has(id))
+  }
+  assert.ok(candidates(dex, 49).some(p => p.id === 444))
+  assert.ok(candidates(dex, 50).some(p => p.id === 445))
+})
+
+test('KO updates the active finisher and living reserves on the same saved turn, with evolution deferred', () => {
+  const game = player(15), [lead, reserve, down, outside] = game.party
+  game.box[lead].exp = nextLevelExp(15) - 1
+  const started = beginChallenge(game, trainer('normal'), dex, at, 7, [reserve,lead,down])
+  const b = started.battle
+  b.phase = 'turn'
+  b.ally.active = 1
+  b.ally.members[2].hp = 0
+  b.foe.members[0].hp = 1
+  const original = structuredClone(started)
+  const action = {type:'battle.act', id:b.id, seq:b.seq, action:{type:'attack', moveType:'grass'}}
+  const result = transitionWithEvents(started, action, dex, at, () => 0.9)
+  const {state, events} = result
+  const gains = events.filter(e => e.kind === 'exp')
+  assert.deepEqual(gains.map(e => [e.uid,e.amount,e.leveledUp]), [[lead,100,true],[reserve,50,false]])
+  assert.deepEqual(events.slice(events.findIndex(e => e.kind === 'faint') + 1, -1), gains)
+  assert.equal(events.at(-1).kind,'switch')
+  assert.equal(gains[0].level,16)
+  assert.equal(gains[0].exp,99)
+  assert.equal(gains[0].nextLevelExp,nextLevelExp(16))
+  assert.ok(state.battle.log.includes(gains[0].levelLine))
+  assert.equal(state.battle.ally.members[1].level,16)
+  assert.equal(state.box[lead].speciesId,1)
+  assert.equal(transition(state,{type:'evolve',uid:lead,to:2},dex,at,()=>0).box[lead].speciesId,1)
+  assert.deepEqual(state.box[down],game.box[down])
+  assert.deepEqual(state.box[outside],game.box[outside])
+  assert.deepEqual(started,original)
+  assert.ok(validateGame(JSON.parse(JSON.stringify(state))))
+  assert.deepEqual(transitionWithEvents(state,action,dex,at,()=>0),{state,events:[]})
+  const lost = lastTurn(state,false)
+  assert.equal(lost.reward.totalExp,150)
+  assert.equal(lost.reward.levelsGained,1)
+  assert.equal(lost.state.box[lead].speciesId,2)
+  assert.equal(lost.state.box[lead].exp,99)
+})
+
+test('KO training scales with coding, foe level and finite daily practice shares', () => {
+  const g = player()
+  g.daily.rawExp = 600 // 450 buddy EXP
+  assert.deepEqual(Array.from({length:10},()=>koBase(g,80,day)), [212,212,212,35,35,35,35,35,35,2])
+  assert.equal(koBase(g,80,localDay(nextDay)),100)
+  assert.equal(koBase(g,80,day),2)
+  assert.equal(koExp(100,100,1,true),200)
+  assert.equal(koExp(100,1,100,true),50)
+  assert.equal(koExp(101,27,27,false),50)
+})
+
+test('money loss rounds down and is capped by opponent, first badges pay once, and terminal retries never charge again', () => {
+  for (const [id, balance, amount] of [[trainer('easy'),0,0], [trainer('normal'),9,0], [trainer('hard'),101,10],
+    [trainer('easy'),10_000,30], [gymIds[7],10_000,110], [leagueRunIds[0],10_000,140], [leagueRunIds[4],10_000,200]]) {
+    const game = player(70)
+    game.league = {badges:8,eliteWins:id === leagueRunIds[4] ? 4 : 0,clears:0}
+    game.wallet = {date:day,balance,purchaseSeq:0,dayTokens:0}
+    const started = beginChallenge(game,id,dex,at,42)
+    const {state,reward,events} = lastTurn(started,false)
+    assert.deepEqual([reward.coins,reward.coinsLost,state.wallet.balance], [0,amount,balance - amount])
+    assert.equal(events.filter(e => e.kind === 'coinsLost').length,Number(amount > 0))
+    assert.strictEqual(act(state,{type:'auto'}).state,state)
+    assert.equal(game.wallet.balance,balance)
+  }
+  const first = finish(player(75),gymIds[0],true)
+  assert.equal(first.battle.reward.coins,40)
+  assert.equal(finish(first,gymIds[0],true).wallet.balance,40)
+})
+
+test('previous signed battle shapes stay valid and new guard, payout and training fields are bounded', () => {
+  const g = beginChallenge(player(),trainer('easy'),dex,at,42)
+  delete g.battle.ally.guardsLeft
+  delete g.battle.foe.guardsLeft
+  assert.ok(validateGame(g))
+  assert.equal(act(g,{type:'guard'}).state.battle.ally.guardsLeft,1)
+  const end = lastTurn(g,true).state
+  const legacy = structuredClone(end)
+  legacy.battle.reward = {coins:30,expPerMember:64,friendshipPerMember:2}
+  for (const p of legacy.battle.ally.members) { delete p.earnedExp; delete p.levelsGained }
+  delete legacy.trainerDay.kos
+  assert.ok(validateGame(legacy))
+  for (const mutate of [
+    x => x.battle.ally.guardsLeft = -1, x => x.battle.foe.guardsLeft = 3, x => x.trainerDay.kos = 10,
+    x => x.battle.reward.totalExp++, x => x.battle.reward.levelsGained++, x => x.battle.reward.coins = 31,
+    x => x.battle.reward.coinsLost = 1, x => x.battle.ally.members[0].earnedExp = 999999,
+  ]) {
+    const invalid = structuredClone(end)
+    mutate(invalid)
+    assert.equal(validateGame(invalid),false)
+  }
+})
+
 test('daily work cap, overflow, cross-midnight token fractions and clock rollback', () => {
   let g = player()
   g = creditBattleGauge(g, { type: 'tokens', amount: 9999 }, at)
@@ -150,7 +267,8 @@ test('three daily invitations, one rematch per loss, independent wallet and part
   assert.equal(beginChallenge(started, normal, dex, at, 2), started)
   const lost = lastTurn(started, false)
   assert.deepEqual(lost.state.items, g.items)
-  assert.deepEqual(lost.state.wallet, g.wallet)
+  assert.deepEqual(lost.state.wallet, {...g.wallet, balance:16})
+  assert.equal(lost.reward.coinsLost, 1)
   assert.equal(lost.reward.coins, 0)
   for (const uid of g.party.slice(0, 3)) {
     assert.equal(lost.state.box[uid].friendship, g.box[uid].friendship + 1)
@@ -158,11 +276,11 @@ test('three daily invitations, one rematch per loss, independent wallet and part
   }
   g = finish(lost.state, easy, true)
   assert.equal(g.trainerDay.results.easy, 'won')
-  assert.equal(g.wallet.balance, 47)
+  assert.equal(g.wallet.balance, 46)
   assert.equal(beginChallenge(g, easy, dex, at, 1), g)
   g = finish(g, normal, true)
   g = finish(g, hard, true)
-  assert.equal(g.wallet.balance, 207)
+  assert.equal(g.wallet.balance, 206)
   assert.equal(g.wallet.dayTokens, MAX_DAY_TOKENS)
   assert.deepEqual(g.box[g.party[3]], nonparticipant)
   assert.equal(listChallenges(g, dex, at).filter(o => o.mode === 'trainer' && o.available).length, 0)
