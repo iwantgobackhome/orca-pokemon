@@ -195,6 +195,13 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.box[state.buddy].friendship=186
     state.candies={1:3}
   }
+  if (scene==='box') {
+    for (const id of [4,35,54,58]) addPokemon(state,id,12,now)
+    for (let i=0;i<217;i++) {
+      const id=i%10===0 ? 25 : 1+(47*i)%1025
+      addPokemon(state,id,5+i%45,now-((73*i)%217+1)*1000,undefined,i%10===0,()=>(i%32)/32)
+    }
+  }
   if (scene==='stats') {
     Object.assign(state.box[state.buddy], { level:50, ivs:[31,24,18,30,29,26] })
     state.box[Object.keys(state.box).find(uid => state.box[uid].speciesId === 133)].ivs = [0,1,7,12,17,22]

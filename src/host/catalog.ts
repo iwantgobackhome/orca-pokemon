@@ -182,14 +182,20 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
+  const boxSpecies: Record<number, Pick<Species, 'name' | 'types' | 'generation'> & { baseTotal: number }> = {}
   const pokemon = Object.fromEntries(Object.values(box).map(p => {
     const ivs = p.ivs ?? legacyIvs(p)
+    const row = catalog[p.speciesId - 1]
+    if (!party.includes(p.uid) && !boxSpecies[row.id]) {
+      boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
+        baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
+    }
     return [p.uid, {
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
       friendshipTier: friendshipTier(p.friendship),
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
       caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
-      ivs, stats: statsFor(catalog[p.speciesId - 1], p.level, ivs), ivRating: ivRating(ivs),
+      ivs, stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
     }]
   }))
   const buddyView = buddy && buddySpecies ? {
@@ -259,6 +265,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),
+    boxSpecies,
     evolutionOptions: options,
     candyByMember,
     capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown, wild.level, reference)) : null,

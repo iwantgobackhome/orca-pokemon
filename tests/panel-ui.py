@@ -1853,6 +1853,134 @@ def check_wild_levels(page, base):
         screenshot(page, "wild-level-" + theme)
 
 
+def check_box(page, base):
+    page.set_viewport_size({"width":390, "height":850})
+    species_reads = []
+    def track_reads(req):
+        if req.method == "POST" and req.post_data_json["name"] == "dex.page":
+            species_reads.append(int(req.post_data_json["input"]["query"]))
+    page.on("request", track_reads)
+    page.goto(base+"?scene=box")
+    tab = page.get_by_role("navigation").get_by_role("button", name="파티")
+    tab.click()
+    snapshot = game_snapshot(page)
+    state = snapshot["state"]
+    boxed = [p for uid, p in state["box"].items() if uid not in state["party"]]
+    total = len(boxed)
+    catalog = json.loads((ROOT/"data/pokedex.json").read_text(encoding="utf-8"))
+    cards = page.locator(".box-grid .member")
+    ids = lambda: cards.evaluate_all("els => els.map(el=>el.dataset.uid)")
+    next_page = page.locator('[data-action="box-next"]')
+    form = page.locator("#box-tools")
+    sort = form.get_by_label("보관함 정렬")
+    search = form.get_by_label("포켓몬 이름 검색")
+    toggle = page.locator("#box-toggle")
+    reset = form.get_by_role("button", name="필터 초기화")
+    expect(page.locator("#box-count")).to_have_text(f"{total}마리")
+    expect(cards).to_have_count(18)
+    assert set(species_reads) <= {state["box"][uid]["speciesId"] for uid in ids()}
+    next_page.click()
+    next_page.click()
+    for width, columns in ((300,4), (360,5), (420,6), (600,4), (880,6), (390,6)):
+        anchor = ids()[0]
+        page.set_viewport_size({"width":width, "height":850})
+        expect(cards).to_have_count(3*columns)
+        rows = cards.evaluate_all("els => els.map(el=>el.offsetTop)")
+        assert len(set(rows)) == 3 and all(rows.count(top) == columns for top in set(rows))
+        party_rows = page.locator(".party-grid .member").evaluate_all("els => els.map(el=>el.offsetTop)")
+        assert len(set(party_rows)) in (2, 3) and len({party_rows.count(top) for top in party_rows}) == 1
+        assert anchor in ids(), (width, anchor, ids())
+        check_width(page)
+
+    # Compare against the captured members and the source dex, including equal-value recent-first ties.
+    newest = sorted(boxed, key=lambda p: -p["caughtAt"])
+    korean_names = page.evaluate("names=>names.sort(new Intl.Collator('ko').compare)",
+                                 [row["name"] for row in catalog])
+    name_rank = {name: i for i, name in enumerate(korean_names)}
+    sorts = {
+        "oldest":lambda p: p["caughtAt"],
+        "levelHigh":lambda p: -p["level"], "levelLow":lambda p: p["level"],
+        "dex":lambda p: p["speciesId"],
+        "name":lambda p: name_rank[catalog[p["speciesId"]-1]["name"]],
+        "iv":lambda p: (-p["ivRating"]["stars"], -p["ivRating"]["percent"]),
+        "base":lambda p: -sum(catalog[p["speciesId"]-1]["stats"]),
+        "recent":lambda p: -p["caughtAt"],
+    }
+    for key, order in sorts.items():
+        sort.select_option(key)
+        assert ids() == [p["uid"] for p in sorted(newest, key=order)[:18]], key
+    toggle.click()
+    expect(form.get_by_label("타입").locator("option")).to_have_count(19)
+    expect(form.get_by_label("세대").locator("option")).to_have_count(10)
+    for theme in ("light", "dark"):
+        if theme == "dark":
+            form.get_by_label("최소 개체치 별").select_option("2")
+            sort.select_option("base")
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        check_width(page)
+        screenshot(page, "box-"+theme, full_page=True)
+    reset.click()
+    sort.select_option("recent")
+
+    def matches(expected):
+        expect(page.locator("#box-count")).to_have_text(f"{len(expected)} / {total}마리")
+        assert ids() == [p["uid"] for p in expected[:18]]
+
+    form.get_by_label("타입").select_option("flying")
+    matches([p for p in newest if "flying" in catalog[p["speciesId"]-1]["types"]])
+    reset.click()
+    form.get_by_label("세대").select_option("9")
+    matches([p for p in newest if catalog[p["speciesId"]-1]["generation"] == 9])
+    reset.click()
+    form.get_by_label("이로치만").check()
+    matches([p for p in newest if p["shiny"]])
+    reset.click()
+    search.fill("피카")
+    pikachu = [p for p in newest if p["speciesId"] == 25]
+    matches(pikachu)
+    next_page.click()
+    assert ids() == [p["uid"] for p in pikachu[18:]]
+    expect(next_page).to_be_disabled()
+    form.get_by_label("타입").select_option("electric")
+    form.get_by_label("세대").select_option("1")
+    form.get_by_label("이로치만").check()
+    for stars in (1, 2, 3):
+        form.get_by_label("최소 개체치 별").select_option(str(stars))
+        filtered = [p for p in pikachu if p["shiny"] and p["ivRating"]["stars"] >= stars]
+        matches(filtered)
+    sort.select_option("oldest")
+    toggle.click()
+    page.reload()
+    tab.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    matches(sorted(filtered, key=lambda p: p["caughtAt"]))
+    expect(sort).to_have_value("oldest")
+    toggle.click()
+    search.fill("없는포켓몬")
+    matches([])
+    expect(page.get_by_text("조건에 맞는 포켓몬이 없어요.")).to_be_visible()
+    expect(search).to_be_focused()
+    reset.click()
+    expect(search).to_have_value("")
+    expect(page.locator("#box-count")).to_have_text(f"{total}마리")
+    expect(sort).to_have_value("oldest")
+
+    page.add_init_script("""Object.defineProperty(window,'localStorage',{
+      get() { throw new DOMException('Storage blocked','SecurityError'); }
+    })""")
+    page.reload()
+    tab.click()
+    expect(sort).to_have_value("recent")
+    toggle.click()
+    search.fill("피카")
+    matches(pikachu)
+    sort.select_option("oldest")
+    matches(sorted(pikachu, key=lambda p: p["caughtAt"]))
+    reset.click()
+    expect(page.locator("#box-count")).to_have_text(f"{total}마리")
+    print("PASS: Responsive box paging, all filters and sort orders, preferences and blocked storage.")
+
+
 def check_weather_and_research(page, base):
     scenes = (
         ("field-clear-day", "clear", "day", "맑음"),
@@ -2454,6 +2582,10 @@ if __name__ == "__main__":
                 check_weather_and_research(field, url)
                 check_friendship_and_report(field, url)
                 field.close()
+                box = browser.new_page(locale="ko-KR")
+                box.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_box(box, url)
+                box.close()
                 capture = browser.new_page(locale="ko-KR", viewport={"width":320, "height":760})
                 capture.on("pageerror", lambda exc: errors.append(str(exc)))
                 capture.clock.install()
