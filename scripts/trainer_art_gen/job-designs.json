@@ -1,0 +1,453 @@
+[
+  {
+    "id": "frontend",
+    "job": "Frontend developer",
+    "design": "An open clamshell laptop with giant colored UI tiles, arrow cursor sleeve patch. Cropped coral tech jacket, plum culottes or trousers and bright chunky sneakers.",
+    "variants": [
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes",
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile",
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw"
+    ],
+    "concept": "산호색 재킷과 커서 핀, 한 손에 펼친 타일 화면 노트북"
+  },
+  {
+    "id": "ios",
+    "job": "iOS developer",
+    "design": "Fan of three unbranded rounded prototype phones held like playing cards, white mock neck under berry suspenders; icy lavender, raspberry and cream.",
+    "variants": [
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes",
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines",
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette"
+    ],
+    "concept": "흰 터틀넥 위에 자주색 멜빵, 손바닥만 한 둥근 모서리 폰을 부채처럼 펼친다."
+  },
+  {
+    "id": "android",
+    "job": "Android developer",
+    "design": "Two-piece folding test phone in a bold zigzag with teal panels; olive modular vest with mismatched device pouches, charcoal pants. No brand marks or robots.",
+    "variants": [
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face",
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile",
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes"
+    ],
+    "concept": "이끼색 조끼 양쪽에 서로 다른 크기의 접이식 테스트폰"
+  },
+  {
+    "id": "game-client",
+    "job": "Game client developer",
+    "design": "A broad crescent-shaped game controller with chunky thumbsticks suspended in a sling; purple hoodie, cobalt shorts or trousers and laceless high-top boots.",
+    "variants": [
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes",
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses",
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows"
+    ],
+    "concept": "소매를 접은 보라색 후디, 양손 사이에 초승달 모양 게임패드",
+    "previousNames": [
+      "게임 기획자"
+    ]
+  },
+  {
+    "id": "firmware",
+    "job": "Embedded firmware developer",
+    "design": "Large exposed amber printed circuit board on chest harness and two large clip probes at the hip; graphite overalls and tangerine pocket flaps.",
+    "variants": [
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes",
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows",
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes"
+    ],
+    "concept": "잿빛 작업복 가슴에 커다란 기판, 주머니 밖으로 집게 프로브 두 개",
+    "previousNames": [
+      "로봇 정비사",
+      "열관리 엔지니어"
+    ]
+  },
+  {
+    "id": "accessibility",
+    "job": "Accessibility engineer",
+    "design": "Wide portable refreshable Braille terminal with raised pin clusters at one hand and a broad haptic wristband. Slate shawl, cream collar and turquoise lining.",
+    "variants": [
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes",
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes",
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock"
+    ],
+    "concept": "남색 숄과 큼직한 점자 단말, 손등으로 박자를 느끼는 진동 밴드",
+    "previousNames": [
+      "접근성 연구원"
+    ]
+  },
+  {
+    "id": "audio",
+    "job": "Game audio programmer",
+    "design": "Miniature shoulder-slung piano keyboard and oversized headphones with one ear uncovered; deep blue jacket with cream piano-key cuffs and turquoise flats.",
+    "variants": [
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes",
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock",
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes"
+    ],
+    "concept": "헤드폰 한쪽을 젖히고 작은 건반을 어깨끈에 멘다.",
+    "previousNames": [
+      "음향 프로그래머"
+    ]
+  },
+  {
+    "id": "keyboard",
+    "job": "Keyboard builder",
+    "design": "A split mechanical keyboard, two thick angled key clusters visibly carried in separate hands at idle, broad rust apron with keycap pouch, teal and golden keycaps.",
+    "variants": [
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile",
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw",
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes"
+    ],
+    "concept": "키캡 주머니가 볼록한 앞치마, 양쪽으로 갈라지는 미니 키보드"
+  },
+  {
+    "id": "backend",
+    "job": "Backend developer",
+    "design": "Brick-red rolled-sleeve shirt, cream thermos, tall mail-slot backpack with three visible server request trays; work boots.",
+    "variants": [
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines",
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette",
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face"
+    ],
+    "concept": "벽돌색 셔츠와 커피 보온병, 등 뒤에 세 칸짜리 요청함",
+    "previousNames": [
+      "야근하는 백엔드 개발자"
+    ]
+  },
+  {
+    "id": "fullstack",
+    "job": "Full stack developer",
+    "design": "Square convertible satchel with a window-panel front and connector jacks visible along its thick side; ochre overcoat and marine blue cargo pants.",
+    "variants": [
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile",
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes",
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes"
+    ],
+    "concept": "앞면은 창 모양, 뒷면은 단자판인 뒤집개 가방을 둘러멘다."
+  },
+  {
+    "id": "compiler",
+    "job": "Compiler developer",
+    "design": "Hold up a folded paper parse-tree mobile with three visible branching paper tags. Sharply cut navy jacket, mint facing, a gold binder clip, angular shoes.",
+    "variants": [
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses",
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows",
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes"
+    ],
+    "concept": "각진 남색 재킷, 접으면 한 줄이 되는 구문 트리 종이 모형"
+  },
+  {
+    "id": "kernel",
+    "job": "Kernel hacker",
+    "design": "A chunky dark serial console with a single amber display hanging at the waist, ring of huge brass keys; worn russet vest with contrast elbow patches.",
+    "variants": [
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows",
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes",
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes"
+    ],
+    "concept": "손때 묻은 조끼와 황동 열쇠 꾸러미, 허리에 작은 직렬 콘솔"
+  },
+  {
+    "id": "database",
+    "job": "Database administrator",
+    "design": "Tall satchel shaped like three index drawers with cream pulls clearly visible. Broad-striped shirt, cinnamon trousers and a low tilt of the brows.",
+    "variants": [
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes",
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes",
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes"
+    ],
+    "concept": "줄무늬 셔츠에 층층이 쌓인 색인 서랍 가방",
+    "previousNames": [
+      "백업 관리자"
+    ]
+  },
+  {
+    "id": "sre",
+    "job": "On-call reliability engineer",
+    "design": "Navy coveralls, mustard shoulder panels, amber boom-mic headset, one practical three-drive portable server-rack backpack. Ivory neck towel, thick boots.",
+    "variants": [
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock",
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes",
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile"
+    ],
+    "concept": "남색 작업복에 호박색 헤드셋, 드라이브 세 칸이 보이는 서버랙 배낭",
+    "previousNames": [
+      "로그 수집가"
+    ]
+  },
+  {
+    "id": "devops",
+    "job": "DevOps engineer",
+    "design": "Folding teal deployment platform tucked under the arm, yellow hinge, work gloves with opposing arrow embroidery; long tool belt and petrol coverall.",
+    "variants": [
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw",
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes",
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines"
+    ],
+    "concept": "긴 공구 벨트에 접이식 발판, 양방향 화살표 자수가 박힌 장갑"
+  },
+  {
+    "id": "cloud",
+    "job": "Cloud architect",
+    "design": "Hold an extended articulated carpenter's ruler in an angular network shape; puffy cloud-like cream sleeves, teal split vest and blue-grey boots.",
+    "variants": [
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette",
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face",
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile"
+    ],
+    "concept": "구름처럼 부푼 소매, 접이식 자로 공중에 연결도를 그린다.",
+    "previousNames": [
+      "클라우드 설계자"
+    ]
+  },
+  {
+    "id": "network",
+    "job": "Network engineer",
+    "design": "Wear a large round spool of cyan network cable like a small shield, bulky amber crimping tool on the belt; brick utility jacket and navy trousers.",
+    "variants": [
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes",
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes",
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses"
+    ],
+    "concept": "둥근 케이블 릴을 방패처럼 들고 단자 펜치를 찬다.",
+    "previousNames": [
+      "패킷 배달원"
+    ]
+  },
+  {
+    "id": "data-engineer",
+    "job": "Data engineer",
+    "design": "Waterproof jade utility vest; transparent bent pipeline backpack containing three amber marbles in sequence, big brass valve wheel on the side.",
+    "variants": [
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows",
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes",
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows"
+    ],
+    "concept": "방수 조끼, 유리관 안에서 구슬이 차례로 흐르는 배낭",
+    "previousNames": [
+      "데이터 분석가"
+    ]
+  },
+  {
+    "id": "ml",
+    "job": "Machine learning engineer",
+    "design": "Deep purple coat with hanging sample cards and a small luminous amber constellation grid board slung from the shoulder. Distinct square chart tile in hand.",
+    "variants": [
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes",
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows",
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes"
+    ],
+    "concept": "표본 카드가 꽂힌 긴 코트, 점이 움직이는 작은 발광 보드"
+  },
+  {
+    "id": "security",
+    "job": "Security researcher",
+    "design": "A broad double-latched hard case and a chunky padlock badge. Sea-green protective gloves, dark aubergine high collar and practical boots.",
+    "variants": [
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes",
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes",
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock"
+    ],
+    "concept": "이중 잠금 서류 가방과 청록 장갑, 큼직한 자물쇠 배지",
+    "previousNames": [
+      "보안 담당자"
+    ]
+  },
+  {
+    "id": "bug-hunter",
+    "job": "Bug hunter",
+    "design": "A wide glass magnifier, translucent rosy specimen jar at the waist, short moss sash, plum field shorts. Keep the large circular magnifier readable in silhouette.",
+    "variants": [
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes",
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile",
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw"
+    ],
+    "concept": "반투명 표본통을 옆구리에 끼고 커다란 돋보기를 든다.",
+    "previousNames": [
+      "버그 추적자"
+    ]
+  },
+  {
+    "id": "qa",
+    "job": "QA engineer",
+    "design": "One bright yellow rubber duck on the shoulder, clipboard with three oversize check boxes, thick stamp on a short cord. Buttercream and cool teal workwear.",
+    "variants": [
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes",
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines",
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette"
+    ],
+    "concept": "체크 도장이 달린 클립보드, 어깨에 노란 고무오리",
+    "previousNames": [
+      "테스트 장인"
+    ]
+  },
+  {
+    "id": "maintainer",
+    "job": "Open-source maintainer",
+    "design": "A patched indigo denim jacket and battered round sewing tin with bright spool and needle; burgundy trousers and one large contrasting cloth patch.",
+    "variants": [
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face",
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile",
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes"
+    ],
+    "concept": "패치가 빼곡한 데님 재킷, 여러 손을 거친 낡은 재봉 상자",
+    "previousNames": [
+      "오픈소스 정원사"
+    ]
+  },
+  {
+    "id": "reviewer",
+    "job": "Code reviewer",
+    "design": "Crisp light jacket, colorful pencils in a sleeve loop, large speech-bubble-shaped writing pad filled with abstract lines; dusty rose, ink and mustard.",
+    "variants": [
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes",
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses",
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows"
+    ],
+    "concept": "소매에 색연필을 꽂고 커다란 말풍선 모양 메모장을 펼친다."
+  },
+  {
+    "id": "tech-lead",
+    "job": "Technical lead",
+    "design": "Small half-cape over a travel jacket, open foldout map with three branching routes, collapsible baton; warm moss, sun gold and navy.",
+    "variants": [
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses",
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows",
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes"
+    ],
+    "concept": "짧은 망토에 세 갈래 길을 그린 지도, 접이식 지시봉"
+  },
+  {
+    "id": "cto",
+    "job": "Chief technology officer",
+    "design": "Dapper tailored suit under a sienna field vest, large brass compass in hand and battered architecture notebook at hip; cream shoes.",
+    "variants": [
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows",
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes",
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes"
+    ],
+    "concept": "정장 위에 현장 조끼, 큰 나침반과 낙서투성이 설계 수첩"
+  },
+  {
+    "id": "founder",
+    "job": "Startup founder",
+    "design": "Patch-kneed trousers, heather tee and a well-loved palm-size corrugated cardboard prototype with visible folded tabs, large tape roll braced at the hip.",
+    "variants": [
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes",
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock",
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes"
+    ],
+    "concept": "한쪽 무릎을 기운 바지, 골판지로 만든 첫 시제품을 소중히 안는다."
+  },
+  {
+    "id": "legacy",
+    "job": "Legacy maintainer",
+    "design": "Elbow-patched blue cardigan, large faded cream operations manual with prominent violet ribbon bookmarks; well-worn russet boots.",
+    "variants": [
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile",
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw",
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes"
+    ],
+    "concept": "팔꿈치 덧댄 가디건, 색이 바랜 운영 매뉴얼과 보라색 책갈피",
+    "previousNames": [
+      "레거시 유지보수자"
+    ]
+  },
+  {
+    "id": "refactor",
+    "job": "Refactoring craftsperson",
+    "design": "A stout ivory shirt, oversized cable shears with rounded tips closed and clipped to a tool belt, and three neatly separated short cords; charcoal apron with turquoise hem.",
+    "variants": [
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines",
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette",
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face"
+    ],
+    "concept": "흰 셔츠에 가지치기 가위 모양 케이블 정리 도구, 짧은 선타래"
+  },
+  {
+    "id": "intern",
+    "job": "Developer intern",
+    "design": "Oversized mint hoodie, giant flipped blank ID badge, small open pocket notebook held carefully, short neat trousers and cream sneakers.",
+    "variants": [
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile",
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes",
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes"
+    ],
+    "concept": "새 사원증이 뒤집힌 커다란 후디, 양손에 꼭 쥔 작은 수첩",
+    "previousNames": [
+      "새내기 인턴"
+    ]
+  },
+  {
+    "id": "bootcamp",
+    "job": "Bootcamp student",
+    "design": "Large russet laptop backpack and big reusable water bottle covered with simple round attendance stickers, short saffron raincoat and plum laces.",
+    "variants": [
+      "androgynous adult, golden tan skin, smooth cyan-black chin-length hair with blunt bangs and bright almond eyes",
+      "short adult woman, copper skin, navy twin rope twists and wide cheerful eyes",
+      "adult man, cool light skin, short auburn hair parted on one side, soft moustache and rounded glasses"
+    ],
+    "concept": "출석 스티커가 빼곡한 물병과 등까지 덮는 노트북 백팩"
+  },
+  {
+    "id": "contest",
+    "job": "Competitive programmer",
+    "design": "Sky-blue track jacket, chunky hourglass timer and folded graph paper. Cream running shoes, bold diagonal belt and alert expression.",
+    "variants": [
+      "androgynous young adult, warm brown skin, shoulder-length ink braids in a side knot, long angular eyebrows",
+      "older woman, mahogany skin, cream-grey sculpted bob, strong eyebrows and knowing amber eyes",
+      "lean middle-aged man, light olive skin, salt-and-pepper swept undercut, long nose, arched brows"
+    ],
+    "concept": "선명한 하늘색 트랙 재킷, 모래시계 타이머와 접은 격자 종이"
+  },
+  {
+    "id": "hackathon",
+    "job": "Hackathon participant",
+    "design": "Raspberry fabric wristband and open amber toolbox with a bold loop of spare cable and a large roll of tape, sea-blue utility shorts.",
+    "variants": [
+      "quiet androgynous adult, honey skin, a short lilac undercut, long soft fringe, deep-set eyes",
+      "adult woman, honey-brown skin, billowing copper curls piled high, strong dark lashes",
+      "slim young man, warm peach skin, curly chestnut mop, dark freckles, rounded amber eyes"
+    ],
+    "concept": "손목에 천 입장띠, 여분 케이블과 테이프가 삐져나온 공구 상자"
+  },
+  {
+    "id": "blogger",
+    "job": "Technical blogger",
+    "design": "Folded miniature tripod and a compact microphone pen in the sleeve, ink-blue shoulder bag, cognac jacket with a wide cream lapel.",
+    "variants": [
+      "compact nonbinary adult, light freckled skin, russet low ponytail and a pale single forelock",
+      "young adult woman, warm umber skin, sweeping plum bob, round cheeks and wide hazel eyes",
+      "stocky adult man, dark umber skin, close black curls, a neatly trimmed beard and broad smile"
+    ],
+    "concept": "접이식 촬영대와 잉크빛 숄더백, 소매에 꽂은 녹음 펜",
+    "previousNames": [
+      "문서 작가"
+    ]
+  },
+  {
+    "id": "designer",
+    "job": "Interface designer",
+    "design": "A large fan of color-swatch cards with clearly different colored ends and a cream cutting-line embroidered apron; plum jacket and coral footwear.",
+    "variants": [
+      "tall androgynous adult, beige olive skin, dark brown shag with a copper streak and a square jaw",
+      "sturdy older woman, deep brown skin, short silver twists, broad cheekbones and expressive dark eyes",
+      "slender older man, tawny skin, thick silver hair swept back, small round spectacles and laugh lines"
+    ],
+    "concept": "색 견본을 부채처럼 펼치고 재단선 자수가 놓인 앞치마를 두른다.",
+    "previousNames": [
+      "픽셀 디자이너"
+    ]
+  },
+  {
+    "id": "pm",
+    "job": "Product manager",
+    "design": "Vermilion vest with a portable charcoal magnet board and three prominent triangular priority magnets; cream puff shoulders and navy boots.",
+    "variants": [
+      "androgynous adult, rich brown skin, tight black coils in a high puff and a small ivory barrette",
+      "tall adult woman, pale olive skin, wine-red asymmetrical cropped curls, dimpled angular face",
+      "young adult man, light brown skin, wavy blue-black hair gathered into a short half bun, gentle smile"
+    ],
+    "concept": "주홍 조끼에 자석 메모판, 우선순위를 옮겨 붙이는 세모 자석"
+  }
+]

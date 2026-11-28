@@ -1,0 +1,31 @@
+{
+  "style": "An original character sprite for a cozy coding-themed RPG. Full-body polished cute anime ink-and-cel illustration, approximately 4 heads tall, large expressive eyes with one highlight, simple nose, strongly shaped hands and chunky shoes. Compact readable contours and negative space at elbows and knees. Confident tapered dark aubergine outer ink, interior strokes half its width. Two flat shadow values per material, one small crisp highlight; upper-left light. Restrict clothing to a deep ink neutral, cream, two signature hues, and a warm metal accent. Eye-level front three-quarter view, face and torso turned a little toward screen left, perspective mild. Portrait image, show head, feet and all props with margin, character centered. A single grounded human figure. Uniform perfectly flat saturated chroma green (#00FF00) backdrop including all gaps. Keep neon green out of character and props. No cast shadows, ground, backdrop decorations, scenery, motion FX, written text, logos, watermarks or panel frames. Design a wholly original identity.",
+  "capsule": "One small original data capsule: a thumb-sized elongated rounded dark petrol hexagonal cartridge, a butter-yellow end cap and one short vertical ivory status slit. No sphere or circular button.",
+  "poses": {
+    "idle": "Idle encounter pose, warm eye contact; a distinct relaxed asymmetric weight shift, a strong silhouette and clearly shown signature prop.",
+    "throw": "Use the input idle drawing as the character identity and costume reference. Draw a fresh throwing keyframe. Keep identical facial features, age, proportions, hair, skin tone, clothing, accessories, props and ink treatment. Shoulder wound up, one hand raised holding the small data capsule immediately before release toward screen left, one foot steps forward, torso twisted; express this character's personality. Keep the throwing hand and cartridge clear of the face. No duplicate character or extra hands.",
+    "lose": "Use the input idle drawing as the character identity and costume reference. Draw a new, friendly defeat keyframe in the same costume; keep the same face, proportions, skin, hair, colors, boots and signature prop. Keep both feet grounded. Convey defeat through head, shoulders and eyes, without speech or symbols."
+  },
+  "directions": {
+    "frontend": {
+      "throw": "Close the same laptop and tuck it securely under the other elbow. Staggered sneaker stance and a mischievous grin; keep both knees and shoes visible."
+    },
+    "sre": {
+      "throw": "Keep the three-bay server rucksack snug, one hand on its strap balancing the load, make the other arm ready to toss. Steady, deliberate weight shift. Keep both boots entirely visible."
+    },
+    "samju": {
+      "throw": "The gardener swings the loaded hand up in a jaunty sowing motion, the other hand carries the copper watering can down by the thigh. All of the can's spout must fit in frame.",
+      "lose": "Head bowed, an embarrassed crooked smile, stooped shoulders; hold the watering can low with the spout turned down. Keep the sprout kerchief, pockets and grounded clogs."
+    },
+    "byeolmoa": {
+      "throw": "Poised conductor's wind-up, capsule in raised free hand, star candy baton in the other hand angled beside the leg to keep all props inside the portrait. Coat tails flare softly. Every point of the star, tails and boots fully visible.",
+      "lose": "A graceful disappointed curtain bow, eyes closed and brows knit. One hand to the chest, baton lowered beside the thigh, star candy clearly visible, retain twin coat tails. Both boots still planted."
+    }
+  },
+  "characters": {
+    "frontend": "Frontend developer. Bright quick-witted young adult with warm umber skin, dark plum chin-length wedge bob and a single pale yellow arrow-shaped hair barrette. Oversized apricot-coral cropped work jacket, ink culotte shorts, cream socks and chunky plum sneakers. Carry a large open clamshell laptop, petrol casing, cream keyboard, simple chunky tile blocks on the screen, readably open in side silhouette. A big ivory cursor patch on sleeve. Expression playful and self-assured.",
+    "sre": "On-call reliability engineer. Stocky adult man with cinnamon skin, heavy eyebrows, sleepy-kind amber eyes, dark navy soft curls, a short neat goatee. Navy work coverall with big rolled cuffs, mustard shoulder panels and an ivory neck towel; amber ear protection headset with a short boom microphone. Signature prop is a chunky strapped portable server-rack backpack sticking out to the side with three cream drive trays and amber status lights. Broad practical boots. Relaxed dependable night-shift presence.",
+    "samju": "Samju, gentle grass-themed coding gardener and first gym leader, round freckled face, short wavy chestnut hair, cream kerchief tied into two sprout-shaped ends, mischievous soft smile. Moss-teal and sage carpenter overalls over a buttercream puff sleeve shirt, rust-colored gardening clogs. A visible oversize warm copper watering can with a long spout in one hand; two terminal-bracket shapes stamped onto its flank, a single sprig in their bib pocket. Garden palette is muted sage/teal, never bright key green.",
+    "byeolmoa": "Byeolmoa, fairy-themed champion release engineer and star candy maker. Regal adult woman with deep brown skin, pearl-lilac asymmetric cloud curls gathered into a sculpted high puff, keen violet eyes. Majestic fitted midnight-plum tailcoat opening into two sweeping folded wrapper-shaped tails, broad cream collar, pale mauve lining, gilded four-point candy stars as closures. A small faceted golden star hair comb; large signature five-point candy in a twisted translucent wrapper mounted on a gold baton carried like a conductor. Ivory tall boots with square heels. Elegant, striking and warm, a celebratory silhouette more ornate than the other characters."
+  }
+}
