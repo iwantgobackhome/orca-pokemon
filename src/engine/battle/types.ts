@@ -1,3 +1,5 @@
+import type { StatSpread } from '../types.ts'
+
 export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
@@ -6,7 +8,7 @@ export type BattleReward = { coins: number; expPerMember: number; friendshipPerM
   coinsLost?: number; totalExp?: number; levelsGained?: number }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Dialogue = { greeting: string; victory: string; defeat: string }
-export type TeamMember = { speciesId: number; level: number; uid?: string; friendship?: number; shiny?: boolean }
+export type TeamMember = { speciesId: number; level: number; uid?: string; caughtAt?: number; friendship?: number; shiny?: boolean; ivs?: StatSpread }
 export type Opponent = {
   id: string
   mode: BattleMode
@@ -28,7 +30,8 @@ export type BattleView = {
   ally: Fighter; foe: Fighter; allyRemaining: number; foeRemaining: number; gauge: number
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
 }
-export type Battler = Fighter & { uid?: string; friendship: number; multiplier: number; earnedExp?: number; levelsGained?: number }
+export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
+  multiplier?: number; legacyHpLevel?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number }
 export type BattleState = {

@@ -1,9 +1,11 @@
 import { speciesIndex } from '../evolution.ts'
 import { typeWeights } from '../odds.ts'
-import type { Species } from '../types.ts'
+import type { GameState, Species, StatSpread } from '../types.ts'
+import { attackCategory, statsFor, validIvs } from '../stats.ts'
+import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { randomStream } from './random.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
-import { criticalChance, damageFor, endureChance, firstMoveChance, maxHp, stageMult, typeEffectiveness } from './rules.ts'
+import { criticalChance, damageFor, endureChance, typeEffectiveness } from './rules.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: string[]): string | null {
@@ -17,14 +19,17 @@ export function dominantToolType(recentTools: string[]): string | null {
   return best
 }
 
-function makeTeam(party: TeamMember[], catalog: Species[], gauge: number): Team {
+function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, defaultIvs: (slot: number) => StatSpread): Team {
   if (party.length < 1 || party.length > 3) throw new RangeError('배틀 팀은 1~3마리로 구성해 주세요.')
-  const members = party.map(({ speciesId, level, friendship = 0, shiny, uid }) => {
+  const members = party.map(({ speciesId, level, friendship = 0, shiny, uid, ivs }, slot) => {
     const species = speciesIndex(catalog).byId.get(speciesId)
     if (!species || !Number.isInteger(level) || level < 1 || level > 100 ||
-        !Number.isInteger(friendship) || friendship < 0 || friendship > 255) throw new RangeError('배틀 팀 정보를 확인해 주세요.')
-    const multiplier = stageMult(species), hp = maxHp(level, multiplier)
-    return { speciesId, level, friendship, name: species.name, types: [...species.types], multiplier, hp, maxHp: hp,
+        !Number.isInteger(friendship) || friendship < 0 || friendship > 255 ||
+        (ivs !== undefined && !validIvs(ivs))) throw new RangeError('배틀 팀 정보를 확인해 주세요.')
+    const spread = ivs ? [...ivs] as StatSpread : defaultIvs(slot)
+    const stats = statsFor(species, level, spread)
+    return { speciesId, level, friendship, name: species.name, types: [...species.types], ivs: spread,
+      stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
   })
   return { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE }
@@ -36,8 +41,8 @@ export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState
   const { party, ...opponent } = setup.opponent
   const gauge = setup.gauge ?? 0
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
-  return { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge),
-    foe: makeTeam(party, catalog, 0), toolType: dominantToolType(setup.recentTools ?? []),
+  return { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, slot => allyIvs(setup.ally[slot])),
+    foe: makeTeam(party, catalog, 0, slot => opponentIvs(opponent, slot)), toolType: dominantToolType(setup.recentTools ?? []),
     rng: setup.seed >>> 0, seq: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
 }
 
@@ -111,7 +116,9 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   if (ultimate) team.gauge = 0
   const effectiveness = typeEffectiveness(moveType, target.types)
   const critical = roll() < criticalChance(actor.friendship)
-  const damage = damageFor(actor.level, actor.multiplier, target.level, effectiveness, 0.6 + roll() * 0.8, critical, guarded, ultimate)
+  const physical = actor.category === 'physical'
+  const attack = actor.stats![physical ? 1 : 3], defense = target.stats![physical ? 2 : 4]
+  const damage = damageFor(actor.level, attack, defense, effectiveness, (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate)
   const endure = damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
@@ -125,17 +132,23 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   if (!hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
 }
 
-export function applyAction(previous: BattleState, action: BattleAction): { state: BattleState; events: BattleEvent[] } {
+export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box']): { state: BattleState; events: BattleEvent[] } {
   const events: BattleEvent[] = []
   if (previous.phase === 'won' || previous.phase === 'lost' || !allowed(previous.ally, action)) return { state: previous, events }
   if (action.type === 'setAuto') return { state: previous.auto === action.enabled ? previous :
     { ...previous, auto: action.enabled, seq: previous.seq + 1 }, events }
 
   const state = structuredClone(previous)
+  for (const side of ['ally','foe'] as const) {
+    for (const [slot, fighter] of state[side].members.entries()) {
+      if (!fighter.stats) resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!,
+        side === 'foe' ? opponentIvs(state.opponent, slot) : allyIvs(box?.[fighter.uid!]))
+    }
+  }
   const rng = randomStream(state.rng)
   const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next()) : action, foe: aiMove(state, 'foe', rng.next()) }
-  const allyFirst = firstMoveChance(current(state.ally).level, current(state.foe).level)
-  const first: Side = rng.next() < allyFirst ? 'ally' : 'foe'
+  const allySpeed = current(state.ally).stats![5], foeSpeed = current(state.foe).stats![5]
+  const first: Side = (allySpeed === foeSpeed ? rng.next() < 0.5 : allySpeed > foeSpeed) ? 'ally' : 'foe'
   const second = other(first)
   for (const side of ['ally', 'foe'] as const) {
     if (moves[side].type === 'guard') state[side].guardsLeft = (state[side].guardsLeft ?? GUARDS_PER_BATTLE) - 1

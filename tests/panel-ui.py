@@ -170,7 +170,7 @@ def check_battle_presentation(page, base):
     until('.battle-arena[data-intro="ally"]')
     expect_entrants("foe","ally")
     until('.battle-moves button:enabled')
-    expect(board.locator('.typed-move')).to_contain_text("효과 굉장")
+    expect(board.locator('.typed-move')).to_contain_text("효과 굉장 ×1.6")
     page.evaluate("""() => {
       window.playedLines=[];
       new MutationObserver(records=>{

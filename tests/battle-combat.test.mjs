@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
-import { aiMove, applyAction, criticalChance, damageFor, dominantToolType, endureChance, firstMoveChance, levelFactor,
-  maxHp, stageMult, startBattle, toBattleView, typeEffectiveness } from '../src/engine/battle/index.ts'
+import { randomStream } from '../src/engine/battle/random.ts'
+import { aiMove, applyAction, criticalChance, damageFor, dominantToolType, endureChance,
+  startBattle, toBattleView, typeEffectiveness } from '../src/engine/battle/index.ts'
 
-const mon = (speciesId, level = 30, friendship = 0) => ({ speciesId, level, friendship })
+const mon = (speciesId, level = 30, friendship = 0) => ({ speciesId, level, friendship, ivs: Array(6).fill(15) })
 function match(ally = [mon(52)], party = [mon(52)], options = {}) {
   const opponent = { id: 'test', mode: 'trainer', title: '연습 경기', name: '물오리', className: '인턴', theme: 'normal',
     lines: { greeting: '준비됐어요!', victory: '해냈어요!', defeat: '멋진 경기였어요!' }, party }
@@ -13,35 +14,25 @@ function match(ally = [mon(52)], party = [mon(52)], options = {}) {
 const attack = { type: 'attack', moveType: 'normal' }
 
 test('18 offensive rows, including double resistances and softened immunities', () => {
-  const sample = { normal: ['ghost', 0.5], fire: ['ice', 1.1], water: ['fire', 1.1], grass: ['ground', 1.1],
-    fighting: ['normal', 1.1], rock: ['flying', 1.1], psychic: ['dark', 0.5], ghost: ['psychic', 1.1],
-    dragon: ['fairy', 0.5], fairy: ['poison', 0.95], electric: ['ground', 0.5], ice: ['ice', 0.95],
-    poison: ['steel', 0.5], bug: ['dark', 1.1], ground: ['flying', 0.5], steel: ['ice', 1.1],
-    dark: ['steel', 1], flying: ['rock', 0.95] }
+  const sample = { normal: ['ghost', 0.390625], fire: ['ice', 1.6], water: ['fire', 1.6], grass: ['ground', 1.6],
+    fighting: ['normal', 1.6], rock: ['flying', 1.6], psychic: ['dark', 0.390625], ghost: ['psychic', 1.6],
+    dragon: ['fairy', 0.390625], fairy: ['poison', 0.625], electric: ['ground', 0.390625], ice: ['ice', 0.625],
+    poison: ['steel', 0.390625], bug: ['dark', 1.6], ground: ['flying', 0.390625], steel: ['ice', 1.6],
+    dark: ['steel', 1], flying: ['rock', 0.625] }
   assert.equal(Object.keys(sample).length, 18)
   for (const [type, [target, value]] of Object.entries(sample)) assert.equal(typeEffectiveness(type, [target]), value)
-  assert.equal(typeEffectiveness('fire', ['grass', 'steel']), 1.21)
-  assert.equal(typeEffectiveness('fire', ['fire', 'water']), 0.95 ** 2)
-  assert.equal(typeEffectiveness('electric', ['ground', 'flying']), 0.55)
+  assert.equal(typeEffectiveness('fire', ['grass','steel']), 2.56)
+  assert.equal(typeEffectiveness('fire', ['fire','water']), 0.390625)
+  assert.equal(typeEffectiveness('electric', ['ground','flying']), 0.625)
+  assert.equal(typeEffectiveness('poison', ['steel','ground']), 0.244140625)
+  assert.equal(typeEffectiveness('fire', ['grass','water']), 1)
 })
 
-test('growth, capped level factor, damage stacking and friendship endpoints', () => {
-  for (const [id, mult] of [[1, 1], [2, 1.1], [3, 1.2], [115, 1.2], [144, 1.25], [150, 1.3], [151, 1.3]]) {
-    assert.equal(stageMult(dex[id - 1]), mult)
-  }
-  assert.equal(maxHp(10, 1.1), 55)
-  assert.equal(levelFactor(100, 1), 1.6)
-  assert.equal(levelFactor(1, 100), 0.6)
-  assert.equal(levelFactor(20, 15), 1.05)
-  assert.equal(firstMoveChance(30, 30), 0.5)
-  assert.equal(firstMoveChance(35, 30), 0.55)
-  assert.equal(firstMoveChance(30, 35), 0.45)
-  assert.equal(firstMoveChance(100, 1), 0.9)
-  assert.equal(firstMoveChance(1, 100), 0.1)
-  const base = 0.3 * 60 * 1.1 * 1.1 * 1.05
-  assert.equal(damageFor(20, 1.1, 15, 1.1, 1), Math.floor(base))
-  assert.equal(damageFor(20, 1.1, 15, 1.1, 1.4, true, true, true), Math.floor(base * 1.4 * 1.5 * 0.5 * 1.7))
-  assert.equal(damageFor(1, 1, 1, 0.4, 0.6, false, true), 1)
+test('damage floors, STAB, variance, critical, guard, ultimate and friendship endpoints', () => {
+  // Lv. 32, A=67, D=81, Power=50: floor(14*50*67/81)=579, floor(579/50)+2=13.
+  assert.equal(damageFor(32, 67, 81, 1, 1), 19)
+  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 33)
+  assert.equal(damageFor(1, 1, 100, .244140625, .85, false, true), 1)
   assert.equal(criticalChance(0), 0.1)
   assert.equal(criticalChance(255), 0.2)
   assert.equal(endureChance(70), 0)
@@ -54,7 +45,7 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   const view = toBattleView(b, dex)
   assert.deepEqual(Object.keys(view).sort(), ['id','mode','title','opponentName','opponentClass','ally','foe','allyRemaining',
     'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq'].sort())
-  assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 90, maxHp: 90, types: ['normal'], shiny: true })
+  assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 68, maxHp: 68, types: ['normal'], shiny: true })
   assert.equal(view.allyRemaining, 2)
   assert.ok(!Object.hasOwn(view.foe, 'shiny'))
   view.ally.types.pop()
@@ -68,6 +59,31 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   for (const move of [{ type: 'switch', slot: 3 }, { type: 'switch', slot: 0 }, { type: 'attack', moveType: 'fire' }, { type: 'ultimate' }]) {
     assert.equal(applyAction(b, move).state, b)
   }
+})
+
+test('physical and special moves use their respective offensive and defensive stats', () => {
+  for (const [id, moveType, offense, defense] of [[68,'fighting',1,2], [65,'psychic',3,4]]) {
+    const b = match([mon(id,50)], [mon(113,50)], {seed:73})
+    const actor = b.ally.members[0], target = b.foe.members[0]
+    const rng = randomStream(73).next
+    rng() // Foe AI decision. The attacker is faster in both cases.
+    const critical = rng() < .1, variance = (85 + Math.floor(rng() * 16)) / 100
+    const hit = applyAction(b,{type:'attack',moveType}).events[0]
+    assert.equal(hit.side,'ally')
+    assert.equal(hit.critical,critical)
+    assert.equal(hit.damage,Math.min(target.hp,damageFor(50,actor.stats[offense],target.stats[defense],hit.effectiveness,variance,critical)))
+    assert.equal(hit.effectiveness,moveType === 'fighting' ? 1.6 : 1)
+  }
+})
+
+test('a lower-level fast species moves first on every seed and ties can go either way', () => {
+  const fast = match([mon(52,20)],[mon(79,35)]), tied = match()
+  const first = new Set()
+  for (let rng=0; rng<128; rng++) {
+    assert.equal(applyAction({...fast,rng},attack).events[0].side,'ally')
+    first.add(applyAction({...tied,rng},attack).events[0].side)
+  }
+  assert.deepEqual(first,new Set(['ally','foe']))
 })
 
 test('each side has two shared guards across switches, including legacy battles and AI choices', () => {
@@ -155,9 +171,12 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
   const scenarios = [
     { label: 'neutral 1v1', size: 1, ally: mon(52), foe: mon(52), min: 45, max: 55 },
     { label: 'neutral 3v3', ally: mon(52), foe: mon(52), min: 45, max: 55 },
-    { label: 'type advantage 3v3', ally: mon(7), foe: mon(4), min: 70, max: 85 },
-    { label: 'level +5 neutral 3v3', ally: mon(52, 35), foe: mon(52), min: 62, max: 78 },
-    { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 40, max: 60 },
+    // Three identical counters resist every reply, and higher-level clones
+    // win every speed check. Mixed-roster targets are tested separately.
+    { label: 'type advantage 3v3', ally: mon(7), foe: mon(4), min: 70, max: 100 },
+    { label: 'level +5 neutral 3v3', ally: mon(52, 35), foe: mon(52), min: 75, max: 100 },
+    { label: 'level +10 neutral 3v3', ally: mon(52, 40), foe: mon(52), min: 90, max: 100 },
+    { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 95, max: 100 },
     { label: 'level +20 neutral 3v3', ally: mon(52, 50), foe: mon(52), min: 95, max: 100 },
     { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 58, max: 70 },
   ]

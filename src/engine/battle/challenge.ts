@@ -1,4 +1,4 @@
-import { autoEvolve } from '../evolution.ts'
+import { autoEvolve, speciesIndex } from '../evolution.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
@@ -56,7 +56,7 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   }
   for (const participant of battle.ally.members) {
     const member = game.box[participant.uid!]
-    const gain = grantBattleExp(participant, member, reward.expPerMember)
+    const gain = grantBattleExp(participant, member, reward.expPerMember, speciesIndex(catalog).byId.get(participant.speciesId)!)
     if (gain) events.push(gain)
     reward.totalExp += participant.earnedExp ?? 0
     reward.levelsGained += participant.levelsGained ?? 0
@@ -71,7 +71,7 @@ export type GameBattleResult = { state: GameState; events: BattleEvent[]; reward
 export function playBattleAction(game: GameState, id: string, seq: number, action: BattleAction, catalog: Species[], now: number): GameBattleResult {
   const previous = game.battle
   if (!previous || previous.id !== id || previous.seq !== seq) return { state: game, events: [] }
-  const { state: battle, events } = applyAction(previous, action)
+  const { state: battle, events } = applyAction(previous, action, catalog, game.box)
   if (battle === previous) return { state: game, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
@@ -83,7 +83,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     const gains: BattleEvent[] = []
     for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead && member.hp > 0)]) {
       const member = state.box[fighter.uid!]
-      const gain = grantBattleExp(fighter, member, koExp(base, foeLevel, member.level, fighter === lead))
+      const gain = grantBattleExp(fighter, member, koExp(base, foeLevel, member.level, fighter === lead),
+        speciesIndex(catalog).byId.get(fighter.speciesId)!)
       if (gain) gains.push(gain)
     }
     events.splice(faint + 1, 0, ...gains)
