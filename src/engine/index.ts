@@ -10,6 +10,7 @@ import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 import { isoWeek, trackWeekly } from './weekly.ts'
 import { recordWork } from './work-activity.ts'
+import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
 import { rememberBuddyReaction } from './reactions.ts'
@@ -189,6 +190,11 @@ function setParty(state: GameState, uids: string[], now: number) {
 }
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
+  return transitionWithEvents(previous, event, catalog, now, rng).state
+}
+
+export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
+  let events: BattleEvent[] = []
   const today = localDay(now)
   const week = isoWeek(today)
   const newWeek = previous.weekly && previous.weekly.week < week
@@ -200,9 +206,9 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
   if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
-    if (event.type === 'tick') return previous
-    if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
-    if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
+    if (event.type === 'tick') return { state: previous, events }
+    if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return { state: previous, events }
+    if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return { state: previous, events }
     if (event.type === 'tokens' && event.sessions.every(row => {
       if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) return true
       const baseline = previous.tokenBaseline[row.id]
@@ -210,10 +216,10 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       return baseline === row.total && (!!previous.wallet || !previous.buddy)
     })) {
       const work = previous.workActivity
-      if (!work || now < work.lastAt || (work.notice?.kind !== 'thinking' && work.notice?.kind !== 'tokenMilestone')) return previous
+      if (!work || now < work.lastAt || (work.notice?.kind !== 'thinking' && work.notice?.kind !== 'tokenMilestone')) return { state: previous, events }
       const activity = { ...work }
       delete activity.notice
-      return { ...previous, workActivity: activity }
+      return { state: { ...previous, workActivity: activity }, events }
     }
   }
   let state = structuredClone(previous)
@@ -248,6 +254,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'battle.act': {
       const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now)
       state = result.state
+      events = result.events
       if (result.reward) {
         const { coins, expPerMember, friendshipPerMember } = result.reward
         state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 참가 포켓몬마다 경험치 +' + expPerMember +
@@ -332,5 +339,5 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   if (headline || newNotice) {
     rememberBuddyReaction(previous, state, catalog, now, { headline: !!headline, newNotice, evolved: !!evolution })
   }
-  return state
+  return { state, events }
 }

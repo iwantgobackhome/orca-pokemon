@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
-import { createGame } from '../src/engine/index.ts'
+import { createGame, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
+import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 
 // Orca refuses a worker reply that holds undefined-valued properties or non-finite numbers,
@@ -40,4 +41,21 @@ test('panel snapshots during a gym battle are strict JSON for Orca', () => {
   const started = beginChallenge(game, gym.id, dex, at, 7)
   assert.ok(started.battle)
   assert.deepEqual(strictJsonProblems(snapshot(started, dex, sync, 1, at)), [])
+})
+
+test('only the committed action reply carries ordered, JSON-safe presentation events', async () => {
+  const game = transition(createGame(at), { type:'starter', speciesId:4 }, dex, at, () => 0.1)
+  for (const speciesId of [25, 7]) addPokemon(game, speciesId, 15, at)
+  game.party = Object.keys(game.box)
+  const gym = listChallenges(game, dex, at).find(row => row.mode === 'gym' && row.available)
+  const started = beginChallenge(game, gym.id, dex, at, 7)
+  const session = gameSession({ load: async () => started, write: async () => {} }, dex, () => {}, () => at)
+  const action = { type: 'battle.act', id: started.battle.id, seq: 0, action: { type: 'switch', slot: 1 } }
+  const { state, events } = await session.battleTurn(action)
+  const view = snapshot(state, dex, sync, 1, at)
+  assert.deepEqual(strictJsonProblems({ ...view, battleEvents: events }), [])
+  assert.deepEqual(view.battle.log.slice(-events.length), events.map(e => e.line))
+  assert.equal(events.find(e => e.kind === 'switch').incoming.speciesId, view.battle.ally.speciesId)
+  assert.deepEqual((await session.battleTurn(action)).events, [])
+  assert.ok(!('battleEvents' in view))
 })

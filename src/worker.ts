@@ -228,6 +228,10 @@ export default async function activate(orca: OrcaWorkerApi) {
   async function gameAction(input: unknown, throwOnly = false) {
     const event = playerAction(input)
     if (throwOnly && event.type !== 'throw') invalidRequest()
+    if (event.type === 'battle.act') {
+      const { state, events } = await session.battleTurn(event)
+      return { ...snapshot(state, catalog, syncState), evolution: session.evolution, battleEvents: events }
+    }
     const state = await session.action(event)
     if (event.type === 'starter' && state.buddy) void pollHostUpdates()
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution }

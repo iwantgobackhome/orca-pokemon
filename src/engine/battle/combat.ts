@@ -86,12 +86,18 @@ function allowed(team: Team, move: BattleAction): boolean {
   }
 }
 
+function sendOut(team: Team, slot: number, side: Side, suffix: string): BattleEvent {
+  team.active = slot
+  const { speciesId, name, level, hp, maxHp, types, shiny } = current(team)
+  return { kind: 'switch', side, line: name + suffix,
+    incoming: { speciesId, name, level, hp, maxHp, types, ...(shiny !== undefined && { shiny }) } }
+}
+
 function performMove(battle: BattleState, side: Side, move: Move, guarded: boolean, roll: () => number, events: BattleEvent[]) {
   const team = battle[side], targetTeam = battle[other(side)]
   const actor = current(team), target = current(targetTeam)
   if (move.type === 'switch') {
-    team.active = move.slot
-    events.push({ kind: 'switch', side, line: current(team).name + ' 교대!' })
+    events.push(sendOut(team, move.slot, side, ' 교대!'))
     return
   }
   if (move.type === 'guard') {
@@ -139,8 +145,7 @@ export function applyAction(previous: BattleState, action: BattleAction): { stat
     if (current(team).hp > 0) continue
     const next = team.members.findIndex(member => member.hp > 0)
     if (next !== -1) {
-      team.active = next
-      events.push({ kind: 'switch', side, line: current(team).name + ', 출전!' })
+      events.push(sendOut(team, next, side, ', 출전!'))
     }
   }
   state.phase = !remaining(state.foe) ? 'won' : !remaining(state.ally) ? 'lost' : 'turn'

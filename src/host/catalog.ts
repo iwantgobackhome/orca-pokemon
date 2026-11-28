@@ -9,7 +9,7 @@ import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
-import { listChallenges, leagueProgress, toBattleView, TRAINER_PRIZE } from '../engine/battle/index.ts'
+import { listChallenges, leagueProgress, toBattleView, typeEffectiveness, TRAINER_PRIZE } from '../engine/battle/index.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -170,7 +170,7 @@ function jsonValue<T>(value: T): T {
 export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
-    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
+    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily, battle } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
   const buddySpecies = member(buddy)
   const active = activeEvent(now)
@@ -226,10 +226,12 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     },
     sync,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
-    battle: state.battle ? jsonValue({
-      ...toBattleView(state.battle, catalog), opponent: state.battle.opponent, active: state.battle.ally.active,
-      members: state.battle.ally.members.map(({ name, hp, speciesId, shiny }) => ({ name, hp, speciesId, shiny })),
-      log: state.battle.log ?? [state.battle.lastLine], reward: state.battle.reward ?? null,
+    battle: battle ? jsonValue({
+      ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
+      members: battle.ally.members.map(({ name, hp, maxHp, speciesId, shiny }) => ({ name, hp, maxHp, speciesId, shiny })),
+      moveHints: Object.fromEntries(battle.ally.members[battle.ally.active].types.map(type =>
+        [type, typeEffectiveness(type, battle.foe.members[battle.foe.active].types)])),
+      log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
     }) : null,
     battleBoard: buddy ? jsonValue({
       league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},

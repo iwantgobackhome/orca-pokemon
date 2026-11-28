@@ -3,7 +3,6 @@
 let teamOpponent = null, selectedTeam = [], switching = false, logExpanded = false;
 let autoTimer = 0, autoMatch = '';
 const difficultyNames = { easy:'쉬움', normal:'보통', hard:'어려움' };
-const badgeIcons = ['🌱','⚡','🪨','💧','🔥','🧶','❄️','⚙️'];
 
 function jobIcon(job) {
   const jobs = [
@@ -15,159 +14,176 @@ function jobIcon(job) {
   return jobs.find(([pattern])=>pattern.test(job))?.[1] ?? '💻';
 }
 
-function trainerBattleLink() {
-  if (!game.battleBoard) return '';
-  const {results} = game.battleBoard;
-  const done = Object.values(results).filter(result=>result==='won' || result==='exhausted').length;
-  const resume = game.battle && (['won','lost'].includes(game.battle.phase) ? '결과 보기' : '배틀 이어보기');
-  return '<button type="button" class="trainer-battle-link" data-nav="battle"><strong>오늘의 트레이너</strong>'+
-    (resume ? '<small>'+resume+'</small>' : '')+'<span>'+done+'/3</span><span aria-hidden="true">›</span></button>';
+const typeMarks = {
+  fire:'M12 1c2 6 8 8 8 14a8 8 0 1 1-16 0c0-4 3-8 5-10 0 5 2 6 2 6s3-5 1-10z',
+  water:'M12 1C10 6 4 11 4 15a8 8 0 0 0 16 0c0-4-6-9-8-14z',
+  grass:'M3 19C0 6 12 3 22 2c-1 12-5 20-16 18l10-12z',
+  electric:'M13 1 3 14h8l-2 9L22 9h-9l4-8z',
+  ice:'M10 1h4v7l6-4 2 3-7 5 7 5-2 3-6-4v7h-4v-7l-6 4-2-3 7-5-7-5 2-3 6 4z',
+  psychic:'M1 12Q12-4 23 12 12 28 1 12zm5 0a6 6 0 1 0 12 0 6 6 0 1 0-12 0zm3 0a3 3 0 1 1 6 0 3 3 0 1 1-6 0z',
+  ghost:'M3 22V11a9 9 0 1 1 18 0v11l-5-3-4 3-4-3zm4-11v4h3v-4zm7 0v4h3v-4z',
+  fighting:'M2 9h4v5h2V5h3v8h2V3h3v10h2V6h3v11l-5 5H8l-6-8z',
+  rock:'M2 17 6 7l10-4 6 9-3 8-12 1z', ground:'m1 19 6-11 4 6 5-10 7 15zm3 2h17v2H4z',
+  poison:'M4 9a8 8 0 1 1 16 0v4l-4 3v4h-3v-3h-2v3H8v-4l-4-3zm3 0v3h3V9zm7 0v3h3V9z',
+  flying:'M2 19C4 7 12 5 23 3l-4 6-9 4 7-1-4 5-7 1-2 4z',
+  bug:'m5 2 5 4h4l5-4 1 2-4 4 3 4-1 7-5 3V12h-2v10l-5-3-1-7 3-4-4-4z',
+  dragon:'M2 20 8 12l-3 1 2-6 8-5-1 5 5-2 3 6-7 3-5 7z',
+  dark:'M18 2a10 10 0 1 0 4 16C11 21 8 8 18 2z',
+  steel:'M6 3h12l5 9-5 9H6l-5-9zm2 9a4 4 0 1 0 8 0 4 4 0 1 0-8 0z',
+  fairy:'m12 1 3 8 8 3-8 3-3 8-3-8-8-3 8-3z',
+  normal:'m12 2 3 6 7-1-4 6 3 7-8-2-6 5v-8l-6-4 8-2z',
+};
+function mark(type) {
+  return `<svg class="type-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${typeMarks[type] ?? typeMarks.normal}"/></svg>`;
 }
-
-function nameplate(row, subtitle) {
-  return '<span class="job-icon" aria-hidden="true">'+jobIcon(row.className)+'</span><span class="nameplate">'+
-    '<small>'+escapeHtml(row.className)+'</small><strong>'+escapeHtml(row.name)+'</strong></span>'+subtitle;
+function portrait(row,pose='idle') {
+  const url=typeof trainerArtUrl==='function' && trainerArtUrl(row,pose);
+  const face=url ? `<img alt="" src="${escapeHtml(url)}">` : `<i class="portrait-shadow"></i><b>${jobIcon(row.className)}</b>`;
+  return `<span aria-hidden="true" class="trainer-portrait" data-pose="${pose}">${face}</span>`;
 }
-
-function opponentButton(row, content, css) {
-  return '<button type="button" class="'+css+'"'+attr('action','battle-choose')+attr('id',row.id)+
-    disabled(!row.available)+(row.reason ? ' title="'+escapeHtml(row.reason)+'"' : '')+'>'+content+'</button>';
+function remainingDaily(board) {
+  return 3-Object.values(board.results).filter(result=>result==='won' || result==='exhausted').length;
 }
-
+function updateBattleBadge() {
+  const node=$('battle-badge'), board=game?.battleBoard, b=game?.battle;
+  const value=b ? (['won','lost'].includes(b.phase) ? '✓' : '•') : board && remainingDaily(board);
+  node.hidden=!value;
+  node.dataset.value=value || '';
+  node.parentElement.setAttribute('aria-label','배틀'+(b ? (value==='✓' ? ', 결과 보기' : ', 진행 중') : value ? ', 오늘 남은 도전 '+value+'명' : ''));
+}
+function opponentButton(row,body,css,label='') {
+  return `<button type="button" class="${css}" data-action="battle-choose"${attr('id',row.id)}${attr('type',row.theme)}
+    ${label ? 'aria-label="'+escapeHtml(label)+'"' : ''} ${disabled(!row.available)} title="${escapeHtml(row.reason || label)}">${body}</button>`;
+}
+function trainerCard(row,result) {
+  const stars={easy:1,normal:2,hard:3}[row.difficulty];
+  const status={won:'승리',lost:'패배',exhausted:'패배'}[result];
+  return opponentButton(row,`<span class="portrait-window">${portrait(row)}</span>
+    <span class="trainer-card-copy"><small>${escapeHtml(row.className)}</small><strong>${escapeHtml(row.name)}</strong>
+    <span class="trainer-rank"><i aria-hidden="true">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</i> ${difficultyNames[row.difficulty]} · ${typeNames[row.theme]}</span></span>
+    <span class="prize"><b>${row.prize}<small>P</small></b>
+    ${status ? '<em class="stamp '+(result==='won' ? 'win' : '')+'">'+status+'</em>' : ''}<small>${row.available ? (status ? '재도전 ›' : '도전 ›') : '도전 완료'}</small></span>`, 'opponent-row');
+}
+function charge(value,summary=false) {
+  return `<div class="battle-charge ${value===100 ? 'ready' : ''}"><div><strong>ϟ 필살기 게이지</strong><b>${value}<small> / 100</small></b></div>
+    <div class="charge-track" role="progressbar" aria-label="필살기 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}"><i style="width:${value}%"></i></div>
+    ${summary ? '<small>코딩할 때 도구 호출과 토큰 사용으로 충전돼요.</small>' : ''}</div>`;
+}
 function battleList(board) {
-  const { opponents, league, results } = board;
-  const trainers = opponents.filter(row=>row.mode==='trainer');
-  const gyms = opponents.filter(row=>row.mode==='gym');
-  const run = opponents.filter(row=>row.mode==='elite' || row.mode==='champion');
-  const done = trainers.filter(row=>['won','exhausted'].includes(results[row.difficulty])).length;
-  const rows = trainers.map(row=>{
-    const result = results[row.difficulty];
-    const status = result==='won' ? '승리' : result==='exhausted' ? '도전 완료' : result==='lost' ? '재도전' : row.prize+'P';
-    return opponentButton(row,nameplate(row,'<span class="opponent-meta"><b>'+difficultyNames[row.difficulty]+
-      ' · '+escapeHtml(typeNames[row.theme])+'</b><small>'+status+'</small></span>'),'opponent-row');
+  const {opponents,league,results}=board;
+  const trainers=opponents.filter(r=>r.mode==='trainer'), gyms=opponents.filter(r=>r.mode==='gym');
+  const next=gyms[league.badges], run=opponents.filter(r=>r.mode==='elite' || r.mode==='champion');
+  const medals=gyms.map((row,i)=>{
+    const earned=i<league.badges, status=earned ? '획득' : next===row ? '다음 도전' : '잠김';
+    return opponentButton(row,`<span class="gym-medal">${mark(row.theme)}</span><small>${escapeHtml(row.badge.replace(/ 배지$/,''))}</small>`,
+      'gym-card '+(earned ? 'earned' : next===row ? 'next' : 'locked'),row.title+' · '+row.badge+' · '+status);
   }).join('');
-  const gymCards = gyms.map((row,i)=>{
-    const obtained = i<league.badges;
-    const status = obtained ? '획득' : i===league.badges ? '도전' : '잠김';
-    return opponentButton(row,'<span class="gym-medal" aria-hidden="true">'+badgeIcons[i]+'</span><span><strong>'+
-      escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.badge)+' · '+status+'</small><small>'+
-      escapeHtml(row.name)+' · Lv. '+row.level+'</small></span>','gym-card'+(obtained ? ' earned' : i===league.badges ? ' next' : ''));
-  }).join('');
-  const leagueRows = run.map((row,i)=>opponentButton(row,'<span class="run-step">'+(i+1)+'</span><span><strong>'+
-    escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.name)+' · Lv. '+row.level+'</small></span><b>'+
-    (i<league.eliteWins ? '승리' : row.available ? '도전 ›' : '잠김')+'</b>','league-row')).join('');
-  const weekly = board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' :
-    '챔피언 격파 후 매주 월요일 재도전';
-  return titleRow('배틀', countTag('필살기 '+board.gauge+'%'))+
-    (game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : '')+
-    '<div class="battle-block">'+titleRow('오늘의 트레이너',countTag(done+'/3'))+
-    '<div class="opponent-list">'+rows+'</div></div>'+
-    '<div class="battle-block">'+titleRow('체육관 배지',countTag(league.badges+'/8'))+
-    '<p class="battle-help">앞 체육관의 배지를 모으면 다음 관장에게 도전할 수 있어요.</p>'+
-    '<div class="gym-grid">'+gymCards+'</div></div>'+
-    '<div class="battle-block">'+titleRow('사천왕과 챔피언',countTag(league.eliteWins+'/5 연승'))+
-    '<p class="battle-help">배지 8개로 5연전 해금 · 패배하면 첫 상대부터 다시 시작해요.</p>'+
-    '<div class="opponent-list">'+leagueRows+'</div><p class="battle-help">리그 '+league.clears+'회 클리어 · '+weekly+'</p></div>';
+  const path=run.map((row,i)=>opponentButton(row,`<span class="league-face">${portrait(row)}</span><small>${escapeHtml(row.name)}</small>
+    <b>${i<league.eliteWins ? '승리' : row.available ? '도전 ›' : 'Lv.'+row.level}</b>`,
+    'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level)).join('');
+  return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge,true)}</header>
+    ${game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : ''}
+    <section class="battle-block">${titleRow('오늘의 트레이너',countTag(remainingDaily(board)+'명 남음'))}
+    <div class="trainer-deck">${trainers.map(r=>trainerCard(r,results[r.difficulty])).join('')}</div></section>
+    <section class="battle-block">${titleRow('체육관 배지',countTag(league.badges+' / 8'))}
+    <div class="badge-case">${medals}</div>
+    ${next ? opponentButton(next,`${portrait(next)}<span><small>다음 체육관 · ${typeNames[next.theme]}</small><strong>${escapeHtml(next.title)}</strong><small>관장 ${escapeHtml(next.name)} · Lv. ${next.level}</small></span><b>›</b>`,'next-gym') : ''}</section>
+    <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
+    <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>`;
 }
-
+function trainerQuote(row,line,pose='idle') {
+  return `<div class="battle-quote"${attr('type',row.theme)}>${portrait(row,pose)}<div><small>${jobIcon(row.className)} ${escapeHtml(row.className)}</small>
+    <strong>${escapeHtml(row.name)}</strong><p>“${escapeHtml(line)}”</p></div></div>`;
+}
 function teamPicker(row) {
-  selectedTeam = selectedTeam.filter(uid=>game.state.party.includes(uid));
-  const choices = game.state.party.map(uid=>{
-    const p = game.state.box[uid], order = selectedTeam.indexOf(uid);
-    return '<button type="button" class="team-choice" data-action="battle-pick"'+attr('uid',uid)+
-      ' aria-pressed="'+(order>=0)+'"'+disabled(order<0 && selectedTeam.length===3)+'>'+art(p.speciesId,'',p.shiny)+
-      '<span><strong>'+escapeHtml(shinyName(sName(p.speciesId),p.shiny))+'</strong><small>Lv. '+p.level+'</small></span>'+
-      '<b>'+(order<0 ? '＋' : order+1)+'</b></button>';
+  selectedTeam=selectedTeam.filter(uid=>game.state.party.includes(uid));
+  const choices=game.state.party.map(uid=>{
+    const p=game.state.box[uid], order=selectedTeam.indexOf(uid);
+    return `<button type="button" class="team-choice" data-action="battle-pick"${attr('uid',uid)} aria-pressed="${order>=0}"
+      ${disabled(order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny)}
+      <span><strong>${escapeHtml(shinyName(sName(p.speciesId),p.shiny))}</strong><small>Lv. ${p.level}</small></span><b>${order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
-  return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+
-    '<div class="battle-quote"><div>'+nameplate(row,tagList([row.theme]))+'</div><p>“'+escapeHtml(row.greeting)+'”</p></div>'+
-    '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p>'+
-    '<div class="team-grid">'+choices+'</div><div class="battle-footer">'+btn('목록으로','battle-back')+
-    btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
+  return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+trainerQuote(row,row.greeting)+
+    '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
+    '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
-
-function meterBar(label,value,max,css) {
-  return '<progress class="'+css+'" aria-label="'+escapeHtml(label)+'" value="'+value+'" max="'+max+'"></progress>';
+function battleSprite(p) {
+  const image=art(p.speciesId,'',p.shiny);
+  return `<picture><source media="(prefers-reduced-motion: no-preference)" srcset="../sprites/battle${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">${image}</picture>`;
 }
-
-function fighterPanel(p, remaining, side) {
-  const mine = side==='ally', team = mine ? '내 팀' : '상대 팀';
-  return '<div class="fighter '+side+'"><div class="fighter-heading"><small>'+team+'</small><span aria-label="남은 포켓몬 '+remaining+'마리">'+
-    [1,2,3].map(i=>'<i class="team-dot'+(i<=remaining ? ' alive' : '')+'"></i>').join('')+'</span></div>'+
-    '<div class="fighter-art">'+art(p.speciesId,'',p.shiny)+'</div><strong>'+escapeHtml(shinyName(p.name,p.shiny))+'</strong>'+
-    '<small>Lv. '+p.level+'</small>'+meterBar(p.name+' HP',p.hp,p.maxHp,'hp-bar'+(p.hp/p.maxHp<0.3 ? ' low' : ''))+
-    '<small class="hp-number">HP '+p.hp+' / '+p.maxHp+'</small></div>';
+function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
+function fighterPlate(p,remaining,side) {
+  return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
+    <div class="fighter-types">${tagList(p.types)}<span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
+    <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
+    <span class="hp-number">HP <b>${p.hp}</b> / ${p.maxHp}</span></div>`;
 }
-
 function battleLog(b) {
-  return '<details class="battle-log"'+(logExpanded ? ' open' : '')+'><summary>배틀 기록 <small>최근 '+b.log.length+'줄</small></summary><ol>'+
-    b.log.slice().reverse().map(line=>'<li>'+escapeHtml(line)+'</li>').join('')+'</ol></details>';
+  return `<details class="battle-log" ${logExpanded ? 'open' : ''}><summary>배틀 기록 <small>${b.log.length}줄</small></summary>
+    <ol>${b.log.slice().reverse().map(line=>'<li>'+escapeHtml(line)+'</li>').join('')}</ol></details>`;
 }
-
 function battleResult(b) {
-  const won = b.phase==='won', {reward, opponent} = b;
-  const league = game.battleBoard.league;
-  let progress = '';
-  if (b.mode==='gym' && won) progress=opponent.badge+' 보유 · 체육관 배지 '+league.badges+'/8';
-  if (b.mode==='elite' || b.mode==='champion') progress=b.mode==='champion' && won ?
-    '리그 '+league.clears+'회 클리어 · 다음 주 월요일에 다시 만나요.' : '리그 5연전 · 현재 '+league.eliteWins+'승';
-  const stats = reward ? [['경험치','+'+reward.expPerMember],['친밀도','+'+reward.friendshipPerMember],
-    ...(reward.coins ? [['포켓머니','+'+reward.coins+'P']] : [])] : [];
-  const earning = stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+
-    '</dl><small>경험치와 친밀도는 참가한 3마리에게 각각 지급했어요.</small>' :
-    '<p>'+escapeHtml(game.state.lastResult?.kind==='battle' ? game.state.lastResult.message : '참가한 포켓몬의 성장이 저장됐어요.')+'</p>';
-  return '<div class="battle-result '+b.phase+'"><div class="result-emblem" aria-hidden="true">'+(won ? '🏆' : '🌿')+
-    '</div><h2>'+(won ? '배틀 승리!' : '배틀 패배')+'</h2><p>'+escapeHtml(opponent.title)+' · '+escapeHtml(opponent.name)+
-    '</p><div class="result-team">'+b.members.map(p=>art(p.speciesId,'',p.shiny)).join('')+
-    '</div></div><div class="battle-quote"><div>'+nameplate(opponent,'')+'</div><p>“'+
-    escapeHtml(won ? opponent.lines.defeat : opponent.lines.victory)+'”</p></div>'+
-    '<div class="battle-payout">'+titleRow(won ? '승리 보상' : '참가 보상')+earning+
-    (progress ? '<p>'+escapeHtml(progress)+'</p>' : '')+'</div>'+
-    btn('결과 닫기','battle-dismiss','','primary dismiss-battle')+battleLog(b);
+  const won=b.phase==='won', {reward,opponent}=b, league=game.battleBoard.league;
+  const progress=b.mode==='gym' && won ? opponent.badge+' 획득 · 배지 '+league.badges+'/8' :
+    ['elite','champion'].includes(b.mode) ? '리그 '+league.clears+'회 클리어 · 현재 '+league.eliteWins+'연승' : '';
+  const stats=reward ? [['경험치',reward.expPerMember,''],['친밀도',reward.friendshipPerMember,''],
+    ...(reward.coins ? [['포켓머니',reward.coins,'P']] : [])] : [];
+  return `<header class="battle-result ${b.phase}"><div class="result-emblem" aria-hidden="true">${won ? '✦' : '❖'}</div>
+    <h2>${won ? '배틀 승리!' : '배틀 패배'}</h2><p>${escapeHtml(opponent.title)} · ${escapeHtml(opponent.name)}</p>
+    <div class="result-team">${b.members.map(p=>art(p.speciesId,'',p.shiny)).join('')}</div></header>
+    ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle')}
+    <section class="battle-payout">${titleRow(won ? '승리 보상' : '참가 보상')}
+    <dl class="battle-rewards">${stats.map(([k,v,s])=>`<div><dt>${k}</dt><dd>+<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')}</dl>
+    <small>${stats.length ? '경험치와 친밀도는 참가한 3마리에게 각각 지급했어요.' : escapeHtml(game.state.lastResult?.message)}</small>
+    ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
-
 function activeBattle(b) {
-  const move = (text,key,attrs='',off=false) => btn(text,'battle-'+key,attrs,'',off || b.auto || pendingAction);
-  const moves = b.ally.types.map(type=>move(typeNames[type]+' 기술','attack',attr('move',type))).join('');
-  const reserve = switching && !b.auto ? '<div class="switch-team">'+b.members.map((member,slot)=>move(
-    member.name+' · HP '+member.hp,'slot',attr('slot',slot),slot===b.active || !member.hp)).join('')+'</div>' : '';
-  const spoken = b.phase==='intro' ? '“'+escapeHtml(b.opponent.lines.greeting)+'”' : escapeHtml(b.lastLine);
-  return titleRow(escapeHtml(b.title),tagList([b.opponent.theme]))+'<div class="battle-quote"><div>'+nameplate(b.opponent,'')+
-    '</div><p aria-live="polite">'+spoken+'</p></div><div class="battle-arena">'+fighterPanel(b.ally,b.allyRemaining,'ally')+
-    '<span class="arena-vs" aria-hidden="true">VS</span>'+fighterPanel(b.foe,b.foeRemaining,'foe')+'</div>'+
-    '<div class="battle-charge"><div><strong>필살기 게이지</strong><b>'+b.gauge+' / 100</b></div>'+
-    meterBar('필살기 게이지',b.gauge,100,'gauge-bar')+'<small>코딩할 때 도구 호출과 토큰 사용으로 충전돼요.</small></div>'+
-    '<div class="battle-controls"><div class="battle-moves">'+moves+move('필살기','ultimate','',b.gauge<100)+
-    move('방어','guard')+move('교체','switch')+'</div>'+reserve+
-    '<button type="button" class="auto-toggle" data-action="battle-toggle" aria-pressed="'+b.auto+'"><i aria-hidden="true"></i>자동 전투</button></div>'+battleLog(b);
+  const locked=!!battlePlayback || pendingAction, manual=locked || b.auto;
+  const scene=fieldScene(game.state.environment,game.state.settings?.weather);
+  const moves=b.ally.types.map(type=>{
+    const factor=b.moveHints?.[type] ?? 1;
+    return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
+      ${mark(type)}<span>${typeNames[type]} 기술<small>${factor>1 ? '효과 굉장 ↑' : factor<1 ? '효과 별로 ↓' : '보통 효과'}</small></span></button>`;
+  }).join('');
+  const reserve=switching && !b.auto ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
+    ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';
+  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}">${battleSprite(b[side])}</div>
+    ${fighterPlate(b[side],b[side+'Remaining'],side)}`).join('');
+  return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span>${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}</span></div>
+    <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
+    <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
+    ${charge(b.gauge)}<div class="battle-moves">${moves}</div>
+    <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}
+      ${btn('⬡ 방어','battle-guard','','',manual)}${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}
+    <div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
+    <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}`;
 }
-
 function renderBattle() {
-  const b = game.battle, board = game.battleBoard;
-  if (!board) return;
-  const selected = board.opponents.find(row=>row.id===teamOpponent);
+  const board=game.battleBoard;
+  if (battlePlayback && (game.battle?.id!==battlePlayback.after.id || game.battle.seq!==battlePlayback.after.seq)) stopBattlePlayback();
+  if (battlePlayback?.mounted) return;
+  if (!board) { replace('battle','<div class="empty">첫 파트너를 고르면 배틀이 열려요. '+nav('탐험으로','home')+'</div>'); return; }
+  const replay=battlePlayback, b=replay?.before ?? game.battle;
+  const selected=board.opponents.find(row=>row.id===teamOpponent);
   if (b || !selected?.available) teamOpponent=null;
-  const terminal = b && ['won','lost'].includes(b.phase);
-  replace('battle',b ? (terminal ? battleResult(b) : activeBattle(b)) : teamOpponent ? teamPicker(selected) : battleList(board));
-  const log = $('battle').querySelector('.battle-log');
+  replace('battle',b ? (['won','lost'].includes(b.phase) ? battleResult(b) : activeBattle(b)) : teamOpponent ? teamPicker(selected) : battleList(board));
+  const log=$('battle').querySelector('.battle-log');
   if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
+  if (replay) { replay.mounted=true; void playBattleSequence(replay); }
 }
-
 function sendMove(action) {
-  const b = game?.battle;
-  if (b) void act({type:'battle.act',id:b.id,seq:b.seq,action});
+  const b=game?.battle;
+  if (b && !battlePlayback) void act({type:'battle.act',id:b.id,seq:b.seq,action});
 }
-
 function handleBattleButton(button) {
-  if (pendingAction || !game?.battleBoard) return;
-  const {action,id,uid,move,slot} = button.dataset;
+  if (pendingAction || battlePlayback || !game?.battleBoard || button.disabled) return;
+  const {action,id,uid,move,slot}=button.dataset;
   switch (action) {
-    case 'battle-choose':
-      teamOpponent=id; selectedTeam=game.state.party.slice(0,3); switching=false; logExpanded=false;
+    case 'battle-choose': teamOpponent=id; selectedTeam=game.state.party.slice(0,3); switching=false; logExpanded=false;
       renderBattle(); $('battle').focus({preventScroll:true}); break;
     case 'battle-back': teamOpponent=null; renderBattle(); break;
     case 'battle-pick':
-      if (selectedTeam.includes(uid)) selectedTeam=selectedTeam.filter(p=>p!==uid);
+      if (selectedTeam.includes(uid)) selectedTeam=selectedTeam.filter(u=>u!==uid);
       else if (selectedTeam.length<3) selectedTeam.push(uid);
       renderBattle(); break;
     case 'battle-start': void act({type:'battle.start',opponentId:teamOpponent,uids:selectedTeam.slice()}); break;
@@ -178,18 +194,20 @@ function handleBattleButton(button) {
     case 'battle-switch': switching=!switching; renderBattle(); break;
     case 'battle-slot': switching=false; sendMove({type:'switch',slot:Number(slot)}); break;
     case 'battle-toggle': switching=false; sendMove({type:'setAuto',enabled:!game.battle.auto}); break;
+    case 'battle-speed':
+      battleFast=!battleFast;
+      try { localStorage.setItem('battle-speed',battleFast ? 'fast' : 'normal'); } catch {}
+      renderBattle(); break;
   }
 }
-
 function scheduleAutoBattle() {
-  const b = game?.battle;
-  const active = b?.auto && (b.phase==='intro' || b.phase==='turn') && !pendingAction;
-  if (autoTimer && active && autoMatch===b.id) return;
-  clearTimeout(autoTimer); autoTimer=0;
-  if (!active) return;
-  autoMatch=b.id;
-  autoTimer=setTimeout(()=>{
+  const b=game?.battle;
+  const active=b?.auto && ['intro','turn'].includes(b.phase) && !pendingAction && !battlePlayback && !document.hidden;
+  const key=active ? b.id+'/'+b.seq : '';
+  if (autoTimer && autoMatch===key && active) return;
+  clearTimeout(autoTimer); autoTimer=0; autoMatch=key;
+  if (active) autoTimer=setTimeout(()=>{
     autoTimer=0;
-    if (!pendingAction && game?.battle?.id===autoMatch && game.battle.auto) sendMove({type:'auto'});
-  },1000);
+    if (!pendingAction && !battlePlayback && !document.hidden && game?.battle?.auto && game.battle.id+'/'+game.battle.seq===key) sendMove({type:'auto'});
+  },battleFast ? 350 : 850);
 }

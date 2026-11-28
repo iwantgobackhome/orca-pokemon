@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>오르카 포켓몬</title>
   <link rel="stylesheet" href="./panel.css">
+  <link rel="stylesheet" href="./battle.css">
+  <script src="./battle-fx.js" defer></script>
   <script src="./battle.js" defer></script>
   <script src="./panel.js" defer></script>
 </head>
@@ -16,6 +18,7 @@
     </header>
     <nav class="tabs" aria-label="트레이너 메뉴">
       <button type="button" data-nav="home" aria-current="page">탐험</button>
+      <button type="button" data-nav="battle">배틀<span id="battle-badge" class="tab-badge" hidden></span></button>
       <button type="button" data-nav="party">파티</button>
       <button type="button" data-nav="dex">도감</button>
       <button type="button" data-nav="trainer">트레이너</button>
@@ -25,6 +28,7 @@
     <div id="journal-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <main>
       <section id="home" aria-label="탐험"><p class="empty">모험 기록을 불러오는 중…</p></section>
+      <section id="battle" aria-label="포켓몬 배틀" tabindex="-1" hidden></section>
       <section id="party" aria-label="파티" hidden></section>
       <section id="dex" aria-label="전국도감" hidden>
         <div class="section-head"><h2>전국도감</h2><span id="dex-progress" class="counter"></span></div>
@@ -42,7 +46,6 @@
         <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
           <button type="button" data-nav="shop">상점</button>
           <button type="button" data-nav="research" hidden>리서치</button>
-          <button type="button" data-nav="battle" hidden>배틀</button>
           <button type="button" data-nav="weather" hidden>날씨</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
           <button type="button" data-nav="report" hidden>리포트</button>
@@ -53,7 +56,6 @@
         <div id="report-history"></div>
       </section>
       <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden><div id="trainer-activity"></div></section>
-      <section id="battle" aria-label="포켓몬 배틀" tabindex="-1" hidden></section>
       <section id="weather" class="card weather-settings" aria-labelledby="weather-heading" hidden>
         <h3 id="weather-heading">날씨</h3>
         <div class="weather-switch" role="group" aria-label="날씨 선택">

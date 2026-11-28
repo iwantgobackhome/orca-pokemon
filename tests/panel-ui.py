@@ -34,12 +34,113 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_battle_presentation(page, base):
+    # Stop the JS clock between real engine events to inspect short-lived frames.
+    from datetime import datetime, timedelta, timezone
+    page.set_viewport_size({"width":360, "height":730})
+    page.emulate_media(reduced_motion="no-preference")
+    now=datetime.now(timezone.utc)
+    page.clock.install(time=now)
+    page.clock.pause_at(now+timedelta(seconds=1))
+    # Chromium runs Web Animations on a separate timeline from Playwright's JS clock.
+    page.add_init_script("""{
+      const animate=Element.prototype.animate;
+      Element.prototype.animate=function(...args) {
+        const animation=animate.apply(this,args);
+        animation.fixtureStart=performance.now();
+        return animation;
+      };
+    }""")
+    page.goto(base+"?scene=battle-fire")
+    board=page.locator("#battle")
+    tab=page.locator('.tabs [data-nav="battle"]')
+    tab.click()
+    board.locator(".gym-card").first.click()
+
+    def action(name):
+        button=board.locator(f'[data-action="battle-{name}"]').first
+        expect(button).to_be_enabled()
+        with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as reply:
+            button.evaluate("el=>el.click()")
+        return reply.value.json()
+
+    def until(selector, limit=6000):
+        for _ in range(limit//50):
+            if board.locator(selector).count():
+                return
+            page.clock.run_for(50)
+        raise AssertionError(f"Missing battle frame {selector}")
+
+    def frame(name):
+        if SHOTS:
+            # Both PNGs show the same event, including its in-flight particles.
+            board.evaluate("""e=>e.getAnimations({subtree:true}).forEach(a=>{
+              if (a.fixtureStart===undefined) { a.pause(); return; }
+              const elapsed=performance.now()-a.fixtureStart;
+              if (elapsed>=a.effect.getComputedTiming().endTime) a.finish();
+              else { a.pause(); a.currentTime=elapsed; }
+            })""")
+            for theme in ("light","dark"):
+                page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+                page.screenshot(path=SHOTS/f"{name}-{theme}.png",animations="allow")
+            board.evaluate("e=>e.getAnimations({subtree:true}).forEach(a=>{if(a.playState==='paused') a.play()})")
+
+    initial=action("start")["battle"]
+    until(".intro-trainer")
+    expect(board.locator(".caption-text")).to_have_text("관장 샘주가 승부를 걸어왔다!")
+    page.clock.run_for(420)
+    frame("battle-intro")
+    board.locator(".intro-skip").evaluate("el=>el.click()")
+    expect(board.locator(".intro-bubble")).to_have_text("“"+initial["opponent"]["lines"]["greeting"]+"”")
+    until('.battle-moves button:enabled')
+    expect(board.locator('.typed-move')).to_contain_text("효과 굉장")
+    page.evaluate("""() => {
+      window.playedLines=[];
+      new MutationObserver(records=>{
+        for (const record of records) if (record.target.matches?.('.caption-text')) {
+          window.playedLines.push(record.target.textContent);
+        }
+      }).observe(document.querySelector('#battle'),{subtree:true,childList:true});
+    }""")
+    turn=action("attack")
+    until('.fx-shot[data-type="fire"]')
+    page.clock.run_for(175)
+    frame("battle-attack-fire")
+    until('.fx-message.effective')
+    page.clock.run_for(110)
+    frame("battle-super-effective")
+    until('.battle-moves button:enabled')
+    assert page.evaluate("window.playedLines") == [e["line"] for e in turn["battleEvents"]]
+    expect(board.locator(".fx-layer > *")).to_have_count(0)
+
+    action("guard")
+    until('.battle-moves button:enabled')
+    turn=action("ultimate")
+    until('.ultimate-cut')
+    page.clock.run_for(315)
+    frame("battle-ultimate")
+    # Discard the local film half-way through the ultimate, then resume from the save.
+    page.locator('.tabs [data-nav="party"]').evaluate("el=>el.click()")
+    tab.evaluate("el=>el.click()")
+    expect(board.locator(".ultimate-cut")).to_have_count(0)
+    expect(board.locator(".caption-text")).to_have_text(turn["battle"]["lastLine"])
+    expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuenow",str(turn["battle"]["ally"]["hp"]))
+    page.emulate_media(reduced_motion="reduce")
+    action("guard")
+    expect(board).to_have_attribute("aria-busy","true")
+    assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length") == 0
+    page.clock.run_for(1800)
+    expect(board).not_to_have_attribute("aria-busy","true")
+    expect(board.locator(".fx-layer > *")).to_have_count(0)
+    print("PASS: Intro captions and skip, ordered combat events, fire and ultimate frames, reduced motion and snapshot recovery after leaving the arena.")
+
+
 def check_trainer_battle(page, base):
     page.set_viewport_size({"width":360, "height":810})
     page.emulate_media(reduced_motion="reduce")
     page.goto(base + "?scene=battle")
     board = page.locator("#battle")
-    home = page.locator(".trainer-battle-link")
+    tab = page.locator('.tabs [data-nav="battle"]')
 
     def capture(name, full_page=False):
         page.evaluate("window.scrollTo(0, 0)")
@@ -54,10 +155,14 @@ def check_trainer_battle(page, base):
             button.click()
         return change.value.json()
 
-    expect(home).to_contain_text("1/3")
+    expect(tab).to_have_accessible_name("배틀, 오늘 남은 도전 2명")
+    tabs = page.locator(".tabs button")
+    expect(tabs).to_have_count(5)
+    assert len({round(b.bounding_box()["y"]) for b in tabs.all()}) == 1
+    expect(page.locator("#home [data-nav=battle], .trainer-links [data-nav=battle]")).to_have_count(0)
     expect(page.locator("#buddy-art .buddy-battle")).to_be_visible()
     capture("explore-trainers")
-    home.click()
+    tab.click()
     expect(board.locator(".opponent-row")).to_have_count(3)
     expect(board.locator(".gym-card")).to_have_count(8)
     expect(board.locator(".gym-card.earned")).to_have_count(2)
@@ -73,22 +178,52 @@ def check_trainer_battle(page, base):
     choices.nth(3).click()
     start = click_action("start")["battle"]
     assert [p["speciesId"] for p in start["members"]] == [1,25,7]
-    expect(board.locator(".battle-quote")).to_contain_text(start["opponent"]["lines"]["greeting"])
-    guarded = click_action("guard")["battle"]
+    expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
+    expect(board.locator(".fighter-art picture source")).to_have_count(2)
+    expect(board.locator('.fighter-art img').first).to_have_js_property("currentSrc", base.rsplit("/panel/",1)[0]+f'/sprites/dex/{start["foe"]["speciesId"]}.png')
+    page.emulate_media(reduced_motion="no-preference")
+    changed = click_action("guard")
+    guarded = changed["battle"]
+    expect(board).to_have_attribute("aria-busy","true")
+    expect(board.locator('[data-action="battle-attack"]').first).to_be_disabled()
+    board.locator('[data-action="battle-attack"]').first.evaluate("el=>el.click()")
+    assert game_snapshot(page)["battle"]["seq"] == guarded["seq"]
+    expect(board).not_to_have_attribute("aria-busy","true")
+    assert [e["kind"] for e in changed["battleEvents"]].count("guard") == 1
     assert guarded["seq"] == start["seq"] + 1 and guarded["gauge"] == 100
-    for fighter in board.locator(".fighter").all():
-        picture = fighter.locator("img").bounding_box()
-        assert picture["y"] + picture["height"] <= fighter.locator("strong").bounding_box()["y"] + 1
+    ally=board.locator(".fighter-art.ally").bounding_box()
+    foe=board.locator(".fighter-art.foe").bounding_box()
+    assert ally["x"] < foe["x"] and ally["y"] > foe["y"]
+    assert board.locator(".hp-track").evaluate_all("els=>els.map(e=>Number(e.getAttribute('aria-valuenow')))") == [guarded["foe"]["hp"],guarded["ally"]["hp"]]
     capture("battle-turn")
     assert click_action("ultimate")["battle"]["gauge"] < 100
     board.locator('[data-action="battle-switch"]').click()
     assert click_action("slot", slot=1)["battle"]["active"] == 1
     click_action("attack", move="electric")
+    # The host may broadcast the next snapshot while that turn is still on stage.
+    # Observe real auto requests at dispatch, including ones made during an animation.
+    page.evaluate("""() => {
+      const original=window.orca.plugin.request;
+      window.autoLocks=[];
+      window.orca.plugin.request=(name,input)=>{
+        if (input?.action?.type==='auto') {
+          window.autoLocks.push(document.querySelector('#battle').getAttribute('aria-busy'));
+          document.body.dataset.autoTurns=String(window.autoLocks.length);
+        }
+        return original(name,input);
+      };
+    }""")
     before_auto = click_action("toggle")["battle"]
     assert before_auto["auto"]
+    expect(board).to_have_attribute("aria-busy","true")
+    expect(page.locator("body")).to_have_attribute("data-auto-turns","2",timeout=10000)
+    assert page.evaluate("window.autoLocks") == [None,None]
+    expect(board).to_have_attribute("aria-busy","true")
+    page.emulate_media(reduced_motion="reduce")
+    expect(board.locator(".fx-layer *")).to_have_count(0)
     page.get_by_role("navigation").get_by_role("button", name="탐험").click()
-    expect(home).to_contain_text("결과 보기", timeout=35000)
-    home.click()
+    expect(tab).to_have_accessible_name("배틀, 결과 보기", timeout=35000)
+    tab.click()
     expect(board.locator(".battle-result.won")).to_be_visible()
     won = game_snapshot(page)["battle"]
     assert won["seq"] > before_auto["seq"] and won["reward"]["coins"] == 30
@@ -110,7 +245,7 @@ def check_trainer_battle(page, base):
     click_action("dismiss")
     expect(board.locator(".opponent-row").last).to_contain_text("재도전")
     page.get_by_role("navigation").get_by_role("button", name="탐험").click()
-    expect(home).to_contain_text("2/3")
+    expect(tab).to_have_accessible_name("배틀, 오늘 남은 도전 1명")
     print("PASS: Trainer entry, 3-member selection, guard/ultimate/switch/type moves, timed auto turns, win/loss rewards, rematch and dismissal at 360px in both themes.")
 
 
@@ -1261,7 +1396,7 @@ def check_field_guide(page, base):
     tabs = page.get_by_role("navigation").get_by_role("button")
     page.set_viewport_size({"width":390, "height":820})
     page.goto(base+"?scene=shiny-encounter&hour=10")
-    expect(tabs).to_have_text(["탐험","파티","도감","트레이너"])
+    expect(tabs).to_have_text(["탐험","배틀","파티","도감","트레이너"])
     expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
     expect(page.locator("#event-toast")).to_contain_text("✦ 이로치 발견!")
     expect(page.locator(".wild")).to_have_attribute("data-period", "day")
@@ -2168,6 +2303,10 @@ if __name__ == "__main__":
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_trainer_battle(battle, url)
                 battle.close()
+                motion = browser.new_page(locale="ko-KR")
+                motion.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_battle_presentation(motion, url)
+                motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_season(field, url)

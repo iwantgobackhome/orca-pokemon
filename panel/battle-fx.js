@@ -1,0 +1,266 @@
+'use strict';
+
+// The authoritative snapshot is installed immediately. This detached view lasts one accepted turn.
+let battlePlayback=null, battleViewGeneration=0, battleFast=false;
+try { battleFast=localStorage.getItem('battle-speed')==='fast'; } catch {}
+function stopBattlePlayback() {
+  battleViewGeneration++;
+  if (!battlePlayback) return;
+  battlePlayback.controller.abort();
+  battlePlayback=null;
+  const board=$('battle');
+  board.removeAttribute('aria-busy');
+  previousHtml.delete(board);
+  // Release even looping images when the arena goes off screen.
+  board.replaceChildren();
+}
+function prepareBattlePlayback(event,previous,next) {
+  if (page!=='battle' || document.hidden || !next.battle) return;
+  const intro=event.type==='battle.start' && !previous && next.battle.phase==='intro';
+  if (!intro && !(event.type==='battle.act' && previous?.id===next.battle.id && next.battle.seq===previous.seq+1 && next.battleEvents?.length)) return;
+  battlePlayback={before:intro ? next.battle : previous, after:next.battle, events:next.battleEvents ?? [], intro,
+    mounted:false, controller:new AbortController()};
+}
+function particleWord(name,closed,open) {
+  const code=name.charCodeAt(name.length-1)-0xac00;
+  return name+(code>=0 && code<=11171 && code%28 ? closed : open);
+}
+function fxNode(parent,klass,html='') {
+  const el=document.createElement('div');
+  el.className=klass; el.innerHTML=html; parent.append(el);
+  return el;
+}
+function scenePlayer(replay) {
+  const board=$('battle'), arena=board.querySelector('.battle-arena'), layer=arena.querySelector('.fx-layer');
+  const textNode=board.querySelector('.caption-text'), status=board.querySelector('.battle-caption [role=status]');
+  const reduced=buddyMotion.matches, signal=replay.controller.signal;
+  let advance=null;
+  const duration=ms=>reduced ? Math.min(65,ms) : Math.round(ms*(battleFast ? .52 : 1));
+  function pause(ms) {
+    signal.throwIfAborted();
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(done,duration(ms));
+      function done() {
+        clearTimeout(timer); signal.removeEventListener('abort',done); advance=null;
+        if (signal.aborted) reject(signal.reason); else resolve();
+      }
+      advance=done;
+      signal.addEventListener('abort',done,{once:true});
+    });
+  }
+  function animate(el,frames,ms,options={}) {
+    if (!el || reduced) return;
+    return el.animate(frames,{duration:duration(ms),easing:'ease-out',...options});
+  }
+  function caption(line) {
+    textNode.textContent=line; textNode.title=line; status.textContent=line;
+    for (const a of textNode.getAnimations()) a.cancel();
+    animate(textNode,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],Math.min(410,line.length*17),{easing:'steps('+Math.max(1,line.length)+', end)'});
+  }
+  function point(side) {
+    const node=arena.querySelector('.fighter-art.'+side);
+    return {x:node.offsetLeft+node.offsetWidth/2,y:node.offsetTop+node.offsetHeight*.52};
+  }
+  function at(side,klass,html='') {
+    const el=fxNode(layer,klass,html), {x,y}=point(side);
+    el.style.left=x+'px'; el.style.top=y+'px';
+    return el;
+  }
+  return {board,arena,layer,reduced,signal,animate,caption,pause,at,point,skip:()=>advance?.(),
+    art:side=>arena.querySelector('.fighter-art.'+side)};
+}
+async function releaseFighter(s,side,thrower) {
+  const unit=s.art(side);
+  const ball=s.at(side,'fx-ball',ballIcon('ball'));
+  unit.style.opacity='0';
+  const origin=s.point(side);
+  const x=thrower ? thrower.offsetLeft+thrower.offsetWidth*.32-origin.x : side==='ally' ? -42 : 32;
+  const y=thrower ? thrower.offsetTop+thrower.offsetHeight*.5-origin.y : -30;
+  s.animate(ball,[{transform:`translate(${x}px,${y}px) rotate(-135deg) scale(.65)`},
+    {transform:`translate(${x*.5}px,${y*.5-28}px) rotate(-32deg) scale(.95)`,offset:.48},
+    {transform:'rotate(22deg) scale(1.15)'}],260);
+  await s.pause(260);
+  ball.remove();
+  unit.style.opacity='';
+  const ring=s.at(side,'fx-burst');
+  s.animate(ring,[{transform:'translate(-50%,-50%) scale(.15)',opacity:1},{transform:'translate(-50%,-50%) scale(1.8)',opacity:0}],275);
+  s.animate(unit,[{transform:'scale(.12)',filter:'brightness(3)'},{transform:'scale(1.12)',offset:.7},{transform:'scale(1)',filter:'none'}],300);
+  await s.pause(300);
+  ring.remove();
+}
+async function introBattle(s,b) {
+  const trainer=b.opponent, title=trainer.mode==='trainer' ? trainer.className : ({gym:'관장',elite:'사천왕',champion:'챔피언'}[trainer.mode]);
+  s.arena.classList.add('intro-scene');
+  for (const side of ['ally','foe']) s.art(side).style.opacity='0';
+  const skip=document.createElement('button');
+  skip.type='button'; skip.className='intro-skip'; skip.textContent='넘기기 ›';
+  s.board.querySelector('.battle-caption').append(skip);
+  const advance=()=>s.skip();
+  s.board.querySelector('.battle-field').addEventListener('click',advance,{signal:s.signal});
+  const wipe=fxNode(s.layer,'intro-wipe');
+  s.animate(wipe,[{transform:'translateX(-110%)'},{transform:'translateX(0)',offset:.45},{transform:'translateX(110%)'}],300);
+  await s.pause(300); wipe.remove();
+  const actor=fxNode(s.layer,'intro-trainer',portrait(trainer));
+  s.animate(actor,[{transform:'translateX(105%)',opacity:.1},{transform:'translateX(0)',opacity:1}],330);
+  s.caption(title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
+  await s.pause(1150);
+  const bubble=fxNode(s.layer,'intro-bubble');
+  bubble.textContent='“'+trainer.lines.greeting+'”'; s.caption(trainer.lines.greeting);
+  await s.pause(1050); bubble.remove();
+  actor.innerHTML=portrait(trainer,'throw');
+  s.caption(particleWord(trainer.name,'은','는')+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
+  await releaseFighter(s,'foe',actor);
+  s.animate(actor,[{transform:'translateX(0)',opacity:1},{transform:'translateX(90%)',opacity:0}],250);
+  await s.pause(250); actor.remove();
+  s.caption('가랏, '+b.ally.name+'!');
+  await releaseFighter(s,'ally');
+  await s.pause(360);
+}
+function badgeEffect(s,side,css,label) {
+  const el=s.at(side,'fx-message '+css,escapeHtml(label));
+  const from=css==='resisted' ? .9 : 1.22;
+  s.animate(el,[{scale:String(from),opacity:.4},{scale:'1',opacity:1,offset:.26},{scale:'1',opacity:1}],380);
+  return el;
+}
+function shake(s,el,power,ms) {
+  s.animate(el,[0,-1,.8,-.6,.35,0].map(v=>({transform:`translate(${v*power}px,${v*power*.4}px)`})),ms);
+}
+function projectile(s,side,target,type,ultimate) {
+  const a=s.point(side), b=s.point(target);
+  const shot=s.at(target,'fx-shot'+(ultimate ? ' ultimate-shot' : ''),`<div class="shot-core">${mark(type)}</div>`);
+  shot.dataset.type=type;
+  const core=shot.firstElementChild;
+  const dx=a.x-b.x, dy=a.y-b.y;
+  if (!s.reduced) {
+    const trail=fxNode(shot,'shot-trail');
+    const angle=Math.atan2(-dy,-dx);
+    trail.style.cssText=`left:${dx*.85}px;top:${dy*.85}px;width:${Math.hypot(dx,dy)*.85}px;rotate:${angle}rad`;
+    s.animate(trail,[{transform:'scaleX(.08)',opacity:.2},{transform:'scaleX(.93)',opacity:.94,offset:.57},
+      {transform:'scaleX(1)',opacity:0}],340,{fill:'both'});
+  }
+  s.animate(core,[{transform:`translate(${dx}px,${dy}px) scale(.22)`,opacity:.2},
+    {transform:`translate(${dx*.43}px,${dy*.43-10}px) scale(.83)`,opacity:.98,offset:.5},
+    {transform:'scale(1.18)',opacity:1}],260);
+  const count=s.reduced ? 0 : ultimate ? 15 : 10;
+  for (let i=0;i<count;i++) {
+    const spark=fxNode(shot,'type-particle'), angle=i/count*Math.PI*2, r=(ultimate ? 49 : 33)+(i%3)*8;
+    const end=`translate(${Math.cos(angle)*r}px,${Math.sin(angle)*r}px) rotate(${i*38}deg)`;
+    s.animate(spark,[{transform:`translate(${dx*(.15+(i%4)/7)}px,${dy*.3}px) scale(.3)`,opacity:0},
+      {transform:'scale(.8)',opacity:.95,offset:.42},{transform:end,opacity:0}],510,{fill:'both'});
+  }
+  return shot;
+}
+function updateHp(s,fighter,side) {
+  const plate=s.arena.querySelector('.fighter-plate.'+side), track=plate.querySelector('.hp-track');
+  track.setAttribute('aria-valuenow',fighter.hp); track.style.setProperty('--hp',fighter.hp/fighter.maxHp);
+  track.dataset.color=hpColor(fighter.hp,fighter.maxHp); plate.querySelector('.hp-number b').textContent=fighter.hp;
+}
+async function attackEffect(s,event,fighters) {
+  const {side,moveType,damage,effectiveness,critical}=event, target=side==='foe' ? 'ally' : 'foe';
+  const ultimate=event.kind==='ultimate', dir=side==='ally' ? 1 : -1;
+  const actor=s.art(side), victim=s.art(target);
+  if (ultimate) {
+    const veil=fxNode(s.layer,'ultimate-veil');
+    const cut=fxNode(veil,'ultimate-cut',`<div><small>${escapeHtml(fighters[side].name)}</small><strong>필살기!</strong></div>${battleSprite(fighters[side])}`);
+    cut.dataset.type=moveType;
+    s.animate(cut,[{transform:'translateX(-108%) skewY(-8deg)'},{transform:'translateX(0) skewY(-8deg)'}],240);
+    await s.pause(670); veil.remove();
+  }
+  s.animate(actor,[{transform:'translate(0)'},{transform:`translate(${dir*-6}px,${dir*3}px)`,offset:.25},
+    {transform:`translate(${dir*27}px,${dir*-13}px)`,offset:.58},{transform:'translate(0)'}],310);
+  await s.pause(125);
+  const shot=projectile(s,side,target,moveType ?? 'normal',ultimate);
+  await s.pause(245);
+  s.animate(victim,[{filter:'brightness(3)',transform:'translateX(-5px)'},{filter:'none',transform:'translateX(6px)'},
+    {filter:'brightness(2.5)',transform:'translateX(-4px)'},{filter:'none',transform:'none'}],260);
+  if (effectiveness>1 || ultimate) shake(s,s.arena,ultimate ? 6 : 3,300);
+  const pop=s.at(target,'fx-damage','−'+damage);
+  s.animate(pop,[{translate:'0 9px',scale:'.65'},{translate:'0 -4px',scale:'1.18',offset:.35},{translate:'0 -8px',scale:'1'}],340);
+  const callouts=[];
+  if (effectiveness>1) callouts.push(badgeEffect(s,target,'effective','효과가 굉장했다!'));
+  else if (effectiveness<1) callouts.push(badgeEffect(s,target,'resisted','효과가 별로였다…'));
+  if (critical) callouts.push(badgeEffect(s,target,'critical','급소!'));
+  await s.pause(100);
+  fighters[target].hp=Math.max(0,fighters[target].hp-damage);
+  updateHp(s,fighters[target],target);
+  await s.pause(235); shot.remove();
+  await s.pause(185); pop.remove(); callouts.forEach(el=>el.remove());
+}
+async function playEvent(s,e,fighters,remaining,opponent) {
+  s.caption(e.line);
+  const {side,kind}=e, unit=s.art(side);
+  if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);
+  if (kind==='switch') {
+    if (fighters[side].hp) {
+      s.animate(unit,[{transform:'scale(1)'},{transform:'scale(.06)',filter:'brightness(3)'}],210);
+      const ball=s.at(side,'fx-ball',ballIcon('ball')); await s.pause(210); ball.remove();
+    }
+    fighters[side]={...e.incoming};
+    unit.innerHTML=battleSprite(e.incoming);
+    s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(e.incoming,remaining[side],side);
+    return releaseFighter(s,side);
+  }
+  if (kind==='faint') {
+    s.animate(unit,[{transform:'translateY(0)',opacity:1},{transform:'translateY(25px) scale(.8)',opacity:0}],350);
+    await s.pause(350); unit.style.opacity='0'; remaining[side]--;
+    const alive=s.arena.querySelectorAll('.fighter-plate.'+side+' .pokeball:not(.spent)');
+    alive[alive.length-1]?.classList.add('spent');
+    return;
+  }
+  if (kind==='guard' || kind==='endure') {
+    const effect=s.at(side,kind==='guard' ? 'fx-shield' : 'fx-endure',kind==='guard' ? '⬡' : 'HP 1 · 버티기!');
+    s.animate(effect,[{scale:'.65',opacity:.25},{scale:'1',opacity:1,offset:.3},{scale:'1.08',opacity:.8}],450);
+    await s.pause(480); effect.remove(); return;
+  }
+  if (kind==='won' || kind==='lost') {
+    s.arena.classList.add('intro-scene');
+    const trainer=fxNode(s.layer,'intro-trainer',portrait(opponent,kind==='won' ? 'lose' : 'idle'));
+    s.animate(trainer,[{transform:'translateX(95%)'},{transform:'translateX(0)'}],250);
+    const bubble=fxNode(s.layer,'intro-bubble');
+    bubble.textContent='“'+(kind==='won' ? opponent.lines.defeat : opponent.lines.victory)+'”';
+    await s.pause(1150);
+  }
+}
+function animateRewards() {
+  const result=$('battle').querySelector('.battle-result');
+  if (!result || buddyMotion.matches) return;
+  $('battle').querySelector('.battle-quote .trainer-portrait')?.animate(
+    [{transform:'translateX(-20px)',opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'ease-out'});
+  if (result.classList.contains('won')) {
+    const rain=fxNode(result,'result-confetti');
+    for (let i=0;i<22;i++) {
+      const bit=fxNode(rain,'confetti-bit');
+      bit.style.left=(i*47%100)+'%'; bit.style.background=['#f8ce68','#58dbc8','#ee805e','#fff5b0'][i%4];
+      bit.animate([{transform:'translateY(-10px) rotate(0)',opacity:1},{transform:'translateY(160px) rotate(205deg)',opacity:0}],
+        {duration:700+i%5*65,delay:i%7*28,fill:'both'});
+    }
+    setTimeout(()=>rain.remove(),1200);
+  }
+  const values=Array.from($('battle').querySelectorAll('[data-total]'));
+  const start=performance.now();
+  function frame(now) {
+    if (!result.isConnected) return;
+    const t=Math.min(1,(now-start)/500);
+    for (const node of values) node.textContent=Math.round(Number(node.dataset.total)*(1-(1-t)**2));
+    if (t<1 && !document.hidden) requestAnimationFrame(frame);
+    else for (const node of values) node.textContent=node.dataset.total;
+  }
+  requestAnimationFrame(frame);
+}
+async function playBattleSequence(replay) {
+  const s=scenePlayer(replay);
+  s.board.setAttribute('aria-busy','true');
+  try {
+    if (replay.intro) await introBattle(s,replay.before);
+    const fighters={ally:{...replay.before.ally},foe:{...replay.before.foe}};
+    const remaining={ally:replay.before.allyRemaining,foe:replay.before.foeRemaining};
+    for (const e of replay.events) { s.signal.throwIfAborted(); await playEvent(s,e,fighters,remaining,replay.after.opponent); }
+  } catch (error) {
+    if (!s.signal.aborted) console.error('배틀 연출',error);
+  } finally {
+    if (battlePlayback===replay) {
+      stopBattlePlayback(); renderBattle(); scheduleAutoBattle();
+      if (['won','lost'].includes(replay.after.phase)) animateRewards();
+    }
+  }
+}

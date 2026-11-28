@@ -30,7 +30,7 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
-  if (scene==='battle') return new Date(2026,10,21,14,0).getTime()
+  if (scene==='battle' || scene==='battle-fire') return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
     return date ? previewDate(new Date(wallTime).setHours(18,0,0,0),date) : wallTime
@@ -159,7 +159,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   let state = createGame(start)
   if (scene.startsWith('journal-')) state=journalScene(scene,now)
   else if (!['starter','research-empty'].includes(scene)) {
-    const speciesId=scene==='wartortle' ? 7 : 1
+    const speciesId=scene==='wartortle' ? 7 : scene==='battle-fire' ? 4 : 1
     state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
     for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
@@ -196,7 +196,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.box[state.buddy].friendship=186
     state.candies={1:3}
   }
-  if (scene==='battle') {
+  if (scene==='battle' || scene==='battle-fire') {
     state.party=Object.keys(state.box)
     state.league={badges:2,eliteWins:0,clears:0}
     state.trainerDay={date:state.daily.date,results:{normal:'won'}}
@@ -442,6 +442,10 @@ async function run(model,name,input) {
         const miss=(firstMissScenes.has(model.scene) || model.scene==='friendship-miss') && model.throws++===0
         model.rolls=action.ball==='masterBall' ? [0.999999,0.01] : miss ? [0.99,0.99] : ['flee','toast-escape','friendship-flee'].includes(model.scene) ? [0.99,0.01] : []
       }
+      if (action.type==='battle.act') {
+        const {state,events}=await model.session.battleTurn(action)
+        return {...snapshot(state,catalog,model.sync,1,now),evolution:model.session.evolution,battleEvents:events}
+      }
       state=await model.session.action(action)
       break
     }
@@ -506,8 +510,8 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      if (!/^(panel\/(panel\.(css|js)|battle\.js)|sprites\/dex\/\d{1,4}\.png)$/.test(file)) { res.writeHead(404); res.end(); return }
-      const type=file.endsWith('png') ? 'image/png' : file.endsWith('css') ? 'text/css' : 'text/javascript'
+      if (!/^(panel\/(panel\.(css|js)|battle(?:-fx)?\.(?:css|js))|sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp))$/.test(file)) { res.writeHead(404); res.end(); return }
+      const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
     } catch { if (!res.headersSent) res.writeHead(400); res.end() }
   })

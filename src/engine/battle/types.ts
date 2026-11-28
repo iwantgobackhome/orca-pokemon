@@ -52,6 +52,7 @@ export type BattleEvent = {
   side: Side
   line: string
   moveType?: string
+  incoming?: Fighter
   damage?: number
   critical?: boolean
   effectiveness?: number

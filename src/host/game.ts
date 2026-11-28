@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
-import { createGame, transition, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
+import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
 import type { WeatherCity } from '../engine/types.ts'
+import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest } from './requests.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
@@ -45,7 +46,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     await save.seed(initial)
     return use(initial)
   }
-  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity) {
+  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[]) {
     let previous = await current()
     // A fresh PC must remain eligible for automatic restore until a starter is chosen.
     if (fromHost && !previous.buddy) return previous
@@ -57,7 +58,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         const settings = previous.settings?.weather
         if (settings?.mode !== 'real' || settings.city?.lat !== expectedCity.lat || settings.city?.lon !== expectedCity.lon) return previous
       }
-      const next = transition(previous, event, catalog, now, rng)
+      const { state: next, events } = transitionWithEvents(previous, event, catalog, now, rng)
       if (previous === next || isDeepStrictEqual(previous, next)) return previous
       // Feedback for a rejected/repeated player action belongs to this response.
       // In particular, it must not turn a fresh PC into a nonempty cloud save.
@@ -82,11 +83,17 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         previous = latest
         continue
       }
+      committedEvents?.push(...events)
       return use(next, event)
     }
   }
   return {
     get evolution() { return evolution },
+    battleTurn: (event: Extract<GameEvent, {type:'battle.act'}>) => serial(async () => {
+      const events: BattleEvent[] = []
+      const state = await apply(event, false, undefined, events)
+      return { state, events }
+    }),
     action: (event: GameEvent | BattleStartRequest, fromHost = false) => serial(() =>
       apply(event.type === 'battle.start' && !('seed' in event)
         ? { ...event, seed: Math.floor(rng() * 0x100000000) } : event, fromHost)),
