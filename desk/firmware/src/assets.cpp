@@ -89,7 +89,7 @@ const lv_image_dsc_t *tableArt(bool wide,int light) {
 }
 extern "C" const uint8_t ornament_pixels[];
 const lv_image_dsc_t *ornamentArt(Ornament kind) {
-  static lv_image_dsc_t images[6]={};
+  static lv_image_dsc_t images[static_cast<int>(Ornament::Count)]={};
   if(!images[0].data){
     const uint8_t *p=ornament_pixels;
     for(auto &image:images){

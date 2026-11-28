@@ -23,6 +23,7 @@ static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark[4],
 struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt; String id,state; };
 static Actor actors[6];
 static lv_obj_t *particles[6];
+static lv_obj_t *cherryPetals[5];
 static uint32_t layoutAt;
 static lv_obj_t *clockFace,*calendar,*love[3],*steam[2],*leaf,*petSpeech;
 static int64_t localOrigin=0,lastMinute=-1;
@@ -375,18 +376,51 @@ static void battleRoom(){
   auto *line=oneLine(log,8,37,224,b["lastLine"]|"",ink);
   lv_label_set_long_mode(line,LV_LABEL_LONG_SCROLL_CIRCULAR);
 }
+static void driftPetals(uint32_t age){
+  if(!cherryPetals[0])return;
+  for(int i=0;i<5;i++){
+    int fall=(age/(90+i*7)+i*17)%69;
+    int x=30+i*28+fall/4+roundf(3*sinf(fall*.16f+i));
+    lv_obj_set_pos(cherryPetals[i],x,44+fall);
+  }
+}
+static lv_obj_t *ornament(Ornament kind,int x,int y){
+  return imageAt(x,y,ornamentArt(kind));
+}
 static void seasonDecor(){
   if(scene!="desk" && scene!="clock")return;
   auto s=model["season"].as<JsonObjectConst>();
-  if(s["eventId"]=="christmas"){
-    imageAt(211,104,ornamentArt(Ornament::Tree));
-    for(int i=0;i<4;i++)imageAt(20+i*42,29,ornamentArt(Ornament::Lights));
+  auto event=s["eventId"];
+  bool clock=scene=="clock";
+  if(event=="christmas"){
+    ornament(Ornament::Tree,211,104);
+    for(int i=0;i<4;i++)ornament(Ornament::Lights,20+i*42,29);
     const int flakes[][2]={{30,66},{62,86},{103,63},{138,95},{161,72}};
-    for(auto &xy:flakes)imageAt(xy[0],xy[1],ornamentArt(Ornament::Snowflake));
-  }else if(s["season"]=="spring")imageAt(207,104,ornamentArt(Ornament::Blossom));
-  else if(s["season"]=="summer")imageAt(208,102,ornamentArt(Ornament::Sunflower));
-  else if(s["season"]=="autumn")imageAt(202,66,ornamentArt(Ornament::Maple));
-  else if(s["season"]=="winter")imageAt(160,69,ornamentArt(Ornament::Snowflake));
+    for(auto &xy:flakes)ornament(Ornament::Snowflake,xy[0],xy[1]);
+  }else if(event=="new-year"){
+    ornament(Ornament::Fireworks,41,clock?42:62);
+    ornament(Ornament::Countdown,191,clock?32:87);
+  }else if(event=="seollal"){
+    ornament(Ornament::Kite,clock?149:130,clock?41:63);
+    ornament(Ornament::LuckPouch,clock?199:187,clock?151:134);
+  }else if(event=="cherry-blossom"){
+    ornament(Ornament::CherryBough,18,clock?37:61);
+    for(auto &p:cherryPetals)p=ornament(Ornament::Petal,0,0);
+    driftPetals(0);
+  }else if(event=="summer-sea"){
+    ornament(Ornament::SwimRing,clock?195:177,clock?149:136);
+    ornament(Ornament::Shells,34,clock?165:142);
+  }else if(event=="halloween"){
+    ornament(Ornament::Bat,45,clock?43:64);
+    ornament(Ornament::Bat,113,clock?53:77);
+    ornament(Ornament::Pumpkin,clock?194:182,clock?150:133);
+  }else if(event=="chuseok"){
+    ornament(Ornament::HarvestMoon,128,42);
+    ornament(Ornament::Songpyeon,clock?21:31,clock?159:140);
+  }else if(s["season"]=="spring")ornament(Ornament::Blossom,207,104);
+  else if(s["season"]=="summer")ornament(Ornament::Sunflower,208,102);
+  else if(s["season"]=="autumn")ornament(Ornament::Maple,202,66);
+  else if(s["season"]=="winter")ornament(Ornament::Snowflake,160,69);
 }
 static void windowWeather() {
   if((scene!="desk" && scene!="work") || weatherKind<2)return;
@@ -574,6 +608,7 @@ static void build(bool transition){
   lastMinute=-1;
   if(transition)petted=0;
   memset(spark,0,sizeof(spark));memset(particles,0,sizeof(particles));count=0;
+  memset(cherryPetals,0,sizeof(cherryPetals));
   for(auto &a:actors)a=Actor{};
   String t=model["time"]|"day",w=model["weather"]|"clear";
   bool field=scene=="wild" || scene=="battle";
@@ -865,6 +900,7 @@ void uiStep(){
     }
   }
   moveWeather(age);
+  driftPetals(age);
   if(colon[0])for(auto *c:colon)lv_obj_set_style_bg_opa(c,(age/500)%2?72:255,0);
   if(wipe){if(age>260){lv_obj_delete(wipe);wipe=nullptr;}else lv_obj_set_style_bg_opa(wipe,(260-age)*160/260,0);}
   if(shine){

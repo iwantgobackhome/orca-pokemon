@@ -61,6 +61,15 @@ PC 패널에서 배틀이 시작되면 꺼진 화면이 켜지고, 보던 방 �
 
 <p align="center"><img src="screenshots/preview-idle-christmas.png" width="192" alt="전구와 눈송이로 장식한 창가의 크리스마스 트리"> <img src="screenshots/preview-clock-christmas.png" width="192" alt="시계 마루의 크리스마스 장식"></p>
 
+| 이벤트 · 창가 미리보기 | 창가와 시계 마루의 장식 |
+|---|---|
+| [새해맞이](screenshots/preview-idle-new-year.png) | 창밖의 불꽃놀이와 3·2·1 깃발 |
+| [설날](screenshots/preview-idle-seollal.png) | 방패연과 금빛 매듭을 단 복주머니 |
+| [벚꽃 산책](screenshots/preview-idle-cherry-blossom.png) | 창틀에 걸친 벚꽃 가지와 천천히 흩날리는 꽃잎 |
+| [여름 바다](screenshots/preview-idle-summer-sea.png) | 줄무늬 튜브와 조개껍데기, 불가사리 |
+| [할로윈](screenshots/preview-idle-halloween.png) | 웃는 호박등과 창밖의 박쥐 한 쌍 |
+| [추석](screenshots/preview-idle-chuseok.png) | 토끼 무늬 보름달과 솔잎 위 삼색 송편 |
+
 ### 기기 설정
 
 **조명**에서 기본 밝기와 야간 밝기를 각각 10–100%로 조절합니다. 야간 조명은 기본 23:00–07:00에 켜지며 시작과 끝은 30분씩 조정합니다. 두 시각이 같으면 하루 종일 야간 밝기를 씁니다. **생활**에서 자동 장면 이동, 돌아올 방, 시계 형식을 바꿀 수 있습니다. 자동 이동을 끄면 소식 배너를 눌러 직접 방문합니다. 화면 끄기는 기본 해제이고, 3·10·30분 중 하나를 고를 수 있습니다. 꺼진 화면은 첫 터치나 새 야생·도움 요청으로 켜집니다. **정보**에는 펌웨어 버전, PC 연결 상태와 USB 포트가 보입니다.
@@ -160,6 +169,8 @@ node desk/bridge/main.mjs --capture-live
 ```
 
 `battle-won`과 `battle-lost`는 첫 조회부터 2.2초 간격으로 인트로, 네 번의 턴, 승패 결과를 재생합니다. 같은 장면을 다시 선택하면 처음부터 볼 수 있습니다.
+
+이벤트 모의 장면은 `--scene idle-이벤트ID`로 창가를, `--scene clock-이벤트ID`로 시계 마루를 엽니다. 예를 들어 `idle-cherry-blossom`은 4월 5일 오후의 벚꽃을, `clock-new-year`는 12월 31일 자정 10초 전의 불꽃놀이를 보여 줍니다.
 
 `--capture-all`은 480 × 480 패널의 RGB565 프레임버퍼를 읽어 PNG로 저장합니다. `--capture-motion`은 같은 장치의 모의 장면에서 애니메이션 시각을 고정하고 일정한 시간만 전진시킨 뒤, 각 2 × 2 도트에서 한 픽셀을 읽습니다. 번호순 240 × 240 PNG와 프레임 간격은 `desk/media/frames/`에 남습니다. GIF 조립은 디더링을 끄고 도트의 경계를 유지합니다. 일부 장면만 다시 찍으려면 `--capture-all --only-scenes party,settings`를 함께 사용합니다.
 

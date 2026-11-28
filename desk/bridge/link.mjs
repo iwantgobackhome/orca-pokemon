@@ -185,7 +185,9 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   function identify(){return send(T.HELLO,{protocol:3,session,mode,port:path.basename(port?.path||"USB")})}
   async function syncClock(){
     let date=new Date()
-    if(mock && scenario.startsWith('clock-')){
+    if(mock && source.eventDate){
+      date=new Date(source.eventDate.getTime()+Date.now()-scenarioStart)
+    }else if(mock && scenario.startsWith('clock-')){
       const night=scenario==='clock-night'
       date=new Date(scenarioStart);date.setHours(night?23:14,night?7:24,0,0)
       date=new Date(date.getTime()+Date.now()-scenarioStart)
