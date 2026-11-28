@@ -131,6 +131,8 @@ GPIO38은 HIGH에서 켜지며 이 펌웨어에서는 LEDC 채널 0을 단독 �
 | [고정 독](hardware/models/B-Dock.3mf) | `Weighted-dock`과 `Screen-bezel`, `Scanner-lens`, `Ball-emblem`, `Cross-key`, `Weight-gate` 여섯 객체. |
 | [각도 조절 독](hardware/models/Adjustable-Dock.3mf) | `Angle-dock` 받침과 `Angle-backrest` 등받이. PETG, 0.20mm, 서포트 꺼짐. |
 
+**3MF 모델 세 파일에는 CC BY-NC 4.0이 적용됩니다.** 출처를 표시하면 비영리 목적으로 출력·수정할 수 있으며, 상업적 판매는 허용되지 않습니다. 포켓몬 이름·스프라이트 등 관련 요소는 각 권리자의 것으로 이 허락의 적용 대상에서 제외됩니다. [모델 라이선스와 저작자 표기](hardware/models/LICENSE.md)
+
 ## 설치 및 플래시
 
 이 PC에서는 Orca를 열고 펌웨어가 설치된 보드를 USB로 연결하면 됩니다. 새 보드에 설치하거나 버전을 올릴 때는 Windows 장치 관리자에서 CH340의 COM 번호를 확인하세요. 아래의 `COMx`를 그 번호(예: `COM8`)로 바꿔 저장소 루트에서 실행합니다. 업로더는 PlatformIO Core를 사용하며 보드의 기존 앱을 교체합니다. Python 3과 Pillow는 동행 그림을 USB용 도트로 변환할 때 사용합니다.

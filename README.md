@@ -130,6 +130,8 @@ PC의 현지 날짜에 맞춰 탐험 배경, 동행 대사, 조우 가중치, �
 | [B-Dock.3mf](desk/hardware/models/B-Dock.3mf) | 고정 받침 `Weighted-dock`과 베젤·렌즈·엠블럼·십자키·웨이트 게이트 | 재료·레이어·서포트 값 미기재 |
 | [Adjustable-Dock.3mf](desk/hardware/models/Adjustable-Dock.3mf) | 받침 `Angle-dock`과 등받이 `Angle-backrest`로 각도 조절 | PETG, 레이어 0.20mm, 서포트 꺼짐 |
 
+**3MF 모델 세 파일에는 CC BY-NC 4.0이 적용됩니다.** 출처를 표시하면 비영리 목적으로 출력·수정할 수 있으며, 상업적 판매는 허용되지 않습니다. 포켓몬 이름·스프라이트 등 관련 요소는 각 권리자의 것으로 이 허락의 적용 대상에서 제외됩니다. [모델 라이선스와 저작자 표기](desk/hardware/models/LICENSE.md)
+
 **펌웨어 v0.6.0 · USB 프로토콜 v3.** 설정의 정보 화면에서 버전과 빌드 커밋을 확인하세요. 프로토콜이 다르면 워커가 업데이트 경고를 남깁니다. PlatformIO 설치 후 저장소 루트에서 `node desk/bridge/flash.mjs --upload-port COMx`의 `COMx`를 보드 포트로 바꿔 실행합니다. 16MB 플래시에서 앱 슬롯 하나는 6.25MiB이고 이번 빌드는 슬롯의 약 69.5%를 사용합니다. [연결·플래시·장면별 사진](desk/README.md)
 
 ## 개발과 자료
