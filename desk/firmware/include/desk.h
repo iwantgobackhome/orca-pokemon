@@ -28,11 +28,12 @@ struct Sprite {
 Sprite *findSprite(uint16_t key,uint8_t row);
 bool cacheSprite(const uint8_t *bytes, size_t n);
 bool visibleKey(uint16_t key,uint8_t row);
-const lv_image_dsc_t *backdrop(int room,int light,int weather);
+enum class RoomArt { Window, Workshop, Field, Christmas };
+const lv_image_dsc_t *backdrop(RoomArt room,int light,int weather);
 const lv_image_dsc_t *tableArt(bool wide,int light);
 const lv_image_dsc_t *agentBadge(const char *kind);
 enum class Ornament {
-  Blossom, Sunflower, Maple, Snowflake, Tree, Lights, Fireworks, Countdown, LuckPouch, Kite,
+  Blossom, Sunflower, Maple, Snowflake, Parcel, BulbGlow, Fireworks, Countdown, LuckPouch, Kite,
   CherryBough, Petal, SwimRing, Shells, Pumpkin, Bat, HarvestMoon, Songpyeon,
   MilkyWay, MagpieBridge, WishStar, Count
 };

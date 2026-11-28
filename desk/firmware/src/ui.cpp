@@ -22,7 +22,9 @@ static bool confirmed=false;
 static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark[4],*wipe,*shine,*mote,*throwCaption,*throwDetail;
 struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt; String id,state; };
 static Actor actors[6];
-static lv_obj_t *particles[6];
+static constexpr int holidayFlakes=24;
+static bool christmasRoom=false,christmasPeak=false;
+static lv_obj_t *particles[holidayFlakes],*treeBulbs[12],*companionGift;
 static lv_obj_t *cherryPetals[5];
 static uint32_t layoutAt;
 static lv_obj_t *clockFace,*calendar,*love[3],*steam[2],*leaf,*petSpeech;
@@ -67,6 +69,7 @@ static void updateClock(){
   if(seconds/60==lastMinute)return;
   lastMinute=seconds/60;
   struct tm t;gmtime_r(&seconds,&t);
+  christmasPeak=t.tm_mon==11 && (t.tm_mday==24 || t.tm_mday==25);
   char line[40];minuteOfDay=t.tm_hour*60+t.tm_min;
   dimPanel(minuteOfDay,panelOff);
   int hour=options.twelve?(t.tm_hour%12?t.tm_hour%12:12):t.tm_hour;
@@ -162,7 +165,7 @@ static String weather() {
 }
 static String windowCaption(){
   String t=model["time"]|"day";
-  return String(t=="night"?"밤":t=="dusk"?"저녁":t=="dawn"?"새벽":"낮")+" · "+weather();
+  return String(t=="night"?"밤":t=="dusk"?"저녁":t=="dawn"?"새벽":"낮")+" · "+(christmasRoom?String("눈"):weather());
 }
 static int panelColor(){return lightLevel==2?0x35374c:lightLevel==1?0xf0d5b6:paper;}
 static int panelInk(){return lightLevel==2?0xf6e7cd:ink;}
@@ -225,6 +228,12 @@ static void actor(int i,uint16_t key,int x,int ground,const String &id,const Str
   a.shadow=groundShadow(x,ground);a.image=imageAt(x,ground);lv_image_set_antialias(a.image,false);
   a.egg=box(root,x-6,ground-15,13,16,0xf3dbaf,7);border(a.egg,0x8d806c);
   box(a.egg,2,6,4,3,0x86a190,1);box(a.egg,7,10,3,2,0x86a190);
+  if(christmasRoom && i==0 && key){
+    companionGift=imageAt(x,ground,ornamentArt(Ornament::Parcel));
+    lv_image_set_pivot(companionGift,0,0);
+    if(scene=="clock")lv_image_set_scale(companionGift,192);
+    hide(companionGift,true);
+  }
 }
 static String workerLine(String s){
   return s=="waiting-input"?"도와줘!":s=="idle"?"쉬는 중":s=="done"?"해냈어!":s=="failed"?"시무룩":"작업 중";
@@ -266,7 +275,7 @@ static void workshop(){
   if(rows==1){foot(188);text(root,14,196,quiet?"오늘은 조용해요":wait?"손을 든 친구가 있어요":working?"타닥타닥, 함께 일하는 중":"다 같이 숨을 고르는 중",panelAccent());}
 }
 static void idle(bool asleep){
-  header(asleep?"달빛 쉼터":"창가의 작은 방",asleep?"꿈꾸는 중":windowCaption());
+  header(asleep?"달빛 쉼터":christmasRoom?"크리스마스 창가":"창가의 작은 방",asleep?"꿈꾸는 중":windowCaption());
   auto lead=model["lead"].as<JsonObjectConst>();
   count=1;actor(0,asleep?0:(lead["art"]|0),120,160,"lead","");
   if(asleep){lv_image_set_src(actors[0].image,&sleeping);hide(actors[0].egg,true);}
@@ -275,8 +284,10 @@ static void idle(bool asleep){
     foot(182);text(root,15,191,"PC 연결 대기 중",panelInk(),true);text(root,15,215,"다시 만나면 깨워 줘.",panelAccent());auto *gear=box(root,185,207,48,27,0x514a56,5);center(text(gear,0,0,"설정",paper),24,6);
   }else{
     String line=model["line"]|"";
-    if(!line.length())line="첫 친구를 골라 주세요.";
-    bubble=speech(line,39,177);floatMark=text(root,152,99,"Zzz",lightLevel==2?paper:moss,true);hide(floatMark,true);
+    if(!line.length())line=christmasRoom && !lead.isNull()?"메리 크리스마스!":"첫 친구를 골라 주세요.";
+    bubble=speech(line,christmasRoom?119:39,christmasRoom?111:177);
+    if(christmasRoom){lv_obj_set_x(bubble,3);lv_obj_set_x(bubbleTail,88);}
+    floatMark=text(root,christmasRoom?131:152,99,"Zzz",lightLevel==2?paper:moss,true);hide(floatMark,true);
     foot(176);
     auto *name=text(root,15,179,lead["name"]|"알",panelInk(),true,111);
     lv_label_set_long_mode(name,LV_LABEL_LONG_DOT);lv_obj_set_height(name,desk_title.line_height);
@@ -297,8 +308,10 @@ static void idle(bool asleep){
       box(h,1,0,2,2,c);box(h,4,0,2,2,c);box(h,0,1,7,3,c);
       box(h,1,4,5,1,c);box(h,2,5,3,1,c);box(h,3,6,1,1,c);love[i]=h;hide(h,true);
     }
-    for(int i=0;i<2;i++)steam[i]=box(root,16,161,2,3,lightLevel==2?0xc3aa92:0xe9ddc4,1);
-    leaf=box(root,216,124,5,2,lightLevel==2?0x667c68:0x729a71,1);
+    if(!christmasRoom){
+      for(int i=0;i<2;i++)steam[i]=box(root,16,161,2,3,lightLevel==2?0xc3aa92:0xe9ddc4,1);
+      leaf=box(root,216,124,5,2,lightLevel==2?0x667c68:0x729a71,1);
+    }
   }
 }
 static void ballTray() {
@@ -392,11 +405,11 @@ static void seasonDecor(){
   auto s=model["season"].as<JsonObjectConst>();
   auto event=s["eventId"];
   bool clock=scene=="clock";
-  if(event=="christmas"){
-    ornament(Ornament::Tree,211,104);
-    for(int i=0;i<4;i++)ornament(Ornament::Lights,20+i*42,29);
-    const int flakes[][2]={{30,66},{62,86},{103,63},{138,95},{161,72}};
-    for(auto &xy:flakes)ornament(Ornament::Snowflake,xy[0],xy[1]);
+  if(christmasRoom){
+    // Centres along the star and the four strands drawn in christmas.py.
+    static const uint8_t lights[][2]={{199,44},{196,71},{208,77},{188,89},{204,95},{216,96},
+      {177,110},{199,116},{220,118},{169,128},{194,133},{217,136}};
+    for(int i=0;i<12;i++)treeBulbs[i]=ornament(Ornament::BulbGlow,lights[i][0]-5,lights[i][1]-5);
   }else if(event=="new-year"){
     ornament(Ornament::Fireworks,41,clock?42:62);
     ornament(Ornament::Countdown,191,clock?32:87);
@@ -427,11 +440,18 @@ static void seasonDecor(){
   else if(s["season"]=="winter")ornament(Ornament::Snowflake,160,69);
 }
 static void windowWeather() {
-  if((scene!="desk" && scene!="work") || weatherKind<2)return;
+  if((!christmasRoom && scene!="desk" && scene!="work") || weatherKind<2)return;
   const bool work=scene=="work";
-  auto *glass=box(root,work?68:28,work?32:45,work?98:149,work?37:67,0);
+  auto *glass=box(root,christmasRoom?34:work?68:28,christmasRoom?44:work?32:45,
+                  christmasRoom?128:work?98:149,christmasRoom?63:work?37:67,0);
   lv_obj_set_style_bg_opa(glass,0,0);
-  for(int i=0;i<6;i++){
+  for(int i=0;i<(christmasRoom?holidayFlakes:6);i++){
+    if(christmasRoom){
+      const int size=i%4==0?3:i%4==1?1:2;
+      particles[i]=box(glass,0,0,size,size,0xfff8e7,size==3?1:0);
+      lv_obj_set_style_bg_opa(particles[i],size==1?175:240,0);
+      continue;
+    }
     int w=weatherKind==4?18+i%3*4:weatherKind==3?2:1;
     int h=weatherKind==2?5:2;
     auto *p=box(glass,0,0,w,h,weatherKind==2?0xc6dbe0:0xf3efdb,weatherKind==4?1:0);
@@ -440,6 +460,24 @@ static void windowWeather() {
 }
 static void moveWeather(uint32_t age) {
   if(!particles[0])return;
+  if(christmasRoom){
+    for(int i=0;i<holidayFlakes;i++){
+      const int fall=age/(36+(i%4)*13);
+      const int x=((i*67+fall/6)%125),y=(i*19+fall)%65-2;
+      const int size=i%4==0?3:i%4==1?1:2;
+      // Keep each flake behind the wood between the six panes.
+      hide(particles[i],(!christmasPeak && i>=18) || (x+size>38 && x<=40) ||
+           (x+size>84 && x<=86) || (y+size>28 && y<=29));
+      lv_obj_set_pos(particles[i],x,y);
+    }
+    for(int i=0;i<12;i++){
+      int halfCycle=460+(i%4)*140;
+      int triangle=abs(int((age+i*233)%(2*halfCycle))-halfCycle);
+      int floor=i==0 && christmasPeak?115:lightLevel==2?65:28;
+      lv_obj_set_style_opa(treeBulbs[i],floor+triangle*(255-floor)/halfCycle,0);
+    }
+    return;
+  }
   int w=scene=="work"?98:149,h=scene=="work"?37:67;
   for(int i=0;i<6;i++){
     int step=age/(weatherKind==3?110:weatherKind==4?145:52);
@@ -498,29 +536,39 @@ static void journal(){
   bookmark=box(sheet,184,0,11,19,0xc77f71,1);
 }
 static void clockRoom(){
-  header("시계가 있는 마루",windowCaption());
+  header(christmasRoom?"크리스마스 마루":"시계가 있는 마루",windowCaption());
   bool night=lightLevel==2;
   auto group=model["party"].as<JsonArrayConst>();count=min(6,(int)group.size());
   for(int i=0;i<count;i++){
-    auto p=group[i];int lane=i<3?77+i:192+(i-3)*8;
+    auto p=group[i];
+    int lane=i<3?(christmasRoom?111:77)+i:christmasRoom?205+(i-3)*2:192+(i-3)*8;
     puffs[i]=box(root,0,lane,4,2,night?0xb7a5ae:0xe4c1a0,1);
-    actor(i,p["clockArt"]|0,41+i%3*78,lane,p["name"]|"","clock");
+    actor(i,p["clockArt"]|0,christmasRoom && i<3?43+i*45:41+i%3*78,lane,p["name"]|"","clock");
     if(night && i%2==0)actors[i].effect=text(root,24,lane-48,"z",paper);
   }
-  auto *casework=box(root,28,82,184,70,night?0x58434a:0xab7659,7);
-  border(casework,night?0xaa8976:0x8c6653,2);
-  auto *dial=box(casework,5,4,170,58,night?0x333749:0xffefcb,4);
-  for(int x:{5,161}){box(dial,x,5,3,3,night?0x877281:0xd9b998,1);box(dial,x,50,3,3,night?0x877281:0xd9b998,1);}
-  const int sx[]={0,16,16,0,0,0,0},sy[]={0,2,17,30,17,2,15};
+  // On the holiday mantel the dial sits below the snowy sill and beside the tree.
+  const int dialW=christmasRoom?142:170,dialH=christmasRoom?47:58;
+  auto *casework=box(root,christmasRoom?6:28,christmasRoom?119:82,dialW+14,dialH+12,
+                     christmasRoom?0x395749:night?0x58434a:0xab7659,7);
+  border(casework,christmasRoom?0xc69a60:night?0xaa8976:0x8c6653,2);
+  auto *dial=box(casework,5,4,dialW,dialH,night?0x333749:0xffefcb,4);
+  for(int x:{5,dialW-9}){box(dial,x,5,3,3,night?0x877281:0xd9b998,1);box(dial,x,dialH-8,3,3,night?0x877281:0xd9b998,1);}
+  const int right=christmasRoom?13:16,middle=christmasRoom?12:15;
+  const int sx[]={0,right,right,0,0,0,0},sy[]={0,2,middle+2,middle*2,middle+2,2,middle};
+  const int start=christmasRoom?25:26,step=christmasRoom?20:25,minutes=christmasRoom?81:96;
   for(int i=0;i<4;i++)for(int j=0;j<7;j++){
     const bool vertical=j!=0 && j!=3 && j!=6;
-    int x=(i<2?26+i*25:96+(i-2)*25)+sx[j];
-    segments[i][j]=box(dial,x,7+sy[j],vertical?4:19,vertical?14:4,night?0xffdda2:0x4d655b,1);
+    int x=(i<2?start+i*step:minutes+(i-2)*step)+sx[j];
+    segments[i][j]=box(dial,x,(christmasRoom?3:7)+sy[j],vertical?4:right+3,vertical?middle-1:4,night?0xffdda2:0x4d655b,1);
   }
-  for(int i=0;i<2;i++)colon[i]=box(dial,81,17+i*14,4,4,night?0xffdda2:moss,1);
-  meridiem=text(dial,4,18,"",night?paper:moss);
-  calendar=text(dial,0,41,"",night?0xe6c6a8:faded,false,170);
+  for(int i=0;i<2;i++)colon[i]=box(dial,christmasRoom?68:81,(christmasRoom?10:17)+i*(middle-1),4,4,night?0xffdda2:moss,1);
+  meridiem=text(dial,4,christmasRoom?12:18,"",night?paper:moss);
+  calendar=text(dial,0,dialH-17,"",night?0xe6c6a8:faded,false,dialW);
   lv_obj_set_style_text_align(calendar,LV_TEXT_ALIGN_CENTER,0);
+  if(christmasRoom)for(int i=3;i<count;i++){
+    auto &a=actors[i];
+    for(auto *o:{puffs[i],a.shadow,a.image,a.egg,a.effect})if(o)lv_obj_move_foreground(o);
+  }
 }
 static String halfHour(int slot){
   char t[8];snprintf(t,sizeof(t),"%02d:%02d",slot/2,(slot%2)*30);return t;
@@ -613,15 +661,18 @@ static void build(bool transition){
   if(transition)petted=0;
   memset(spark,0,sizeof(spark));memset(particles,0,sizeof(particles));count=0;
   memset(cherryPetals,0,sizeof(cherryPetals));
+  memset(treeBulbs,0,sizeof(treeBulbs));companionGift=nullptr;
   for(auto &a:actors)a=Actor{};
   String t=model["time"]|"day",w=model["weather"]|"clear";
   bool field=scene=="wild" || scene=="battle";
+  christmasRoom=(scene=="desk" || scene=="clock") && model["season"]["eventId"]=="christmas";
   lightLevel=field?0:scene=="sleep"||t=="night"?2:t=="dusk"||t=="dawn"?1:0;
-  weatherKind=scene=="sleep"?0:w=="rain"?2:w=="snow"?3:w=="fog"?4:w=="cloudy"||w=="partlyCloudy"?1:0;
-  imageAt(0,0,backdrop(field?2:scene=="work"?1:0,lightLevel,weatherKind));
+  weatherKind=christmasRoom?3:scene=="sleep"?0:w=="rain"?2:w=="snow"?3:w=="fog"?4:w=="cloudy"||w=="partlyCloudy"?1:0;
+  const auto room=christmasRoom?RoomArt::Christmas:field?RoomArt::Field:scene=="work"?RoomArt::Workshop:RoomArt::Window;
+  imageAt(0,0,backdrop(room,lightLevel,weatherKind));
   windowWeather();
   seasonDecor();
-  if(scene=="work" || scene=="desk" || scene=="party" || scene=="clock"){
+  if(!christmasRoom && (scene=="work" || scene=="desk" || scene=="party" || scene=="clock")){
     // Dust in the window light stays behind speech, the desks and their occupants.
     const int color=lightLevel==2?0xf9cb8c:0xffefc5;
     shine=mark(root,117,51,color);mote=box(root,100,60,2,2,color);
@@ -889,13 +940,15 @@ void uiStep(){
   uint32_t age=now-entered,la=now-layoutAt;
   const uint32_t petAge=now-petted;
   bool happy=petted && petAge<2300;
-  if(inRoom() && leaf){
+  if(leaf){
     for(int i=0;i<2;i++){
       int phase=(age/95+i*8)%21;
       lv_obj_set_pos(steam[i],16+i*2+int(sinf(phase*.6)),165-phase/2);
       hide(steam[i],phase>=16);
     }
     lv_obj_set_pos(leaf,215+roundf(sinf(age*.0018f)),123+int(sinf(age*.0018f)>.65f));
+  }
+  if(petSpeech){
     hide(petSpeech,!happy);
     for(int i=0;i<3;i++){
       int t=int(petAge)-i*155;
@@ -922,13 +975,13 @@ void uiStep(){
     if(scene=="desk"){
       // A lap has two walks separated by a stop to look about. Both motion
       // rows point in the direction of travel, including at the turnaround.
-      int t=age%22000;
+      int t=age%22000,lap=christmasRoom?17:30;
       if(happy)row=4;
       else if((lightLevel==2 && t<14000) || (age>120000 && age%60000<24000))row=6;
       else if(t<1300)row=3;
-      else if(t>=1600 && t<5100){row=1;px+=(t-1600)*30/3500;}
-      else if(t>=5100 && t<7300){row=8;px+=30;}
-      else if(t>=7300 && t<10800){row=2;px+=(10800-t)*30/3500;}
+      else if(t>=1600 && t<5100){row=1;px+=(t-1600)*lap/3500;}
+      else if(t>=5100 && t<7300){row=8;px+=lap;}
+      else if(t>=7300 && t<10800){row=2;px+=(10800-t)*lap/3500;}
       else if(t>=15500 && t<17700){row=7;py+=(t-15500)*5/2200;}
       else if(t>=17700 && t<19900){row=8;py+=(19900-t)*5/2200;}
       if(floatMark){hide(floatMark,row!=6);lv_obj_set_y(floatMark,97+roundf(2*sinf(age*.002f)));}
@@ -942,7 +995,7 @@ void uiStep(){
       px+=roundf(span*((forward?along:1-along)-.5f)*2);
       row=moving?(forward?1:2):((seed+t/half)%3==0?4:3);
       if(lightLevel==2 && i%2==0){row=6;px=a.x;}
-      if(a.effect)lv_obj_set_pos(a.effect,px+13,py-39+roundf(2*sinf(t*.003f)));
+      if(a.effect)lv_obj_set_pos(a.effect,px+13,py-(christmasRoom && i>=3?27:39)+roundf(2*sinf(t*.003f)));
       if(row==4)py-=roundf(3*fabsf(sinf(t*.006f)));
       hide(puffs[i],!moving || row==6 || (t/120)%5>1);
       lv_obj_set_pos(puffs[i],px+(forward?-14:12),py-2-(t/160)%3);
@@ -1004,7 +1057,7 @@ void uiStep(){
     if(scene=="sleep"){
       lv_obj_set_pos(a.image,px-28,py-52+int(2*sin(age*.002)));lv_obj_set_y(floatMark,93+int(3*sin(age*.002)));continue;
     }
-    if(!s){hide(a.image,true);hide(a.egg,false);lv_obj_set_pos(a.egg,px-6,py-15);continue;}
+    if(!s){hide(a.image,true);hide(a.egg,false);if(i==0)hide(companionGift,true);lv_obj_set_pos(a.egg,px-6,py-15);continue;}
     int period=0;for(int f=0;f<s->frames;f++)period+=s->delays[f];
     int phase=((now-a.rowAt)+i*180)%period,f=0;
     while(f+1<s->frames && phase>=s->delays[f])phase-=s->delays[f++];
@@ -1014,6 +1067,11 @@ void uiStep(){
     int left=px-s->images[f].header.w/2;
     int top=py-s->footY[f];
     lv_obj_set_pos(a.image,left,top);
+    if(i==0 && companionGift){
+      const int paw=left+s->footX[f]+constrain(int(s->images[f].header.w)/4,3,14)-4;
+      lv_obj_set_pos(companionGift,paw,py-(scene=="clock"?10:14));
+      hide(companionGift,false);
+    }
     const int shadowWidth=constrain(s->images[f].header.w/2-max(0,floorY-py)*2,12,33);
     lv_obj_set_width(a.shadow,shadowWidth);
     lv_obj_set_pos(a.shadow,left+s->footX[f]-shadowWidth/2,floorY-2);
@@ -1026,7 +1084,11 @@ void uiStep(){
       if(a.key && !findSprite(a.key,a.row)){uint8_t need[]={(uint8_t)a.key,(uint8_t)(a.key>>8),(uint8_t)a.row};packet(Need,0,need,3);}
     }
   }
-  if(scene=="desk" && bubble){bool silent=happy || actors[0].row==6 || (age%22000)>7600;hide(bubble,silent);hide(bubbleTail,silent);}
+  if(scene=="desk" && bubble){
+    const uint32_t phase=age%22000;
+    bool silent=happy || phase>7600 || (actors[0].row==6 && (!christmasRoom || phase>3500));
+    hide(bubble,silent);hide(bubbleTail,silent);
+  }
   for(int i=0;i<4;i++)if(spark[i])hide(spark[i],(age/180+i)%5==0);
   if(throwAt){
     uint32_t t=now-throwAt;float p=min(1.f,t/500.f);

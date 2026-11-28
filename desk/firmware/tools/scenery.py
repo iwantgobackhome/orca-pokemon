@@ -236,13 +236,25 @@ class Studio:
         elif self.mode=="wild": self.orchard()
         else: self.room()
         if self.mode!="wild": self.lighting()
-        runs=bytearray()
-        for rgb,group in itertools.groupby(self.im.getdata()):
-            n=sum(1 for _ in group)
-            r,g,b=rgb; color=(r>>3)<<11|(g>>2)<<5|b>>3
-            while n:
-                k=min(n,65535); runs.extend(struct.pack("<HH",k,color)); n-=k
-        return runs
+        return rgb565_runs(self.im)
+
+
+def rgb565_runs(image):
+    runs=bytearray()
+    for (r,g,b),group in itertools.groupby(struct.iter_unpack('3B',image.tobytes())):
+        n=sum(1 for _ in group)
+        color=(r>>3)<<11|(g>>2)<<5|b>>3
+        while n:
+            k=min(n,65535); runs.extend(struct.pack("<HH",k,color)); n-=k
+    return runs
+
+
+def write_atlas(path,chunks):
+    offset=4*len(chunks)
+    offsets=[]
+    for chunk in chunks:
+        offsets.append(offset);offset+=len(chunk)
+    path.write_bytes(struct.pack("<"+"I"*len(offsets),*offsets)+b"".join(chunks))
 
 
 def furniture():
@@ -312,10 +324,5 @@ if __name__=="__main__":
     scenes=[Studio(room,period,weather) for room in ("room","work")
             for period in ("day","dusk","night") for weather in ("clear","cloudy","rain","snow","fog")]
     scenes.append(Studio("wild"))
-    chunks=[s.render() for s in scenes]
-    offset=4*len(chunks)
-    offsets=[]
-    for chunk in chunks:
-        offsets.append(offset);offset+=len(chunk)
-    (ASSETS/"scenery.bin").write_bytes(struct.pack("<"+"I"*len(offsets),*offsets)+b"".join(chunks))
+    write_atlas(ASSETS/"scenery.bin",[s.render() for s in scenes])
     furniture()

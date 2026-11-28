@@ -63,9 +63,11 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 
 창가와 시계 마루에는 봄꽃, 해바라기, 단풍잎, 눈송이가 계절에 맞춰 나타납니다. 이벤트 기간에는 같은 방에 명절 장식이 더해집니다. 아래는 PC에서 펌웨어의 LVGL 화면을 렌더링한 미리보기입니다. [시즌 이벤트 달력](../README.md#시즌-이벤트)
 
+크리스마스에는 실제 날씨와 관계없이 두 방 창밖의 눈 덮인 산장에 눈이 내립니다. 리스 아래에는 양말을 걸고, 동행은 빨간 리본을 맨 선물을 들고 다닙니다. 해가 지면 트리의 전구가 벽과 마룻바닥을 주황빛으로 비춥니다. PC의 현지 날짜가 12월 24일이나 25일이면 눈이 더 많이 내리고 꼭대기 별이 더 밝게 빛납니다. [밤의 창가](screenshots/preview-idle-christmas-night.png) · [밤의 시계 마루](screenshots/preview-clock-christmas-night.png)
+
 <table align="center">
   <tr>
-    <td align="center"><img src="screenshots/preview-idle-christmas.png" width="156" alt="전구와 눈송이로 장식한 창가의 크리스마스 트리"><br>크리스마스</td>
+    <td align="center"><img src="screenshots/preview-idle-christmas.png" width="156" alt="눈 내리는 산장 창가에서 선물을 든 피카츄와 커다란 크리스마스 트리"><br>크리스마스</td>
     <td align="center"><img src="screenshots/preview-idle-new-year.png" width="156" alt="새해 불꽃이 터지는 창문과 3·2·1 깃발"><br>새해맞이</td>
     <td align="center"><img src="screenshots/preview-idle-seollal.png" width="156" alt="방패연과 금빛 매듭을 단 복주머니"><br>설날</td>
   </tr>
@@ -77,7 +79,7 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
   <tr>
     <td align="center"><img src="screenshots/preview-idle-chuseok.png" width="156" alt="토끼 무늬 보름달과 솔잎 위 삼색 송편"><br>추석</td>
     <td align="center"><img src="screenshots/preview-idle-halloween.png" width="156" alt="웃는 호박등과 창밖의 박쥐 한 쌍"><br>할로윈</td>
-    <td align="center"><img src="screenshots/preview-clock-christmas.png" width="156" alt="시계 마루를 꾸민 트리와 창틀 전구"><br>크리스마스 · 시계 마루</td>
+    <td align="center"><img src="screenshots/preview-clock-christmas.png" width="156" alt="눈 쌓인 창틀 아래의 시계와 트리 곁에서 노는 친구들"><br>크리스마스 · 시계 마루</td>
   </tr>
 </table>
 
@@ -171,6 +173,8 @@ node desk/bridge/main.mjs --mock --scene battle-won
 node desk/bridge/main.mjs --mock --scene battle-lost
 node desk/bridge/main.mjs --mock --scene idle-christmas
 node desk/bridge/main.mjs --mock --scene clock-christmas
+node desk/bridge/main.mjs --mock --scene idle-christmas-dusk
+node desk/bridge/main.mjs --mock --scene clock-christmas-night
 node desk/bridge/main.mjs --mock --capture-all
 node desk/bridge/main.mjs --mock --capture-motion
 node desk/bridge/main.mjs --mock --check-navigation
