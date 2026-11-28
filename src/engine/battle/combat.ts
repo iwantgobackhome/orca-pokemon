@@ -1,0 +1,155 @@
+import { speciesIndex } from '../evolution.ts'
+import { typeWeights } from '../odds.ts'
+import type { Species } from '../types.ts'
+import { randomStream } from './random.ts'
+import { criticalChance, damageFor, endureChance, maxHp, stageMult, typeEffectiveness } from './rules.ts'
+import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
+
+export function dominantToolType(recentTools: string[]): string | null {
+  let best: string | null = null, highest = 0
+  for (const [type, weight] of typeWeights({ recentTools })) {
+    if (weight > highest) {
+      highest = weight
+      best = type
+    }
+  }
+  return best
+}
+
+function makeTeam(party: TeamMember[], catalog: Species[], gauge: number): Team {
+  if (party.length < 1 || party.length > 3) throw new RangeError('배틀 팀은 1~3마리로 구성해 주세요.')
+  const members = party.map(({ speciesId, level, friendship = 0, shiny, uid }) => {
+    const species = speciesIndex(catalog).byId.get(speciesId)
+    if (!species || !Number.isInteger(level) || level < 1 || level > 100 ||
+        !Number.isInteger(friendship) || friendship < 0 || friendship > 255) throw new RangeError('배틀 팀 정보를 확인해 주세요.')
+    const multiplier = stageMult(species), hp = maxHp(level, multiplier)
+    return { speciesId, level, friendship, name: species.name, types: [...species.types], multiplier, hp, maxHp: hp,
+      ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
+  })
+  return { members, active: 0, gauge, endured: false }
+}
+
+export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: string[] }
+
+export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState {
+  const { party, ...opponent } = setup.opponent
+  const gauge = setup.gauge ?? 0
+  if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
+  return { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge),
+    foe: makeTeam(party, catalog, 0), toolType: dominantToolType(setup.recentTools ?? []),
+    rng: setup.seed >>> 0, seq: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
+}
+
+function current(team: Team): Battler {
+  return team.members[team.active]
+}
+
+function remaining(team: Team): number {
+  return team.members.filter(member => member.hp > 0).length
+}
+
+export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
+  function fighter(team: Team): Fighter {
+    const { speciesId, name, level, hp, maxHp, types, shiny } = current(team)
+    return { speciesId, name: speciesIndex(catalog).byId.get(speciesId)?.name ?? name, level, hp, maxHp,
+      types: [...types], ...(shiny !== undefined && { shiny }) }
+  }
+  const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
+  return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
+    ally: fighter(ally), foe: fighter(foe), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
+    gauge: ally.gauge, lastLine, phase, auto, seq }
+}
+
+function other(side: Side): Side {
+  return side === 'ally' ? 'foe' : 'ally'
+}
+
+// The caller supplies the decision roll so previewing a move cannot advance the saved cursor.
+export function aiMove(battle: BattleState, side: Side, roll: number): Move {
+  const team = battle[side], actor = current(team), target = current(battle[other(side)])
+  if (team.gauge === 100) return { type: 'ultimate' }
+  if (actor.hp < 0.3 * actor.maxHp && roll < 0.3) return { type: 'guard' }
+  const moveType = actor.types.reduce((best, type) =>
+    typeEffectiveness(type, target.types) > typeEffectiveness(best, target.types) ? type : best)
+  return { type: 'attack', moveType }
+}
+
+function allowed(team: Team, move: BattleAction): boolean {
+  switch (move.type) {
+    case 'attack': return current(team).types.includes(move.moveType)
+    case 'ultimate': return team.gauge === 100
+    case 'switch': return Number.isInteger(move.slot) && move.slot !== team.active && (team.members[move.slot]?.hp ?? 0) > 0
+    case 'auto': case 'guard': return true
+    case 'setAuto': return typeof move.enabled === 'boolean'
+    default: return false
+  }
+}
+
+function performMove(battle: BattleState, side: Side, move: Move, guarded: boolean, roll: () => number, events: BattleEvent[]) {
+  const team = battle[side], targetTeam = battle[other(side)]
+  const actor = current(team), target = current(targetTeam)
+  if (move.type === 'switch') {
+    team.active = move.slot
+    events.push({ kind: 'switch', side, line: current(team).name + ' 교대!' })
+    return
+  }
+  if (move.type === 'guard') {
+    events.push({ kind: 'guard', side, line: actor.name + '의 방어!' })
+    return
+  }
+  const ultimate = move.type === 'ultimate'
+  const moveType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
+  if (ultimate) team.gauge = 0
+  const effectiveness = typeEffectiveness(moveType, target.types)
+  const critical = roll() < criticalChance(actor.friendship)
+  const damage = damageFor(actor.level, actor.multiplier, target.level, effectiveness, 0.9 + roll() * 0.2, critical, guarded, ultimate)
+  const endure = damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
+  const hp = Math.max(endure ? 1 : 0, target.hp - damage)
+  const dealt = target.hp - hp
+  target.hp = hp
+  const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + target.name + ' HP −' + dealt + (critical ? ' · 급소!' : '')
+  events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
+  if (endure) {
+    targetTeam.endured = true
+    events.push({ kind: 'endure', side: other(side), line: target.name + ', 트레이너를 위해 HP 1로 버텼어요!' })
+  }
+  if (!hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
+}
+
+export function applyAction(previous: BattleState, action: BattleAction): { state: BattleState; events: BattleEvent[] } {
+  const events: BattleEvent[] = []
+  if (previous.phase === 'won' || previous.phase === 'lost' || !allowed(previous.ally, action)) return { state: previous, events }
+  if (action.type === 'setAuto') return { state: previous.auto === action.enabled ? previous :
+    { ...previous, auto: action.enabled, seq: previous.seq + 1 }, events }
+
+  const state = structuredClone(previous)
+  const rng = randomStream(state.rng)
+  const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next()) : action, foe: aiMove(state, 'foe', rng.next()) }
+  const levelDiff = current(state.ally).level - current(state.foe).level
+  const first: Side = (levelDiff === 0 ? rng.next() < 0.5 : levelDiff > 0) ? 'ally' : 'foe'
+  const second = other(first)
+  // Guard protects the entire turn. A slower switch takes place after the hit,
+  // and a fainted battler's replacement never gets its queued move.
+  performMove(state, first, moves[first], moves[second].type === 'guard', rng.next, events)
+  if (current(state[second]).hp > 0) performMove(state, second, moves[second], moves[first].type === 'guard', rng.next, events)
+  for (const side of ['ally', 'foe'] as const) {
+    const team = state[side]
+    team.gauge = Math.min(100, team.gauge + (side === 'ally' ? 5 : 10) + (moves[side].type === 'guard' ? 10 : 0))
+    if (current(team).hp > 0) continue
+    const next = team.members.findIndex(member => member.hp > 0)
+    if (next !== -1) {
+      team.active = next
+      events.push({ kind: 'switch', side, line: current(team).name + ', 출전!' })
+    }
+  }
+  state.phase = !remaining(state.foe) ? 'won' : !remaining(state.ally) ? 'lost' : 'turn'
+  if (state.phase !== 'turn') {
+    const won = state.phase === 'won'
+    events.push({ kind: state.phase, side: won ? 'ally' : 'foe', line: (won ? '승리! ' : '패배. ') +
+      state.opponent.name + ' “' + (won ? state.opponent.lines.defeat : state.opponent.lines.victory) + '”' })
+  }
+  state.lastLine = events[events.length - 1].line
+  state.rng = rng.cursor()
+  state.seq++
+  return { state, events }
+}

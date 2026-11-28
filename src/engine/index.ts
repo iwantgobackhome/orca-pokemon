@@ -9,6 +9,8 @@ import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 import { isoWeek, trackWeekly } from './weekly.ts'
 import { recordWork } from './work-activity.ts'
+import { creditBattleGauge } from './battle/gauge.ts'
+import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
 
@@ -54,6 +56,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+  Object.assign(state, creditBattleGauge(state, { type: 'tool' }, now))
   recordWork(state, now, 'tool')
 }
 
@@ -210,7 +213,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       return { ...previous, workActivity: activity }
     }
   }
-  const state = structuredClone(previous)
+  let state = structuredClone(previous)
   const priorNotice = state.workActivity?.notice
   if (resetStats) state.dailyStats = { date: today, catches: 0, encounters: 0 }
   if (resetPickups) state.pickups = { date: today, count: 0 }
@@ -238,6 +241,18 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     state.buddySince += periods * FRIENDSHIP_MS
   }
   switch (event.type) {
+    case 'battle.start': state = beginChallenge(state, event.opponentId, catalog, now, event.seed, event.uids); break
+    case 'battle.act': {
+      const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now)
+      state = result.state
+      if (result.reward) {
+        const { coins, expPerMember, friendshipPerMember } = result.reward
+        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 참가 포켓몬마다 경험치 +' + expPerMember +
+          ', 친밀도 +' + friendshipPerMember + (coins ? ' · 포켓머니 +' + coins + 'P' : '') }
+      }
+      break
+    }
+    case 'battle.dismiss': state = dismissBattle(state, event.id); break
     case 'starter': {
       const species = speciesIndex(catalog).byId.get(event.speciesId)
       if (state.starterId !== null || !species || !STARTERS.includes(species.id)) {
