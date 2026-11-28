@@ -7,6 +7,7 @@ import { createGame, eligibleEncounterOdds, markShinyEncounter, SHOP_PRICES, tra
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
+import { previewDate } from '../src/engine/season.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
@@ -29,9 +30,15 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
+  if (scene==='season' || scene==='season-wild') {
+    const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
+    return date ? previewDate(new Date(wallTime).setHours(18,0,0,0),date) : wallTime
+  }
   if (scene.startsWith('journal-')) return new Date(2026,10,27,10,scene==='journal-encounter' ? 21 : 31).getTime()
   if (scene==='weekly-shiny-catch') return new Date(2026,10,22,23,58).getTime()
   if (scene==='toast-weekly') return new Date(2026,10,23,0,1).getTime()
+  if (scene.startsWith('research-') || ['toast-research','toast-bonus','shop','toast-buy'].includes(scene))
+    return new Date(2026,10,27,14,0).getTime()
   if (scene.startsWith('report-') || scene.startsWith('tier-') || ['buddy-caught','buddy-failure','buddy-friendship',
     'toast-friendship','toast-pickup','toast-research-auto','friendship-miss','friendship-flee'].includes(scene)) return new Date(2026,10,27,14,0).getTime()
   const field=scene==='weather-settings' ? fields['field-clear-day'] :
@@ -165,7 +172,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.lastResult=null
   }
   if (['wild','miss','flee','quick-retry','last-monster','last-only','shop-wild','shiny-encounter','shiny-buddy-wild','night','buddy-night-wild',
-    'weekly-shiny-catch','friendship-miss','friendship-flee','toast-catch','toast-escape'].includes(scene)) {
+    'weekly-shiny-catch','friendship-miss','friendship-flee','toast-catch','toast-escape','season-wild'].includes(scene)) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
@@ -203,7 +210,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     for (const id of [2,5,10,12,15,17,18,19]) state.dex[id]='seen'
     state.shinyDex={1:'caught',5:'seen'}
   }
-  if (['trainer','toast-buy'].includes(scene))
+  if (['trainer','toast-buy','season','season-wild'].includes(scene))
     state.wallet={balance:190,purchaseSeq:0,date:state.daily.date,dayTokens:1_000_000}
   if (['toast-hatch','toast-hatch-encounter'].includes(scene)) {
     state.eggs[0].tokens=199_500

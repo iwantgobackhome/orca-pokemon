@@ -152,6 +152,40 @@ dialog .growth-meters {margin:12px 0}
 .wild[data-period="dawn"] {--sky:#b6a8db;--horizon:#ffe1ac;--ridge:#afa0b7;--trees:#726e87;--ground:#514c68;--sun:#fff0c9;--sun-at:23% 43%}
 .wild[data-period="dusk"] {--sky:#be8bba;--horizon:#ffc594;--ridge:#b17f99;--trees:#805d82;--ground:#514367;--sun:#ffe2a0;--sun-at:77% 42%}
 .wild[data-period="night"] {--sky:#263558;--horizon:#8193b7;--ridge:#526486;--trees:#384a68;--ground:#26394e;--sun:#fff2c3}
+.wild[data-season="spring"] {--season-tint:#b2d594}
+.wild[data-season="summer"] {--season-tint:#49afbb}
+.wild[data-season="autumn"] {--season-tint:#d89b5f}
+.wild[data-season="winter"] {--season-tint:#c1dfec}
+.wild[data-festival="christmas"] {--festival-tint:#76b6bb}
+.wild[data-festival="sunrise"] {--festival-tint:#ff9c57}
+.wild[data-festival="silk"] {--festival-tint:#d78aa1}
+.wild[data-festival="blossom"] {--festival-tint:#f0a7c1}
+.wild[data-festival="coast"] {--festival-tint:#2fb7ce}
+.wild[data-festival="lantern"] {--festival-tint:#944d89}
+.wild[data-festival="harvest"] {--festival-tint:#e7b54c}
+.wild[data-season] {
+  --field-tint:var(--festival-tint,var(--season-tint,var(--horizon)));
+  background:linear-gradient(175deg,color-mix(in srgb,var(--sky) 84%,var(--field-tint)),color-mix(in srgb,var(--horizon) 57%,var(--field-tint)) 76%);
+}
+.wild[data-season] .landscape .ridge {background:color-mix(in srgb,var(--ridge) 58%,var(--field-tint))}
+.wild[data-season] .landscape .treeline {background:color-mix(in srgb,var(--trees) 72%,var(--field-tint))}
+.wild[data-season="winter"] .meadow {background:linear-gradient(172deg,#daeaf0,color-mix(in srgb,var(--ridge) 54%,#c1dfec) 43%,var(--ground))}
+.christmas-tree {position:absolute;right:2%;bottom:15%;width:clamp(55px,20%,93px);height:auto}
+.landscape .holiday-lights {inset:0 0 auto;height:15px;background:
+  radial-gradient(ellipse 3px 4px at 12px 8px,#ffe0a0 85%,transparent),
+  radial-gradient(ellipse 3px 4px at 38px 11px,#ff9692 85%,transparent),
+  radial-gradient(ellipse 3px 4px at 64px 8px,#c0f0d2 85%,transparent),
+  radial-gradient(ellipse 45px 11px at 38px -3px,transparent 86%,#305c55 90% 97%,transparent);
+  background-size:76px 16px;background-repeat:repeat-x}
+.landscape .holiday-snow {background:
+  radial-gradient(circle at 12px 8px,#fffe 0 1.3px,transparent 2px) 0 0 / 47px 41px,
+  radial-gradient(circle at 25px 26px,#fffa 0 1px,transparent 1.8px) 0 0 / 67px 53px}
+@media (prefers-reduced-motion:no-preference) {
+  .holiday-snow {animation:holiday-flurry 9s linear infinite}
+}
+@keyframes holiday-flurry {to {background-position:47px 41px,0 53px}}
+.field-details {display:grid;justify-items:start;gap:3px}
+.festival-label {padding:2px 7px;background:#224b48;color:#fff1c4;border-radius:4px;font-size:.73rem;font-weight:650}
 .wild:before,.wild:after {display:none}
 .landscape,.landscape i {position:absolute;inset:0;pointer-events:none}
 .landscape {z-index:-1;overflow:hidden;background:radial-gradient(circle at var(--sun-at),var(--sun) 0 17px,transparent 18px),radial-gradient(circle at var(--sun-at),#fff4c842 0 29px,transparent 30px)}

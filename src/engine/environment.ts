@@ -1,4 +1,5 @@
 import type { GameState, Species, TimeOfDay, Weather, WeatherCity, WeatherSettings } from './types.ts'
+import { activeEvent, SEASON_FACTOR, seasonAt, seasons, type SeasonalEvent } from './season.ts'
 
 export const HOUR_MS = 3_600_000
 export const REAL_WEATHER_MAX_AGE = 3 * HOUR_MS
@@ -77,11 +78,14 @@ export function encounterEnvironment(state: GameState, now: number) {
   return { timeOfDay: timeOfDay(now), weather: real ? reading.kind : gameWeather(now), weatherSource: real ? 'real' as const : 'game' as const }
 }
 
-export function environmentMultiplier(species: Species, weather: Weather, time: TimeOfDay, bigTask: boolean) {
+export function environmentMultiplier(species: Species, weather: Weather, time: TimeOfDay, bigTask: boolean,
+    season?: keyof typeof seasons, event?: SeasonalEvent) {
   const weatherFactor = species.types.some(t => WEATHER_TYPES[weather].includes(t)) ? 2 : 1
   const timeFactor = species.types.some(t => TIME_TYPES[time].includes(t)) ? 1.5 : 1
   const bigTaskFactor = bigTask && (species.legendary || species.mythical || species.sublegendary) ? 4 : 1
-  return weatherFactor * timeFactor * bigTaskFactor
+  const seasonFactor = season && species.types.some(t => seasons[season].types.includes(t)) ? SEASON_FACTOR : 1
+  const eventFactor = event && species.types.some(t => event.boost.types.includes(t)) ? event.boost.factor : 1
+  return weatherFactor * timeFactor * bigTaskFactor * seasonFactor * eventFactor
 }
 
 export function toolsSinceCompletion(state: GameState) {
@@ -95,21 +99,26 @@ export function recordCompletion(state: GameState, outcome: string, now: number)
   state.successStreak = outcome === 'success' ? Math.min(Number.MAX_SAFE_INTEGER, (state.successStreak ?? 0) + 1) : 0
 }
 
-export function environmentView(state: GameState, now: number) {
+export function environmentView(state: GameState, now: number, active = activeEvent(now)) {
   const env = encounterEnvironment(state, now)
+  const season = seasonAt(now), event = active?.event
   const weatherTypes = WEATHER_TYPES[env.weather], timeTypes = TIME_TYPES[env.timeOfDay]
-  const boostedTypes = new Set([...weatherTypes, ...timeTypes])
-  const boosts: { kind: 'weather' | 'time' | 'bigTask' | 'streak' | 'bug'; label: string; until?: number }[] = [
+  const boostedTypes = new Set([...weatherTypes, ...timeTypes, ...seasons[season].types, ...(event?.boost.types ?? [])])
+  const boosts: { kind: 'weather' | 'time' | 'season' | 'event' | 'bigTask' | 'streak' | 'bug'; label: string; until?: number }[] = [
     { kind: 'weather', label: WEATHER_NAMES[env.weather] + ' · ' + weatherTypes.map(t => typeNames[t]).join('·') + ' 가중치 2배' },
     { kind: 'time', label: TIME_NAMES[env.timeOfDay] + ' · ' + timeTypes.map(t => typeNames[t]).join('·') + ' 가중치 1.5배' },
+    { kind: 'season', label: seasons[season].name + ' · ' + seasons[season].types.map(t => typeNames[t]).join('·') + ' 가중치 ' + SEASON_FACTOR + '배' },
   ]
+  if (event) boosts.push({ kind: 'event', label: event.name + ' · ' + event.boost.types.map(t => typeNames[t]).join('·') + ' 가중치 ' + event.boost.factor + '배' })
   if ((state.bigTaskBoostUntil ?? 0) > now) boosts.push({ kind: 'bigTask', label: '큰 작업 완료 · 특별 무리 안에서 전설·준전설·환상 가중치 4배', until: state.bigTaskBoostUntil })
   if ((state.successStreak ?? 0) >= SHINY_STREAK) boosts.push({ kind: 'streak', label: '연속 성공 · 다음 야생 이로치 확률 1/256' })
   if (state.bugBoostUntil > now) {
     boostedTypes.add('bug')
     boosts.push({ kind: 'bug', label: '작업 실패 · 벌레 타입 가중치 3배', until: state.bugBoostUntil })
   }
-  return { ...env, boostedTypes: [...boostedTypes], boosts }
+  return { ...env, season, eventId: event?.id ?? null,
+    event: active && { name: active.event.name, background: active.event.background, daysRemaining: active.daysRemaining },
+    boostedTypes: [...boostedTypes], boosts }
 }
 
 export function setWeather(state: GameState, settings: WeatherSettings) {

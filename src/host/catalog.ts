@@ -8,6 +8,7 @@ import { weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
+import { activeEvent } from '../engine/season.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -167,7 +168,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
   const buddySpecies = member(buddy)
-  const environment = environmentView(state, now)
+  const active = activeEvent(now)
+  const environment = environmentView(state, now, active)
   const today = localDay(now)
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
@@ -180,7 +182,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   }]))
   const buddyView = buddy && buddySpecies ? {
     tier: pokemon[buddy].friendshipTier,
-    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment)),
+    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment), active?.event),
     pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
   } : null
   const wild = encounter && {
@@ -218,7 +220,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
-    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES },
+    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES, ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),

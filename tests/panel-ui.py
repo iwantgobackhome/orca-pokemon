@@ -34,6 +34,32 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_season(page, base):
+    page.set_viewport_size({"width": 360, "height": 700})
+    page.goto(base + "?scene=season&date=2026-12-24")
+    expect(page.locator(".festival-label")).to_have_text("크리스마스 · 2일 남음")
+    expect(page.locator(".christmas-tree")).to_be_visible()
+    expect(page.locator("#buddy-art .buddy-battle")).to_be_visible()
+    expect(page.locator("#home-reaction p")).to_have_text(game_snapshot(page)["state"]["buddyView"]["reaction"]["text"])
+    check_width(page)
+    screenshot(page, "christmas-panel")
+    page.locator(".research-link").click()
+    expect(page.locator("#research")).to_contain_text("크리스마스 눈꽃 조사")
+    page.locator(".trainer-links [data-nav='shop']").click()
+    gift = page.locator(".shop-item.snowGift")
+    expect(gift).to_contain_text("몬스터볼 2개 · 슈퍼볼 1개")
+    gift.get_by_role("button").click()
+    expect(page.locator("#shop-wallet .wallet-balance")).to_contain_text("130P")
+    assert game_snapshot(page)["state"]["items"]["greatBall"] == 4
+    page.goto(base + "?scene=season-wild&date=2026-12-26")
+    expect(page.locator(".festival-label")).to_have_text("크리스마스 · 오늘까지")
+    expect(page.locator(".catch-button")).to_be_enabled()
+    page.goto(base + "?scene=season&date=2026-12-27")
+    expect(page.locator(".buddy-hero")).to_have_attribute("data-season", "winter")
+    expect(page.locator(".christmas-tree,.festival-label")).to_have_count(0)
+    print("PASS: Christmas field, countdown, research and gift purchase, including the event boundary.")
+
+
 def expect_member_meters(container, member):
     expect(container.get_by_text(f"레벨 {member['level']}", exact=True)).to_be_visible()
     for label, value, maximum in (("경험치", member["exp"], member["nextLevelExp"]),
@@ -1433,7 +1459,7 @@ def check_sidebar_layout(page, base):
         expect(page.locator(".box-grid .member")).to_have_count(4)
         for width, columns in ((320,2), (360,2), (390,3), (420,3)):
             page.set_viewport_size({"width":width, "height":650})
-            assert grid.evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length") == columns
+            expect(grid).to_have_css("grid-template-columns", re.compile("^" + " ".join([r"[\d.]+px"] * columns) + "$"))
             check_width(page)
         page.set_viewport_size({"width":390, "height":650})
         screenshot(page, "party-grid-"+theme)
@@ -2040,6 +2066,7 @@ if __name__ == "__main__":
                 page.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_season(field, url)
                 check_explore_journal(field, url)
                 check_sidebar_layout(field, url)
                 check_field_guide(field, url)

@@ -116,6 +116,7 @@ export type GameEvent =
   | { type: 'workspace'; id: string }
   | { type: 'throw'; encounterId: string; ball: Ball; timing: number }
   | { type: 'buy'; ball: Ball; expectedPurchaseSeq: number }
+  | { type: 'buy'; product: string; expectedPurchaseSeq: number }
   | { type: 'research.claim'; id: string }
   | { type: 'buddy'; uid: string }
   | { type: 'party'; uids: string[] }

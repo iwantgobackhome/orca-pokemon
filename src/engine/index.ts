@@ -3,7 +3,7 @@ import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounte
   encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
+import { ballInventory, buyBall, buyEventProduct, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
@@ -252,7 +252,10 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       break
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
-    case 'buy': buyBall(state, event.ball, event.expectedPurchaseSeq); break
+    case 'buy':
+      if ('product' in event) buyEventProduct(state, event.product, event.expectedPurchaseSeq, now)
+      else buyBall(state, event.ball, event.expectedPurchaseSeq)
+      break
     case 'research.claim': claimResearch(state, event.id, today); break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)

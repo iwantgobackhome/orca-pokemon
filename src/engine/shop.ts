@@ -1,4 +1,5 @@
 import type { Ball, GameState, Wallet } from './types.ts'
+import { activeEvent } from './season.ts'
 
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
 export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10_000, dailyCap: 500 })
@@ -69,24 +70,43 @@ export function creditTokens(wallet: Wallet, tokens: number, today: string) {
 }
 
 export function buyBall(state: GameState, ball: Ball, expectedPurchaseSeq: number) {
+  if (!isBall(ball)) {
+    state.lastResult = { kind: 'invalid', message: '상점 정보를 확인하고 다시 선택해 주세요.' }
+    return
+  }
+  purchase(state, expectedPurchaseSeq, { name: ballNames[ball], price: SHOP_PRICES[ball], balls: { [ball]: 1 } })
+}
+
+export function buyEventProduct(state: GameState, id: string, expectedPurchaseSeq: number, now: number) {
+  const product = activeEvent(now)?.event.product
+  if (!product || product.id !== id) {
+    state.lastResult = { kind: 'invalid', message: '지금은 판매하지 않는 이벤트 상품이에요.' }
+    return
+  }
+  purchase(state, expectedPurchaseSeq, product)
+}
+
+function purchase(state: GameState, expectedPurchaseSeq: number, product: { name: string; price: number; balls: Partial<Record<Ball, number>> }) {
+  const { name, price } = product
   const wallet = state.wallet
-  if (state.starterId === null || !isBall(ball) || !Number.isSafeInteger(expectedPurchaseSeq) ||
+  if (state.starterId === null || !Number.isSafeInteger(expectedPurchaseSeq) ||
       expectedPurchaseSeq < 0 || expectedPurchaseSeq !== (wallet?.purchaseSeq ?? 0)) {
     state.lastResult = { kind: 'invalid', message: '상점 정보를 확인하고 다시 선택해 주세요.' }
     return
   }
-  const price = SHOP_PRICES[ball]
   if (!wallet || !Number.isSafeInteger(wallet.balance) || wallet.balance < price) {
     state.lastResult = { kind: 'invalid', message: '포켓머니가 부족해요. 필요한 금액은 ' + price.toLocaleString('ko-KR') + 'P예요.' }
     return
   }
-  const count = ballInventory(state.items)[ball]
-  if (!Number.isSafeInteger(count) || count < 0 || count >= Number.MAX_SAFE_INTEGER || wallet.purchaseSeq >= Number.MAX_SAFE_INTEGER) {
+  const inventory = ballInventory(state.items)
+  const balls = Object.entries(product.balls) as [Ball, number][]
+  if (wallet.purchaseSeq >= Number.MAX_SAFE_INTEGER || balls.some(([ball, count]) =>
+    !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
     state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
     return
   }
   wallet.balance -= price
   wallet.purchaseSeq++
-  state.items[ball] = count + 1
-  state.lastResult = { kind: 'buy', message: ballNames[ball] + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
+  for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
+  state.lastResult = { kind: 'buy', message: name + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
 }

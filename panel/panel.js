@@ -79,7 +79,10 @@ function showNotice(text, onPage = true) {
 function controlSelector(node) {
   if (node?.hasAttribute('popovertarget')) return 'button[popovertarget="'+CSS.escape(node.getAttribute('popovertarget'))+'"]';
   if (!node?.dataset || (!node.dataset.action && !node.dataset.nav)) return null;
-  if (node.dataset.action==='buy') return 'button[data-action="buy"][data-ball="'+CSS.escape(node.dataset.ball)+'"]';
+  if (node.dataset.action==='buy') {
+    const key=node.dataset.product ? 'product' : 'ball';
+    return 'button[data-action="buy"][data-'+key+'="'+CSS.escape(node.dataset[key])+'"]';
+  }
   return 'button' + Object.entries(node.dataset).map(([key,value]) =>
     '[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + '="' + CSS.escape(value) + '"]').join('');
 }
@@ -261,21 +264,37 @@ function dayPeriod() {
 const periodNames={dawn:'새벽',day:'낮',dusk:'해질녘',night:'밤'};
 const weatherNames={clear:'맑음',rain:'비',partlyCloudy:'구름 조금',cloudy:'흐림',windy:'강풍',snow:'눈',fog:'안개'};
 const weatherIcons={clear:'☀️',rain:'🌧️',partlyCloudy:'🌤️',cloudy:'☁️',windy:'🍃',snow:'❄️',fog:'🌫️'};
+const christmasTree='<svg class="christmas-tree" viewBox="0 0 84 116" aria-hidden="true">'+
+  '<ellipse cx="41" cy="109" rx="37" ry="5" fill="#415f7355"/><path fill="#754e3c" d="M34 79h11v29H34z"/>'+
+  '<path fill="#226856" d="M39 16 19 47l9-2-19 27 13-3L3 97q32 13 72 0L54 68l14 4-19-27 10 2z"/>'+
+  '<path fill="#4b9076" d="m39 16-20 31 9-2-19 27 13-3L3 97q13 5 24 6l13-23-9 2 12-26-7 2 7-21z"/>'+
+  '<path fill="#e6f4ee" d="m39 16-12 18 7-3 4 4 4-6 7 3zM16 62l-7 10 13-3 6 1 5-5-10 2zM11 86 3 97l12 3 4-4 5 2 5-4-10-1z"/>'+
+  '<path d="M22 48q16 11 32 7M15 75q21 12 45 5" fill="none" stroke="#e7bd68" stroke-width="2"/>'+
+  '<g fill="#f5b84b"><circle cx="22" cy="49" r="2.8"/><circle cx="47" cy="80" r="3"/></g>'+
+  '<g fill="#f07e75"><circle cx="44" cy="54" r="3"/><circle cx="22" cy="77" r="3"/></g>'+
+  '<g fill="#c9eef2"><circle cx="32" cy="60" r="2.6"/><circle cx="57" cy="90" r="2.8"/></g>'+
+  '<path fill="#ffdb80" d="m39 3 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/>'+
+  '<path fill="#be5254" d="M52 98h18v13H52z"/><path fill="#f4ca7a" d="M59 98h4v13h-4z"/></svg>';
 function fieldScene(environment,settings) {
   const period=Object.hasOwn(periodNames,environment?.timeOfDay) ? environment.timeOfDay : dayPeriod();
   const weather=Object.hasOwn(weatherNames,environment?.weather) ? environment.weather : '';
   const icon=weather==='clear' && period==='night' ? '🌙' : weatherIcons[weather];
   const source=settings?.mode==='real' && environment?.weatherSource ? ' · '+(environment.weatherSource==='real' ? '실제 날씨' : '게임 날씨') : '';
-  const label=(weather ? '<span aria-hidden="true">'+icon+'</span> '+weatherNames[weather]+' · ' : '')+
-    '<span class="period-name">'+periodNames[period]+'</span>'+source;
+  const event=environment?.event;
+  const weatherLabel='<span class="field-label">'+(weather ? '<span aria-hidden="true">'+icon+'</span> '+weatherNames[weather]+' · ' : '')+
+    '<span class="period-name">'+periodNames[period]+'</span>'+source+'</span>';
+  const label=event ? '<div class="field-details">'+weatherLabel+'<small class="festival-label">'+escapeHtml(event.name)+
+    ' · '+(event.daysRemaining ? num(event.daysRemaining)+'일 남음' : '오늘까지')+'</small></div>' : weatherLabel;
   const landscape='<div class="landscape" aria-hidden="true"><i class="ridge"></i><i class="treeline"></i><i class="meadow"></i><i class="pines"></i>'+
-    (weather ? '<i class="weather-layer"></i>' : '')+'</div>';
-  return {attrs:attr('period',period)+attr('weather',weather),label,landscape};
+    (weather ? '<i class="weather-layer"></i>' : '')+
+    (event?.background==='christmas' ? christmasTree+'<i class="holiday-lights"></i><i class="holiday-snow"></i>' : '')+'</div>';
+  return {attrs:attr('period',period)+attr('weather',weather)+attr('season',environment?.season ?? '')+
+    attr('festival',event?.background ?? ''),label,landscape};
 }
 function fieldBoosts(environment) {
   if (!environment?.boosts?.length) return '';
   const dots=(environment.boostedTypes ?? []).map(t=>'<i class="type '+escapeHtml(t)+'"></i>').join('');
-  const names={weather:'날씨',time:'시간대',bigTask:'큰 작업',streak:'연속 성공',bug:'벌레 타입'};
+  const names={weather:'날씨',time:'시간대',season:'계절',event:'이벤트',bigTask:'큰 작업',streak:'연속 성공',bug:'벌레 타입'};
   const list=environment.boosts.map(boost=>'<li><strong>'+escapeHtml(names[boost.kind] ?? '보너스')+'</strong><span>'+escapeHtml(boost.label)+
     (Number.isFinite(boost.until) ? '<small>'+new Date(boost.until).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'})+'까지</small>' : '')+'</span></li>').join('');
   return '<button type="button" class="field-boosts" popovertarget="boost-list" aria-label="조우 보너스 자세히 보기">'+
@@ -296,7 +315,7 @@ function catchView() {
       ballIcon(key)+'<small class="stock-count">'+num(stock)+'</small><span class="chance-track" aria-hidden="true"><i style="width:'+((baseChance??0)*100)+'%"></i></span></button>';
   }).join('');
   return '<div class="hero wild"'+scene.attrs+'>'+scene.landscape+
-    '<div class="field-heading"><span class="field-label">'+scene.label+'</span><span class="timer" id="wild-countdown"></span></div>'+
+    '<div class="field-heading">'+scene.label+'<span class="timer" id="wild-countdown"></span></div>'+
     '<div class="encounter-stage"><div class="ring-stage">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
     (companion ? '<div class="field-companion">'+(state.buddyView?.reaction?.text ? '<button type="button" class="buddy-thumb" popovertarget="companion-line" aria-label="동행의 말 듣기">'+
       companion+'</button><div id="companion-line" popover>'+reactionSlot('party-reaction')+'</div>' : companion)+'</div>' : '')+'</div>'+
@@ -383,7 +402,7 @@ function homeView() {
   replace('home','<div class="home-layout"><div id="home-hero"></div><div id="field-notes"></div></div>');
   const scene=fieldScene(state.environment,state.settings?.weather);
   const mainHero=active ? catchView() : '<div class="hero wild buddy-hero"'+scene.attrs+'>'+scene.landscape+
-    '<div class="field-heading"><span class="field-label">'+scene.label+'</span><div id="field-bonus"></div></div>'+
+    '<div class="field-heading">'+scene.label+'<div id="field-bonus"></div></div>'+
     reactionSlot('home-reaction')+buddyArt(id,false,member.shiny)+
     '<div class="field-caption"><div class="field-identity"><h2 class="hero-title"><button type="button" data-action="buddy-detail"'+attr('uid',state.buddy)+
     ' aria-label="'+escapeHtml(shinyName(buddy.name,member.shiny))+' 파티 상세 보기">'+
@@ -744,17 +763,22 @@ function shopView() {
   replace('shop-rules','<p>매일 첫 '+num(rules.firstCoins)+'P까지는 '+num(rules.firstTokensPerCoin)+'토큰당 1P, 이후에는 '+
     num(rules.laterTokensPerCoin)+'토큰당 1P를 적립해요. 하루 한도는 '+num(rules.dailyCap)+'P이며 현지 자정에 새로 시작해요.</p>'+
     '<p>첫 파트너를 고른 뒤, 업데이트 이후 새로 관측한 토큰 증가분부터 적립해요. 시작 잔액은 0P예요.</p>');
-  const focusedBall=$('shop-products').contains(document.activeElement) && document.activeElement.dataset.ball;
-  replace('shop-products',Object.entries(ballNames).map(([key,name])=>{
-    const price=prices[key], affordable=balance>=price && !!state.buddy;
+  const focus=document.activeElement?.dataset;
+  const focusedItem=$('shop-products').contains(document.activeElement) && (focus.ball ?? focus.product);
+  const goods=Object.entries(ballNames).map(([id,name])=>({id,name,price:prices[id],description:ballEffects[id],
+    detail:'보유 '+num(state.items[id])+'개',icon:ballIcon(id),field:'ball'}));
+  if (shop.product) goods.unshift({...shop.product,description:rewardText(shop.product),
+    detail:state.environment.event.name+' 한정',icon:'🎁',field:'product'});
+  replace('shop-products',goods.map(({id,name,price,description,detail,icon,field})=>{
+    const affordable=balance>=price && !!state.buddy;
     const label=affordable ? '1개 구매' : '잔액 부족';
-    return '<article class="shop-item '+key+'" aria-labelledby="product-'+key+'"><div class="shop-art" aria-hidden="true">'+ballIcon(key)+'</div>'+
-      '<div class="shop-info"><h4 id="product-'+key+'" tabindex="-1">'+name+'</h4><p>'+ballEffects[key]+'</p><span>보유 '+num(state.items[key])+'개</span></div>'+
+    return '<article class="shop-item '+escapeHtml(id)+'" aria-labelledby="product-'+escapeHtml(id)+'"><div class="shop-art" aria-hidden="true">'+icon+'</div>'+
+      '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'" tabindex="-1">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
       '<div class="shop-order"><strong>'+num(price)+'P</strong><button type="button" class="shop-buy" data-action="buy"'+
-      attr('ball',key)+attr('seq',shop.purchaseSeq)+' aria-label="'+name+' '+num(price)+'P · '+label+'"'+disabled(!affordable)+
+      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+disabled(!affordable)+
       (pendingAction && affordable ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
   }).join(''));
-  if (focusedBall && document.activeElement===document.body) $('product-'+focusedBall)?.focus({preventScroll:true});
+  if (focusedItem && document.activeElement===document.body) $('product-'+focusedItem)?.focus({preventScroll:true});
 }
 
 function partyView() {
@@ -1512,12 +1536,13 @@ document.addEventListener('click',event => {
     }
     case 'confirm-starter': void act({type:'starter',speciesId:Number(id)}); break;
     case 'buy': {
-      const key=button.dataset.ball, seq=Number(button.dataset.seq);
-      if (page!=='trainer' || trainerSection!=='shop' || pendingAction || event.detail>1 || !state?.buddy || !Object.hasOwn(ballNames,key) ||
-          seq!==game.shop.purchaseSeq || game.shop.balance<game.shop.prices[key]) break;
+      const product=button.dataset.product, key=product ?? button.dataset.ball, seq=Number(button.dataset.seq);
+      const price=product ? game.shop.product?.id===product && game.shop.product.price : game.shop.prices[key];
+      if (page!=='trainer' || trainerSection!=='shop' || pendingAction || event.detail>1 || !state?.buddy ||
+          !Number.isFinite(price) || seq!==game.shop.purchaseSeq || game.shop.balance<price) break;
       if (event.detail && lastPointerBuy?.key===key && event.timeStamp-lastPointerBuy.at<400) break;
       if (event.detail) lastPointerBuy={key,at:event.timeStamp};
-      void act({type:'buy',ball:key,expectedPurchaseSeq:seq});
+      void act({type:'buy',...(product ? {product} : {ball:key}),expectedPurchaseSeq:seq});
       break;
     }
     case 'ball':

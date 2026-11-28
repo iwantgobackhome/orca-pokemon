@@ -1,5 +1,6 @@
 import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
 import { encounterEnvironment, environmentMultiplier } from './environment.ts'
+import { activeEvent, seasonAt } from './season.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
 export const SHINY_ODDS = 1 / 512
@@ -81,13 +82,14 @@ export function eligibleEncounterOdds(state: GameState, catalog: Species[], now:
   const table: Record<number, number> = {}
   const weights = typeWeights(state)
   const env = encounterEnvironment(state, now)
+  const season = seasonAt(now), event = activeEvent(now)?.event
   const bigTask = (state.bigTaskBoostUntil ?? 0) > now
   let ordinary = 0
   let special = 0
   for (const species of catalog) {
     const base = speciesWeight(species, weights)
     const adjusted = state.bugBoostUntil > now ? speciesWeight(species, weights, true) : base
-    const weight = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask))
+    const weight = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask, season, event))
     table[species.id] = weight
     if (species.special) special += weight
     else ordinary += weight
