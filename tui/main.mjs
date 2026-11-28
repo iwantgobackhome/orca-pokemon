@@ -3,7 +3,6 @@ import { createInterface } from 'node:readline/promises'
 import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { captureChance } from '../src/engine/index.ts'
 import { TIME_NAMES, WEATHER_NAMES } from '../src/engine/environment.ts'
 
 const run = promisify(execFile)
@@ -80,8 +79,9 @@ async function capture(game) {
   const render = () => {
     const p = phase(), position = Math.round(p * 20), bar = Array.from('----------│----------')
     bar[position] = '●'
-    timing = 1.5 - Math.abs(p - 0.5)
-    process.stdout.write('\r[' + bar.join('') + '] ' + percent(captureChance(wild.captureRate, ball, timing, wild.hasThrown)).padEnd(11))
+    const stop = Math.round((0.5 - Math.abs(p - 0.5)) * 100)
+    timing = 1 + stop / 100
+    process.stdout.write('\r[' + bar.join('') + '] ' + percent(game.captureByTiming[ball][stop]).padEnd(11))
   }
   render()
   const timer = setInterval(render, 50)

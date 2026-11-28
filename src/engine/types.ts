@@ -31,7 +31,7 @@ export type Pokemon = {
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
-export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
+export type Encounter = { id: string; speciesId: number; level?: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
 export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean; buddyCue?: { key: string; index: number } }
 export type WorkNotice = 'firstToolOfDay' | 'idleReturn' | 'thinking' | 'tokenMilestone'
 export type WorkActivity = {

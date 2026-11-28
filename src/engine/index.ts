@@ -1,5 +1,5 @@
 import type { GameEvent, GameResult, GameState, Species } from './types.ts'
-import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
+import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
   encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
@@ -37,12 +37,13 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
   // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
     const active = activeEvent(now)
-    const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now, active), rng)
-    if (species) {
+    const wild = drawWildPokemon(state, catalog, now, rng, active)
+    if (wild) {
+      const { species, level } = wild
       const form = pickForm(species, rng)
       const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
       const { weather, timeOfDay } = encounterEnvironment(state, now)
-      state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
+      state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, level, expiresAt: now + ENCOUNTER_MS,
         captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
@@ -103,7 +104,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
     return
   }
   const timing = event.timing
-  const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown)
+  const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown, wild.level, partyReferenceLevel(state))
   const roll = { chance, timing, ball: event.ball }
   const { byId, familyById } = speciesIndex(catalog)
   const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
@@ -121,7 +122,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny)
+    addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny)
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }

@@ -162,14 +162,15 @@ test('an event encounter keeps capture rate 45 across midnight and uses normal s
       const s = start(now)
       s.counters.tools = tools
       s.successStreak = streak
-      const rolls = [0,0,roll] // Successful tool roll, first species in the pool, shiny roll.
+      const rolls = [0,0,0,roll] // Successful tool roll, level, first species in the pool, shiny roll.
       const met = transition(s, {type:'tool',name:'read'}, pool, now, () => rolls.shift() ?? .9)
       assert.equal(met.encounter.speciesId, guest)
       assert.equal(!!met.encounter.shiny, shiny)
       assert.equal(met.encounter.captureRate, rate)
       assert.equal(validateGame(met), true)
       const caught = step(met, {type:'throw',encounterId:met.encounter.id,ball:'ball',timing:1}, midnight, () => .1)
-      assert.equal(caught.lastResult.chance, .05 + .003 * rate)
+      assert.equal(met.encounter.level, 40)
+      assert.equal(caught.lastResult.chance, (.05 + .003 * rate) * .755 * .85)
       assert.equal(caught.dex[guest], rate === 45 ? 'caught' : 'seen')
     }
   }
@@ -178,7 +179,7 @@ test('an event encounter keeps capture rate 45 across midnight and uses normal s
 test('ice receives season and event weights once per species, with a single four-times cap after all bonuses', () => {
   const s = start(christmas)
   s.settings = { weather: { mode: 'real' } }
-  const rows = [['ice','ice'], ['fighting']].map((types, i) => ({ ...catalog[i], types }))
+  const rows = [['ice','ice'], ['fighting']].map((types, i) => ({ ...catalog[i], types, evolvesTo: [] }))
   s.recentTools = ['web']
   for (const [day, hour, weather, factor] of [[17,12,'fog',1.2],[18,12,'fog',1.92],[18,22,'fog',2.88],[18,22,'snow',4]]) {
     const now = at(2026,12,day,hour)

@@ -3,7 +3,8 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { createGame, eligibleEncounterOdds, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { createGame, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { encounterRolls } from './encounter-rolls.mjs'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
@@ -54,15 +55,8 @@ function sceneTime(scene,params,wallTime) {
   }
   throw new Error('No matching game weather for '+scene)
 }
-function encounterRolls(state,target,now) {
-  const weights=eligibleEncounterOdds(state,catalog,now)
-  const sum=Object.values(weights).reduce((a,b)=>a+b,0)
-  const before=catalog.slice(0,target-1).reduce((a,row)=>a+weights[row.id],0)
-  return [0.01,(before+weights[target]/2)/sum,0.1]
-}
-function meet(state,id,now,tool='read',shiny=false) {
-  const rolls=encounterRolls(state,id,now)
-  if (shiny) rolls[2]=0
+function meet(state,id,now,tool='read',shiny=false,level) {
+  const rolls=encounterRolls(state,catalog,id,now,{shiny:shiny ? 0 : .1,level})
   const next=transition(state,{type:'tool',name:tool},catalog,now,()=>rolls.shift() ?? .1)
   if (next.encounter?.speciesId!==id || !!next.encounter.shiny!==shiny) throw new Error('Preview encounter did not match its scene')
   return next
@@ -79,6 +73,7 @@ function journalScene(scene,now) {
   const tokens=total=>({type:'tokens',sessions:[{id:'field',total}]})
   play(tokens(0),start)
   play(tokens(scene==='journal-capped' ? 5_123_000 : 123_000),start+minute)
+  state.box[state.buddy].level=30
   for (const [i,id] of [25,133,7,35,58].entries()) {
     const at=start+(5+7*i)*minute
     state=catchWild(meet(state,id,at,'read',id===133),at+minute)
@@ -110,7 +105,7 @@ function recordedWeeks() {
       for (let j=0;j<1+week%3;j++) play({type:'done',id:'work-'+week+'-'+i+'-'+j,outcome:'success'})
       if (i===0) play({type:'done',id:'retry-'+week,outcome:'failure'})
       for (let j=0;j<5;j++) play({type:'tool',name:tool})
-      const speciesId=week===8 && i===count-1 ? 58 : [54,25,4][i%3]
+      const speciesId=week===8 && i===count-1 ? 58 : [54,172,4][i%3]
       state=meet(state,speciesId,now,tool,week===8 && i===1)
       state=catchWild(state,now)
       for (const task of state.research.tasks) {
@@ -178,14 +173,18 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
   }
-  if (scene==='season-wild') state=meet(state,activeEvent(now)?.featured[0] ?? 774,now)
+  if (scene==='season-wild') state=meet(state,activeEvent(now)?.featured[0] ?? 774,now,'read',false,5)
+  if (scene==='wild-level') {
+    state.box[state.buddy].level=70
+    state=meet(state,6,now,'read',false,38)
+  }
   if (scene==='shiny-encounter' || scene==='weekly-shiny-catch') markShinyEncounter(state)
   const field=Object.hasOwn(fields,scene)
   if (field || (scene.startsWith('research-') && scene!=='research-empty') || ['toast-research','toast-bonus'].includes(scene))
     prepareResearch(state,scene,now)
   if (field && fields[scene].id) {
-    const rolls=encounterRolls(state,fields[scene].id,now)
-    state=transition(state,{type:'tool',name:'read'},catalog,now,()=>rolls.shift() ?? 0.1)
+    if (scene==='field-cloudy-day') state.box[state.buddy].level=24
+    state=meet(state,fields[scene].id,now)
   }
   if (scene.startsWith('idle-')) {
     state.gauge={tokens:42000,rolls:0,toolMark:state.counters.tools}
@@ -273,6 +272,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   if (/^tier-[0-4]$/.test(scene)) state.box[state.buddy].friendship=[38,88,126,186,241][Number(scene.at(-1))]
   if (scene==='buddy-caught') {
+    state.box[state.buddy].level=24
     state.box[state.buddy].friendship=186
     prepareResearch(state,'research-bonus-claimed',now)
     state=catchWild(meet(state,25,now),now)
@@ -425,7 +425,7 @@ async function run(model,name,input) {
       if (!['discovery','candy'].includes(model.scene)) throw new Error('This scene does not simulate tool calls')
       const target=model.scene==='discovery' ? 774 : 25
       // Pick the middle of the species interval; let the engine handle the encounter.
-      model.rolls=encounterRolls(model.state,target,now)
+      model.rolls=encounterRolls(model.state,catalog,target,now)
       state=await model.session.action({type:'tool',name:'read'},true)
       break
     }

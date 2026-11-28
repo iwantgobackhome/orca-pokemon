@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { assertCaught } from './capture-assertions.mjs'
+import { encounterRolls } from './encounter-rolls.mjs'
+import { encounterDrawOdds } from '../src/engine/odds.ts'
 import { MAX_LEVEL } from '../src/engine/progression.ts'
 import { candyFor, captureChance, COIN_RULES, createGame, EGG_TOKENS, eligibleEncounterOdds, encounterOdds, evolutionOptions,
   markShinyEncounter, nextLevelExp, SHINY_ODDS, SHOP_PRICES, speciesCaptureChance, transition, validateGame, walletView } from '../src/engine/index.ts'
@@ -24,16 +26,15 @@ function seeded(seed) {
   }
 }
 const step = (s, e, at = now, rng = sequence()) => transition(s, e, catalog, at, rng)
-const start = () => step(createGame(now), { type: 'starter', speciesId: 1 }, now, () => 0)
+function start(level = 5) {
+  const state = step(createGame(now), { type: 'starter', speciesId: 1 }, now, () => 0)
+  state.box[state.buddy].level = level
+  return state
+}
 const odds = state => encounterOdds(state, catalog, now)
 const toss = (s, ball = 'ball', timing = 1) => ({ type: 'throw', encounterId: s.encounter.id, ball, timing })
-function aim(id, table) {
-  const preceding = sum(catalog.filter(s => s.id < id).map(s => table[s.id]))
-  return (preceding + table[id] / 2) / sum(Object.values(table))
-}
 function meet(s, id, form = 0, at = now, shinyRoll = .99) {
-  const forms = catalog[id - 1].forms?.length ? [form] : []
-  return step(s, { type: 'tool', name: 'Read' }, at, sequence(0, aim(id, encounterOdds(s, catalog, at)), ...forms, shinyRoll))
+  return step(s, { type: 'tool', name: 'Read' }, at, sequence(...encounterRolls(s, catalog, id, at, { form, shiny: shinyRoll })))
 }
 function catchWild(s, id, form = 0) {
   const at = Math.max(now, s.cooldownUntil)
@@ -69,11 +70,12 @@ test('probability mass, 500th call boundary, recent history and failure boost', 
   let s = start()
   const base = odds(s)
   near(sum(Object.values(base)), .04)
-  assert.ok(catalog.every(row => row.special ? base[row.id] === 0 : base[row.id] > 0))
+  assert.ok(catalog.every(row => row.special ? base[row.id] === 0 : base[row.id] >= 0))
+  assert.ok(base[4] > 0 && base[6] === 0 && base[984] === 0)
   for (let i = 0; i < 20; i++) s = step(s, { type: 'tool', name: 'functions.exec_command' }, now, sequence(.04))
   const heated = odds(s)
   assert.ok(heated[4] > heated[7] && heated[4] > base[4])
-  assert.ok(catalog.every(row => row.special || heated[row.id] > 0))
+  assert.ok(heated[6] === 0 && heated[984] === 0)
   for (let i = 0; i < 20; i++) s = step(s, { type: 'tool', name: 'unknown tool' }, now, sequence(.04))
   assert.deepEqual(odds(s), base)
   assert.deepEqual(s.recentTools, Array(20).fill('other'))
@@ -89,16 +91,16 @@ test('probability mass, 500th call boundary, recent history and failure boost', 
   assert.equal(meet(s, 150).encounter.speciesId, 150)
 })
 
-test('every displayed species interval produces that encounter before the new tool changes history', () => {
-  const s = start()
+test('each sampled source interval produces that species at level 100 before the new tool changes history', () => {
+  const s = start(100)
   s.counters.tools = 600
   s.recentTools = ['shell', 'shell', 'read', 'agent', 'other']
-  const table = odds(s)
+  const table = encounterDrawOdds(s, catalog, now, 100)
   const total = sum(Object.values(table))
   let preceding = 0
   for (const row of catalog) {
     const draw = (preceding + table[row.id] / 2) / total
-    const actual = step(s, { type: 'tool', name: 'Write' }, now, sequence(.039999, draw, .75, .99))
+    const actual = step(s, { type: 'tool', name: 'Write' }, now, sequence(.039999, .999, draw, .75, .99))
     assert.equal(actual.encounter.speciesId, row.id)
     assert.ok(validateGame(actual), row.id)
     preceding += table[row.id]
@@ -189,7 +191,7 @@ test('the hatch threshold rolls each egg separately with the same shiny odds', (
 })
 
 test('optional shiny fields validate strictly and a preview can mark its existing encounter', () => {
-  const ordinary = meet(start(), 25)
+  const ordinary = meet(start(20), 25)
   const bytes = JSON.stringify(ordinary)
   assert.ok(validateGame(ordinary))
   assert.equal(JSON.stringify(ordinary), bytes)
@@ -453,9 +455,8 @@ test('the encounter gauge rolls once per 100k tokens only while tool hooks are s
   s = poll(s, 900_000)
   assert.deepEqual(s.gauge, { tokens: 0, toolMark: 1, rolls: 2 })
   // A long absence is capped at ten rolls; a hit draws a species like a tool call.
-  const table = eligibleEncounterOdds(s, catalog, now)
-  s = poll(s, 5_000_000, sequence(...Array(9).fill(0.99), 0, aim(25, table), .99))
-  assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.encounter.speciesId], [0, 12, 25])
+  s = poll(s, 5_000_000, sequence(...Array(9).fill(0.99), ...encounterRolls(s, catalog, 172, now)))
+  assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.encounter.speciesId], [0, 12, 172])
   assert.ok(validateGame(s))
 })
 
@@ -637,7 +638,7 @@ test('new v1 ball fields are optional on disk and strictly validated whenever pr
 })
 
 test('only a successful repeat catch of the same species awards family candy, including other forms', () => {
-  const started = start()
+  const started = start(16)
   const first = catchWild(started, 2) // Ivysaur is new even though the starter belongs to its family.
   assert.equal(Object.hasOwn(first, 'candies'), false)
   const wild = meet(first, 1, 0, first.cooldownUntil)
@@ -720,14 +721,14 @@ test('friendship from a completed task or elapsed time evolves the buddy and ret
 })
 
 test('boxed candy uses the whole-level threshold, carries EXP, triggers evolution and rejects stale retries', () => {
-  let s = catchWild(catchWild(catchWild(start(), 25), 25), 25)
+  let s = catchWild(catchWild(catchWild(start(20), 25), 25), 25)
   const [starter, uid, other] = s.party
   s = step(s, { type: 'party', uids: [starter] })
   Object.assign(s.box[uid], { level: 19, friendship: 80, exp: nextLevelExp(19) - 2 })
   assert.equal(s.dex[172], undefined)
   assert.doesNotMatch(s.lastResult.message, /피츄/)
   assert.deepEqual(candyFor(s, uid, catalog), { familyId: 172, count: 2, expGain: 556 })
-  assert.deepEqual(candyFor(s, starter, catalog), { familyId: 1, count: 0, expGain: 66 })
+  assert.deepEqual(candyFor(s, starter, catalog), { familyId: 1, count: 0, expGain: Math.ceil(nextLevelExp(20) / 2) })
   assert.equal(candyFor(s, '__proto__', catalog), null)
   const action = { type: 'candy', uid, expectedCount: 2 }
   const grown = step(s, action)
@@ -758,7 +759,7 @@ test('boxed candy uses the whole-level threshold, carries EXP, triggers evolutio
 })
 
 test('Zweilous evolves when it grows to its original minimum level of 64', () => {
-  const owned = catchWild(start(), 634)
+  const owned = catchWild(start(50), 634)
   const uid = owned.party[1]
   Object.assign(owned.box[uid], { level: 63, exp: 0 })
   owned.candies = { 633: 2 }
@@ -773,7 +774,7 @@ test('catalog forks always require a choice, including Eevee with partial eligib
     [133, 80, [134, 135, 136, 470, 471], 700],
     [290, 70, [291], 292],
   ]) {
-    const owned = catchWild(start(), id)
+    const owned = catchWild(start(60), id)
     const uid = owned.party[1]
     Object.assign(owned.box[uid], { level: 19, friendship, exp: nextLevelExp(19) - 1 })
     owned.candies = { [id]: 1 }

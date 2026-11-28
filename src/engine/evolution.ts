@@ -1,9 +1,11 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { recordJournal } from './journal.ts'
 
+type WildStage = { species: Species; minLevel: number }
 type SpeciesIndex = {
   byId: Map<number, Species>
   familyById: Map<number, number>
+  wildStages: Map<number, WildStage[]>
 }
 
 // Catalogs are immutable for a game session. Baby species can have a higher ID
@@ -16,17 +18,33 @@ export function speciesIndex(catalog: Species[]): SpeciesIndex {
   const byId = new Map(catalog.map(species => [species.id, species]))
   const descendants = new Set(catalog.flatMap(species => (species.evolvesTo ?? []).map(rule => rule.to)))
   const familyById = new Map<number, number>()
-  function visit(id: number, root: number) {
-    if (familyById.has(id) || !byId.has(id)) return
-    familyById.set(id, root)
-    for (const rule of byId.get(id)!.evolvesTo ?? []) visit(rule.to, root)
+  const wildStages: SpeciesIndex['wildStages'] = new Map()
+  function visit(species: Species, path: WildStage[]) {
+    if (familyById.has(species.id)) return
+    familyById.set(species.id, path[0].species.id)
+    wildStages.set(species.id, path)
+    for (const rule of species.evolvesTo ?? []) {
+      const child = byId.get(rule.to)
+      if (!child) continue
+      // The catalog encodes item, trade and other non-level methods as 20/80.
+      const threshold = rule.level === 20 && rule.friendship === 80 ? 30 :
+        rule.friendship > 0 ? Math.max(20, rule.level) : rule.level
+      visit(child, [...path, { species: child, minLevel: Math.max(path.at(-1)!.minLevel, threshold) }])
+    }
   }
   for (const species of catalog) {
-    if (!descendants.has(species.id)) visit(species.id, species.id)
+    if (!descendants.has(species.id)) visit(species, [{ species, minLevel: 1 }])
   }
-  const index = { byId, familyById }
+  const index = { byId, familyById, wildStages }
   indexes.set(catalog, index)
   return index
+}
+
+export function wildStageAt(stages: WildStage[], level: number): Species {
+  for (let i = stages.length - 1; i > 0; i--) {
+    if (stages[i].minLevel <= level) return stages[i].species
+  }
+  return stages[0].species
 }
 
 function eligible(member: Pokemon, rule: { level: number; friendship: number }) {

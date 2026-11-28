@@ -6,6 +6,7 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
+import { deskSnapshot } from '../src/host/desk.ts'
 
 // Orca refuses a worker reply that holds undefined-valued properties or non-finite numbers,
 // even though JSON.stringify would silently drop or null them.
@@ -32,6 +33,18 @@ function player() {
 test('panel snapshots with the battle board are strict JSON for Orca', () => {
   const game = player()
   assert.deepEqual(strictJsonProblems(snapshot(game, dex, sync, 1, at)), [])
+})
+
+test('new and legacy wild levels serialize as strict JSON in panel and desk snapshots', () => {
+  const game = transition(player(), { type:'tool', name:'read' }, dex, at, () => 0)
+  for (const level of [38, undefined]) {
+    if (level === undefined) delete game.encounter.level
+    else game.encounter.level = level
+    const panel = snapshot(game, dex, sync, 1, at), desk = deskSnapshot(game, dex, [], at)
+    assert.deepEqual(strictJsonProblems({ panel, desk }), [])
+    assert.equal(panel.state.encounter.level, level ?? 1)
+    assert.equal(desk.wild.level, level ?? 1)
+  }
 })
 
 test('panel snapshots during a gym battle are strict JSON for Orca', () => {

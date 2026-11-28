@@ -337,7 +337,7 @@ function catchView() {
     '<div class="encounter-stage"><div class="ring-stage">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
     (companion ? '<div class="field-companion">'+(state.buddyView?.reaction?.text ? '<button type="button" class="buddy-thumb" popovertarget="companion-line" aria-label="동행의 말 듣기">'+
       companion+'</button><div id="companion-line" popover>'+reactionSlot('party-reaction')+'</div>' : companion)+'</div>' : '')+'</div>'+
-    '<div class="field-caption"><div><span class="number">야생 포켓몬'+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
+    '<div class="field-caption"><div><span class="number">야생 포켓몬 · Lv. '+num(encounter.level ?? 1)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
     '</span><h2 class="hero-title">'+escapeHtml(shinyName(wild.name,encounter.shiny))+'</h2></div>'+tagList(wild.types)+'</div></div>'+
     '<div class="card stack catch-card"><div class="row-between"><h3>볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
     '<div class="selection"><strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
@@ -883,7 +883,7 @@ function dexDetails(row) {
       ['등장 조건',lock],['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)],
     ])+'<details class="explainer"><summary>ⓘ 등장 확률</summary><p>조우 가능한 호출마다 4% 확률로 만나요. 최근 도구 20회의 유형에 따라 종별 등장 비율이 달라져요.</p>'+
     '<p>500번째 기회부터 조우의 1%가 특별 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>'+
-    '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">타이밍 1.00배 기준'+(forms.length ? ' · 형태를 만나기 전에는 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
+    '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">Lv. '+num(row.captureLevel)+' · 타이밍 1.00배 기준'+(forms.length ? ' · 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
     facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList;
 }
 async function freshDetail(id) {

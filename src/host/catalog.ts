@@ -1,6 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
-import { TOKENS_PER_ROLL } from '../engine/odds.ts'
+import { canEncounter, FEATURED_CAPTURE_RATE, minimumWildLevel, partyReferenceLevel, TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
@@ -11,7 +11,7 @@ import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
 import { listChallenges, leagueProgress, toBattleView, typeEffectiveness, TRAINER_PRIZE } from '../engine/battle/index.ts'
 import {
-  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
+  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
@@ -55,14 +55,11 @@ function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
     quickBall: value('quickBall'), masterBall: value('masterBall') }
 }
 
-function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
+function dexChances(species: Pick<Species, 'captureRate' | 'forms'>, level: number, reference: number) {
+  const chance = (ball: Ball, retry = false) => speciesCaptureChance(species, ball, 1, retry, level, reference)
   return {
-    ballChance: speciesCaptureChance(species, 'ball'),
-    greatBallChance: speciesCaptureChance(species, 'greatBall'),
-    ultraBallChance: speciesCaptureChance(species, 'ultraBall'),
-    quickBallChance: speciesCaptureChance(species, 'quickBall'),
-    quickBallRetryChance: speciesCaptureChance(species, 'quickBall', 1, true),
-    masterBallChance: speciesCaptureChance(species, 'masterBall'),
+    ballChance: chance('ball'), greatBallChance: chance('greatBall'), ultraBallChance: chance('ultraBall'),
+    quickBallChance: chance('quickBall'), quickBallRetryChance: chance('quickBall', true), masterBallChance: chance('masterBall'),
   }
 }
 
@@ -140,15 +137,19 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
     if (number !== null) return row.id === number
     return Boolean(game.dex[row.id]) && (row.name.includes(text) || row.en.toLowerCase().includes(text))
   })
-  const actual = encounterOdds(game, rows, now)
-  const eligible = eligibleEncounterOdds(game, rows, now)
+  const active = activeEvent(now), available = canEncounter(game, now), reference = partyReferenceLevel(game)
+  const eligible = eligibleEncounterOdds(game, rows, now, active)
   const page = filtered.slice(offset, offset + limit).map(row => {
-    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form) }))
+    const wild = game.encounter?.speciesId === row.id ? game.encounter : null
+    const captureLevel = wild ? wild.level ?? 1 : minimumWildLevel(row, rows, reference)
+    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form, captureLevel, reference) }))
+    const captureRate = wild && !forms ? wild.captureRate :
+      row.special && active?.featured.includes(row.id) ? FEATURED_CAPTURE_RATE : row.captureRate
     return {
       ...row, seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
-      encounterChance: actual[row.id] ?? 0,
+      encounterChance: available ? eligible[row.id] : 0,
       eligibleEncounterChance: eligible[row.id] ?? 0,
-      ...dexChances(row),
+      captureLevel, captureRate, ...dexChances({ ...row, captureRate }, captureLevel, reference),
       ...(forms && { forms }),
     }
   })
@@ -192,10 +193,12 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   } : null
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
+    level: encounter.level ?? 1,
     captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
     ...(encounter.form && { form: encounter.form }),
     ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
   }
+  const reference = partyReferenceLevel(state)
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
     ...(lastResult.shiny !== undefined && { shiny: lastResult.shiny }),
@@ -249,9 +252,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     partySpecies: party.map(member),
     evolutionOptions: options,
     candyByMember,
-    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown)) : null,
+    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown, wild.level, reference)) : null,
     // Each of the 51 ring stops uses the same uncapped base rate as a real throw.
     captureByTiming: wild ? byBall(ball => Array.from({length: 51}, (_, i) =>
-      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown))) : null,
+      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown, wild.level, reference))) : null,
   }
 }

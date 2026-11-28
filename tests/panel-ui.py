@@ -874,11 +874,11 @@ def check_candy(page, base):
     page.keyboard.press("Escape")
     caught = next(key for key in after["state"]["party"] if key not in initial["state"]["box"])
     page.locator(f'#party [data-uid="{caught}"]').click()
-    expect(card).to_contain_text("보유 1개 · +5 EXP")
+    expect(card).to_contain_text("보유 1개 · +603 EXP")
     spend.click()
     expect(card).to_contain_text("보유 0개")
     expect(spend).to_be_disabled()
-    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "5")
+    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "603")
     check_candy_themes(page, "candy-empty")
     page.keyboard.press("Escape")
     boxed.click()
@@ -1771,6 +1771,21 @@ def check_sidebar_layout(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_wild_levels(page, base):
+    page.set_viewport_size({"width": 390, "height": 850})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(base + "?scene=wild-level&hour=11")
+    expect(page.locator(".hero-title")).to_have_text("리자몽")
+    expect(page.locator(".field-caption")).to_contain_text("Lv. 38")
+    model = game_snapshot(page)
+    assert model["state"]["encounter"]["level"] == 38
+    assert abs(model["capture"]["ball"] - .185 * .769) < 1e-12
+    for theme in ("light", "dark"):
+        page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+        check_width(page)
+        screenshot(page, "wild-level-" + theme)
+
+
 def check_weather_and_research(page, base):
     scenes = (
         ("field-clear-day", "clear", "day", "맑음"),
@@ -2367,6 +2382,7 @@ if __name__ == "__main__":
                 check_explore_journal(field, url)
                 check_sidebar_layout(field, url)
                 check_field_guide(field, url)
+                check_wild_levels(field, url)
                 check_weather_and_research(field, url)
                 check_friendship_and_report(field, url)
                 field.close()

@@ -1,6 +1,8 @@
 import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
 import { encounterEnvironment, environmentMultiplier } from './environment.ts'
 import { activeEvent, seasonAt } from './season.ts'
+import { speciesIndex, wildStageAt } from './evolution.ts'
+import eggGroups from '../../data/egg-groups.json' with { type: 'json' }
 
 export const ENCOUNTER_CHANCE = 0.04
 const FEATURED_SPECIAL_SHARE = 0.02
@@ -45,17 +47,25 @@ export function encounterHasThrown(wild: Encounter, lastResult: GameResult | nul
   return wild.hasThrown ?? (lastResult?.kind !== 'encounter')
 }
 
-export function captureChance(rate: number, ball: Ball, timing: number, hasThrown = false): number {
+export function partyReferenceLevel(state: Pick<GameState, 'party' | 'box'>) {
+  const levels = state.party.map(uid => state.box[uid].level).sort((a, b) => b - a).slice(0, 3)
+  return levels.length ? levels.reduce((sum, level) => sum + level, 0) / levels.length : 1
+}
+
+export function captureChance(rate: number, ball: Ball, timing: number, hasThrown = false, level = 1, reference = level): number {
   if (ball === 'masterBall') return 1
   const bonus = Number.isFinite(timing) ? Math.min(1.5, Math.max(1, timing)) : 1
   const multiplier = ball === 'quickBall' && hasThrown ? 1 : ballMultipliers[ball]
-  return Math.min(0.95, (0.05 + 0.003 * rate) * multiplier * bonus)
+  const levelMod = Math.max(0.4, Math.min(1, 1 - 0.007 * (level - 5)))
+  const gapMod = level >= reference + 10 ? 0.85 : 1
+  return Math.min(0.95, (0.05 + 0.003 * rate) * multiplier * bonus) * levelMod * gapMod
 }
 
 // Before a form is revealed, each listed form has the same selection probability.
-export function speciesCaptureChance(species: Pick<Species, 'captureRate' | 'forms'>, ball: Ball, timing = 1, hasThrown = false): number {
-  if (!species.forms?.length) return captureChance(species.captureRate, ball, timing, hasThrown)
-  const total = species.forms.reduce((sum, form) => sum + captureChance(form.captureRate, ball, timing, hasThrown), 0)
+export function speciesCaptureChance(species: Pick<Species, 'captureRate' | 'forms'>, ball: Ball, timing = 1, hasThrown = false, level = 1, reference = level): number {
+  const chance = (rate: number) => captureChance(rate, ball, timing, hasThrown, level, reference)
+  if (!species.forms?.length) return chance(species.captureRate)
+  const total = species.forms.reduce((sum, form) => sum + chance(form.captureRate), 0)
   return total / species.forms.length
 }
 
@@ -78,9 +88,12 @@ function speciesWeight(species: Species, weights: Map<string, number>, bugBoost 
   return species.types.reduce((sum, type) => sum + (weights.get(type) ?? 1) * (bugBoost && type === 'bug' ? 3 : 1), 0) / species.types.length
 }
 
-// Unconditional per tool call. A call uses the PRECEDING 20 names and only then
-// records its own group. This makes the displayed odds exact for any next name.
-export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number, active = activeEvent(now)): Record<number, number> {
+const PARADOX_LEVEL = 50
+const paradox = new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,1006,1007,1008,1009,1010,1020,1021,1022,1023])
+
+// At low levels, drawing directly from the eligible ordinary species is equivalent
+// to rerolling a Paradox pick, without consuming the special or event shares.
+export function encounterDrawOdds(state: GameState, catalog: Species[], now: number, level: number, active = activeEvent(now)): Record<number, number> {
   const table: Record<number, number> = {}
   const weights = typeWeights(state)
   const env = encounterEnvironment(state, now)
@@ -90,6 +103,10 @@ export function eligibleEncounterOdds(state: GameState, catalog: Species[], now:
   let special = 0
   let featuredSpecialCount = 0
   for (const species of catalog) {
+    if (!species.special && paradox.has(species.id) && level < PARADOX_LEVEL) {
+      table[species.id] = 0
+      continue
+    }
     const isFeatured = featured.includes(species.id)
     if (isFeatured && species.special) {
       featuredSpecialCount++
@@ -114,10 +131,66 @@ export function eligibleEncounterOdds(state: GameState, catalog: Species[], now:
     let probability: number
     if (species.special && featured.includes(species.id)) probability = eventShare / featuredSpecialCount
     else if (species.special) probability = specialShare * table[species.id] / special
-    else probability = ordinaryShare * table[species.id] / ordinary
+    else probability = ordinary ? ordinaryShare * table[species.id] / ordinary : 0
     table[species.id] = state.starterId === null ? 0 : ENCOUNTER_CHANCE * probability
   }
   return table
+}
+
+function maxWildLevel(reference: number) {
+  return Math.min(100, Math.floor(reference) + 5)
+}
+
+function specialLevel(species: Species, reference: number) {
+  return Math.min(100, Math.max(paradox.has(species.id) ? PARADOX_LEVEL : 40, Math.floor(reference) + 10))
+}
+
+export function minimumWildLevel(species: Species, catalog: Species[], reference: number) {
+  const stageLevel = speciesIndex(catalog).wildStages.get(species.id)!.at(-1)!.minLevel
+  const minimum = species.special ? specialLevel(species, reference) : paradox.has(species.id) ? PARADOX_LEVEL : 1
+  return Math.max(stageLevel, minimum)
+}
+
+export function drawWildPokemon(state: GameState, catalog: Species[], now: number, rng: () => number, active = activeEvent(now)) {
+  const reference = partyReferenceLevel(state)
+  let level = 1 + Math.floor(rng() ** 1.5 * maxWildLevel(reference))
+  const source = drawSpecies(catalog, encounterDrawOdds(state, catalog, now, level, active), rng)
+  if (!source) return
+  const stages = speciesIndex(catalog).wildStages.get(source.id)!
+  if (source.special) level = specialLevel(source, reference)
+  // Keep the event's advertised guest and its full spotlight weight.
+  if (active?.featured.includes(source.id)) level = Math.max(level, stages.at(-1)!.minLevel)
+  const species = wildStageAt(stages, level)
+  return { species, level }
+}
+
+// Integrate the very same draw over level bands for the Pokédex. A species can
+// receive weight from any later stage on its own branch. Level L has CDF (L/max)^(2/3).
+export function eligibleEncounterOdds(state: GameState, catalog: Species[], now: number, active = activeEvent(now)): Record<number, number> {
+  const odds: Record<number, number> = Object.fromEntries(catalog.map(s => [s.id, 0]))
+  const reference = partyReferenceLevel(state), max = maxWildLevel(reference)
+  const cdf = (level: number) => (Math.min(max, level) / max) ** (2 / 3)
+  const { wildStages } = speciesIndex(catalog)
+  for (const [low, high] of [[1, Math.min(max, PARADOX_LEVEL - 1)], [PARADOX_LEVEL, max]]) {
+    if (low > high) continue
+    const table = encounterDrawOdds(state, catalog, now, low, active)
+    const mass = cdf(high) - cdf(low - 1)
+    for (const source of catalog) {
+      const stages = wildStages.get(source.id)!
+      if (active?.featured.includes(source.id)) {
+        odds[source.id] += table[source.id] * mass
+      } else if (source.special) {
+        const species = wildStageAt(stages, specialLevel(source, reference))
+        odds[species.id] += table[source.id] * mass
+      } else {
+        for (const [i, stage] of stages.entries()) {
+          const first = Math.max(low, stage.minLevel), last = Math.min(high, (stages[i + 1]?.minLevel ?? 101) - 1)
+          if (first <= last) odds[stage.species.id] += table[source.id] * (cdf(last) - cdf(first - 1))
+        }
+      }
+    }
+  }
+  return odds
 }
 
 export function canEncounter(state: GameState, now: number) {
@@ -145,11 +218,19 @@ export function drawSpecies(catalog: Species[], weights: Record<number, number>,
   return last // Floating-point rounding at the last boundary.
 }
 
+export function eggPool(catalog: Species[]) {
+  const { familyById } = speciesIndex(catalog)
+  const groups: Record<number, string[]> = eggGroups
+  const fertile = new Set(catalog.filter(s => groups[s.id]?.some(group => group !== 'no-eggs' && group !== 'ditto'))
+    .map(s => familyById.get(s.id)))
+  return catalog.filter(s => !s.special && s.baseStage !== false && fertile.has(s.id) && familyById.get(s.id) === s.id)
+}
+
 export function eggSpecies(state: GameState, catalog: Species[], now: number, rng: () => number) {
-  const pool = catalog.filter(species => !species.special && species.baseStage !== false)
+  const pool = eggPool(catalog)
   const weights = typeWeights(state)
   const table = Object.fromEntries(pool.map(species => [
-    species.id, speciesWeight(species, weights, state.bugBoostUntil > now) * (species.captureRate <= 45 ? 2 : 1),
+    species.id, speciesWeight(species, weights, state.bugBoostUntil > now),
   ]))
   return drawSpecies(pool, table, rng)
 }

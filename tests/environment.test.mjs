@@ -91,7 +91,7 @@ test('the Pokédex publishes the capped multiplicative weights actually sampled 
     { types: ['bug'] }, { types: ['water', 'bug'] }, { types: ['electric', 'psychic'] }, { types: ['steel'] },
     { types: ['rock'], special: true, legendary: true }, { types: ['rock'], special: true, mythical: true },
     { types: ['rock'], special: true, sublegendary: true }, { types: ['rock'], special: true },
-  ].map((row, i) => ({ ...catalog[i], special: false, ...row }))
+  ].map((row, i) => ({ ...catalog[i], special: false, evolvesTo: [], ...row }))
   const weights = [8, 6, 6, 1, 4, 4, 4, 1]
   const active = { ...game, bigTaskBoostUntil: now + 1 }
   const table = (state, at) => dexPage(state, rows, at, pageQuery({})).rows
@@ -101,7 +101,7 @@ test('the Pokédex publishes the capped multiplicative weights actually sampled 
     const expected = .04 * (i < 4 ? .99 / 21 : .01 / 13) * weights[i]
     nearly(row.encounterChance, expected)
     assert.equal(row.eligibleEncounterChance, row.encounterChance)
-    const draws = [0, (preceding + expected / 2) / .04, .99]
+    const draws = [0, 0, (preceding + expected / 2) / .04, .99]
     const wild = transition(active, tool, rows, now, () => draws.shift()).encounter
     assert.equal(wild.speciesId, row.id)
     preceding += expected
@@ -136,7 +136,7 @@ test('exactly 30 tool calls qualify the next successful completion for ten minut
 test('five successes double the next actual wild shiny roll once, including a normal-color result', () => {
   let s = started
   const encounter = (state, shinyRoll) => {
-    const draws = [0, 0, shinyRoll]
+    const draws = [0, 0, 0, shinyRoll]
     return step(state, tool, () => draws.shift())
   }
   for (let i = 0; i < 4; i++) s = step(s, done('task-' + i))
@@ -159,7 +159,7 @@ test('five successes double the next actual wild shiny roll once, including a no
   assert.equal(hatched.eggs.length, 0)
   assert.equal(hatched.box[hatched.party.at(-1)].shiny, false)
   assert.equal(hatched.successStreak, 5)
-  const rolls = [0, 0, 1 / 512]
+  const rolls = [0, 0, 0, 1 / 512]
   const fromGauge = step(hatched, tokens(100_000), () => rolls.shift())
   assert.equal(fromGauge.encounter.shiny, true)
   assert.equal(fromGauge.encounter.weather, gameWeather(now))

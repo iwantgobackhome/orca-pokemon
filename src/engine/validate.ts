@@ -305,6 +305,7 @@ export function validateGame(value: unknown): value is GameState {
       new Set(eggs.map(egg => egg.id)).size !== eggs.length) return false
   if (encounter !== null && (!record(encounter) || !issuedId(encounter.id, 'wild-') || !speciesId(encounter.speciesId) ||
       !validShiny(encounter) ||
+      (Object.hasOwn(encounter, 'level') && !integer(encounter.level, 1, MAX_LEVEL)) ||
       (Object.hasOwn(encounter, 'weather') && !isWeather(encounter.weather)) ||
       (Object.hasOwn(encounter, 'timeOfDay') && !isTimeOfDay(encounter.timeOfDay)) ||
       (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||

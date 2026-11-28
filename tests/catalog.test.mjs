@@ -110,7 +110,8 @@ test('all dex entries and forms publish capped ball odds and a guaranteed Master
       for (const [field, multiplier] of Object.entries(odds)) {
         let total = 0
         for (const form of forms) {
-          const expected = Math.min(.95, (.05 + .003 * form.captureRate) * multiplier)
+          const levelMod = Math.max(.4, Math.min(1, 1 - .007 * (row.captureLevel - 5)))
+          const expected = Math.min(.95, (.05 + .003 * form.captureRate) * multiplier) * levelMod * (row.captureLevel >= 11 ? .85 : 1)
           near(form[field], expected)
           total += expected
         }
@@ -128,7 +129,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
   const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
   const allBalls = [...Object.keys(multipliers), 'masterBall'].sort()
   for (const formRoll of [0, .5]) {
-    const rolls = [0, 0, formRoll, .99]
+    const rolls = [0, .999, 0, formRoll, .99]
     const fresh = transition(started, { type: 'tool', name: 'Read' }, [at(774)], 0, () => rolls.shift())
     assert.equal(fresh.encounter.captureRate, formRoll === 0 ? 30 : 255)
     Object.assign(fresh.items, { greatBall: 1, ultraBall: 1, masterBall: 1 })
@@ -150,7 +151,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
         for (let i = 0; i <= 50; i++) {
           const timing = 1 + i / 100
           const base = .05 + .003 * state.encounter.captureRate
-          const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing)
+          const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing) * .965
           near(ring[i], expected)
           const outcome = transition(state, attempt(ball, timing), catalog, 0, () => 0)
           assertCaught(state, outcome)

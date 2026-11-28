@@ -108,7 +108,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     lead, party: game.party.slice(0, 6).map(member), agents,
     line: lead ? buddyReaction(reactionInput(game, catalog[lead.speciesId - 1], now, environment))?.text ?? '' : '',
     wild: wild ? { id: wild.id, speciesId: wild.speciesId, name: catalog[wild.speciesId - 1].name,
-      shiny: !!wild.shiny, expiresAt: wild.expiresAt, leftMs: wild.expiresAt - now } : null,
+      level: wild.level ?? 1, shiny: !!wild.shiny, expiresAt: wild.expiresAt, leftMs: wild.expiresAt - now } : null,
     balls: ballInventory(game.items), weather: environment.weather, timeOfDay: environment.timeOfDay,
     research: research.tasks.map(({ title, progress, target, claimed, reward }) => ({ title, progress, target, claimed, reward })),
   }
