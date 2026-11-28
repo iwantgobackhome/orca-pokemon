@@ -2,6 +2,39 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
 import * as workerModule from '../src/worker.ts'
+import { deskBattleFeed } from '../src/host/desk.ts'
+import { readCatalog } from '../src/host/catalog.ts'
+import { createGame, transition } from '../src/engine/index.ts'
+import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import type { BattleEvent } from '../src/engine/battle/types.ts'
+
+test('a fresh desk connection skips dismissed results and restored battles have no transient turn', async () => {
+  const at=Date.now(), catalog=await readCatalog(), desk=deskBattleFeed(catalog)
+  const game=transition(createGame(at),{type:'starter',speciesId:4},catalog,at,()=>.2)
+  for(const id of [25,7])addPokemon(game,id,15,at)
+  game.party=Object.keys(game.box)
+  const opponent=listChallenges(game,catalog,at).find(row=>row.available)
+  assert.ok(opponent)
+  const started=beginChallenge(game,opponent.id,catalog,at,7)
+  assert.ok(started.battle)
+  desk.publish(started,game,false)
+  assert.equal(desk.snapshot(started,[]).battle?.phase,'intro')
+  const ended=structuredClone(started)
+  Object.assign(ended.battle!,{seq:1,phase:'lost'})
+  const future={kind:'prizeLoss',line:'포켓머니가 줄었어요.',coins:10}
+  const events=[future as unknown as BattleEvent]
+  desk.publish(ended,started,false,events)
+  const closed={...game}
+  desk.publish(closed,ended,false)
+  assert.equal(desk.snapshot(closed,[],{latest:true}).battle,null)
+  desk.publish(ended,started,false,events)
+  const replay=desk.snapshot(ended,[])
+  assert.deepEqual(replay.battle?.turn?.events,[{kind:future.kind,line:future.line}])
+  assert.deepEqual(JSON.parse(JSON.stringify(replay)),replay)
+  desk.publish(ended,ended,true)
+  assert.ok(!desk.snapshot(ended,[]).battle?.turn)
+})
 
 test('desk reads across midnight leave the signed save to the worker boundary timer', async t => {
   const midnight = new Date(2026, 10, 28).getTime()

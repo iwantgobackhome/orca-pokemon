@@ -10,7 +10,7 @@ type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
 type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
-export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean) => void,
+export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean, events?: BattleEvent[]) => void,
     clock: () => number = Date.now, rng: () => number = Math.random) {
   let game: GameState | null = null
   let evolution: Evolution | null = null
@@ -20,7 +20,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     tail = result.then(() => {}, () => {})
     return result
   }
-  function use(state: GameState, event?: GameEvent) {
+  function use(state: GameState, event?: GameEvent, events?: BattleEvent[]) {
     if (!validateGame(state)) throw new Error('저장된 게임의 형식을 확인해 주세요.')
     const previous = game ?? undefined
     // A restored save can contain the same uid and a real evolution message.
@@ -35,7 +35,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     if (!event) evolution = null
     else if (changes.length) evolution = { id: randomUUID(), changes }
     game = state
-    changed(state, event, previous, changes.length > 0)
+    changed(state, event, previous, changes.length > 0, events)
     return state
   }
   async function current() {
@@ -84,7 +84,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         continue
       }
       committedEvents?.push(...events)
-      return use(next, event)
+      return use(next, event, events)
     }
   }
   return {

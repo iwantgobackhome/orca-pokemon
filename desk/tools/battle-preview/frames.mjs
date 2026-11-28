@@ -1,0 +1,40 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { mockGame } from '../../bridge/mock.mjs'
+import { projection } from '../../bridge/view.mjs'
+import { screenshot } from '../../bridge/protocol.mjs'
+
+const desk=fileURLToPath(new URL('../../',import.meta.url))
+const out=path.join(desk,'firmware','.pio','battle-preview')
+const python=process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python3')
+mkdirSync(out,{recursive:true})
+if(process.argv[2]==='prepare'){
+  const keys=new Set()
+  for(const outcome of ['won','lost']){
+    const mock=mockGame('battle-'+outcome),project=projection()
+    for(let seq=0;seq<=5;seq++){
+      const view=project(mock.snapshot(seq*2200))
+      view.season=outcome==='won'?{season:'winter',eventId:'christmas'}:{season:'summer',eventId:'chilseok'}
+      for(const side of ['ally','foe'])keys.add(view.battle[side].art)
+      writeFileSync(path.join(out,outcome+seq+'.json'),JSON.stringify(view))
+    }
+  }
+  for(const key of keys){
+    const atlas=path.join(desk,'..','pets',(key&2047)+'.codex-pet','spritesheet.webp')
+    const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),'0'],{input:readFileSync(atlas)})
+    writeFileSync(path.join(out,key+'-0.bin'),row)
+  }
+}else if(process.argv[2]==='export'){
+  const frames=mkdtempSync(path.join(out,'frames-'))
+  const count=Number(readFileSync(path.join(out,'frames.txt'),'utf8'))
+  for(let i=1;i<=count;i++){
+    writeFileSync(path.join(frames,i+'.png'),screenshot(readFileSync(path.join(out,'frame-'+i+'.rgb'))))
+  }
+  for(const stage of ['attack','super','ultimate','faint','won','lost']){
+    writeFileSync(path.join(desk,'screenshots','preview-battle-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
+  }
+  execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
+    '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
+}else throw Error('Use prepare or export')

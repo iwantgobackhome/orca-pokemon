@@ -1,5 +1,19 @@
 # 프레임 캡처를 GIF로 만들기
 
+## 배틀 펌웨어의 PC 미리보기
+
+배틀 미리보기는 펌웨어의 UI·효과 코드, Galmuri 글리프, 배경과 브리지가 변환한 그림 행을 사용한다. 루트에서 PlatformIO 빌드 후 아래 순서로 실행한다. 렌더링에는 Linux 또는 WSL의 CMake, C/C++ 컴파일러가 필요하다. Windows에서는 두 번째 명령 앞에 `wsl`을 붙인다.
+
+```sh
+node desk/tools/battle-preview/frames.mjs prepare
+bash desk/tools/battle-preview/render.sh
+node desk/tools/battle-preview/frames.mjs export
+```
+
+모의 시계로 배틀을 진행하면서 중복 수신, 턴 건너뛰기, 재연결, 승패 유지 시간, 새 이벤트의 한글 자막과 장면 정리를 검사한다. 480 × 480 중간 프레임은 `desk/screenshots/preview-battle-*.png`, 100 ms 간격의 240 × 240 GIF는 `desk/media/battle-turn.gif`에 저장된다.
+
+## 장치에서 캡처한 프레임
+
 장치에서 캡처한 PNG를 장면별로 `desk/media/frames/<장면 이름>/`에 모으세요. 저장소 루트에서 다음 명령을 실행하면 각 장면이 `desk/media/<장면 이름>.gif`로 저장됩니다. Python 3.11과 Pillow가 필요합니다.
 
 ```powershell

@@ -3,6 +3,7 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
+import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
 import { seasonState } from '../engine/season.ts'
 import { journalText } from '../engine/journal.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
@@ -10,6 +11,7 @@ import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { ballInventory, localDay, MAX_DAY_TOKENS, walletView } from '../engine/shop.ts'
 import { journalToday } from './catalog.ts'
+import { invalidRequest } from './requests.ts'
 
 type Status = PluginEvents['agent.status.changed']
 type DeskState = 'working' | 'waiting-input' | 'idle' | 'done' | 'failed'
@@ -77,7 +79,62 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
   } }
 }
 
-export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[], now = Date.now()) {
+function deskTurn(battle: BattleState, events: BattleEvent[]) {
+  return { id: battle.id, seq: battle.seq, events: events.map(e => {
+    const base = { kind: e.kind, line: e.line }
+    switch (e.kind) {
+      case 'attack': case 'ultimate':
+        return { ...base, side: e.side, moveType: e.moveType ?? 'normal', damage: e.damage ?? 0,
+          effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
+      case 'switch': {
+        if (!e.incoming) return base
+        const { speciesId, name, level, hp, maxHp, shiny } = e.incoming
+        return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny } }
+      }
+      case 'guard': case 'endure': case 'faint': case 'won': case 'lost':
+        return { ...base, side: e.side }
+      default: return base
+    }
+  }) }
+}
+type DeskTurn = ReturnType<typeof deskTurn>
+type DeskBattle = BattleView & { turn?: Omit<DeskTurn, 'id'> }
+function deskBattle(battle: BattleState, catalog: Species[], latest?: DeskTurn): DeskBattle {
+  const view = toBattleView(battle, catalog)
+  if (latest?.id !== view.id || latest.seq !== view.seq) return view
+  return { ...view, turn: { seq: latest.seq, events: latest.events } }
+}
+
+// Owned by one activated host. A restore or an idle USB session releases old results.
+export function deskBattleFeed(catalog: Species[]) {
+  const results: DeskBattle[] = []
+  let latest: DeskTurn | undefined
+  let lastRead = 0
+  const idle = () => Date.now() - lastRead > 6500
+  return {
+    publish(game: GameState, previous: GameState | undefined, restored: boolean, events?: BattleEvent[]) {
+      const b = game.battle
+      if (restored || idle()) results.length = 0
+      if (restored || !b || b.id !== latest?.id || b.seq !== latest.seq) latest = undefined
+      if (b && events?.length) latest = deskTurn(b, events)
+      if (b && (b.phase === 'won' || b.phase === 'lost') &&
+          (b.id !== previous?.battle?.id || b.phase !== previous.battle.phase)) {
+        results.push(deskBattle(b, catalog, latest))
+      }
+    },
+    snapshot(game: GameState, agents: Pane[], input?: unknown) {
+      if (input != null && (typeof input !== 'object' || Array.isArray(input) ||
+          Object.entries(input).some(([key, value]) => key !== 'latest' || value !== true))) invalidRequest()
+      if ((input && typeof input === 'object' && 'latest' in input) || idle()) results.length = 0
+      lastRead = Date.now()
+      const view = deskSnapshot(game, catalog, agents, lastRead, latest)
+      view.battle = results.shift() ?? view.battle
+      return view
+    },
+  }
+}
+
+export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[], now = Date.now(), latest?: DeskTurn) {
   const member = (uid: string) => {
     const p = game.box[uid]
     return { speciesId: p.speciesId, name: catalog[p.speciesId - 1].name, level: p.level, affection: p.friendship, shiny: !!p.shiny }
@@ -96,7 +153,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     else if (gaugeTokens > 0) nextEncounter = { kind: 'tokens', current: gaugeTokens, target: TOKENS_PER_ROLL }
   }
   return {
-    battle: game.battle ? toBattleView(game.battle, catalog) : null, season: seasonState(now),
+    battle: game.battle ? deskBattle(game.battle, catalog, latest) : null, season: seasonState(now),
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],
       catches, tokens, coins: earnedToday, earnedToday, dailyCap, capReached,
