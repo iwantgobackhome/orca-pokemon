@@ -1,6 +1,7 @@
 """Draw the small, transparent room ornaments in the order of the Ornament enum."""
 from math import cos, sin, tau
 from pathlib import Path
+from random import Random
 from struct import iter_unpack, pack
 from PIL import Image, ImageDraw
 
@@ -269,12 +270,83 @@ def songpyeon():
     return im
 
 
+def milky_way():
+    im, d = canvas(130, 48)
+    spine = [(-6,45),(14,39),(32,32),(48,31),(67,23),(84,20),(102,12),(116,11),(135,2)]
+    for x,y,r in [(20,37,9),(44,29,12),(68,24,10),(100,14,13)]:
+        d.ellipse((x-r,y-6,x+r,y+6), fill=(88,83,132,90))
+    d.line(spine, fill=(64,61,110,135), width=13)
+    d.line(spine, fill=(99,91,154,145), width=8)
+    d.line([(x,y-1) for x,y in spine], fill=(133,132,183,150), width=4)
+    # Denser clusters follow the galactic band, with darker gaps between them.
+    rng = Random(77)
+    for (left,y1),(right,y2) in zip(spine,spine[1:]):
+        for _ in range(28):
+            x = rng.randint(left,right)
+            y = round(y1+(y2-y1)*(x-left)/(right-left))+rng.randrange(-7,8)
+            color = rng.choice(('#74739f','#9fa9c9','#bdafd7','#e0dae8'))
+            d.point((x,y), fill=color)
+    for x,y in [(5,15),(12,26),(24,7),(32,19),(49,41),(57,12),(70,39),
+                (86,8),(97,32),(117,24),(127,36)]:
+        d.point((x,y), fill='#bacadd')
+    for x,y,ray,edge in [(20,29,4,'#a1cbe5'),(118,8,5,'#e1b578'),(74,24,2,'#a1cbe5')]:
+        d.line((x-ray,y,x+ray,y), fill=edge)
+        d.line((x,y-ray,x,y+ray), fill=edge)
+        d.polygon([(x,y-3),(x+2,y),(x,y+3),(x-2,y)], fill='#fff2c8')
+        d.point((x,y), fill='#fffbed')
+    # Fade the ends into the existing sky and reveal its window dividers.
+    alpha = im.getchannel('A')
+    for x in range(12):
+        for col in (x,im.width-1-x):
+            for y in range(im.height):
+                alpha.putpixel((col,y), alpha.getpixel((col,y))*x//12)
+    im.putalpha(alpha)
+    for x in (75,130):
+        d.rectangle((x-40,0,x-38,47), fill=(0,0,0,0))
+    d.rectangle((0,80-44,129,81-44), fill=(0,0,0,0))
+    return im
+
+
+def magpie_bridge():
+    im, d = canvas(85, 22)
+    # The long blue tails meet across the sky; each bird faces its neighbour.
+    for x,y,direction in [(10,14,1),(26,9,1),(42,7,1),(58,9,-1),(74,14,-1)]:
+        def points(coords):
+            return [(x+dx*direction,y+dy) for dx,dy in coords]
+        d.polygon(points([(-10,-3),(-4,-1),(1,0),(3,-4),(6,-4),(7,-2),(7,1),
+                          (4,3),(0,5),(-4,4),(-6,2)]), fill='#36455b')
+        d.line(points([(2,-1),(3,-3),(5,-3)]), fill='#889bad')
+        d.line(points([(-9,-2),(-5,0),(-2,1)]), fill='#6a97ac', width=2)
+        d.polygon(points([(-4,0),(0,0),(3,1),(1,3),(-2,3)]), fill='#e4e5d8')
+        d.line(points([(-1,4),(1,4),(3,3)]), fill='#9db8c5')
+        d.line(points([(7,0),(9,0)]), fill='#d9b883')
+        d.point(points([(5,-1)])[0], fill='#f5dfab')
+    return im
+
+
+def wish_star():
+    im, d = canvas(19, 33)
+    d.line((9,0,9,9), fill='#af956a')
+    d.line([(6,16),(5,22),(3,24)], fill='#d0aa68')
+    d.line([(12,16),(13,23),(12,26)], fill='#d0aa68')
+    d.polygon([(3,21),(7,22),(6,28),(2,30)], fill='#72b7bc')
+    d.polygon([(11,23),(15,22),(15,30),(11,32)], fill='#9cd2c8')
+    d.line((4,23,4,25), fill='#417f91')
+    d.line((13,25,13,28), fill='#528b99')
+    d.polygon([(9,5),(12,10),(18,11),(14,15),(15,21),(9,18),(4,21),
+               (4,15),(0,11),(6,10)], fill='#bd874e')
+    d.polygon([(9,6),(11,11),(16,11),(12,15),(13,18),(9,16),(5,18),
+               (6,14),(2,12),(7,11)], fill='#f5c775')
+    d.line([(7,12),(9,8),(10,11)], fill='#fff0ae')
+    return im
+
+
 if __name__ == '__main__':
     out = Path(__file__).resolve().parents[1] / 'assets' / 'ornaments.bin'
     with out.open('wb') as stream:
         for draw in (blossom, sunflower, maple, snowflake, tree, lights, fireworks, countdown,
                      luck_pouch, kite, cherry_bough, petal, swim_ring, shells, pumpkin, bat,
-                     harvest_moon, songpyeon):
+                     harvest_moon, songpyeon, milky_way, magpie_bridge, wish_star):
             im = draw()
             stream.write(bytes([*im.size, 0, 0]))
             for r,g,b,_ in iter_unpack('4B', im.tobytes()):

@@ -5,6 +5,7 @@ const events={
   seollal:{season:'winter',date:'2026-02-17T11:10:00',line:'저 연, 구름까지 닿을까?'},
   'cherry-blossom':{season:'spring',date:'2026-04-05T14:15:00',line:'꽃잎이 코끝에 앉았어.'},
   'summer-sea':{season:'summer',date:'2026-07-25T15:20:00',line:'조개에 귀를 대 봐!'},
+  chilseok:{season:'summer',date:'2026-08-19T21:07:00',line:'은하수를 보며 지라치에게 소원을 빌어 봐.'},
   halloween:{season:'autumn',date:'2026-10-31T20:31:00',line:'호박이 나한테 웃었어!'},
   chuseok:{season:'autumn',date:'2026-09-25T19:25:00',line:'달 속에 토끼가 보여.'},
 }

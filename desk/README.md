@@ -67,6 +67,7 @@ PC 패널에서 배틀이 시작되면 꺼진 화면이 켜지고, 보던 방 �
 | [설날](screenshots/preview-idle-seollal.png) | 방패연과 금빛 매듭을 단 복주머니 |
 | [벚꽃 산책](screenshots/preview-idle-cherry-blossom.png) | 창틀에 걸친 벚꽃 가지와 천천히 흩날리는 꽃잎 |
 | [여름 바다](screenshots/preview-idle-summer-sea.png) | 줄무늬 튜브와 조개껍데기, 불가사리 |
+| [칠월칠석](screenshots/preview-idle-chilseok.png) | 은하수의 두 별과 까치 다섯 마리가 잇는 오작교, 소원 쪽지를 매단 별 |
 | [할로윈](screenshots/preview-idle-halloween.png) | 웃는 호박등과 창밖의 박쥐 한 쌍 |
 | [추석](screenshots/preview-idle-chuseok.png) | 토끼 무늬 보름달과 솔잎 위 삼색 송편 |
 

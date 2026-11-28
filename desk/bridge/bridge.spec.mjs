@@ -58,7 +58,7 @@ test('both mock battles replay turns, replacements and a terminal result before 
 
 test('each event can be replayed in the window and clock with its full event ID',()=>{
   const expected={winter:['christmas','new-year','seollal'],spring:['cherry-blossom'],
-    summer:['summer-sea'],autumn:['halloween','chuseok']}
+    summer:['summer-sea','chilseok'],autumn:['halloween','chuseok']}
   for(const [season,ids] of Object.entries(expected))for(const eventId of ids){
     for(const room of ['idle','clock']){
       const name=room+'-'+eventId

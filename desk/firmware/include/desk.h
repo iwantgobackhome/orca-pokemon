@@ -33,7 +33,8 @@ const lv_image_dsc_t *tableArt(bool wide,int light);
 const lv_image_dsc_t *agentBadge(const char *kind);
 enum class Ornament {
   Blossom, Sunflower, Maple, Snowflake, Tree, Lights, Fireworks, Countdown, LuckPouch, Kite,
-  CherryBough, Petal, SwimRing, Shells, Pumpkin, Bat, HarvestMoon, Songpyeon, Count
+  CherryBough, Petal, SwimRing, Shells, Pumpkin, Bat, HarvestMoon, Songpyeon,
+  MilkyWay, MagpieBridge, WishStar, Count
 };
 const lv_image_dsc_t *ornamentArt(Ornament kind);
 const lv_image_dsc_t *navIcon(int slot);

@@ -417,6 +417,10 @@ static void seasonDecor(){
   }else if(event=="chuseok"){
     ornament(Ornament::HarvestMoon,128,42);
     ornament(Ornament::Songpyeon,clock?21:31,clock?159:140);
+  }else if(event=="chilseok"){
+    ornament(Ornament::MilkyWay,40,44);
+    ornament(Ornament::MagpieBridge,61,clock?46:83);
+    ornament(Ornament::WishStar,4,28);
   }else if(s["season"]=="spring")ornament(Ornament::Blossom,207,104);
   else if(s["season"]=="summer")ornament(Ornament::Sunflower,208,102);
   else if(s["season"]=="autumn")ornament(Ornament::Maple,202,66);
