@@ -13,6 +13,7 @@ uint32_t duration();
 
 // Update the existing LVGL actors and plates in place.
 void fighter(int slot,JsonObjectConst member,int remaining);
+void slidePlate(int slot,int dx);
 void health(int slot,int hp,int maximum,int trail);
 void status(JsonObjectConst snapshot);
 void shake(int pixels);

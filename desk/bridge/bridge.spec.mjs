@@ -4,6 +4,8 @@ import { PNG } from 'pngjs'
 import { frame, decoder, screenshot, T } from './protocol.mjs'
 import { mockGame,scenarios } from './mock.mjs'
 import { projection } from './view.mjs'
+import { trainerSnapshot,trainerFrames } from './trainer-art.mjs'
+import manifest from '../../data/trainer-art.json' with {type:'json'}
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startLink,localSeconds } from './link.mjs'
@@ -54,6 +56,33 @@ test('both mock battles replay turns, replacements and a terminal result before 
   }
   const raw=mockGame('idle-day').snapshot(), view=projection()(raw)
   assert.equal(view.battle,null);assert.equal(view.season,null)
+})
+
+test('255 flash frame indexes agree with resident atlas offsets, including old class names',()=>{
+  const paths=Object.entries(manifest.desk.frames).sort((a,b)=>a[1].offset-b[1].offset).map(([path])=>path)
+  const all=new Set()
+  for(const [id,job] of Object.entries(manifest.jobs)){
+    for(const variant of job.variants){
+      const f=trainerFrames({id,variant,pose:'lose'})
+      for(const pose of ['idle','throw']){
+        assert.equal(paths[f[pose]],job.files[pose].replace('{variant}',variant));all.add(f[pose])
+      }
+      assert.equal(f.result,f.idle)
+    }
+  }
+  for(const [id,league] of Object.entries(manifest.league)){
+    const f=trainerFrames({id,pose:'lose'})
+    for(const [key,pose] of [['idle','idle'],['throw','throw'],['result','lose']]){
+      assert.equal(paths[f[key]],league.files[pose]);all.add(f[key])
+    }
+  }
+  assert.equal(all.size,255)
+  const base={id:'day1',mode:'trainer',name:'보리',className:'테스트 장인',lines:{defeat:'졌다',victory:'이겼다'}}
+  const old=trainerSnapshot(base,'won'),current=trainerSnapshot({...base,id:'day2',className:'QA 엔지니어'},'lost')
+  assert.equal(old.variant,current.variant);assert.equal(old.id,'qa')
+  assert.deepEqual([old.resultLine,current.resultLine,old.pose],['졌다','이겼다','idle'])
+  assert.equal(old.challengeLine,'테스트 장인 보리가 승부를 걸어왔다!')
+  assert.equal(trainerFrames({id:'missing'}),null)
 })
 
 test('only a matching turn travels, with ordered events, bounded text and incoming art',()=>{
@@ -271,9 +300,19 @@ test('live USB only forwards physical GT911 commands for its current exclusive s
     if(type===T.HELLO)hello=JSON.parse(data)
   })(port.port.recording);assert.equal(hello.mode,'live')})
   const emit=(type,seq,body)=>port.port.emitData(frame(type,seq,body))
-  const reply={...hello,device:'orca-desk'}
-  emit(T.HELLO,1,{...reply,protocol:1});await delay(20);assert.equal(link.ready,false)
+  const reply={...hello,device:'orca-desk',firmwareVersion:'v0.6.0 (012abcd)'}
+  emit(T.HELLO,1,{...reply,protocol:1});emit(T.HELLO,1,{...reply,protocol:1})
+  await t.waitFor(()=>assert.equal(logs.filter(s=>s.includes('포케데스크 펌웨어를 업데이트하세요')).length,1))
+  assert.deepEqual(await link.status(),{connected:false,protocol:1,firmwareVersion:reply.firmwareVersion})
   emit(T.HELLO,2,reply);await t.waitFor(()=>assert.ok(link.current?.wild))
+  const status=link.status()
+  await t.waitFor(()=>{
+    let sequence
+    decoder((type,n)=>{if(type===T.STATS)sequence=n})(port.port.recording)
+    assert.ok(sequence);emit(T.METRICS,sequence,{scene:'wild',count:1,missing:0,version:17,touch:'gt911'})
+  })
+  assert.deepEqual(await status,{connected:true,protocol:3,firmwareVersion:reply.firmwareVersion,
+    scene:'wild',count:1,missing:0,version:17,touch:'gt911'})
   await assert.rejects(link.mockTap({x:120,y:195}))
   await assert.rejects(link.captureFrame(100))
   await assert.rejects(link.backlight({duty:32}))

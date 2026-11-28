@@ -13,6 +13,7 @@ export const root=fileURLToPath(new URL('../../',import.meta.url))
 const require=createRequire(import.meta.url)
 const {SerialPort}=process.platform==='win32' && process.arch==='x64'
   ?require('./runtime/serialport.cjs'):require('serialport')
+const protocol=3
 export function localSeconds(date=new Date()){
   return Math.floor(date.getTime()/1000)-date.getTimezoneOffset()*60
 }
@@ -26,6 +27,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   let turnArt=[], resultArt=[], resultArtUntil=0
   let portrait='', lastClock=0, searching=false, cursor=0, openedAt=0
   let port, transport=0, seq=0, version=0, ready=false, writing=Promise.resolve()
+  let reported=null, warnedProtocol=null
   let opening=Promise.resolve()
   let lastError='', lastTick=0, inflight=false, acting=false, stopping=false, epoch=0
   const outstanding=new Map(), assets=new Map(), sentAt=new Map(), loading=new Set(), handled=new Set()
@@ -35,6 +37,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   }
   choose(initialScene)
   function closeLink() {
+    reported=warnedProtocol=null
     session=''; sentAt.clear(); ready=false; previous=null; current=null; turnArt=[]; resultArt=[]; transport++; writing=Promise.resolve()
     for (const r of outstanding.values()) r.reject(Error('USB 연결 끊김'))
     outstanding.clear()
@@ -169,14 +172,23 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
     if (type===T.HELLO) {
       let hello
       try { hello=JSON.parse(data) } catch {return}
-      if(hello.protocol!==3 || hello.device!=='orca-desk')return
+      if(hello?.device!=='orca-desk' || !Number.isInteger(hello.protocol))return
+      if(hello.protocol===protocol && hello.session && (hello.session!==session || hello.mode!==mode))return
+      reported={protocol:hello.protocol,firmwareVersion:typeof hello.firmwareVersion==='string'?hello.firmwareVersion:null}
+      if(hello.protocol!==protocol){
+        ready=false;current=previous=null
+        if(warnedProtocol!==hello.protocol){
+          warnedProtocol=hello.protocol
+          log(`포케데스크 펌웨어를 업데이트하세요 · 프로토콜 v${hello.protocol} (필요 v${protocol})`)
+        }
+        return
+      }
       if(!hello.session){
         ready=false;current=null;previous=null;turnArt=[];resultArt=[];session=randomUUID()
         void identify().catch(()=>{})
         return
       }
-      if(hello.session!==session || hello.mode!==mode)return
-      if(!ready){handled.clear();if(managed)log('책상 친구 USB 연결됨 · '+port.path)}
+      if(!ready){handled.clear();if(managed)log('포케데스크 USB 연결됨 · '+port.path)}
       ready=true;previous=null;lastClock=0;void poll(true)
     } else if (ready && type===T.NEED && data.length===3) void serve(data.readUInt16LE(),data[2]).catch(()=>{if(!stopping)log('동행 그림 준비 실패 · '+(data.readUInt16LE()&2047)+'번 · 동작 '+data[2])})
     else if (ready && type===T.THROW) {
@@ -185,7 +197,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       if(body && typeof body.id==='string')void action(body,number).catch(()=>log('USB 투구 응답을 전달하지 못했습니다.'))
     }
   }
-  function identify(){return send(T.HELLO,{protocol:3,session,mode,port:path.basename(port?.path||"USB")})}
+  function identify(){return send(T.HELLO,{protocol,session,mode,port:path.basename(port?.path||"USB")})}
   async function syncClock(){
     let date=new Date()
     if(mock && source.eventDate){
@@ -232,7 +244,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       })
       p.on('data',decoder((...args)=>{if(!stopping && p===port)receive(...args)}))
       p.on('error',()=>{})
-      p.on('close',()=>{if(port===p){if(ready && managed)log('책상 친구 USB 연결 해제');port=null;closeLink()}})
+      p.on('close',()=>{if(port===p){if(ready && managed)log('포케데스크 USB 연결 해제');port=null;closeLink()}})
       opening=new Promise(resolve=>p.open(resolve))
       const error=await opening
       if(!error && !stopping && p===port){openedAt=Date.now();await identify()}
@@ -257,9 +269,9 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       return rpc(T.STEP,T.PNGDATA,{dt,reset,resume,session})
     },
     async status(){
-      if(!ready)return {connected:false}
+      if(!ready)return {connected:false,...reported}
       const {scene,count,missing,version,touch}=JSON.parse(await rpc(T.STATS,T.METRICS))
-      return {connected:true,scene,count,missing,version,touch}
+      return {connected:true,...reported,scene,count,missing,version,touch}
     },
     visitRoom(value){if(readOnly)portrait=value},
     async stop(){

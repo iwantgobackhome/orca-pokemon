@@ -1,4 +1,5 @@
 import { balls } from './view.mjs'
+import { trainerSnapshot } from './trainer-art.mjs'
 const events={
   christmas:{season:'winter',date:'2026-12-24T14:24:00',line:'메리 크리스마스!'},
   'new-year':{season:'winter',date:'2026-12-31T23:59:50',line:'세 번만 더 세면 새해야!'},
@@ -57,8 +58,12 @@ function mockBattle(outcome, id, elapsed) {
       {kind:'faint',side:loser,line:(won?'파이리':'꼬부기')+', 쓰러졌어요.'},
       {kind:outcome,side:won?'ally':'foe',line:lastLine}],
   ]
-  return {id,mode:'trainer',title:'오늘의 트레이너',opponentName:'보리',opponentClass:'테스트 장인',
-    phase:seq===0?'intro':seq===5?outcome:'turn',auto:seq>=2,seq,
+  const opponent=won?{id:'gym-spout',mode:'gym',name:'샘주',className:'새싹 함수의 정원사'}:
+    {id:'mock-qa',mode:'trainer',name:'보리',className:'테스트 장인'}
+  const phase=seq===0?'intro':seq===5?outcome:'turn'
+  const lines={defeat:'네 곁에서 더 크게 자라겠구나!',victory:'다음 도전도 기다릴게!'}
+  return {id,mode:opponent.mode,title:won?'새싹 체육관':'오늘의 트레이너',opponentName:opponent.name,opponentClass:opponent.className,
+    trainer:trainerSnapshot({...opponent,lines},phase),phase,auto:seq>=2,seq,
     ally:{...allies[a],hp},foe:{...foes[f],hp:enemyHp},
     allyRemaining:hp?(a?1:2):0,foeRemaining:enemyHp?(f?1:2):0,gauge,lastLine,
     ...(seq && {turn:{seq,events:actions[seq]}})}

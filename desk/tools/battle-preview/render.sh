@@ -12,7 +12,12 @@ if [ -z "${LVGL_BUILD_DIR:-}" ]; then
   cmake --build "$build" --target lvgl -j 6
 fi
 mkdir -p "$out"
-set -- -I"$deps/lvgl" -Iinclude -I"$tool" -I"$deps/ArduinoJson/src" -DLV_CONF_INCLUDE_SIMPLE
+# Windows-managed worktrees carry a Windows gitdir path even inside WSL.
+if ! git rev-parse --git-dir >/dev/null 2>&1 && command -v git.exe >/dev/null; then
+  export DESK_GIT=git.exe
+fi
+python3 tools/build_info.py "$out/generated"
+set -- -I"$deps/lvgl" -Iinclude -I"$tool" -I"$deps/ArduinoJson/src" -I"$out/generated" -DLV_CONF_INCLUDE_SIMPLE
 for font in desk_small desk_title desk_symbols; do
   cc "$@" -c "src/$font.c" -o "$out/$font.o"
 done

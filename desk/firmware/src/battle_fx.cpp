@@ -31,6 +31,10 @@ JsonArrayConst queue;
 uint32_t start,total,weight,weightPassed;
 int index,side,hpBefore,captionBytes;
 bool switched,settled;
+TrainerFrame trainers[3]; // Idle, throw and result share immutable, flash-backed pixel planes.
+bool hasTrainer,resultStarted;
+uint32_t resultAt,stepTime;
+int trainerPose=-1,trainerX;
 Kind kind=Idle;
 float progress;
 char damageText[16],bannerText[160];
@@ -90,7 +94,9 @@ void beginEvent(){
   for(const auto &entry:types)if(!strcmp(type,entry.type)){art=&entry;break;}
   snprintf(damageText,sizeof(damageText),"-%d",event["damage"]|0);
   snprintf(bannerText,sizeof(bannerText),"%s의 필살기!",units[side].member["name"]|"");
-  if(kind==Won || kind==Lost)status(snapshot);
+  if(kind==Won || kind==Lost){
+    status(snapshot);resultStarted=true;resultAt=stepTime;
+  }
   startCaption(event["line"]|"");lv_label_set_text(callout,"");
 }
 void incoming(){
@@ -114,8 +120,15 @@ void motion(float p){
   auto &actor=poses[side],&target=poses[1-side];
   int offset=0;
   if(kind==Intro){
+    if(hasTrainer){
+      trainerPose=p<.47f?0:1;
+      trainerX=mix(275,106,portion(p,.08f,.24f))+mix(0,-145,portion(p,.66f,.79f));
+    }
     for(int i=0;i<2;i++){
-      const float open=portion(p,.24f+i*.23f,.59f+i*.23f);
+      const float open=hasTrainer?(i?portion(p,.82f,.97f):portion(p,.56f,.70f)):
+                                  portion(p,.24f+i*.23f,.59f+i*.23f);
+      float plate=hasTrainer?(i?portion(p,.84f,.99f):portion(p,.78f,.90f)):open;
+      slidePlate(i,mix(i?145:-145,0,plate));
       poses[i].scale=mix(24,256,open);poses[i].opacity=mix(0,255,open);
       poses[i].dy=-lroundf(9*sinf(PI*open));poses[i].white=mix(220,0,open);
     }
@@ -249,14 +262,24 @@ void draw(lv_event_t *e){
   lv_area_t a;lv_obj_get_coords(overlay,&a);
   Canvas c{lv_event_get_layer(e),a.x1,a.y1-41};float p=progress;
   int x=xAnchor[side],y=yAnchor[side];
+  if(trainerPose>=0){
+    const auto &f=trainers[trainerPose];
+    int left=c.ox+trainerX-32+f.x,top=c.oy+151-88+f.y;
+    lv_area_t bounds={left,top,left+f.image.header.w-1,top+f.image.header.h-1};
+    lv_draw_image_dsc_t d;lv_draw_image_dsc_init(&d);d.src=&f.image;d.antialias=false;
+    lv_draw_image(c.layer,&d,&bounds);
+  }
   if(kind==Attack || kind==Ultimate)paintAttack(c,p);
   else if(kind==Switch || kind==Intro){
     for(int i=0;i<2;i++){
       if(kind==Switch && i!=side)continue;
-      float q=kind==Intro?portion(p,.03f+i*.23f,.58f+i*.23f):p;
+      float q=kind==Intro?(hasTrainer?(i?portion(p,.76f,.93f):portion(p,.47f,.65f)):
+        portion(p,.03f+i*.23f,.58f+i*.23f)):p;
       if(q>0 && q<.92f){
-        int bx=xAnchor[i]+mix(i?-23:23,0,portion(q,0,.55f));
-        int by=yAnchor[i]-lroundf(13*sinf(q*PI));
+        const bool thrown=kind==Intro && hasTrainer && !i;
+        float flight=portion(q,0,.74f);
+        int bx=thrown?mix(121,xAnchor[i],flight):xAnchor[i]+mix(i?-23:23,0,portion(q,0,.55f));
+        int by=(thrown?mix(107,yAnchor[i],flight):yAnchor[i])-lroundf((thrown?21:13)*sinf(q*PI));
         seal(c,bx,by,7);
         if(q>.42f)for(int j=0;j<4;j++)glint(c,bx+(j%2?1:-1)*mix(7,18,q),by+(j<2?-8:8),3,cream);
       }
@@ -277,6 +300,11 @@ void draw(lv_event_t *e){
 } // namespace
 
 void reset(){
+  for(auto &frame:trainers){
+    if(frame.image.data)lv_image_cache_drop(&frame.image);
+    frame=TrainerFrame{};
+  }
+  hasTrainer=resultStarted=false;trainerPose=-1;
   overlay=caption=callout=nullptr;queue=JsonArrayConst();snapshot=event=JsonObjectConst();
   kind=Idle;total=0;
 }
@@ -284,22 +312,31 @@ uint32_t duration(){return total;}
 void mount(lv_obj_t *parent,lv_obj_t *line,lv_obj_t *emphasis,JsonObjectConst current,
            JsonObjectConst previous,bool intro,uint32_t now){
   reset();snapshot=current;caption=line;callout=emphasis;
+  auto trainer=current["trainer"];
+  if(!trainer.isNull() && (intro || current["phase"]=="won" || current["phase"]=="lost")){
+    hasTrainer=loadTrainerFrame(trainer["idle"]|-1,trainers[0]) &&
+      loadTrainerFrame(trainer["throw"]|-1,trainers[1]) && loadTrainerFrame(trainer["result"]|-1,trainers[2]);
+  }
   overlay=lv_obj_create(parent);lv_obj_remove_style_all(overlay);lv_obj_set_pos(overlay,0,41);
   lv_obj_set_size(overlay,240,136);
   lv_obj_remove_flag(overlay,LV_OBJ_FLAG_SCROLLABLE);lv_obj_remove_flag(overlay,LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(overlay,draw,LV_EVENT_DRAW_MAIN,nullptr);
   if(!previous.isNull())queue=current["turn"]["events"].as<JsonArrayConst>();
   sync(queue.size()?previous:current);
-  start=now;side=0;index=0;weight=weightPassed=0;settled=false;progress=0;
+  start=stepTime=now;side=0;index=0;weight=weightPassed=0;settled=false;progress=0;
   for(JsonObjectConst ev:queue)weight+=dwell(eventKind(ev));
   if(weight){total=constrain(weight,2000U,3750U);beginEvent();}
-  else if(intro){kind=Intro;total=950;startCaption(current["lastLine"]|"");}
+  else if(intro){
+    kind=Intro;total=hasTrainer?2180:950;
+    startCaption(hasTrainer?(trainer["challengeLine"]|""):(current["lastLine"]|""));
+  }
   step(now);
 }
 void step(uint32_t now){
   if(!overlay)return;
   uint32_t elapsed=now-start;
-  if(settled && kind!=Won)return;
+  stepTime=now;
+  if(settled && kind!=Won && !(hasTrainer && resultStarted && now-resultAt<650))return;
   if(queue.size() && index<(int)queue.size()){
     uint32_t cursor=total?uint64_t(min(elapsed,total))*weight/total:weight;
     while(index<(int)queue.size() && cursor>=weightPassed+dwell(kind)){
@@ -311,13 +348,28 @@ void step(uint32_t now){
   if(elapsed>=total && !settled){
     settled=true;sync(snapshot);
     kind=snapshot["phase"]=="won"?Won:snapshot["phase"]=="lost"?Lost:Idle;
-    lv_label_set_text(caption,snapshot["lastLine"]|"");lv_label_set_long_mode(caption,LV_LABEL_LONG_SCROLL_CIRCULAR);
+    const char *line=snapshot["lastLine"]|"";
+    if(hasTrainer && (kind==Won || kind==Lost)){
+      if(!resultStarted){resultStarted=true;resultAt=now;}
+      const char *dialogue=snapshot["trainer"]["resultLine"]|"";
+      if(*dialogue)line=dialogue;
+    }
+    lv_label_set_text(caption,line);lv_label_set_long_mode(caption,LV_LABEL_LONG_SCROLL_CIRCULAR);
+    slidePlate(0,0);slidePlate(1,0);trainerPose=-1;
     setCallout(kind==Won?"배틀 승리!":kind==Lost?"배틀 종료":"");
     shake(0);
   }
   for(int i=0;i<2;i++){poses[i]=Pose{};if(units[i].fallen)poses[i].opacity=0;}
-  if(!settled){typeCaption(progress);motion(progress);}
+  if(!settled){
+    float captionTime=kind==Intro && hasTrainer?portion(progress,.08f,.60f):progress;
+    typeCaption(captionTime);motion(progress);
+  }
   else progress=(elapsed-total)%1800/1800.f;
+  if(hasTrainer && resultStarted){
+    float entry=portion(now-resultAt,0,550);
+    slidePlate(0,mix(0,-145,portion(entry,0,.48f)));slidePlate(1,mix(0,145,portion(entry,0,.48f)));
+    trainerPose=2;trainerX=mix(-35,116,portion(entry,.25f,1));
+  }
   lv_obj_invalidate(overlay);
 }
 }

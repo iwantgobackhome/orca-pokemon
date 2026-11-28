@@ -1,5 +1,6 @@
 #include "desk.h"
 #include "desk_settings.h"
+#include "desk_version.h"
 
 static JsonDocument view;
 static bool live=false;
@@ -16,7 +17,8 @@ static void releaseMaintenance(){
   linkSession="";linkMode="";
 }
 static void hello(){
-  JsonDocument d;d["protocol"]=3;d["device"]="orca-desk";d["session"]=linkSession;d["mode"]=linkMode;jsonPacket(Hello,0,d);
+  JsonDocument d;d["protocol"]=DeskProtocol;d["firmwareVersion"]=DESK_FIRMWARE_VERSION;
+  d["device"]="orca-desk";d["session"]=linkSession;d["mode"]=linkMode;jsonPacket(Hello,0,d);
 }
 void onPacket(Packet type,uint16_t seq,const uint8_t *data,size_t n){
   if(type==Shot){screenshot(seq);return;}
@@ -26,7 +28,8 @@ void onPacket(Packet type,uint16_t seq,const uint8_t *data,size_t n){
   if(n>16000 || deserializeJson(doc,data,n))return;
   if(type==Hello){
     String token=doc["session"]|"",mode=doc["mode"]|"";
-    if((doc["protocol"]|0)!=3 || token.length()!=36 || (mode!="live" && mode!="mock" && mode!="read-only" && mode!="maintenance"))return;
+    if((doc["protocol"]|0)!=DeskProtocol){hello();return;}
+    if(token.length()!=36 || (mode!="live" && mode!="mock" && mode!="read-only" && mode!="maintenance"))return;
     if(token!=linkSession){
       endSweep();live=false;stepped=false;lastUpdate=0;uiResume();uiSleep();view.clear();
       linkSession=token;linkMode=mode;simulated=mode=="mock";optionsSession(simulated);

@@ -1,4 +1,4 @@
-# 책상 친구의 `desk.snapshot`
+# 포케데스크의 `desk.snapshot`
 
 장치가 인자 없이 요청하면 워커가 현재 게임 기록과 에이전트 상태를 JSON 객체로 돌려준다. 날짜와 요일은 게임을 실행하는 PC의 현지 시각을 따른다. 절대 시각의 단위는 Unix 밀리초이며, 남은 시간의 단위도 밀리초다.
 
@@ -40,7 +40,7 @@
 
 **보상** 객체의 `coins`는 지급할 포켓머니다. `balls`는 지급할 볼 종류와 수량으로 이뤄진 객체이며, 종류 이름은 최상위 `balls`와 같다. 보상에 해당하는 항목만 들어간다.
 
-PC 호스트는 아래 형식의 엔진 뷰를 그대로 담는다. 브리지가 양쪽 `speciesId`와 `shiny`로 장비용 그림 키를 만든다. [USB 전송 형식](PROTOCOL.md#battle-and-seasonal-overlays)
+PC 호스트는 엔진 뷰에 트레이너와 최근 턴을 붙인다. 브리지가 양쪽 `speciesId`와 `shiny`로 장비용 그림 키를 만든다. [USB 전송 형식](PROTOCOL.md#battle-and-seasonal-overlays)
 
 ```ts
 type Fighter = {
@@ -53,6 +53,8 @@ type BattleView = {
   ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
   gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
   auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number,
+  trainer?: { id: string, variant?: number, pose: 'idle' | 'lose',
+              challengeLine: string, resultLine: string } | null,
   turn?: { seq: number, events: DeskEvent[] }
 }
 type DeskEvent = {
@@ -61,6 +63,8 @@ type DeskEvent = {
   incoming?: Omit<Fighter, 'types'>
 }
 ```
+
+`trainer.id`는 직업 또는 리그 트레이너의 아트 ID다. 직업은 이름으로 정한 `variant`(0–2)를 함께 보낸다. 도전 문구에는 직업·칭호와 이름이, 승패 대사에는 상대가 직접 하는 말이 들어간다. 리그 상대가 졌을 때의 포즈는 `lose`다. 아트가 없는 상대나 이전 스냅샷은 볼 등장 연출을 쓴다.
 
 `turn`에는 서명된 저장에 성공한 마지막 턴의 이벤트가 발생 순서대로 들어간다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 경험치·상금 등 새 종류에는 `kind`와 `line`만 있어도 자막을 표시한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
 

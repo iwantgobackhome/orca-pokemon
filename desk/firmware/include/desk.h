@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <lvgl.h>
+constexpr int DeskProtocol=3;
 
 enum Packet : uint8_t { Hello=1, Full, Patch, Need, Art, Throw, Result, Shot, Pixels, Stats, Metrics, MockTap, Clock, FrameStep=15, Backlight, BacklightAck };
 void packet(Packet type, uint16_t sequence, const void *data, size_t n);
@@ -31,6 +32,8 @@ bool visibleKey(uint16_t key,uint8_t row);
 enum class RoomArt { Window, Workshop, Field, Christmas };
 const lv_image_dsc_t *backdrop(RoomArt room,int light,int weather);
 const lv_image_dsc_t *tableArt(bool wide,int light);
+struct TrainerFrame { lv_image_dsc_t image{}; int x=0,y=0; };
+bool loadTrainerFrame(int index,TrainerFrame &frame);
 const lv_image_dsc_t *agentBadge(const char *kind);
 enum class Ornament {
   Blossom, Sunflower, Maple, Snowflake, Parcel, BulbGlow, Fireworks, Countdown, LuckPouch, Kite,

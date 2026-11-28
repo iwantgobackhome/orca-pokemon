@@ -1,6 +1,7 @@
 #include "desk.h"
 #include "desk_settings.h"
 #include "battle_fx.h"
+#include "desk_version.h"
 #include <math.h>
 #include <time.h>
 #include <esp_timer.h>
@@ -347,13 +348,14 @@ static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,
   lv_obj_set_height(label,desk_small.line_height);
   return label;
 }
-struct FighterPlate { lv_obj_t *name,*level,*count,*fill,*trail,*hp; int value,maximum,lag; };
+struct FighterPlate { lv_obj_t *card,*name,*level,*count,*fill,*trail,*hp; int value,maximum,lag; };
 static FighterPlate plates[2];
 static lv_obj_t *battleBadge,*battlePhase,*gaugeFill,*gaugeNumber;
 static int battleOffset;
 static void fighterCard(int slot,int x,int y){
   auto &p=plates[slot];
   auto *card=box(root,x,y,137,49,paper,4);border(card,0x987c66);
+  p.card=card;
   p.name=oneLine(card,6,3,87,"",ink);
   p.level=oneLine(card,91,3,39,"",moss);
   lv_obj_set_style_text_align(p.level,LV_TEXT_ALIGN_RIGHT,0);
@@ -363,6 +365,9 @@ static void fighterCard(int slot,int x,int y){
   p.count=oneLine(card,83,29,47,"",faded);
   lv_obj_set_style_text_align(p.count,LV_TEXT_ALIGN_RIGHT,0);
   p.value=p.maximum=p.lag=-1;
+}
+void battle::slidePlate(int slot,int dx){
+  lv_obj_set_x(plates[slot].card,(slot?97:6)+dx);
 }
 void battle::fighter(int slot,JsonObjectConst f,int remaining){
   auto &a=actors[slot];auto &p=plates[slot];
@@ -619,7 +624,7 @@ static String halfHour(int slot){
 }
 static const int offMinutes[]={0,3,10,30};
 static void settingsRoom(){
-  header("책상 친구 설정","");
+  header("포케데스크 설정","");
   auto *card=box(root,7,32,226,181,paper,6);border(card,0xb18b72);
   const char *names[]={"조명","생활","정보"};
   for(int i=0;i<3;i++){
@@ -648,10 +653,11 @@ static void settingsRoom(){
                       options.timeout?String(offMinutes[options.timeout])+"분 뒤":"안 끔"};
     for(int i=0;i<4;i++){auto *r=box(root,15,63+i*36,210,31,0xf2dfbe,4);text(r,8,7,names[i],ink);text(r,119,7,values[i],moss);}
   }else{
-    text(root,22,68,"책상 친구   v0.5.1",ink,true);
-    text(root,22,99,hostConnected()?(simulated?"PC 모의 연결":"PC와 연결됨"):"PC 연결 대기 중",moss);
-    text(root,22,127,String("USB   ")+(hostConnected()?linkPort:"-"),ink);
-    text(root,22,155,"Guition  480 × 480",faded);text(root,22,178,"설정은 이 기기에 저장해요.",moss);
+    text(root,22,68,"포케데스크  " DESK_FIRMWARE_VERSION,ink);
+    text(root,22,90,String("프로토콜 v")+String(DeskProtocol),faded);
+    text(root,22,113,hostConnected()?(simulated?"PC 모의 연결":"PC와 연결됨"):"PC 연결 대기 중",moss);
+    text(root,22,136,String("USB   ")+(hostConnected()?linkPort:"-"),ink);
+    text(root,22,158,"Guition  480 × 480",faded);text(root,22,180,"설정은 이 기기에 저장해요.",moss);
   }
 }
 static void setLevel(int index,int x){
@@ -732,7 +738,12 @@ static void build(bool transition){
     for(int i=0;i<count;i++){actors[i].fromX=actors[i].x;actors[i].fromY=actors[i].y;}
   }
   layoutAt=uiNow();
-  if(transition){entered=uiNow();wipe=box(root,0,0,240,240,paper);lv_obj_set_style_bg_opa(wipe,160,0);}
+  if(transition){
+    entered=uiNow();wipe=box(root,0,0,240,240,paper);
+    if(scene=="battle" && battleIntro){
+      box(wipe,0,0,3,240,0xba8c70);box(wipe,5,0,2,240,0xe5cda5);
+    }else lv_obj_set_style_bg_opa(wipe,160,0);
+  }
 }
 void uiInit(){
   root=lv_screen_active();lv_obj_remove_style_all(root);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
@@ -1025,7 +1036,11 @@ void uiStep(){
   if(scene=="battle")battle::step(now);
   driftPetals(age);
   if(colon[0])for(auto *c:colon)lv_obj_set_style_bg_opa(c,(age/500)%2?72:255,0);
-  if(wipe){if(age>260){lv_obj_delete(wipe);wipe=nullptr;}else lv_obj_set_style_bg_opa(wipe,(260-age)*160/260,0);}
+  if(wipe){
+    if(age>260){lv_obj_delete(wipe);wipe=nullptr;}
+    else if(scene=="battle" && battleIntro)lv_obj_set_x(wipe,age*240/260);
+    else lv_obj_set_style_bg_opa(wipe,(260-age)*160/260,0);
+  }
   if(shine){
     float phase=age*.0012f;
     const int mid=scene=="work"?117:100;

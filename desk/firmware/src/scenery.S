@@ -23,3 +23,7 @@ sleepy_pixels:
 .global ornament_pixels
 ornament_pixels:
 .incbin "assets/ornaments.bin"
+.balign 4
+.global trainer_pixels
+trainer_pixels:
+.incbin "../../sprites/trainers/desk/trainers.bin"

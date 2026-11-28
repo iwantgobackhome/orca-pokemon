@@ -28,13 +28,22 @@ if(process.argv[2]==='prepare'){
   }
 }else if(process.argv[2]==='export'){
   const frames=mkdtempSync(path.join(out,'frames-'))
+  const intro=mkdtempSync(path.join(out,'intro-'))
+  const introCount=Number(readFileSync(path.join(out,'intro-frames.txt'),'utf8'))
   const count=Number(readFileSync(path.join(out,'frames.txt'),'utf8'))
   for(let i=1;i<=count;i++){
-    writeFileSync(path.join(frames,i+'.png'),screenshot(readFileSync(path.join(out,'frame-'+i+'.rgb'))))
+    const png=screenshot(readFileSync(path.join(out,'frame-'+i+'.rgb')))
+    writeFileSync(path.join(frames,i+'.png'),png)
+    if(i<=introCount)writeFileSync(path.join(intro,i+'.png'),png)
   }
-  for(const stage of ['attack','super','ultimate','faint','won','lost']){
+  for(const stage of ['intro','attack','super','ultimate','faint','won','lost','trainer-win']){
     writeFileSync(path.join(desk,'screenshots','preview-battle-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
   }
+  for(const stage of ['settings','settings-life','settings-about']){
+    writeFileSync(path.join(desk,'screenshots','preview-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
+  }
+  execFileSync(python,[path.join(desk,'tools','make_gif.py'),intro,path.join(desk,'media','battle-intro.gif'),
+    '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
 }else throw Error('Use prepare or export')

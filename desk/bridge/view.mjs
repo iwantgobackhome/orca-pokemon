@@ -1,3 +1,4 @@
+import { trainerFrames } from './trainer-art.mjs'
 const balls = ['ball','greatBall','ultraBall','quickBall','masterBall']
 export { balls }
 export const spriteKey = (p,role) => p ? 0x8000 | p.speciesId | (p.shiny ? 2048 : 0) | (role<<12) : 0
@@ -27,11 +28,14 @@ function battleEvent(e) {
 }
 function battleView(b) {
   if (!b?.id || !b.ally || !b.foe) return null
+  const poses=trainerFrames(b.trainer)
   return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
     title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
+    ...(poses && {trainer:{...poses,challengeLine:displayLine(b.trainer.challengeLine,96),
+      resultLine:displayLine(b.trainer.resultLine,96)}}),
     ...(b.turn?.seq===b.seq && Array.isArray(b.turn?.events) && b.turn.events.length<=16 &&
       {turn:{seq:b.seq,events:b.turn.events.map(battleEvent)}})}
 }

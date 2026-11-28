@@ -80,6 +80,18 @@ static void fixedImage(lv_image_dsc_t &d,int w,int h,const uint8_t *data) {
   d.header.magic=LV_IMAGE_HEADER_MAGIC;d.header.cf=LV_COLOR_FORMAT_RGB565A8;
   d.header.w=w;d.header.h=h;d.header.stride=w*2;d.data=data;d.data_size=w*h*3;
 }
+extern "C" const uint8_t trainer_pixels[];
+bool loadTrainerFrame(int index,TrainerFrame &frame) {
+  static constexpr struct { uint32_t offset; uint8_t x,y; } frames[]={
+#include "trainer_frames.inc"
+  };
+  if(index<0 || index>=int(sizeof(frames)/sizeof(frames[0])))return false;
+  const auto &f=frames[index];
+  const uint8_t *p=trainer_pixels+f.offset;
+  fixedImage(frame.image,p[0],p[1],p+4);
+  frame.x=f.x;frame.y=f.y;
+  return true;
+}
 const lv_image_dsc_t *tableArt(bool wide,int light) {
   static lv_image_dsc_t images[6]={};
   auto &d=images[(wide?3:0)+light];

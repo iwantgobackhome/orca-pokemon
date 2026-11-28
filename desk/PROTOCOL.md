@@ -1,4 +1,4 @@
-# Desk Buddy USB protocol v3
+# 포케데스크 USB protocol v3
 
 The CH340 carries an 8N1 UART at 921600 baud. All multibyte integers are little-endian. The host sends snapshots or diffs. The device owns animation, touch hit testing, rendering and sprite residency.
 
@@ -15,7 +15,7 @@ The firmware caps incoming payloads at 180000 bytes and discards an unfinished f
 
 | Type | Direction | Payload and behavior |
 |---|---|---|
-| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock`, `read-only` or `maintenance`. The board echoes all three with `device:"orca-desk"`. A boot announcement has an empty session. A new session clears the previous view, pending gestures, throw and any PWM override. |
+| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock`, `read-only` or `maintenance`. The board reports its own `protocol` and `firmwareVersion` (e.g. `v0.6.0 (abc1234)`) with `device:"orca-desk"`, session and mode. A boot announcement has an empty session. A new session clears the previous view, pending gestures, throw and any PWM override. |
 | 2 FULL | PC → board | `{session,v,base,view}` replaces the snapshot. Session and mode are established by HELLO. |
 | 3 PATCH | PC → board | Same envelope. Replace the supplied top-level fields when the session and base revision match. Revisions are uint16. |
 | 4 NEED | Board → PC | Little-endian uint16 key and uint8 motion row (0–8) of a missing visible sprite. Retried after 500 ms. |
@@ -36,6 +36,8 @@ Maintenance neither polls the game nor accepts gestures or updates to the game v
 
 ## View and recovery
 
+The bridge exposes the board's HELLO values in `desk.device`. Older v3 boards have a null firmware version. On a protocol mismatch the bridge logs “포케데스크 펌웨어를 업데이트하세요”, reports the versions with `connected:false`, and waits for a compatible HELLO. The numeric `version` in METRICS and `desk.device` is the snapshot revision.
+
 The worker's `desk.snapshot` supplies the compact live view, six party members, the day's research and the diary fields documented in [SNAPSHOT.md](SNAPSHOT.md). Wild encounters and agent activity suggest pages. Pages, touch hit testing, two-minute manual navigation, pending-event banners and snapping belong to the device. The age of each worker comes from its absolute `changedAt`. A completed worker celebrates for 75 seconds alongside an active peer, rests for 15 seconds and departs. When the last active session finishes there is a five-second farewell and three-second rest. The workshop can still be opened manually while quiet.
 
 A development tool requests maintenance first. The managed worker closes its port before the CLI can open it with an exclusive OS lock. Each opener negotiates its own session. Standalone live photography only calls `desk.snapshot`. Mock capture uses in-memory game data exclusively. The motion capture script writes numbered device PNGs and their simulated frame interval for the GIF assembler. Ball indices 0–4 are monster, great, ultra, quick and master. A physical Master Ball still requires the second confirmation.
@@ -51,6 +53,7 @@ Each successful worker poll produces a revision, including an empty PATCH as a h
 | `battle` | `null` or an object with `id`, `seq`, `mode` (trainer/gym/elite/champion), `title`, `opponentName`, `opponentClass`, `ally`, `foe`, `allyRemaining`, `foeRemaining`, `gauge`, `lastLine`, `phase` (intro/turn/won/lost) and `auto`. Remaining counts include the current fighter and range from 0 to 3. Gauge ranges from 0 to 100. |
 | `battle.ally`, `battle.foe` | `{art,name,lv,hp,maxHp}`. The bridge maps `speciesId` and `shiny` to the existing role-2 encounter art key, and `level` to `lv` (1–100). HP ranges from 0 to `maxHp` (1–65535). The device requests these sprites via NEED/ART. Types stay on the host. |
 | `battle.turn` | Optional `{seq,events}`. The sequence equals the enclosing battle sequence. Events are in engine order. The bridge projects up to 16 events per turn. For a mismatched sequence or larger array, it sends the authoritative battle state alone. |
+| `battle.trainer` | Optional `{idle,throw,result,challengeLine,resultLine}`. The three frame indices (0–254) follow ascending byte offsets in the bundled RGB565A8 atlas. The bridge resolves the job/variant or league ID from the snapshot. Captions are bounded to 96 Unicode code points. Trainer pixels are read from flash. Missing trainer data retains the two-ball intro. |
 | `turn.events[]` | Every event has `kind` and a one-line `line` (96 Unicode code points). Attacks and ultimates include `side` (ally/foe), `moveType`, actual HP `damage`, `effectiveness` and `critical`. A switch carries `side` and an `incoming` fighter in the wire format above. Guard, endure, faint, won and lost carry `side`. Future kinds need only their caption. |
 | Display text | Fighter names, opponent name/class and title fit within 40 Unicode code points each. The last log entry fits within 96. The bridge folds whitespace to a single space and adds an ellipsis when it truncates. The device scrolls a log line that exceeds the display width. |
 | `season` | `null` or `{season:"spring"\|"summer"\|"autumn"\|"winter",eventId:string\|null}`. The window and clock have distinct decorations for `christmas`, `new-year`, `seollal`, `cherry-blossom`, `summer-sea`, `chilseok`, `halloween` and `chuseok`. A null or unknown event ID uses the season's ornament. |

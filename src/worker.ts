@@ -311,7 +311,7 @@ export default async function activate(orca: OrcaWorkerApi) {
         return invalidRequest()
       } })
     } catch {
-      orca.log('책상 친구 USB 모듈을 불러오지 못했습니다. desk/bridge에서 npm ci를 실행한 뒤 플러그인을 다시 여세요.')
+      orca.log('포케데스크 USB 모듈을 불러오지 못했습니다. desk/bridge에서 npm ci를 실행한 뒤 플러그인을 다시 여세요.')
     }
   }
 }

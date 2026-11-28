@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { trainerSnapshot } from '../../desk/bridge/trainer-art.mjs'
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
@@ -102,9 +103,9 @@ function deskTurn(battle: BattleState, events: BattleEvent[]) {
   }) }
 }
 type DeskTurn = ReturnType<typeof deskTurn>
-type DeskBattle = BattleView & { turn?: Omit<DeskTurn, 'id'> }
+type DeskBattle = BattleView & { trainer: ReturnType<typeof trainerSnapshot>; turn?: Omit<DeskTurn, 'id'> }
 function deskBattle(battle: BattleState, catalog: Species[], latest?: DeskTurn): DeskBattle {
-  const view = toBattleView(battle, catalog)
+  const view = { ...toBattleView(battle, catalog), trainer: trainerSnapshot(battle.opponent,battle.phase) }
   if (latest?.id !== view.id || latest.seq !== view.seq) return view
   return { ...view, turn: { seq: latest.seq, events: latest.events } }
 }

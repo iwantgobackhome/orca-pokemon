@@ -74,6 +74,10 @@ int main(int argc,char**argv){
       advance(100);
       if(at==300)uiState(v); // an unrelated update or repeated FULL must not rewind
       if(!stats()["missing"].as<int>())shot("frame-"+std::to_string(++frame));
+      if(seq==0 && at==1000){
+        assert(hasLabel(lv_screen_active(),v["battle"]["trainer"]["challengeLine"]|""));
+        shot("intro");
+      }
       if(seq==1 && at==300)shot("attack");
       if(seq==4 && at==700){assert(hasLabel(lv_screen_active(),"효과가 굉장했다!"));shot("super");}
       if(seq==5 && at==300)shot("ultimate");
@@ -82,6 +86,11 @@ int main(int argc,char**argv){
     }
     assert(stats()["foeHp"]==v["battle"]["foe"]["hp"]);
     assert(stats()["allyHp"]==v["battle"]["ally"]["hp"]);
+    if(seq==0)std::ofstream(dir+"/intro-frames.txt")<<frame;
+    if(seq==5){
+      assert(hasLabel(lv_screen_active(),v["battle"]["trainer"]["resultLine"]|""));
+      shot("trainer-win");
+    }
   }
   // Recover current end-state without re-running attacks; retain a cleared result.
   auto empty=view("won0");empty["battle"]=nullptr;uiState(empty);advance(3100);scene("battle");
@@ -91,6 +100,7 @@ int main(int argc,char**argv){
   uiState(view("lost4"));advance(200);assert(stats()["turnMs"].as<int>()>0);
   uiState(view("lost5"));assert(stats()["allyHp"]==28);advance(3350);scene("battle");shot("lost");
   uiSleep();uiState(view("lost5"));advance(550);assert(stats()["turnMs"]==0 && stats()["allyHp"]==0);
+  assert(hasLabel(lv_screen_active(),"다음 도전도 기다릴게!"));
   // The last legal guard still shows its shield. Reward events use the caption lane.
   uiSleep();uiState(view("won3"));auto reward=view("won4");auto events=reward["battle"]["turn"]["events"].to<JsonArray>();
   auto guard=events.add<JsonObject>();guard["kind"]="guard";guard["side"]="ally";guard["line"]="꼬부기의 방어!";
@@ -110,5 +120,8 @@ int main(int argc,char**argv){
   std::cout<<"PASS ordered playback, duplicate, interrupt, gap, reconnect, result hold, future lines and cleanup. "
     <<"Minimum sampled LVGL free: "<<minimumFree<<" bytes. Idle free spread: "<<high-low<<" bytes."<<std::endl;
   assert(high-low<512);
+  uiSleep();empty["visit"]="settings";uiState(empty);advance(400);scene("settings");shot("settings");
+  uiTap(110,47,true);advance(100);assert(stats()["settingsTab"]==1);shot("settings-life");
+  uiTap(194,47,true);advance(100);assert(stats()["settingsTab"]==2);shot("settings-about");
   std::ofstream(dir+"/frames.txt")<<frame;
 }
