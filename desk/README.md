@@ -51,6 +51,8 @@
 <p align="center"><img src="media/wild-shiny.gif" width="240" alt="이로치 이브이가 풀숲에 뛰어드는 순간"> <img src="media/throw.gif" width="240" alt="모의 볼이 날아가 흔들린 뒤 포획 결과가 나타나는 모습"></p>
 <p align="center"><img src="screenshots/disconnected.png" width="240" alt="달빛이 드는 창가에서 PC 연결을 기다리는 잠만보"></p>
 
+자동 포획을 쓰려면 PC 탐험 상단의 **자동**을 켜세요. 워커가 볼을 쓰면 같은 야생 손님을 보고 있던 장비에서도 그 볼이 흔들리고 포획·도주·실패 결과가 재생됩니다. 판정과 재고 차감은 워커가 한 번 처리합니다. 장비에서 직접 던진 볼은 터치에 이어 결과를 보여 주고, 자동 모드는 마스터볼을 쓰지 않습니다. [워커가 던진 슈퍼볼의 흔들림](screenshots/preview-auto-catch.png) · [자동 포획 규칙](../README.md#탐험과-자동-포획)
+
 ### PC 배틀 중계
 
 PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방에서 배틀 중계로 자동 전환합니다. 위쪽은 상대 포켓몬, 아래쪽은 내 포켓몬입니다. 두 HP 바와 팀별 남은 수, 필살기 게이지, 마지막 행동을 확인할 수 있습니다.
@@ -59,9 +61,11 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 
 <p align="center"><img src="media/battle-intro.gif" width="240" alt="샘주 관장이 볼을 던지고 양쪽 포켓몬과 HP 명패가 차례로 등장하는 장면"> <img src="screenshots/preview-battle-trainer-win.png" width="240" alt="승부를 마치고 다시 등장해 대사를 하는 샘주 관장"></p>
 
+[정지 화면으로 트레이너 입장 보기](screenshots/preview-battle-intro.png)
+
 포켓몬이 볼에서 나온 뒤 공격자가 앞으로 뛰어듭니다. 불꽃·물방울·잎·번개·결정·링·베기·별을 18타입의 색으로 그립니다. 맞은 쪽이 하얗게 번쩍이면 데미지 숫자가 떠오르고 HP 바의 잔상이 따라 줄어듭니다. 급소와 상성은 게이지 아래에, 행동 자막은 맨 아래에 한 줄씩 나타납니다. 방어와 버티기에는 보호막이, 필살기에는 줄무늬 컷인이 뜹니다. 교체할 때는 볼로 회수하고, 기절한 포켓몬은 아래로 가라앉습니다.
 
-배틀 중계는 **표시 전용**입니다. 기술·교체·자동 전투는 PC 패널에서 조작하세요. 한 턴은 2~3.75초이며 새 턴이 오면 직전 턴의 최종 HP에서 이어 갑니다. 승패 연출이 끝나면 결과를 **3.5초** 보여 준 뒤 원래 방으로 돌아갑니다. [PC 배틀 규칙](../README.md#배틀) · [배틀 연출 코드](firmware/src/battle_fx.cpp)
+배틀 중계는 **표시 전용**입니다. 기술·교체·자동 전투는 PC 패널에서 조작하세요. 한 턴의 연출은 2~3.75초이며 새 턴이 오면 직전 턴의 최종 HP에서 이어 갑니다. 승패 연출이 끝나면 결과를 **3.5초** 보여 준 뒤 원래 방으로 돌아갑니다. [PC 배틀 규칙](../README.md#배틀) · [배틀 연출 코드](firmware/src/battle_fx.cpp)
 
 <p align="center"><img src="media/battle-turn.gif" width="240" alt="PC용 LVGL로 렌더링한 공격, 교체, 필살기와 승리 연속 화면"></p>
 <p align="center"><img src="screenshots/preview-battle-attack.png" width="150" alt="피카츄의 전기 공격"> <img src="screenshots/preview-battle-super.png" width="150" alt="효과가 굉장한 물 공격과 HP 잔상"> <img src="screenshots/preview-battle-ultimate.png" width="150" alt="꼬부기의 필살기 컷인"></p>
@@ -95,7 +99,7 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 
 **조명**에서 기본 밝기와 야간 밝기를 각각 10–100%로 조절합니다. 야간 조명은 기본 23:00–07:00에 켜지며 시작과 끝은 30분씩 조정합니다. 두 시각이 같으면 하루 종일 야간 밝기를 씁니다. **생활**에서 자동 장면 이동, 돌아올 방, 시계 형식을 바꿀 수 있습니다. 자동 이동을 끄면 소식 배너를 눌러 직접 방문합니다. 화면 끄기는 기본 해제이고, 3·10·30분 중 하나를 고를 수 있습니다. 꺼진 화면은 첫 터치나 새 야생·도움 요청으로 켜집니다. **정보**에는 펌웨어 버전, PC 연결 상태와 USB 포트가 보입니다.
 
-<p align="center"><img src="screenshots/settings.png" width="156" alt="기본·야간 밝기와 조명 시간"> <img src="screenshots/settings-life.png" width="156" alt="시계 표시와 화면 끄기 옵션"> <img src="screenshots/preview-settings-about.png" width="156" alt="포케데스크 버전과 프로토콜이 보이는 PC 미리보기"></p>
+<p align="center"><img src="screenshots/settings.png" width="156" alt="기본·야간 밝기와 조명 시간"> <img src="screenshots/settings-life.png" width="156" alt="시계 표시와 화면 끄기 옵션"> <img src="screenshots/settings-info.png" width="156" alt="포케데스크 버전과 프로토콜이 보이는 PC 미리보기"></p>
 
 위 설정 화면은 PC용 LVGL로 촬영했습니다. 펌웨어 버전은 [version.txt](firmware/version.txt)에 기록합니다. 빌드할 때 Git 커밋의 짧은 해시를 붙여 정보 화면과 USB 식별 응답에 같은 값(예: `v0.6.0 (abc1234)`)을 표시합니다. 정보 화면에서 USB 프로토콜 버전도 확인할 수 있습니다. 펌웨어 릴리스 태그는 `desk-fw-vX.Y.Z`, 플러그인 릴리스 태그는 `vX.Y.Z`를 사용합니다.
 
@@ -109,7 +113,7 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 node desk/bridge/main.mjs --backlight-sweep --port COM8
 ```
 
-기기와 터미널에 255, 224, 192, 160, 128, 112, 96, 80, 64, 48, 32가 4초씩 표시됩니다. 화면에서 안정적으로 읽을 수 있었던 마지막 숫자와 주파수를 기록하세요. 비교하려면 같은 명령에 `--hz 1000`을 붙이세요. 160·1000·2000·5000·20000 Hz를 지원합니다. PNG에는 그림만 담기므로 실제 밝기는 패널에서 확인합니다. [보드에서 캡처한 점검 화면](screenshots/backlight-sweep.png)
+기기와 터미널에 255, 224, 192, 160, 128, 112, 96, 80, 64, 48, 32가 4초씩 표시됩니다. 화면에서 안정적으로 읽을 수 있었던 마지막 숫자와 주파수를 기록하세요. 비교하려면 같은 명령에 `--hz 1000`을 붙이세요. 160·1000·2000·5000·20000 Hz를 지원합니다. PNG에는 그림만 담기므로 실제 밝기는 패널에서 확인합니다. [보드에서 캡처한 점검 화면](screenshots/backlight-sweep.png) · [최저 밝기 설정](screenshots/settings-low.png)
 
 종료하거나 Ctrl+C를 누르면 원래 조명이 돌아옵니다. PC와의 통신이 끊기면 마지막 단계에서 7초 뒤에 보드가 현재 시각에 맞는 밝기를 자동 복원합니다. 점검 중에는 게임과 저장된 설정을 건드리지 않습니다. 다른 보드에서 하한을 보정할 때는 `BacklightFloor` 한 곳을 수정해 다시 플래시합니다. [하한 설정](firmware/include/desk_settings.h)
 
@@ -117,16 +121,28 @@ GPIO38은 HIGH에서 켜지며 이 펌웨어에서는 LEDC 채널 0을 단독 �
 
 긴 이름과 대사도 같은 글꼴로 조판합니다. [날뛰는우레와 두 줄 대사](screenshots/idle-long.png)
 
+## 3D 프린트와 조립
+
+4인치 480×480 Guition ESP32-S3-4848S040 보드를 카트리지에 넣고, 고정 독 또는 각도 조절 독에 세웁니다. USB 연결 후 아래 순서로 펌웨어를 올리세요. [제품 렌더 모음](../docs/media/pokedesk/Preview.webp)
+
+| 출력 파일 | 구성과 저장 설정 |
+| --- | --- |
+| [카트리지](hardware/models/A-Cartridge.3mf) | 보드 본체 `Cartridge`. PLA, 0.20mm. 프로젝트 기본값은 서포트 꺼짐이고 객체에서 켜짐으로 지정합니다. |
+| [고정 독](hardware/models/B-Dock.3mf) | `Weighted-dock`과 `Screen-bezel`, `Scanner-lens`, `Ball-emblem`, `Cross-key`, `Weight-gate` 여섯 객체. |
+| [각도 조절 독](hardware/models/Adjustable-Dock.3mf) | `Angle-dock` 받침과 `Angle-backrest` 등받이. PETG, 0.20mm, 서포트 꺼짐. |
+
 ## 설치 및 플래시
 
-이 PC에서는 Orca를 열고 펌웨어가 설치된 보드를 USB로 연결하면 됩니다. 처음 다른 보드에 펌웨어를 올릴 때는 이 저장소 루트에서 다음 명령을 실행하세요. 업로더는 PlatformIO Core를 사용하며 보드의 기존 앱을 교체합니다. Python 3과 Pillow는 동행 그림을 USB용 도트로 변환할 때 사용합니다.
+이 PC에서는 Orca를 열고 펌웨어가 설치된 보드를 USB로 연결하면 됩니다. 새 보드에 설치하거나 버전을 올릴 때는 Windows 장치 관리자에서 CH340의 COM 번호를 확인하세요. 아래의 `COMx`를 그 번호(예: `COM8`)로 바꿔 저장소 루트에서 실행합니다. 업로더는 PlatformIO Core를 사용하며 보드의 기존 앱을 교체합니다. Python 3과 Pillow는 동행 그림을 USB용 도트로 변환할 때 사용합니다.
 
 ```powershell
 py -m pip install Pillow
-node desk/bridge/flash.mjs --upload-port COM8
+node desk/bridge/flash.mjs --upload-port COMx
 ```
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
+
+v0.6.0 빌드의 `firmware.bin`은 4,554,496바이트입니다. 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나가 6,553,600바이트(6.25MiB)이므로 그 슬롯의 **약 69.5%**를 씁니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
 직업 36종의 외형 세 가지와 리그 상대 13명의 포즈는 2,510,264바이트의 RGB565A8 아틀라스에 담겨 있습니다. 펌웨어가 플래시에서 현재 포즈를 직접 읽고, 장면이 바뀌면 LVGL의 이미지 캐시 참조를 해제합니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md)
 
@@ -213,7 +229,7 @@ node desk/bridge/main.mjs --capture-live
 | [작업실에서 귀가](media/workshop-home.gif) | 23 × 65 ms | 87,271 B |
 | [페이지 밀기](media/swipe.gif) | 26 × 50 ms | 195,992 B |
 
-`--capture-live`는 실제 동행과 작업실을 읽기 전용으로 촬영합니다. 야생 손님만 기다리려면 `--capture-live-wild --wait-seconds 90`을 사용하세요. [실제 창가](screenshots/live-idle.png) · [실제 작업실](screenshots/live-work.png) · [실제 야생](screenshots/live-wild.png) · [감사 시점에 보존한 00:25 화면](screenshots/audit-wild-0025.png)
+`--capture-live`는 실제 동행과 작업실을 읽기 전용으로 촬영합니다. 야생 손님만 기다리려면 `--capture-live-wild --wait-seconds 90`을 사용하세요. [실제 창가](screenshots/live-idle.png) · [실제 작업실](screenshots/live-work.png) · [실제 야생](screenshots/live-wild.png) · [감사 당시 투구 전](screenshots/live-throw-before.png) · [투구 후](screenshots/live-throw-after.png) · [감사 시점에 보존한 00:25 화면](screenshots/audit-wild-0025.png)
 
 ## COM8 측정 기록
 
@@ -231,7 +247,7 @@ node desk/bridge/main.mjs --capture-live
 | 오늘의 수첩 | 251 | 5.519초 | 45.48 |
 | 페이지 드래그 | 207 | 5.544초 | 37.34 |
 
-`npm run verify`의 200개 테스트, USB 브리지의 8개 테스트와 도트 변환기의 5개 테스트를 통과했습니다. `npm run typecheck`도 통과했습니다. 보드에서 수동 선택 2분, 새 도움 요청, 야생에서 원래 페이지로 복귀, 드래그 중 투구 차단, 자동 전환 해제와 시계 마루 귀가를 확인했습니다. [실기 이동 검증](screenshots/navigation-check.json) · [스와이프 중간](screenshots/swipe.png) · [도움 요청 배너](screenshots/waiting-banner.png) · [야생 방문 배너](screenshots/wild-banner.png)
+이전 실기 측정 당시 `npm run verify`의 200개 테스트, USB 브리지의 8개 테스트와 도트 변환기의 5개 테스트를 통과했습니다. `npm run typecheck`도 통과했습니다. 보드에서 수동 선택 2분, 새 도움 요청, 야생에서 원래 페이지로 복귀, 드래그 중 투구 차단, 자동 전환 해제와 시계 마루 귀가를 확인했습니다. [실기 이동 검증](screenshots/navigation-check.json) · [스와이프 중간](screenshots/swipe.png) · [도움 요청 배너](screenshots/waiting-banner.png) · [야생 방문 배너](screenshots/wild-banner.png)
 
 COM8 측정 화면은 GT911 제품 ID `911`인 480 × 480 실기에서 촬영했습니다. 잠만보 화면의 시계가 자정을 넘기는 동작도 확인했습니다. [시계 측정](screenshots/clock-check.json) · [도감 읽기 형식](SNAPSHOT.md) · [자정 경고 조사](MIDNIGHT.md)
 

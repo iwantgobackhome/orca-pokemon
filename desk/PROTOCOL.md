@@ -46,10 +46,11 @@ Each successful worker poll produces a revision, including an empty PATCH as a h
 
 ### Battle and seasonal overlays
 
-`desk.snapshot` accepts two optional top-level fields, `battle` (the engine's BattleView) and `season` (the result of `seasonState(now)`). The bridge projects them into ordinary v3 FULL/PATCH fields. A PATCH replaces the whole supplied object. An omitted PATCH field keeps its previous value and an explicit `null` clears it. The HELLO version, envelope, CRC and underlying `scene` hint are unchanged. Earlier v3 firmware ignores the extra fields. Current firmware also accepts snapshots from an earlier v3 bridge.
+The bridge projects the worker’s battle view, seasonal state and committed PC throws into v3 FULL/PATCH fields. A PATCH replaces the whole supplied object. An omitted PATCH field keeps its previous value and an explicit `null` clears it. The HELLO version, envelope, CRC and underlying `scene` hint are unchanged. Earlier v3 firmware ignores the extra fields. Current firmware also accepts snapshots from an earlier v3 bridge.
 
 | Wire field | Contents |
 |---|---|
+| `lastThrow` | `null` or `{id,wild,ball,result}`. The bridge maps panel and automatic throws to their encounter ID, ball index (0–4) and committed result (`caught`, `missed` or `fled`). A desk-originated throw uses THROW/RESULT and maps to `null` here. |
 | `battle` | `null` or an object with `id`, `seq`, `mode` (trainer/gym/elite/champion), `title`, `opponentName`, `opponentClass`, `ally`, `foe`, `allyRemaining`, `foeRemaining`, `gauge`, `lastLine`, `phase` (intro/turn/won/lost) and `auto`. Remaining counts include the current fighter and range from 0 to 3. Gauge ranges from 0 to 100. |
 | `battle.ally`, `battle.foe` | `{art,name,lv,hp,maxHp}`. The bridge maps `speciesId` and `shiny` to the existing role-2 encounter art key, and `level` to `lv` (1–100). HP ranges from 0 to `maxHp` (1–65535). The device requests these sprites via NEED/ART. Types stay on the host. |
 | `battle.turn` | Optional `{seq,events}`. The sequence equals the enclosing battle sequence. Events are in engine order. The bridge projects up to 16 events per turn. For a mismatched sequence or larger array, it sends the authoritative battle state alone. |
@@ -57,6 +58,8 @@ Each successful worker poll produces a revision, including an empty PATCH as a h
 | `turn.events[]` | Every event has `kind` and a one-line `line` (96 Unicode code points). Attacks and ultimates include `side` (ally/foe), `moveType`, actual HP `damage`, `effectiveness` and `critical`. A switch carries `side` and an `incoming` fighter in the wire format above. Guard, endure, faint, won and lost carry `side`. Future kinds need only their caption. |
 | Display text | Fighter names, opponent name/class and title fit within 40 Unicode code points each. The last log entry fits within 96. The bridge folds whitespace to a single space and adds an ellipsis when it truncates. The device scrolls a log line that exceeds the display width. |
 | `season` | `null` or `{season:"spring"\|"summer"\|"autumn"\|"winter",eventId:string\|null}`. The window and clock have distinct decorations for `christmas`, `new-year`, `seollal`, `cherry-blossom`, `summer-sea`, `chilseok`, `halloween` and `chuseok`. A null or unknown event ID uses the season's ornament. |
+
+A new `lastThrow.id` can play against the previous view's matching wild encounter even when the next view clears `wild`. Repeated IDs do not trigger another roll. While playing, the device defers the newest view until the animation ends. A battle interrupts the throw and switches to the trainer introduction.
 
 With `season.eventId: "christmas"`, the window and clock show continuous snowfall in a lodge lit for the supplied `time`. Send the usual `weather` and companion `line`. The firmware uses the synchronized local date to add more snow and brighten the star on December 24 and 25.
 
@@ -78,4 +81,4 @@ A frame ends after exactly width × height pixels. Truncated or overlong art is 
 
 A screenshot reads the hardware's 480 × 480 RGB framebuffer while LVGL is paused. The bridge expands the RGB565 runs and writes an opaque PNG. Frame-rate measurements use differences between two device counters before issuing a screenshot.
 
-Settings reside in the ESP NVS namespace `desk-buddy`. Mock sessions use a temporary options copy. Local clock sync controls overnight dimming. GPIO38 is driven at 5 kHz with 8-bit duty. A sleeping panel consumes its first touch to wake. A new wild encounter, input wait or battle also wakes it.
+Settings reside in the ESP NVS namespace `desk-buddy`. Mock sessions use a temporary options copy. Local clock sync controls overnight dimming. The normal backlight uses 160 Hz on GPIO38 with 8-bit duty and a calibrated floor of 32. A sleeping panel consumes its first touch to wake. A new wild encounter, input wait or battle also wakes it.

@@ -13,7 +13,9 @@ mkdirSync(out,{recursive:true})
 if(process.argv[2]==='prepare'){
   const keys=new Set()
   const wild=mockGame('wild').snapshot(),projectWild=projection()
-  writeFileSync(path.join(out,'wild.json'),JSON.stringify(projectWild(wild)))
+  const wildView=projectWild(wild)
+  keys.add(wildView.wild.art)
+  writeFileSync(path.join(out,'wild.json'),JSON.stringify(wildView))
   const caught=projectWild({...wild,wild:null,lastThrow:{id:'auto-1',encounterId:wild.wild.id,source:'auto',ball:'greatBall',result:'caught'}})
   writeFileSync(path.join(out,'caught.json'),JSON.stringify(caught))
   for(const outcome of ['won','lost']){
@@ -27,8 +29,11 @@ if(process.argv[2]==='prepare'){
   }
   for(const key of keys){
     const atlas=path.join(desk,'..','pets',(key&2047)+'.codex-pet','spritesheet.webp')
-    const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),'0'],{input:readFileSync(atlas)})
-    writeFileSync(path.join(out,key+'-0.bin'),row)
+    const rows=key===wildView.wild.art?[0,4]:[0]
+    for(const motion of rows){
+      const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),String(motion)],{input:readFileSync(atlas)})
+      writeFileSync(path.join(out,key+'-'+motion+'.bin'),row)
+    }
   }
 }else if(process.argv[2]==='export'){
   const frames=mkdtempSync(path.join(out,'frames-'))
@@ -43,11 +48,11 @@ if(process.argv[2]==='prepare'){
   for(const stage of ['intro','attack','super','ultimate','faint','won','lost','trainer-win']){
     writeFileSync(path.join(desk,'screenshots','preview-battle-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
   }
+  writeFileSync(path.join(desk,'screenshots','preview-auto-catch.png'),screenshot(readFileSync(path.join(out,'auto-catch.rgb'))))
   for(const stage of ['settings','settings-low','settings-life','settings-about']){
     const png=screenshot(readFileSync(path.join(out,stage+'.rgb')))
     const name=stage==='settings-about'?'settings-info':stage
     writeFileSync(path.join(desk,'screenshots',name+'.png'),png)
-    if(stage==='settings-about')writeFileSync(path.join(desk,'screenshots','preview-settings-about.png'),png)
   }
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),intro,path.join(desk,'media','battle-intro.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})

@@ -121,6 +121,7 @@ int main(int argc,char**argv){
     uiSleep();uiState(wild);advance(1350);scene("wild");
     uiState(caught);advance(300);assert(hasLabel(lv_screen_active(),"볼이 흔들려요"));
     if(!interrupt){
+      shot("auto-catch");
       advance(850);assert(stats()["result"]=="caught");
       advance(1550);scene("desk");
     }
