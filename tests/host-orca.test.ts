@@ -21,6 +21,7 @@ test('mounted battle actions serialize against coding updates and deliver both r
   party.box[party.buddy!].level = 60
   addPokemon(party, 6, 60, now)
   addPokemon(party, 38, 60, now)
+  for (const id of [10,13,265]) addPokemon(party,id,1,now)
   await pc.save.seed(initial)
   await pc.save.write(party, initial)
   const usage = {agent:'codex', hostId:'pc', sessionId:'battle-session', totalTokens:40000, title:'배틀 테스트',
@@ -71,12 +72,12 @@ test('mounted battle actions serialize against coding updates and deliver both r
   assert.deepEqual(paid,b)
   assert.equal((await action({type:'battle.dismiss',id:b.id})).battle,null)
   // Start a second match before the bridge has polled the first result.
-  const next=(await action({...start,opponentId:'gym-port'})).battle
+  const next=(await action({...start,opponentId:'gym-port',uids:party.party.slice(3)})).battle
   const won=(await read()).battle
   assert.deepEqual([won.id,won.phase,won.foeRemaining],[b.id,'won',0])
   assert.equal((await read()).battle.id,next.id)
   b=next
-  for (let i=0; i<100 && b.phase!=='lost'; i++) b=(await action(move('guard'))).battle
+  for (let i=0; i<100 && ['intro','turn'].includes(b.phase); i++) b=(await action(move(b.guardsLeft ? 'guard' : 'auto'))).battle
   assert.equal(b.phase,'lost')
   assert.equal((await read()).battle.allyRemaining,0)
   await action({type:'battle.dismiss',id:b.id})

@@ -192,9 +192,42 @@ async function attackEffect(s,event,fighters) {
   await s.pause(235); shot.remove();
   await s.pause(185); pop.remove(); callouts.forEach(el=>el.remove());
 }
-async function playEvent(s,e,fighters,remaining,opponent) {
+async function experienceEffect(s,e,ally) {
+  const plate=s.arena.querySelector('.fighter-plate.ally'), active=e.uid===ally.uid;
+  const track=plate.querySelector('.exp-track'), fill=track.firstElementChild;
+  const progress=e.nextLevelExp ? e.exp/e.nextLevelExp : 1;
+  const gain=active ? fxNode(plate,'exp-gain','+'+e.amount+' EXP') : null;
+  if (active) {
+    const before=ally.nextLevelExp ? ally.exp/ally.nextLevelExp : 1;
+    const scale=n=>'scaleX('+n+')';
+    const frames=[{transform:scale(before)},...(e.leveledUp ? [{transform:scale(1),offset:.45},{transform:scale(0),offset:.46}] : []),{transform:scale(progress)}];
+    s.animate(fill,frames,560);
+    fill.style.transform=scale(progress);
+    track.setAttribute('aria-valuemax',e.nextLevelExp ?? 1);
+    track.setAttribute('aria-valuenow',e.nextLevelExp ? e.exp : 1);
+    Object.assign(ally,{exp:e.exp,nextLevelExp:e.nextLevelExp,level:e.level});
+  }
+  await s.pause(active ? 700 : 520);
+  if (e.leveledUp) {
+    s.caption(e.levelLine);
+    if (active) {
+      plate.querySelector('.fighter-name small').textContent='Lv.'+e.level;
+      Object.assign(ally,{hp:e.hp,maxHp:e.maxHp});
+      plate.querySelector('.hp-number span').textContent=e.maxHp;
+      plate.querySelector('.hp-track').setAttribute('aria-valuemax',e.maxHp);
+      updateHp(s,ally,'ally');
+    }
+    const badge=badgeEffect(s,'ally','level-up',active ? '✦ 레벨 업!' : '✦ '+e.name+' 레벨 업!');
+    if (active) s.animate(plate,[{boxShadow:'0 0 0 transparent'},{boxShadow:'0 0 14px 4px #f2d16b',offset:.4},{boxShadow:'0 0 0 transparent'}],650);
+    await s.pause(920); badge.remove();
+  }
+  gain?.remove();
+}
+async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
   const {side,kind}=e, unit=s.art(side);
+  if (kind==='exp') return experienceEffect(s,e,fighters.ally);
+  if (kind==='coinsLost') return s.pause(800);
   if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);
   if (kind==='switch') {
     if (fighters[side].hp) {
@@ -202,8 +235,12 @@ async function playEvent(s,e,fighters,remaining,opponent) {
       const ball=s.at(side,'fx-ball',ballIcon('ball')); await s.pause(210); ball.remove();
     }
     fighters[side]={...e.incoming};
+    if (side==='ally') {
+      const {uid,exp,nextLevelExp}=after.members[after.active];
+      Object.assign(fighters.ally,{uid,exp,nextLevelExp});
+    }
     unit.innerHTML=battleSprite(e.incoming);
-    s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(e.incoming,remaining[side],side);
+    s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighters[side],remaining[side],side);
     return releaseFighter(s,side);
   }
   if (kind==='faint') {
@@ -219,6 +256,7 @@ async function playEvent(s,e,fighters,remaining,opponent) {
     await s.pause(480); effect.remove(); return;
   }
   if (kind==='won' || kind==='lost') {
+    const opponent=after.opponent;
     s.arena.classList.add('intro-scene');
     const trainer=fxNode(s.layer,'intro-trainer',portrait(opponent,kind==='won' ? 'lose' : 'idle'));
     s.animate(trainer,[{transform:'translateX(95%)'},{transform:'translateX(0)'}],250);
@@ -258,9 +296,9 @@ async function playBattleSequence(replay) {
   s.board.setAttribute('aria-busy','true');
   try {
     if (replay.intro) await introBattle(s,replay.before);
-    const fighters={ally:{...replay.before.ally},foe:{...replay.before.foe}};
+    const fighters={ally:{...replay.before.ally,...replay.before.members[replay.before.active]},foe:{...replay.before.foe}};
     const remaining={ally:replay.before.allyRemaining,foe:replay.before.foeRemaining};
-    for (const e of replay.events) { s.signal.throwIfAborted(); await playEvent(s,e,fighters,remaining,replay.after.opponent); }
+    for (const e of replay.events) { s.signal.throwIfAborted(); await playEvent(s,e,fighters,remaining,replay.after); }
   } catch (error) {
     if (!s.signal.aborted) console.error('배틀 연출',error);
   } finally {
