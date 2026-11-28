@@ -24,8 +24,9 @@ const chart: Record<string, [string[], string[], string[]]> = {
 
 export function typeEffectiveness(attack: string, defending: readonly string[]): number {
   const [strong, resisted, immune] = chart[attack]
-  return defending.reduce((total, type) => total *
-    (strong.includes(type) ? 2 : resisted.includes(type) ? 0.5 : immune.includes(type) ? 0.25 : 1), 1)
+  const factor = defending.reduce((total, type) => total *
+    (strong.includes(type) ? 1.1 : resisted.includes(type) ? 0.95 : immune.includes(type) ? 0.5 : 1), 1)
+  return Math.max(0.4, Math.min(1.21, factor))
 }
 
 export function stageMult(species: Species): number {
@@ -40,17 +41,23 @@ export function maxHp(level: number, multiplier: number): number {
 }
 
 export function levelFactor(level: number, targetLevel: number): number {
-  return Math.max(0.6, Math.min(1.6, (level + 10) / (targetLevel + 10)))
+  return Math.max(0.6, Math.min(1.6, 1 + (level - targetLevel) / 100))
+}
+
+export function firstMoveChance(level: number, targetLevel: number): number {
+  return Math.max(0.1, Math.min(0.9, 0.5 + (level - targetLevel) / 100))
 }
 
 export function damageFor(level: number, multiplier: number, targetLevel: number, effectiveness: number,
   variance: number, critical = false, guarded = false, ultimate = false): number {
-  const base = (8 + 0.8 * level) * multiplier * effectiveness * levelFactor(level, targetLevel)
-  return Math.max(1, Math.floor(base * variance * (critical ? 1.5 : 1) * (guarded ? 0.5 : 1) * (ultimate ? 2.5 : 1)))
+  // Express one hit in the target level's HP units. The attacker's level
+  // advantage then enters damage once, and each species keeps its own stage bonus.
+  const base = 0.3 * maxHp(targetLevel, 1) * multiplier * effectiveness * levelFactor(level, targetLevel)
+  return Math.max(1, Math.floor(base * variance * (critical ? 1.5 : 1) * (guarded ? 0.5 : 1) * (ultimate ? 1.7 : 1)))
 }
 
 export function criticalChance(friendship: number): number {
-  return 0.05 + 0.1 * friendship / 255
+  return 0.1 + 0.1 * friendship / 255
 }
 
 export function endureChance(friendship: number): number {
