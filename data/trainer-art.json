@@ -1,0 +1,440 @@
+{
+  "size": [
+    64,
+    96
+  ],
+  "base": "sprites/trainers/",
+  "jobs": {
+    "backend": {
+      "className": "야근하는 백엔드 개발자",
+      "concept": "귤빛 끈을 단 후드와 밤새 켜 둔 터미널 노트북",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/backend/v{variant}-idle.png",
+        "throw": "jobs/backend/v{variant}-throw.png"
+      }
+    },
+    "tester": {
+      "className": "테스트 장인",
+      "concept": "소매를 걷은 검수복과 확대경 달린 체크보드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/tester/v{variant}-idle.png",
+        "throw": "jobs/tester/v{variant}-throw.png"
+      }
+    },
+    "intern": {
+      "className": "새내기 인턴",
+      "concept": "큰 카디건에 달랑이는 사원증과 테이크아웃 커피",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/intern/v{variant}-idle.png",
+        "throw": "jobs/intern/v{variant}-throw.png"
+      }
+    },
+    "legacy": {
+      "className": "레거시 유지보수자",
+      "concept": "기운 더플코트와 오래된 카세트 단말기",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/legacy/v{variant}-idle.png",
+        "throw": "jobs/legacy/v{variant}-throw.png"
+      }
+    },
+    "pixel": {
+      "className": "픽셀 디자이너",
+      "concept": "비스듬한 베레모와 픽셀 견본 태블릿",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/pixel/v{variant}-idle.png",
+        "throw": "jobs/pixel/v{variant}-throw.png"
+      }
+    },
+    "devops": {
+      "className": "데브옵스 엔지니어",
+      "concept": "귀를 감싼 헤드셋과 점등된 서버랙 배낭",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/devops/v{variant}-idle.png",
+        "throw": "jobs/devops/v{variant}-throw.png"
+      }
+    },
+    "analyst": {
+      "className": "데이터 분석가",
+      "concept": "그래프가 짜인 조끼와 접이식 차트",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/analyst/v{variant}-idle.png",
+        "throw": "jobs/analyst/v{variant}-throw.png"
+      }
+    },
+    "security": {
+      "className": "보안 담당자",
+      "concept": "자물쇠 가슴 배지와 방패형 보안 키",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/security/v{variant}-idle.png",
+        "throw": "jobs/security/v{variant}-throw.png"
+      }
+    },
+    "frontend": {
+      "className": "프론트엔드 개발자",
+      "concept": "창 모양 후드 포켓과 대형 커서 리모컨",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/frontend/v{variant}-idle.png",
+        "throw": "jobs/frontend/v{variant}-throw.png"
+      }
+    },
+    "keyboard": {
+      "className": "키보드 조립가",
+      "concept": "키캡 모자와 허리 앞치마에 걸친 조립 키보드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/keyboard/v{variant}-idle.png",
+        "throw": "jobs/keyboard/v{variant}-throw.png"
+      }
+    },
+    "bug-tracker": {
+      "className": "버그 추적자",
+      "concept": "탐사 모자와 더듬이 달린 버그 채집통",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/bug-tracker/v{variant}-idle.png",
+        "throw": "jobs/bug-tracker/v{variant}-throw.png"
+      }
+    },
+    "writer": {
+      "className": "문서 작가",
+      "concept": "종이 깃 옷깃과 책갈피를 꽂은 원고철",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/writer/v{variant}-idle.png",
+        "throw": "jobs/writer/v{variant}-throw.png"
+      }
+    },
+    "cloud": {
+      "className": "클라우드 설계자",
+      "concept": "구름 방울 판초와 구름길 설계도 두루마리",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/cloud/v{variant}-idle.png",
+        "throw": "jobs/cloud/v{variant}-throw.png"
+      }
+    },
+    "game-planner": {
+      "className": "게임 기획자",
+      "concept": "말판 무늬 튜닉과 십자키 게임패드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/game-planner/v{variant}-idle.png",
+        "throw": "jobs/game-planner/v{variant}-throw.png"
+      }
+    },
+    "database": {
+      "className": "데이터베이스 관리자",
+      "concept": "원통 보관함과 색인 탭 달린 작업복",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/database/v{variant}-idle.png",
+        "throw": "jobs/database/v{variant}-throw.png"
+      }
+    },
+    "accessibility": {
+      "className": "접근성 연구원",
+      "concept": "고대비 스카프와 양각 버튼 신호판",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/accessibility/v{variant}-idle.png",
+        "throw": "jobs/accessibility/v{variant}-throw.png"
+      }
+    },
+    "roboticist": {
+      "className": "로봇 정비사",
+      "concept": "머리 위 용접 고글과 큼직한 라쳇 렌치",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/roboticist/v{variant}-idle.png",
+        "throw": "jobs/roboticist/v{variant}-throw.png"
+      }
+    },
+    "thermal": {
+      "className": "열관리 엔지니어",
+      "concept": "귀마개 달린 보온복과 휴대용 냉각팬",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/thermal/v{variant}-idle.png",
+        "throw": "jobs/thermal/v{variant}-throw.png"
+      }
+    },
+    "courier": {
+      "className": "패킷 배달원",
+      "concept": "날개 달린 헬멧과 봉투 모양 크로스백",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/courier/v{variant}-idle.png",
+        "throw": "jobs/courier/v{variant}-throw.png"
+      }
+    },
+    "gardener": {
+      "className": "오픈소스 정원사",
+      "concept": "밀짚모자와 포크처럼 갈라진 모종삽",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/gardener/v{variant}-idle.png",
+        "throw": "jobs/gardener/v{variant}-throw.png"
+      }
+    },
+    "backup": {
+      "className": "백업 관리자",
+      "concept": "누빔 포켓 조끼와 견고한 백업 테이프 금고",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/backup/v{variant}-idle.png",
+        "throw": "jobs/backup/v{variant}-throw.png"
+      }
+    },
+    "reviewer": {
+      "className": "코드 리뷰어",
+      "concept": "말풍선 브로치와 별 다섯을 찍는 고무도장",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/reviewer/v{variant}-idle.png",
+        "throw": "jobs/reviewer/v{variant}-throw.png"
+      }
+    },
+    "logger": {
+      "className": "로그 수집가",
+      "concept": "긴 목도리와 로그가 흘러나오는 영수증 프린터",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/logger/v{variant}-idle.png",
+        "throw": "jobs/logger/v{variant}-throw.png"
+      }
+    },
+    "audio": {
+      "className": "음향 프로그래머",
+      "concept": "커다란 음향 헤드폰과 페이더 믹서",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/audio/v{variant}-idle.png",
+        "throw": "jobs/audio/v{variant}-throw.png"
+      }
+    }
+  },
+  "league": {
+    "gym-spout": {
+      "name": "샘주",
+      "concept": "물방울 잎갓 아래 꽃잎 작업복을 입은 함수 정원사",
+      "files": {
+        "idle": "league/gym-spout/idle.png",
+        "throw": "league/gym-spout/throw.png",
+        "lose": "league/gym-spout/lose.png"
+      }
+    },
+    "gym-port": {
+      "name": "전솔",
+      "concept": "별 전구를 두른 케이블 조립가",
+      "files": {
+        "idle": "league/gym-port/idle.png",
+        "throw": "league/gym-port/throw.png",
+        "lose": "league/gym-port/lose.png"
+      }
+    },
+    "gym-cache": {
+      "name": "자갈린",
+      "concept": "돌층 망토의 분류 주머니에서 정동석을 꺼내는 캐시지기",
+      "files": {
+        "idle": "league/gym-cache/idle.png",
+        "throw": "league/gym-cache/throw.png",
+        "lose": "league/gym-cache/lose.png"
+      }
+    },
+    "gym-stream": {
+      "name": "물오름",
+      "concept": "접은 종이배 모자와 파도 수술을 단 개울 뱃사공",
+      "files": {
+        "idle": "league/gym-stream/idle.png",
+        "throw": "league/gym-stream/throw.png",
+        "lose": "league/gym-stream/lose.png"
+      }
+    },
+    "gym-flame": {
+      "name": "홍솜",
+      "concept": "불꽃 주방모를 쓰고 빌드 빵을 굽는 화덕지기",
+      "files": {
+        "idle": "league/gym-flame/idle.png",
+        "throw": "league/gym-flame/throw.png",
+        "lose": "league/gym-flame/lose.png"
+      }
+    },
+    "gym-thread": {
+      "name": "비단결",
+      "concept": "나방 날개 숄을 두르고 분홍 실타래를 감는 뜨개 장인",
+      "files": {
+        "idle": "league/gym-thread/idle.png",
+        "throw": "league/gym-thread/throw.png",
+        "lose": "league/gym-thread/lose.png"
+      }
+    },
+    "gym-clock": {
+      "name": "서릿잠",
+      "concept": "얼음 추 망토와 눈꽃 태엽시계를 맞추는 동기화 기사",
+      "files": {
+        "idle": "league/gym-clock/idle.png",
+        "throw": "league/gym-clock/throw.png",
+        "lose": "league/gym-clock/lose.png"
+      }
+    },
+    "gym-merge": {
+      "name": "은모루",
+      "concept": "두 갈래 은선을 망치로 잇는 은세공사",
+      "files": {
+        "idle": "league/gym-merge/idle.png",
+        "throw": "league/gym-merge/throw.png",
+        "lose": "league/gym-merge/lose.png"
+      }
+    },
+    "elite-stack": {
+      "name": "층담",
+      "concept": "층계 갑옷에 호출 블록을 쌓아 올린 파수꾼",
+      "files": {
+        "idle": "league/elite-stack/idle.png",
+        "throw": "league/elite-stack/throw.png",
+        "lose": "league/elite-stack/lose.png"
+      }
+    },
+    "elite-index": {
+      "name": "책이슬",
+      "concept": "책장을 펼친 듯한 예복과 별 책갈피를 든 꿈 사서",
+      "files": {
+        "idle": "league/elite-index/idle.png",
+        "throw": "league/elite-index/throw.png",
+        "lose": "league/elite-index/lose.png"
+      }
+    },
+    "elite-night": {
+      "name": "밤살구",
+      "concept": "반투명 유령 꼬리 숄과 복구 등불을 든 야간 복구사",
+      "files": {
+        "idle": "league/elite-night/idle.png",
+        "throw": "league/elite-night/throw.png",
+        "lose": "league/elite-night/lose.png"
+      }
+    },
+    "elite-router": {
+      "name": "깃나래",
+      "concept": "별자리 항로를 새긴 활공 외투와 풍향 나침반",
+      "files": {
+        "idle": "league/elite-router/idle.png",
+        "throw": "league/elite-router/throw.png",
+        "lose": "league/elite-router/lose.png"
+      }
+    },
+    "champion-release": {
+      "name": "별모아",
+      "concept": "색종이 포장 리본 예복과 세 가지 맛 별사탕 출시봉",
+      "files": {
+        "idle": "league/champion-release/idle.png",
+        "throw": "league/champion-release/throw.png",
+        "lose": "league/champion-release/lose.png"
+      }
+    }
+  }
+}
