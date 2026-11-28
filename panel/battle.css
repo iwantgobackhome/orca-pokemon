@@ -45,11 +45,10 @@
 .trainer-deck {display:grid;gap:6px}
 .opponent-row,.next-gym {display:flex;align-items:center;gap:11px;position:relative;overflow:hidden;min-width:0;padding:0 12px 0 0;text-align:left;background:var(--surface);border-radius:10px}
 #battle button.opponent-row:disabled {opacity:1;color:var(--secondary);background:var(--plate)}
-.portrait-window,.next-gym>.trainer-portrait {align-self:stretch;display:grid;place-items:center;flex:none;width:65px;min-height:69px;position:relative;overflow:hidden;background:repeating-linear-gradient(128deg,transparent 0 8px,#fff2 8px 9px),linear-gradient(140deg,color-mix(in srgb,var(--tone) 42%,#23313b),var(--tone));clip-path:polygon(0 0,100% 0,85% 100%,0 100%)}
-.trainer-portrait {display:inline-grid;position:relative;isolation:isolate;place-items:center;width:55px;height:65px;overflow:hidden;flex:none;align-self:center}
-.trainer-portrait img {width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
-.trainer-portrait .portrait-shadow {position:absolute;inset:7% 2% 0;background:radial-gradient(circle at 49% 28%,#253e48 0 20%,transparent 21%),radial-gradient(ellipse 47% 69% at 50% 105%,#253e48 98%,transparent)}
-.trainer-portrait b {z-index:1;border-radius:7px;padding:3px;background:#edf6e5;border:2px solid #233f48;font:16px/1.12 system-ui;transform:translate(10px,12px)}
+.portrait-window,.next-gym>.trainer-portrait {align-self:stretch;display:grid;place-items:center;flex:none;width:73px;min-height:80px;position:relative;overflow:hidden;background:repeating-linear-gradient(128deg,transparent 0 8px,#fff2 8px 9px),linear-gradient(140deg,color-mix(in srgb,var(--tone) 42%,#23313b),var(--tone));clip-path:polygon(0 0,100% 0,85% 100%,0 100%)}
+.trainer-portrait {display:inline-grid;position:relative;isolation:isolate;place-items:center;width:64px;height:80px;overflow:hidden;flex:none;align-self:center}
+.trainer-portrait img {position:absolute;top:0;left:50%;transform:translateX(-50%);width:64px;height:96px;max-width:none;image-rendering:pixelated}
+.trainer-portrait:empty:after {content:attr(data-icon);font-size:1.8rem}
 .trainer-card-copy,.prize,.next-gym>span:nth-child(2),.team-choice>span,.battle-quote>div {display:grid;min-width:0;gap:2px}
 .trainer-card-copy>strong,.next-gym strong {font-size:1.12rem;line-height:1.15}
 .trainer-rank {font-size:.74rem;font-weight:650;color:var(--secondary)}
@@ -69,15 +68,14 @@
 #battle .gym-card small {font-size:.64rem;color:#c0cdd0;line-height:1.15}
 .gym-card.next .gym-medal {color:#e9c87f}
 .next-gym {width:100%;margin-top:6px;padding-right:13px;border-color:var(--bonus-edge);background:var(--bonus-wash)}
-.next-gym>.trainer-portrait {height:62px;min-height:62px}
+.next-gym>.trainer-portrait {height:80px}
 .next-gym>b {margin-left:auto;color:var(--bonus-ink);font-size:1.5rem}
 .league-path {display:flex;align-items:end;justify-content:space-around;gap:3px;padding:12px 7px 8px;border-radius:12px;background:linear-gradient(150deg,#172937,#475466)}
 .league-row {flex:1;min-width:0;display:grid;justify-items:center;border:0;border-top:2px solid #a4afbb;gap:2px;padding:2px;color:white;background:#ffffff14;border-radius:5px}
 .league-row:nth-child(2) {margin-bottom:5px}.league-row:nth-child(3) {margin-bottom:10px}.league-row:nth-child(4) {margin-bottom:15px}.league-row:nth-child(5) {margin-bottom:20px;border-color:#efd18b}
 #battle .league-row:disabled {opacity:1}
 #battle .league-row:hover:enabled {background:#ffffff30}
-.league-face,.league-face .trainer-portrait {width:33px;height:36px;display:block}
-.league-face .trainer-portrait b {display:none}
+.league-face,.league-face .trainer-portrait {width:min(100%,48px);height:52px;display:block;overflow:hidden}
 .league-row:disabled:not(.cleared) .trainer-portrait {filter:brightness(.2);opacity:.85}
 #battle .league-row small {color:white;font-size:.72rem}
 .league-row b {font-size:.62rem;color:#e2d6b7}
@@ -88,7 +86,7 @@
 .battle-footer,.battle-settings {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
 .battle-footer .primary {flex:1}
 .battle-quote {display:flex;align-items:center;gap:12px;border-radius:11px;background:var(--surface);border:1px solid var(--line);padding:8px;margin:10px 0}
-.battle-quote>.trainer-portrait {width:68px;height:75px;border-radius:6px;background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 45%,#183039),var(--tone))}
+.battle-quote>.trainer-portrait {width:70px;height:96px;border-radius:6px;background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 45%,#183039),var(--tone))}
 .battle-quote p,.intro-bubble {position:relative;margin:4px 0 0;padding:6px 9px;border-radius:1px 9px 9px 9px;background:var(--field-wash);color:var(--field-ink);font-size:.87rem;font-weight:600;line-height:1.45}
 .battle-heading {display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:9px}
 .battle-heading h2 {font-size:1.35rem}
@@ -205,10 +203,10 @@
 .ultimate-cut {position:absolute;left:-2%;right:-2%;top:24%;height:48%;display:flex;justify-content:space-evenly;align-items:center;overflow:hidden;transform:skewY(-8deg);border-block:4px solid var(--flare);box-shadow:0 0 16px #0009;background:repeating-linear-gradient(145deg,transparent 0 6px,#fff4 7px 10px,transparent 11px 20px),linear-gradient(115deg,#203245,var(--tone))}
 .ultimate-cut>div {z-index:1;transform:skewY(8deg);text-shadow:2px 2px #20333a}.ultimate-cut strong {display:block;font:italic 900 2.1rem/1.2 system-ui;color:var(--flare)}
 #battle .ultimate-cut small {color:white;font-weight:bold}
-.ultimate-cut picture {width:45%;height:160%;transform:skewY(8deg) scale(1.2)}
-.intro-trainer {position:absolute;right:12%;top:2%;width:40%;height:92%;display:grid;place-items:center}
+.ultimate-cut picture {width:45%;height:160%;transform:translateY(15%) skewY(8deg) scale(1.2)}
+.intro-trainer {position:absolute;right:10%;bottom:8%;width:128px;height:192px;display:grid;place-items:center}
 .intro-trainer .trainer-portrait {width:100%;height:100%;filter:drop-shadow(3px 4px 0 #17333963)}
-.intro-trainer .trainer-portrait b {font-size:2rem}
+.intro-trainer img {width:128px;height:192px}
 .intro-bubble {position:absolute;left:4%;top:21%;max-width:50%;padding:10px;background:#f6faec;color:#223943;box-shadow:2px 3px #23383e66}
 .intro-scene .fighter-plate {opacity:.35}
 @media(prefers-reduced-motion:reduce) {.intro-wipe,.fx-burst {visibility:hidden}}

@@ -37,10 +37,32 @@ function mark(type) {
   return `<svg class="type-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${typeMarks[type] ?? typeMarks.normal}"/></svg>`;
 }
 function portrait(row,pose='idle') {
-  const url=typeof trainerArtUrl==='function' && trainerArtUrl(row,pose);
-  const face=url ? `<img alt="" src="${escapeHtml(url)}">` : `<i class="portrait-shadow"></i><b>${jobIcon(row.className)}</b>`;
-  return `<span aria-hidden="true" class="trainer-portrait" data-pose="${pose}">${face}</span>`;
+  const url=trainerArtUrl(row,pose);
+  const image=url ? `<img alt="" draggable="false" src="${escapeHtml(url)}" data-trainer-art>` : '';
+  return `<span aria-hidden="true" class="trainer-portrait" data-pose="${pose}" data-icon="${jobIcon(row.className)}">${image}</span>`;
 }
+// Some isolated frames accept data: images only. Reuse the shipped PNG if the frame can read it.
+const trainerImageData=new Map();
+document.addEventListener('error',async event=>{
+  const image=event.target;
+  if (!(image instanceof HTMLImageElement) || !image.hasAttribute('data-trainer-art')) return;
+  const url=image.getAttribute('src');
+  if (url.startsWith('data:')) { image.remove(); return; }
+  if (!trainerImageData.has(url)) {
+    trainerImageData.set(url,fetch(url).then(async response=>{
+      if (!response.ok) return '';
+      const blob=await response.blob();
+      return new Promise(resolve=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result); reader.onerror=()=>resolve('');
+        reader.readAsDataURL(blob);
+      });
+    }).catch(()=>''));
+  }
+  const data=await trainerImageData.get(url);
+  if (data && image.isConnected) image.src=data;
+  else image.remove();
+},true);
 function remainingDaily(board) {
   return 3-Object.values(board.results).filter(result=>result==='won' || result==='exhausted').length;
 }
@@ -124,7 +146,7 @@ function battleLog(b) {
 }
 function battleResult(b) {
   const won=b.phase==='won', {reward,opponent}=b, league=game.battleBoard.league;
-  const progress=b.mode==='gym' && won ? opponent.badge+' 획득 · 배지 '+league.badges+'/8' :
+  const progress=b.mode==='gym' && won ? opponent.badge+' 보유 · 배지 '+league.badges+'/8' :
     ['elite','champion'].includes(b.mode) ? '리그 '+league.clears+'회 클리어 · 현재 '+league.eliteWins+'연승' : '';
   const stats=reward ? [['경험치',reward.expPerMember,''],['친밀도',reward.friendshipPerMember,''],
     ...(reward.coins ? [['포켓머니',reward.coins,'P']] : [])] : [];

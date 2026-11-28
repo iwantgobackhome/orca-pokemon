@@ -87,11 +87,21 @@ def check_battle_presentation(page, base):
 
     initial=action("start")["battle"]
     until(".intro-trainer")
+    trainer=board.locator(".intro-trainer img")
+    expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/idle.png")
+    expect(trainer).to_have_js_property("naturalWidth",64)
+    assert trainer.bounding_box()["height"]==192
     expect(board.locator(".caption-text")).to_have_text("관장 샘주가 승부를 걸어왔다!")
     page.clock.run_for(420)
     frame("battle-intro")
     board.locator(".intro-skip").evaluate("el=>el.click()")
     expect(board.locator(".intro-bubble")).to_have_text("“"+initial["opponent"]["lines"]["greeting"]+"”")
+    board.locator(".intro-skip").evaluate("el=>el.click()")
+    until('.intro-trainer [data-pose=throw]')
+    expect(trainer).to_have_attribute("src","../sprites/trainers/league/gym-spout/throw.png")
+    expect(trainer).to_have_js_property("naturalWidth",64)
+    page.clock.run_for(95)
+    frame("battle-throw")
     until('.battle-moves button:enabled')
     expect(board.locator('.typed-move')).to_contain_text("효과 굉장")
     page.evaluate("""() => {
@@ -134,7 +144,17 @@ def check_battle_presentation(page, base):
     page.clock.run_for(1800)
     expect(board).not_to_have_attribute("aria-busy","true")
     expect(board.locator(".fx-layer > *")).to_have_count(0)
-    print("PASS: Intro captions and skip, ordered combat events, fire and ultimate frames, reduced motion and snapshot recovery after leaving the arena.")
+    for _ in range(40):
+        if board.locator(".battle-result").count():
+            break
+        action("attack")
+        page.clock.run_for(1800)
+    expect(board.locator(".battle-result.won")).to_be_visible()
+    defeat=board.locator(".battle-quote .trainer-portrait img")
+    expect(defeat).to_have_attribute("src","../sprites/trainers/league/gym-spout/lose.png")
+    expect(defeat).to_have_js_property("naturalWidth",64)
+    frame("battle-gym-won")
+    print("PASS: Trainer idle, throw and league defeat portraits, skippable intro, ordered combat, reduced motion and snapshot recovery.")
 
 
 def check_trainer_battle(page, base):
@@ -166,6 +186,9 @@ def check_trainer_battle(page, base):
     capture("explore-trainers")
     tab.click()
     expect(board.locator(".opponent-row")).to_have_count(3)
+    for portrait in board.locator(".opponent-row .trainer-portrait img").all():
+        expect(portrait).to_have_attribute("src",re.compile(r"^\.\./sprites/trainers/jobs/[a-z-]+/v[012]-idle\.png$"))
+        expect(portrait).to_have_js_property("naturalWidth",64)
     expect(board.locator(".gym-card")).to_have_count(8)
     expect(board.locator(".gym-card.earned")).to_have_count(2)
     expect(board.locator(".gym-card:disabled")).to_have_count(5)
@@ -230,6 +253,7 @@ def check_trainer_battle(page, base):
     won = game_snapshot(page)["battle"]
     assert won["seq"] > before_auto["seq"] and won["reward"]["coins"] == 30
     expect(board.locator(".battle-quote")).to_contain_text(won["opponent"]["lines"]["defeat"])
+    expect(board.locator(".battle-quote img")).to_have_attribute("src",re.compile(r"/jobs/.+-idle\.png$"))
     expect(board.locator(".battle-payout")).to_contain_text("+30P")
     capture("battle-won")
     assert click_action("dismiss")["battle"] is None
@@ -248,7 +272,12 @@ def check_trainer_battle(page, base):
     expect(board.locator(".opponent-row").last).to_contain_text("재도전")
     page.get_by_role("navigation").get_by_role("button", name="탐험").click()
     expect(tab).to_have_accessible_name("배틀, 오늘 남은 도전 1명")
-    print("PASS: Trainer entry, 3-member selection, guard/ultimate/switch/type moves, timed auto turns, win/loss rewards, rematch and dismissal at 360px in both themes.")
+    page.goto(base+"?scene=battle&images=data")
+    tab.click()
+    portrait=board.locator(".opponent-row .trainer-portrait img").first
+    expect(portrait).to_have_attribute("src",re.compile("^data:image/png;base64,"))
+    expect(portrait).to_have_js_property("naturalWidth",64)
+    print("PASS: Trainer tab, data-only image frames, team and moves, timed auto turns, rewards and rematch at 360px in both themes.")
 
 
 def check_season(page, base):

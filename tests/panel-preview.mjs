@@ -202,6 +202,8 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.trainerDay={date:state.daily.date,results:{normal:'won'}}
     state.battleGauge=85
     state.box[state.buddy].friendship=186
+    // The fire preview covers both the opening matchup and the gym leader's defeat portrait.
+    if (scene==='battle-fire') for (const uid of state.party.slice(1)) state.box[uid].level=50
   }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1
@@ -510,7 +512,10 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      if (!/^(panel\/(panel\.(css|js)|battle(?:-fx)?\.(?:css|js))|sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp))$/.test(file)) { res.writeHead(404); res.end(); return }
+      const panelAsset=/^panel\/(?:panel\.(?:css|js)|battle\.(?:css|js)|battle-fx\.js|trainer-art\.js)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
+      const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|league\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
+      if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
     } catch { if (!res.headersSent) res.writeHead(400); res.end() }
