@@ -55,6 +55,21 @@ test('new and legacy wild levels serialize as strict JSON in panel and desk snap
   }
 })
 
+test('automatic throw playback, policy and paused inventory cross both IPC boundaries as strict JSON', async () => {
+  const game=transition(player(),{type:'tool',name:'read'},dex,at,()=>0)
+  game.settings={autoCatch:{enabled:true,preferRare:true,maxThrows:5}}
+  game.items={ball:1,greatBall:0,quickBall:0,masterBall:1}
+  const session=gameSession({load:async()=>game,write:async()=>{}},dex,()=>{},()=>at,()=>.999)
+  const state=await session.autoThrow({type:'throw',source:'auto',encounterId:game.encounter.id,
+    expectedThrows:0,ball:'ball',timing:1},()=>true)
+  const panel={...snapshot(state,dex,sync,1,at),lastThrow:session.lastThrow}
+  const desk={...deskSnapshot(state,dex,[],at),lastThrow:session.lastThrow}
+  assert.deepEqual(strictJsonProblems([panel,desk,projection()(desk,at)]),[])
+  assert.equal(panel.state.autoCatchStatus,'empty')
+  assert.equal(panel.lastThrow.result,'missed')
+  assert.equal(projection()(desk,at).lastThrow.id,panel.lastThrow.id)
+})
+
 test('panel snapshots during a gym battle are strict JSON for Orca', () => {
   const game = player()
   const gym = listChallenges(game, dex, at).find(row => row.mode === 'gym' && row.available)

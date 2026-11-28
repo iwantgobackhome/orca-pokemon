@@ -9,6 +9,7 @@ import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.t
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
+import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
@@ -351,7 +352,7 @@ function bridge(session,clockOffset) {
             if (!response.ok) throw new Error('Fixture request failed');
             if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
-            if (['game.action','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -453,6 +454,13 @@ async function run(model,name,input) {
       if (!['shop','toast-hatch','toast-hatch-encounter'].includes(model.scene) || !Number.isSafeInteger(input?.total) || input.total<0) throw new Error('Invalid token fixture usage')
       state=await model.session.action({type:'tokens',sessions:[{id:'shop-demo',total:input.total}]},true)
       break
+    case 'fixture.auto': {
+      if (model.scene !== 'field-rain-night') throw Error('Unexpected auto throw')
+      const { ball } = autoCatchPlan(model.state,catalog,now)
+      state=await model.session.autoThrow({type:'throw',encounterId:model.state.encounter.id,source:'auto',
+        ball,timing:1,expectedThrows:throwCount(model.state)},()=>true)
+      break
+    }
     case 'game.action': {
       const action=playerAction(input)
       if (action.type==='throw') {
@@ -499,7 +507,7 @@ async function run(model,name,input) {
   }
   const timing=name==='game.get' ? input?.timing : undefined
   // The action may have recorded its result after the request began.
-  return {...snapshot(state ?? model.state,catalog,model.sync,timing,Date.now()+model.clockOffset),evolution:model.session.evolution}
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing,Date.now()+model.clockOffset),evolution:model.session.evolution,lastThrow:model.session.lastThrow}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()

@@ -1,4 +1,5 @@
 import { open, readFile } from 'node:fs/promises'
+import { autoCatchPlan, defaultAutoCatch, throwCount } from '../engine/auto-catch.ts'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import { ivRating, legacyIvs, statsFor } from '../engine/stats.ts'
 import { canEncounter, FEATURED_CAPTURE_RATE, minimumWildLevel, partyReferenceLevel, TOKENS_PER_ROLL } from '../engine/odds.ts'
@@ -205,7 +206,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   } : null
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
-    level: encounter.level ?? 1,
+    level: encounter.level ?? 1, throws: throwCount(state),
     captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
     ...(encounter.form && { form: encounter.form }),
     ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
@@ -226,7 +227,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
-      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
+      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
+        autoCatch: state.settings?.autoCatch ?? defaultAutoCatch },
+      autoCatchStatus: autoCatchPlan(state, catalog, now).status,
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),

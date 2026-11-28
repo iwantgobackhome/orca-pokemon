@@ -652,10 +652,10 @@ def check_throw(page, ball, expected_kind, *, double_input=False, check_flight=F
     stock = {**initial["items"], ball: initial["items"][ball] - 1}
     assert reply["items"] == stock
     assert len(reply["box"]) == len(initial["box"]) + int(expected_kind == "caught")
-    expected_encounter = {**initial["encounter"], "hasThrown": True} if expected_kind == "missed" else None
+    expected_encounter = {**initial["encounter"], "hasThrown": True, "throws": initial["encounter"]["throws"]+1} if expected_kind == "missed" else None
     assert reply["encounter"] == expected_encounter
     assert page.evaluate("window.throwCalls") == [{
-        "type": "throw", "ball": ball, "encounterId": initial["encounter"]["id"], "timing": result["timing"],
+        "type": "throw", "ball": ball, "encounterId": initial["encounter"]["id"], "timing": result["timing"], "expectedThrows": initial["encounter"]["throws"],
     }]
     assert game_snapshot(page)["state"]["items"] == stock
     page.evaluate("window.restoreThrowBridge()")
@@ -1769,6 +1769,55 @@ def check_explore_journal(page, base):
     print("PASS: Explore journal survives closed-panel expiry and reload, reads visible entries, announces new catches, and opens walking party detail in both themes at 320-420px.")
 
 
+def check_auto_catch(page, base):
+    page.set_viewport_size({"width":360, "height":680})
+    for theme in ("light", "dark"):
+        page.goto(base+"?scene=field-rain-night")
+        page.emulate_media(reduced_motion="reduce" if theme=="dark" else "no-preference")
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        switch=page.get_by_role("switch", name="자동 포획")
+        expect(switch).not_to_be_checked()
+        switch.press("Space")
+        expect(switch).to_be_checked()
+        expect(page.locator("#auto-status")).to_have_text("자동 포획 중")
+        menu=page.locator(".auto-options summary")
+        menu.click()
+        page.get_by_label("조우당 최대 투구").select_option("3")
+        page.get_by_label("귀한 대상에 좋은 볼 사용").uncheck()
+        menu.click()
+        check_width(page)
+        screenshot(page,"auto-catch-"+theme)
+        page.reload()
+        expect(switch).to_be_checked()
+        assert game_snapshot(page)["state"]["settings"]["autoCatch"]=={"enabled":True,"preferRare":False,"maxThrows":3}
+        if theme=="dark":
+            page.locator('.ball-option[data-ball="greatBall"]').click()
+            expect(page.locator("#auto-status")).to_have_text("이번 조우는 수동 포획")
+            expect(page.get_by_role("button", name="볼 던지기")).to_be_enabled()
+        else:
+            page.evaluate("""() => {
+              window.phases=[];
+              new MutationObserver(() => {
+                const phase=document.querySelector('.ring-stage')?.dataset.capturePhase;
+                if (phase && window.phases.at(-1)!==phase) window.phases.push(phase);
+              }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-capture-phase']});
+            }""")
+            page.evaluate("() => window.orca.plugin.request('fixture.auto')")
+            expect(page.locator(".catch-card")).to_have_count(0)
+            assert page.evaluate("window.phases") == ["throw","absorb","wiggle","caught"]
+    page.goto(base+"?scene=shop-wild")
+    switch=page.get_by_role("switch", name="자동 포획")
+    switch.click()
+    warning=page.locator("#auto-empty")
+    expect(warning).to_contain_text("볼이 없어 자동 포획을 멈췄어요.")
+    warning.get_by_role("button",name="상점").click()
+    page.locator('.shop-buy[data-ball="ball"]').click()
+    page.get_by_role("navigation").get_by_role("button",name="탐험").click()
+    expect(switch).to_be_checked()
+    expect(page.locator("#auto-status")).to_have_text("자동 포획 중")
+    print("PASS: Auto catch switch and settings persist, manual selection takes priority, and a worker throw plays the capture animation.")
+
+
 def check_sidebar_layout(page, base):
     tabs = page.get_by_role("navigation")
     for theme in ("light", "dark"):
@@ -2590,6 +2639,7 @@ if __name__ == "__main__":
                 check_stats(field, url)
                 check_season(field, url)
                 check_explore_journal(field, url)
+                check_auto_catch(field, url)
                 check_sidebar_layout(field, url)
                 check_field_guide(field, url)
                 check_wild_levels(field, url)

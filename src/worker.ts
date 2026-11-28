@@ -12,6 +12,7 @@ import type { BattleEvent } from './engine/battle/types.ts'
 import { deskBattleFeed, deskPanes } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
+import { autoCatchPlan, throwCount } from './engine/auto-catch.ts'
 
 let stop: (() => Promise<void>) | undefined
 const CLOUD_INTERVAL = 3 * 60_000
@@ -29,6 +30,9 @@ export default async function activate(orca: OrcaWorkerApi) {
   let backup: NodeJS.Timeout | undefined
   let backupDue = Infinity
   let expiry: NodeJS.Timeout | undefined
+  let catchTimer: NodeJS.Timeout | undefined
+  let catchAttempt = ''
+  let catchGeneration = 0
   let loginWatch: NodeJS.Timeout | undefined
   let syncJob: Promise<SyncStatus> | null = null
   let syncAgain = false
@@ -107,13 +111,44 @@ export default async function activate(orca: OrcaWorkerApi) {
     })), Math.min(boundary - now, 2147483647)).unref()
   }
 
+  function cancelAutoCatch() {
+    clearTimeout(catchTimer)
+    catchAttempt = ''
+    catchGeneration++
+  }
+
+  function scheduleAutoCatch(game: GameState) {
+    const plan = autoCatchPlan(game, catalog, Date.now())
+    const wild = game.encounter
+    const count = throwCount(game)
+    const key = wild && plan.status === 'ready' ? wild.id + '/' + count + '/' + plan.ball : ''
+    if (key === catchAttempt) return plan.status
+    cancelAutoCatch()
+    if (wild && plan.status === 'ready' && !closed) {
+      catchAttempt = key
+      const generation = catchGeneration
+      const valid = () => !closed && generation === catchGeneration
+      catchTimer = setTimeout(() => {
+        background('자동 포획', session.autoThrow({ type: 'throw', source: 'auto', encounterId: wild.id,
+          expectedThrows: count, ball: plan.ball, timing: 1 }, valid).finally(() => {
+          // A failed write or an obsolete selection may leave the same attempt eligible.
+          if (valid() && publishedState) { cancelAutoCatch(); scheduleAutoCatch(publishedState) }
+        }))
+      }, count ? 4000 : 2750).unref()
+    }
+    return plan.status
+  }
+
   function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false, events?: BattleEvent[]) {
     if (closed) return
     desk.publish(game, previous, !event, events)
     publishedState = game
+    if (!event) cancelAutoCatch()
+    const catchStatus = scheduleAutoCatch(game)
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
-    const label = game.encounter ? '야생 발견! · ' + catalog[game.encounter.speciesId - 1].name
+    const label = catchStatus === 'empty' ? '볼이 없어 자동 포획을 멈췄어요 · 상점'
+      : game.encounter ? '야생 발견! · ' + catalog[game.encounter.speciesId - 1].name
       : buddy ? catalog[buddy.speciesId - 1].name + ' 레벨 ' + buddy.level : '첫 포켓몬을 선택하세요'
     if (barText !== label) {
       barText = label
@@ -203,7 +238,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   async function readDesk(input?: unknown) {
     if (!publishedState) throw new Error('로컬 도감 대기 중')
     const agents = await panes.list()
-    return desk.snapshot(publishedState, agents, input)
+    return { ...desk.snapshot(publishedState, agents, input), lastThrow: session.lastThrow }
   }
   handle('desk.snapshot', readDesk)
   handle('game.get', async input => {
@@ -215,18 +250,25 @@ export default async function activate(orca: OrcaWorkerApi) {
         timing = input.timing
       }
     }
-    return { ...snapshot(await session.get(), catalog, syncState, timing), evolution: session.evolution }
+    return { ...snapshot(await session.get(), catalog, syncState, timing), evolution: session.evolution, lastThrow: session.lastThrow }
   })
   async function gameAction(input: unknown, throwOnly = false) {
     const event = playerAction(input)
     if (throwOnly && event.type !== 'throw') invalidRequest()
     if (event.type === 'battle.act') {
       const { state, events } = await session.battleTurn(event)
-      return { ...snapshot(state, catalog, syncState), evolution: session.evolution, battleEvents: events }
+      return { ...snapshot(state, catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow, battleEvents: events }
     }
-    const state = await session.action(event)
+    const manual = (event.type === 'throw' || event.type === 'catch.manual') && event.encounterId === publishedState?.encounter?.id
+    if (manual) cancelAutoCatch()
+    const action = event.type === 'throw' ? { ...event,
+      ...(manual && publishedState && event.expectedThrows === undefined && { expectedThrows: throwCount(publishedState) }),
+      ...(throwOnly && { source: 'desk' as const }) } : event
+    let state
+    try { state = await session.action(action) }
+    finally { if (manual && publishedState && !closed) scheduleAutoCatch(publishedState) }
     if (event.type === 'starter' && state.buddy) void pollHostUpdates()
-    return { ...snapshot(state, catalog, syncState), evolution: session.evolution }
+    return { ...snapshot(state, catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   }
   handle('game.action', gameAction)
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
@@ -234,7 +276,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   handle('weather.set', async input => {
     const state = await session.action({ type: 'weather.set', ...weatherSetParams(input) })
     await refreshWeather(state)
-    return { ...snapshot(await session.get(), catalog, syncState), evolution: session.evolution }
+    return { ...snapshot(await session.get(), catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   })
   handle('dex.sprite', async input => {
     const { id, shiny } = dexSpriteQuery(input)
@@ -287,6 +329,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   handle('desk.device', () => device?.status() ?? { connected: false })
   stop = async () => {
     closed = true
+    cancelAutoCatch()
     completions.dispose()
     clearInterval(timer)
     for (const timeout of [pulse, expiry, loginWatch, backup]) clearTimeout(timeout)

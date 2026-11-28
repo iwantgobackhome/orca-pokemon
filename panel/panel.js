@@ -416,7 +416,26 @@ function homeView() {
   const active = !!state.encounter;
   const id=currentBuddyId(game);
   if (!active && id===null) { replace('home','<p class="empty">동행 정보를 불러올 수 없어요.</p>'); return; }
-  replace('home','<div class="home-layout"><div id="home-hero"></div><div id="field-notes"></div></div>');
+  replace('home','<div class="home-layout"><div class="catch-toolbar">'+
+    '<button type="button" class="auto-switch" role="switch" aria-label="자동 포획" data-action="auto-toggle"><i aria-hidden="true"></i>자동</button>'+
+    '<span id="auto-status" role="status"></span><details class="auto-options"><summary>설정</summary><div class="card stack">'+
+    '<h3>자동 포획 설정</h3><label><input type="checkbox" id="auto-rare"> 귀한 대상에 좋은 볼 사용</label>'+
+    '<label>조우당 최대 투구 <select id="auto-limit">'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'회</option>').join('')+'</select></label>'+
+    '<p class="minor">미등록 종, 이로치, 특별 무리, 이벤트 주인공, 파티 기준보다 높은 레벨은 귀한 대상이에요.</p>'+
+    '<p class="minor">자동 투구는 타이밍 1배예요. 퀵볼은 첫 투구에만 사용하고 마스터볼은 아껴 둬요. 볼을 직접 고르면 이번 조우는 수동으로 진행해요.</p></div></details></div>'+
+    '<div id="auto-empty"></div><div id="home-hero"></div><div id="field-notes"></div></div>');
+  const settings=state.settings.autoCatch;
+  const toggle=document.querySelector('.auto-switch');
+  toggle.setAttribute('aria-checked', String(settings.enabled));
+  toggle.disabled=$('auto-rare').disabled=$('auto-limit').disabled=pendingAction;
+  if (!pendingAction) {
+    $('auto-rare').checked=settings.preferRare;
+    $('auto-limit').value=String(settings.maxThrows);
+  }
+  const status={ready:'자동 포획 중',waiting:'조우 대기 중',manual:'이번 조우는 수동 포획',limit:'최대 투구 수 도달',empty:'볼 부족'};
+  const label=status[state.autoCatchStatus] ?? '';
+  if ($('auto-status').textContent!==label) $('auto-status').textContent=label;
+  replace('auto-empty',state.autoCatchStatus==='empty' ? '<div class="auto-stock" role="status">볼이 없어 자동 포획을 멈췄어요.'+nav('상점','shop')+'</div>' : '');
   const scene=fieldScene(state.environment,state.settings?.weather);
   const mainHero=active ? catchView() : '<div class="hero wild buddy-hero"'+scene.attrs+'>'+scene.landscape+
     '<div class="field-heading">'+scene.label+'<div id="field-bonus"></div></div>'+
@@ -1422,7 +1441,21 @@ async function refresh() {
   const seq=++snapshotSeq;
   try {
     const next=await request('game.get');
-    if (seq===snapshotSeq && !pendingAction) setSnapshot(next);
+    if (seq!==snapshotSeq || pendingAction) return;
+    const roll=next.lastThrow;
+    if (roll && roll.source!=='panel' && roll.id!==game?.lastThrow?.id && roll.encounterId===game?.state.encounter?.id &&
+        page==='home' && !document.hidden && !$('detail').open && document.querySelector('.catch-button')) {
+      pendingAction=true; freezeTiming=true; lastTiming=roll.timing; ball=roll.ball;
+      try {
+        homeView();
+        const finish=beginCapture(roll);
+        await finish?.(roll.result);
+      } finally {
+        cancelCapture?.(); pendingThrow=null; pendingAction=false; freezeTiming=false;
+        queueRefresh();
+      }
+    }
+    setSnapshot(next);
   } catch {
     if (seq===snapshotSeq && !game) replace('home','<div class="card stack"><h2>모험 기록을 열 수 없어요</h2><p>Orca 플러그인 연결과 저장 상태를 확인해 주세요.</p>'+
       btn('다시 불러오기','refresh')+nav('저장 상태 보기','sync')+'</div>');
@@ -1572,7 +1605,7 @@ async function act(event) {
     else if (!isBattle && event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     if (isBattle && battleVisit===battleViewGeneration) prepareBattlePlayback(event,previousBattle,next);
-    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle);
+    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.'));
     if (isBattle && page==='battle') {
       showNotice(event.type==='battle.start' && !next.battle ? '도전 조건이나 파티가 바뀌었어요. 상대와 팀을 다시 확인해 주세요.' : '');
       if (event.type!=='battle.act') $('battle').focus({preventScroll:true});
@@ -1653,6 +1686,11 @@ function selectConflict(choice,index) {
 document.addEventListener('keydown',event=>{
   if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy')) event.preventDefault();
 });
+document.addEventListener('change',event=>{
+  if (!game || pendingAction || !['auto-rare','auto-limit'].includes(event.target.id)) return;
+  void act({type:'catch.settings',settings:{...game.state.settings.autoCatch,
+    preferRare:$('auto-rare').checked,maxThrows:Number($('auto-limit').value)}});
+});
 document.addEventListener('click',event => {
   const button=event.target.closest?.('button');
   if (!button || button.disabled) return;
@@ -1661,6 +1699,9 @@ document.addEventListener('click',event => {
   if (action?.startsWith('battle-')) { handleBattleButton(button); return; }
   const state=game?.state;
   switch (action) {
+    case 'auto-toggle':
+      if (state && !pendingAction) void act({type:'catch.settings',settings:{...state.settings.autoCatch,enabled:!state.settings.autoCatch.enabled}});
+      break;
     case 'weekly-open':
       closeModal();
       navigate('report');
@@ -1698,7 +1739,12 @@ document.addEventListener('click',event => {
       break;
     }
     case 'ball':
-      if (!pendingAction && state?.items[button.dataset.ball]>0) { ball=button.dataset.ball; lastPointerThrow=-Infinity; renderPage(); }
+      if (!pendingAction && state?.items[button.dataset.ball]>0) {
+        ball=button.dataset.ball; lastPointerThrow=-Infinity;
+        if (state.settings.autoCatch.enabled && state.autoCatchStatus!=='manual')
+          void act({type:'catch.manual',encounterId:state.encounter.id});
+        else renderPage();
+      }
       break;
     case 'throw':
       if (pendingAction || event.detail>1 || !ball || !state?.items[ball] || page!=='home' || document.hidden || $('detail').open) break;
@@ -1706,7 +1752,7 @@ document.addEventListener('click',event => {
         // A fast reduced-motion retry can replace the button between the two clicks of a double-click.
         if (event.detail && event.timeStamp-lastPointerThrow<400) break;
         if (event.detail) lastPointerThrow=event.timeStamp;
-        void act({type:'throw',encounterId:state.encounter.id,ball,timing:lastTiming});
+        void act({type:'throw',encounterId:state.encounter.id,ball,timing:lastTiming,expectedThrows:state.encounter.throws});
       }
       else { showNotice('만남이 끝났어요. 기록을 새로 불러올게요.'); queueRefresh(); }
       break;
