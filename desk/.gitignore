@@ -1,0 +1,5 @@
+firmware/.pio/
+node_modules/
+__pycache__/
+*.log
+media/frames/

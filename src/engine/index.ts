@@ -1,18 +1,26 @@
 import type { GameEvent, GameResult, GameState, Species } from './types.ts'
-import { canEncounter, captureChance, COOLDOWN_MS, drawSpecies, eligibleEncounterOdds, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
+  encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, isBall, localDay } from './shop.ts'
+import { ballInventory, buyBall, buyEventProduct, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 import { isoWeek, trackWeekly } from './weekly.ts'
 import { recordWork } from './work-activity.ts'
+import type { BattleEvent } from './battle/types.ts'
+import { creditBattleGauge } from './battle/gauge.ts'
+import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
+import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
+import { migrateIvs } from './stats.ts'
+import { autoCatchPlan, throwCount, validAutoCatch } from './auto-catch.ts'
 
-export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species, StatSpread } from './types.ts'
+export { attackCategory, ivRating, statsFor } from './stats.ts'
 export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
@@ -32,12 +40,15 @@ export function markShinyEncounter(state: GameState) {
 function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
   // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
-    const species = drawSpecies(catalog, eligibleEncounterOdds(state, catalog, now), rng)
-    if (species) {
+    const active = activeEvent(now)
+    const wild = drawWildPokemon(state, catalog, now, rng, active)
+    if (wild) {
+      const { species, level } = wild
       const form = pickForm(species, rng)
+      const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
       const { weather, timeOfDay } = encounterEnvironment(state, now)
-      state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, expiresAt: now + ENCOUNTER_MS,
-        captureRate: form?.captureRate ?? species.captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
+      state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, level, expiresAt: now + ENCOUNTER_MS,
+        captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
@@ -54,6 +65,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+  Object.assign(state, creditBattleGauge(state, { type: 'tool' }, now))
   recordWork(state, now, 'tool')
 }
 
@@ -82,6 +94,12 @@ function onTokens(state: GameState, sessions: { id: string; total: number }[], c
 
 function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number) {
   const wild = state.encounter
+  // A queued timer (including a rebased save write) must still own this exact attempt.
+  if (event.source === 'auto') {
+    const plan = autoCatchPlan(state, catalog, now)
+    if (plan.status !== 'ready' || plan.ball !== event.ball || event.timing !== 1 ||
+        event.encounterId !== wild?.id || event.expectedThrows !== throwCount(state)) return
+  }
   if (!wild || wild.id !== event.encounterId) {
     state.lastResult = { kind: 'unavailable', message: '이 포켓몬과의 만남은 끝났어요.' }
     return
@@ -90,18 +108,25 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
     state.lastResult = { kind: 'invalid', message: '볼과 던지는 타이밍을 다시 선택해 주세요.' }
     return
   }
+  if (event.expectedThrows !== undefined && event.expectedThrows !== throwCount(state)) {
+    if (state.settings?.autoCatch?.enabled) wild.manual = true
+    state.lastResult = { kind: 'unavailable', message: '이미 볼을 던졌어요. 현재 조우를 확인해 주세요.' }
+    return
+  }
   const inventory = ballInventory(state.items)
   if (inventory[event.ball] <= 0) {
     state.lastResult = { kind: 'empty', message: '선택한 볼을 모두 사용했어요.' }
     return
   }
   const timing = event.timing
-  const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown)
+  const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown, wild.level, partyReferenceLevel(state))
   const roll = { chance, timing, ball: event.ball }
   const { byId, familyById } = speciesIndex(catalog)
   const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
   inventory[event.ball]--
   Object.assign(state.items, inventory)
+  wild.throws = throwCount(state) + 1
+  if (event.source !== 'auto') wild.manual = true
   wild.hasThrown = true
   if (chance === 1 || rng() < chance) {
     const family = familyById.get(wild.speciesId)
@@ -114,7 +139,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny)
+    addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, rng)
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
@@ -183,6 +208,12 @@ function setParty(state: GameState, uids: string[], now: number) {
 }
 
 export function transition(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number): GameState {
+  return transitionWithEvents(previous, event, catalog, now, rng).state
+}
+
+export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
+  previous = migrateIvs(previous)
+  let events: BattleEvent[] = []
   const today = localDay(now)
   const week = isoWeek(today)
   const newWeek = previous.weekly && previous.weekly.week < week
@@ -194,9 +225,9 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
   if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
-    if (event.type === 'tick') return previous
-    if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return previous
-    if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return previous
+    if (event.type === 'tick') return { state: previous, events }
+    if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return { state: previous, events }
+    if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return { state: previous, events }
     if (event.type === 'tokens' && event.sessions.every(row => {
       if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) return true
       const baseline = previous.tokenBaseline[row.id]
@@ -204,13 +235,13 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
       return baseline === row.total && (!!previous.wallet || !previous.buddy)
     })) {
       const work = previous.workActivity
-      if (!work || now < work.lastAt || (work.notice?.kind !== 'thinking' && work.notice?.kind !== 'tokenMilestone')) return previous
+      if (!work || now < work.lastAt || (work.notice?.kind !== 'thinking' && work.notice?.kind !== 'tokenMilestone')) return { state: previous, events }
       const activity = { ...work }
       delete activity.notice
-      return { ...previous, workActivity: activity }
+      return { state: { ...previous, workActivity: activity }, events }
     }
   }
-  const state = structuredClone(previous)
+  let state = structuredClone(previous)
   const priorNotice = state.workActivity?.notice
   if (resetStats) state.dailyStats = { date: today, catches: 0, encounters: 0 }
   if (resetPickups) state.pickups = { date: today, count: 0 }
@@ -238,6 +269,19 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     state.buddySince += periods * FRIENDSHIP_MS
   }
   switch (event.type) {
+    case 'battle.start': state = beginChallenge(state, event.opponentId, catalog, now, event.seed, event.uids); break
+    case 'battle.act': {
+      const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now)
+      state = result.state
+      events = result.events
+      if (result.reward) {
+        const { coins, coinsLost, totalExp, friendshipPerMember } = result.reward
+        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 팀 경험치 +' + totalExp +
+          ' · 친밀도 각 +' + friendshipPerMember + (coins ? ' · 상금 +' + coins + 'P' : coinsLost ? ' · 잃은 돈 ' + coinsLost + 'P' : '') }
+      }
+      break
+    }
+    case 'battle.dismiss': state = dismissBattle(state, event.id); break
     case 'starter': {
       const species = speciesIndex(catalog).byId.get(event.speciesId)
       if (state.starterId !== null || !species || !STARTERS.includes(species.id)) {
@@ -245,15 +289,26 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
         break
       }
       state.starterId = species.id
-      addPokemon(state, species.id, 5, now)
+      addPokemon(state, species.id, 5, now, undefined, undefined, rng)
       addEgg(state, catalog, now, rng)
       state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
       break
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
-    case 'buy': buyBall(state, event.ball, event.expectedPurchaseSeq); break
+    case 'buy':
+      if ('product' in event) buyEventProduct(state, event.product, event.expectedPurchaseSeq, now)
+      else buyBall(state, event.ball, event.expectedPurchaseSeq)
+      break
     case 'research.claim': claimResearch(state, event.id, today); break
+    case 'catch.settings':
+      if (state.buddy && validAutoCatch(event.settings))
+        state.settings = { ...state.settings, autoCatch: { ...event.settings } }
+      break
+    case 'catch.manual':
+      if (state.settings?.autoCatch?.enabled && state.encounter?.id === event.encounterId)
+        state.encounter.manual = true
+      break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break
@@ -270,7 +325,11 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
     case 'buddy': setBuddy(state, event.uid, now); break
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
-    case 'evolve': evolve(state, event.uid, event.to, catalog, now); break
+    case 'evolve':
+      if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
+        state.lastResult = { kind: 'invalid', message: '출전 중인 포켓몬은 배틀이 끝나면 진화할 수 있어요.' }
+      } else evolve(state, event.uid, event.to, catalog, now)
+      break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
@@ -279,6 +338,12 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   const candidates = new Set(previous.party)
   if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
+  if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
+    for (const fighter of state.battle.ally.members) {
+      candidates.delete(fighter.uid!)
+      syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
+    }
+  }
   for (const uid of candidates) {
     const before = previous.box[uid]
     const after = state.box[uid]
@@ -311,5 +376,5 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   if (headline || newNotice) {
     rememberBuddyReaction(previous, state, catalog, now, { headline: !!headline, newNotice, evolved: !!evolution })
   }
-  return state
+  return { state, events }
 }

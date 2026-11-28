@@ -105,7 +105,7 @@ test('a shiny catch on Monday completes research and preserves the throw in the 
   assert.ok(wild.encounter.shiny)
   const before = snapshot(wild, catalog, status, 1.2, sunday)
   // The Monday board draws encounter, catchBall and success, with an ordinary Ball as the target.
-  const rolls = [0, .65, 0, 0, 0]
+  const rolls = [0, .65, 0, 0, 0, ...Array(6).fill(.5)]
   const after = step(wild, { ...toss(wild), timing: 1.2 }, nextMonday, () => rolls.shift())
   assert.equal(rolls.length, 0)
   assert.equal(after.research.tasks.find(t => t.kind === 'catchBall').progress, 1)

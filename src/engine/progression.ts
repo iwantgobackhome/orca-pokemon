@@ -1,6 +1,8 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { rollIvs } from './stats.ts'
+import { creditBattleGauge } from './battle/gauge.ts'
 import { recordJournal } from './journal.ts'
 import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
@@ -66,10 +68,11 @@ export function validId(value: unknown): value is string {
     !Object.hasOwn(Object.prototype, value) && value !== 'prototype'
 }
 
-export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean) {
+export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean,
+    rng: () => number = Math.random) {
   const uid = 'p-' + state.nextId++
   state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
-    ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
+    ivs: rollIvs(speciesId, rng), ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
   state.dex[speciesId] = 'caught'
   if (shiny) (state.shinyDex ??= {})[speciesId] = 'caught'
   if (state.party.length < 6) state.party.push(uid)
@@ -89,7 +92,7 @@ export function addEgg(state: GameState, catalog: Species[], now: number, rng: (
   return true
 }
 
-function dailyExp(rawExp: number) {
+export function dailyExp(rawExp: number) {
   const full = Math.min(300, rawExp)
   const half = Math.min(300, Math.max(0, rawExp - 300)) / 2
   const fifth = Math.max(0, rawExp - 600) / 5
@@ -107,7 +110,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   if (!totals.size) return 0
   const today = localDay(now)
   if (state.buddy) ensureWallet(state, today)
-  let coinTokens = 0
+  let newPeakTokens = 0
   for (const [id, total] of totals) {
     const baseline = state.tokenBaseline[id]
     const before = Array.isArray(baseline) ? baseline[0] : baseline
@@ -119,7 +122,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
       // known peak, with no second dictionary of session IDs or poll history.
       const peak = Array.isArray(baseline) ? baseline[1] : baseline
       if (peak !== undefined && total > peak) {
-        coinTokens = Math.min(MAX_DAY_TOKENS, coinTokens + (total - peak))
+        newPeakTokens = Math.min(Number.MAX_SAFE_INTEGER, newPeakTokens + (total - peak))
       }
       const floor = peak ?? before ?? total
       state.tokenBaseline[id] = total < floor ? [total, floor] : total
@@ -127,7 +130,10 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
       state.tokenBaseline[id] = total
     }
   }
-  if (state.wallet && state.buddy) creditTokens(state.wallet, coinTokens, today)
+  if (state.wallet && state.buddy) {
+    creditTokens(state.wallet, Math.min(MAX_DAY_TOKENS, newPeakTokens), today)
+    if (newPeakTokens) Object.assign(state, creditBattleGauge(state, { type: 'tokens', amount: newPeakTokens }, now))
+  }
   if (!state.buddy || earned === 0) return earned
   if (state.daily.date !== today) state.daily = { date: today, rawExp: 0 }
   const tokens = state.tokenRemainder + earned
@@ -150,7 +156,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     egg.tokens = Math.min(EGG_TOKENS, egg.tokens + earned)
     if (egg.tokens < EGG_TOKENS) continue
     const shiny = rng() < SHINY_ODDS
-    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny)
+    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny, rng)
     recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
     const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
     hatched.push(shiny ? '✦ ' + name : name)

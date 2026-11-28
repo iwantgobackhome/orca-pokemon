@@ -1,0 +1,14 @@
+#pragma once
+#define LV_CONF_H
+#define LV_COLOR_DEPTH 16
+#define LV_DEF_REFR_PERIOD 16
+#define LV_USE_OS LV_OS_NONE
+#define LV_MEM_SIZE (60U * 1024U)
+#define LV_USE_LOG 0
+#define LV_DRAW_BUF_STRIDE_ALIGN 1
+#define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NONE
+#define LV_USE_THEME_DEFAULT 0
+#define LV_USE_THEME_SIMPLE 0
+#define LV_USE_THEME_MONO 0
+#define LV_USE_SYSMON 0
+#define LV_USE_OBSERVER 0

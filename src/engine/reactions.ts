@@ -4,6 +4,7 @@ import { speciesIndex } from './evolution.ts'
 import { friendshipTier } from './friendship.ts'
 import type { GameResult, GameState, Species, TimeOfDay, Weather, WorkActivity } from './types.ts'
 import { NOTICE_LIFETIME, WORK_GAP } from './work-activity.ts'
+import type { SeasonalEvent } from './season.ts'
 
 type ReactionKey = keyof typeof lines
 type Buddy = { name: string; types: string[]; shiny: boolean; tier: ReturnType<typeof friendshipTier>['name'] }
@@ -116,8 +117,13 @@ function pick(input: Input, explicitKey = eventKey(input)) {
   return { key, index, text: choices[index].replace('{name}', buddy.name) }
 }
 
-export function buddyReaction(input: Input): { key: string; text: string } | null {
+export function buddyReaction(input: Input, event?: SeasonalEvent): { key: string; text: string } | null {
   const selected = pick(input)
+  if (event && input.buddy && selected && (['idle', 'night', 'rain', 'snow'].includes(selected.key) ||
+      (selected.key.startsWith('idle.') && !selected.key.startsWith('idle.dev.')))) {
+    const line = event.lines[Math.floor(input.now / HOUR_MS) % event.lines.length]
+    return { key: 'event.' + event.id, text: line.replace('{name}', input.buddy.name) }
+  }
   return selected && { key: selected.key, text: selected.text }
 }
 

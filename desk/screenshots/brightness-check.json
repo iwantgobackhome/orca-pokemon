@@ -1,0 +1,9 @@
+{
+  "port": "COM8",
+  "level": 10,
+  "pwm": 26,
+  "pwmHz": 5000,
+  "observation": "Historical register reading from the previous firmware. Panel visibility was not checked.",
+  "range": 255,
+  "mode": "mock"
+}

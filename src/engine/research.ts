@@ -4,6 +4,7 @@ import { encounterEnvironment, gameWeather, HOUR_MS, isTimeOfDay, isWeather, TIM
 import { encounterHasThrown } from './odds.ts'
 import { candyFor } from './progression.ts'
 import { ballInventory, ballNames, ensureWallet, SHOP_PRICES } from './shop.ts'
+import { activeEvent, events } from './season.ts'
 import type { Ball, GameEvent, GameResult, GameState, ResearchTask, Species, TimeOfDay, Weather } from './types.ts'
 
 type Reward = { coins?: number; balls?: Partial<Record<Ball, number>> }
@@ -20,6 +21,10 @@ const rules = {
   evolve: { target: 1, reward: { balls: { ultraBall: 1 } } },
 } satisfies Record<string, { target: number; reward: Reward }>
 type Kind = keyof typeof rules
+const eventTasks = new Map(events.flatMap(({ research }) => research ? [[research.kind, research] as const] : []))
+function ruleFor(kind: string): { target: number; reward: Reward } | undefined {
+  return Object.hasOwn(rules, kind) ? rules[kind as Kind] : eventTasks.get(kind)
+}
 const bonusReward = { balls: { greatBall: 1, ultraBall: 1 } }
 const typeNames: Record<string, string> = { normal: '노말', fire: '불꽃', water: '물', electric: '전기', grass: '풀', ice: '얼음',
   fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트',
@@ -44,7 +49,9 @@ export function researchWeatherChoice(state: GameState, now: number, rng: () => 
 
 export function generateResearch(state: GameState, catalog: Species[], date: string, now: number, rng: () => number) {
   const ordinary = catalog.filter(s => !s.special)
-  const types = [...new Set(ordinary.flatMap(s => s.types))].filter(t => Object.hasOwn(typeNames, t))
+  const seasonal = activeEvent(now)?.event.research
+  const eventTask = seasonal && ordinary.some(s => s.types.includes(seasonal.type)) ? seasonal : undefined
+  const types = [...new Set(ordinary.flatMap(s => s.types))].filter(t => Object.hasOwn(typeNames, t) && t !== eventTask?.type)
   const inventory = ballInventory(state.items)
   const balls = researchBalls.filter(b => inventory[b] > 0 || (state.wallet?.balance ?? 0) >= SHOP_PRICES[b])
   const easy: Kind[] = ['encounter', 'success']
@@ -61,7 +68,7 @@ export function generateResearch(state: GameState, catalog: Species[], date: str
   if (members.some(uid => evolutionOptions(state, uid, catalog).length > 0)) medium.push('evolve')
 
   const kinds = [pick(easy, rng), pick(medium, rng)]
-  kinds.push(pick([...easy, ...medium].filter(k => !kinds.includes(k)), rng))
+  if (!eventTask) kinds.push(pick([...easy, ...medium].filter(k => !kinds.includes(k)), rng))
   const tasks = kinds.map((kind): ResearchTask => {
     const params: ResearchTask['params'] = {}
     if (kind === 'catchType') params.type = pick(types, rng)
@@ -70,6 +77,8 @@ export function generateResearch(state: GameState, catalog: Species[], date: str
     if (kind === 'catchTime') params.timeOfDay = pick(remainingDayChoices(now, timeOfDay), rng)
     return { id: date + '/' + kind, kind, params, target: rules[kind].target, progress: 0, claimed: false }
   })
+  if (eventTask) tasks.push({ id: date + '/' + eventTask.kind, kind: eventTask.kind, params: {},
+    target: eventTask.target, progress: 0, claimed: false })
   return { date, tasks, bonusClaimed: false }
 }
 
@@ -85,12 +94,13 @@ export function researchTitle({ kind, params, target }: ResearchTask): string {
     case 'catchTime': return TIME_NAMES[params.timeOfDay as TimeOfDay] + '에 만난 포켓몬 잡기'
     case 'useCandy': return '포켓몬에게 계열 사탕 1개 주기'
     case 'evolve': return '포켓몬 1마리 진화시키기'
-    default: return '일일 리서치'
+    default: return eventTasks.get(kind)?.title ?? '일일 리서치'
   }
 }
 
 export function validResearchDefinition(kind: string, params: Record<string, unknown>, target: unknown): boolean {
-  if (!Object.hasOwn(rules, kind) || target !== rules[kind as Kind].target) return false
+  const rule = ruleFor(kind)
+  if (!rule || target !== rule.target) return false
   const keys = Object.keys(params)
   switch (kind) {
     case 'catchType': return keys.length === 1 && typeof params.type === 'string' && Object.hasOwn(typeNames, params.type)
@@ -106,6 +116,7 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
     result: GameResult | null, evolved: boolean, now: number): GameResult | null {
   const wild = previous.encounter
   const caught = event.type === 'throw' && result?.kind === 'caught' && wild ? wild : null
+  const caughtTypes = caught && speciesIndex(catalog).byId.get(caught.speciesId)?.types
   const met = !!state.encounter && state.encounter.id !== wild?.id
   const titles: string[] = []
   for (const task of state.research!.tasks) {
@@ -118,13 +129,17 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
         if (met || evolved || result?.kind === 'starter' || result?.kind === 'hatch' || caught)
           count = Object.keys(state.dex).length - Object.keys(previous.dex).length
         break
-      case 'catchType': count = !!caught && !!speciesIndex(catalog).byId.get(caught.speciesId)?.types.includes(String(task.params.type)); break
+      case 'catchType': count = !!caughtTypes?.includes(String(task.params.type)); break
       case 'catchBall': count = !!caught && result?.ball === task.params.ball; break
       case 'quickFirst': count = !!caught && result?.ball === 'quickBall' && !encounterHasThrown(caught, previous.lastResult); break
       case 'catchWeather': count = !!caught && caught.weather === task.params.weather; break
       case 'catchTime': count = !!caught && caught.timeOfDay === task.params.timeOfDay; break
       case 'useCandy': count = result?.kind === 'candy'; break
       case 'evolve': count = evolved; break
+      default: {
+        const seasonal = eventTasks.get(task.kind)
+        count = !!seasonal && !!caughtTypes?.includes(seasonal.type)
+      }
     }
     if (!count) continue
     task.progress = Math.min(task.target, task.progress + Number(count))
@@ -160,7 +175,7 @@ export function rolloverResearch(state: GameState, catalog: Species[], today: st
   const bonus = !!board && !board.bonusClaimed && board.tasks.every(task => task.progress === task.target)
   let notice: GameResult | null = null
   if (board && (pending.length || bonus)) {
-    const rewards: Reward[] = pending.map(task => rules[task.kind as Kind].reward)
+    const rewards: Reward[] = pending.map(task => ruleFor(task.kind)!.reward)
     if (bonus) rewards.push(bonusReward)
     const balls: Partial<Record<Ball, number>> = {}
     let coins = 0
@@ -200,7 +215,7 @@ export function claimResearch(state: GameState, id: string, today: string) {
     if (!task) return reject('오늘의 리서치를 확인해 주세요.')
     if (task.claimed) return reject('이미 받은 리서치 보상이에요.')
     if (task.progress < task.target) return reject('아직 완료하지 않은 리서치예요.')
-    if (!grantReward(state, rules[task.kind as Kind].reward, today)) return reject(rewardFull)
+    if (!grantReward(state, ruleFor(task.kind)!.reward, today)) return reject(rewardFull)
     task.claimed = true
     state.lastResult = { kind: 'research.claim', message: '리서치 보상을 받았어요. ' + researchTitle(task) }
   }
@@ -210,7 +225,7 @@ export function researchSnapshot(research: GameState['research'], today: string)
   const tasks = (research?.tasks ?? []).map(task => ({
     id: task.id, kind: task.kind, params: { ...task.params }, title: researchTitle(task),
     target: task.target, progress: task.progress, done: task.progress === task.target, claimed: task.claimed,
-    reward: structuredClone(rules[task.kind as Kind].reward) as Reward,
+    reward: structuredClone(ruleFor(task.kind)!.reward),
   }))
   return { date: research?.date ?? today, tasks, bonus: { reward: structuredClone(bonusReward), claimed: research?.bonusClaimed ?? false,
     available: !!research && research.date === today && !research.bonusClaimed && allClaimed(research.tasks) } }

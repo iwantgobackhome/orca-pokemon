@@ -64,6 +64,17 @@ async function playTui(t, steps, {setup = '', beforeAction = '', afterAction = '
   return output
 }
 
+test('interactive TUI still opens with an active battle in the host snapshot', {timeout:10000}, async t => {
+  await playTui(t, [['0 종료','0']], {setup:`
+    const at=Date.now()
+    state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+    addPokemon(state,7,10,at)
+    addPokemon(state,1,10,at)
+    state=transition(state,{type:'battle.start',opponentId:'gym-spout',seed:42},rows,at,()=>0)
+    assert.equal(state.battle.phase,'intro')
+  `})
+})
+
 test('interactive TUI masks unknown dex entries, identifies seen and caught species, and plays a wild encounter', {timeout:10000}, async t => {
   const output = await playTui(t, [
     ['0 종료','3'], ['엔터는 전체','피카츄'],
@@ -83,7 +94,7 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/게임 날씨 · (맑음|비|구름 조금|흐림|강풍|눈|안개) · (새벽|낮|해질녘|밤)/)
   assert.match(output,/야생 이상해씨 ✦ 발견!/)
   assert.match(output,/이번 주 · 탐색가 · 작업 성공 0회 · 포획 1마리 · 활동 1일/)
-  assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0\.\d*[1-9]\d*% · 몬스터볼 62% · 슈퍼볼 93%/)
+  assert.match(output,/25 \?\?\? · 미발견 · 다음 호출 0% · 조우 가능 시 0% · 몬스터볼 47\.1665% · 슈퍼볼 70\.74975%/)
   assert.match(output,/774 \?\?\? · 미발견/)
   assert.match(output,/형태 1 · 몬스터볼 14% · 슈퍼볼 21% · 하이퍼볼 28% · 퀵볼 첫 투구 42% \/ 재시도 14% · 마스터볼 100%/)
   assert.match(output,/형태 2 · 몬스터볼 81\.5% · 슈퍼볼 95% · 하이퍼볼 95% · 퀵볼 첫 투구 95% \/ 재시도 81\.5% · 마스터볼 100%/)
@@ -93,6 +104,26 @@ test('interactive TUI masks unknown dex entries, identifies seen and caught spec
   assert.match(output,/1 이상해씨 · 잡음 · ✦ 이로치 잡음/)
   assert.match(output,/p-4 · 도감 1번 ✦ · 레벨 1/)
   assert.match(output,/이상해씨 ✦ · 포켓머니/)
+})
+
+test('the TUI timing bar shows the level-adjusted chance of the submitted throw', {timeout:10000}, async t => {
+  const output = await playTui(t, [['0 종료','2'], ['엔터 돌아가기','1'], ['] ',''], ['0 종료','0']], {
+    setup: `
+      const at=Date.now()
+      state=transition(state,{type:'starter',speciesId:7},rows,at,rng)
+      state=transition(state,{type:'tool',name:'read'},rows,at,rng)
+      state.encounter.level=80
+    `,
+    afterAction: `
+      assert.equal(payload.type,'throw')
+      const chance=result.state.lastResult.chance
+      assert.ok(chance < .12)
+      console.log('적용 '+(100*chance).toLocaleString('ko-KR',{maximumFractionDigits:5})+'%')
+    `,
+  })
+  const displayed = [...output.matchAll(/\[[─│●-]+\] ([\d.]+%)/g)].at(-1)
+  assert.ok(displayed)
+  assert.equal(displayed[1], output.match(/적용 ([\d.]+%)/)[1])
 })
 
 test('interactive TUI shows daily progress and claims the selected earned reward once', {timeout:10000}, async t => {

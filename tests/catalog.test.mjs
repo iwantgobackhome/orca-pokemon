@@ -76,10 +76,32 @@ test('all species-level evolution edges match pinned canonical parents, includin
   for (const [file, digest] of Object.entries({
     pokemon_species: 'e66e2eeb25fd3836b0ebab6bf87bbf01960aa3c0555e2bac495fa8393c5e0c45',
     pokemon_evolution: 'a7a57fe79c076264e4895c889a736114ee57061d539ead236d8ab2e9ac3a5efa',
+    egg_groups: '71c825ac27eab7a08d8d42d2c9726276f167e3f6a22d4747598c6838c8d9680e',
+    pokemon_egg_groups: 'a49e707ed5eb26fd27233ce2699ae336ca1c445b66b02fd653e9a06fee9e3c5a',
+    pokemon: 'eb8a7f59134bf3763a0f3072a7794cb097413e6f6027c380a92dd8d63082ab80',
+    pokemon_stats: 'fa2c44263a3706468682fefc3e0b3c4f5487fe9febed7d4ebcd6939c34b16aa8',
   })) {
     const data = await readFile(new URL('../data/source/' + file + '.csv', import.meta.url), 'utf8')
     // Git for Windows may check text files out with CRLF.
     assert.equal(createHash('sha256').update(data.replaceAll('\r\n', '\n')).digest('hex'), digest)
+  }
+})
+
+test('all six base stats match the default Pokémon for every species in the pinned CSVs', async () => {
+  const csv = async name => (await readFile(new URL('../data/source/' + name + '.csv', import.meta.url), 'utf8'))
+    .trim().split(/\r?\n/).slice(1).map(line => line.split(','))
+  const defaults = (await csv('pokemon')).filter(row => row[7] === '1')
+  const byPokemon = new Map()
+  for (const [pokemonId, statId, base] of await csv('pokemon_stats')) {
+    if (!byPokemon.has(pokemonId)) byPokemon.set(pokemonId, [])
+    byPokemon.get(pokemonId)[Number(statId) - 1] = Number(base)
+  }
+  assert.equal(defaults.length, catalog.length)
+  for (const [pokemonId, , speciesId] of defaults) {
+    const stats = at(Number(speciesId)).stats
+    assert.equal(stats.length, 6)
+    assert.ok(stats.every(n => Number.isInteger(n) && n >= 1 && n <= 255))
+    assert.deepEqual(stats, byPokemon.get(pokemonId), speciesId)
   }
 })
 
@@ -110,7 +132,8 @@ test('all dex entries and forms publish capped ball odds and a guaranteed Master
       for (const [field, multiplier] of Object.entries(odds)) {
         let total = 0
         for (const form of forms) {
-          const expected = Math.min(.95, (.05 + .003 * form.captureRate) * multiplier)
+          const levelMod = Math.max(.4, Math.min(1, 1 - .007 * (row.captureLevel - 5)))
+          const expected = Math.min(.95, (.05 + .003 * form.captureRate) * multiplier) * levelMod * (row.captureLevel >= 11 ? .85 : 1)
           near(form[field], expected)
           total += expected
         }
@@ -128,7 +151,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
   const multipliers = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
   const allBalls = [...Object.keys(multipliers), 'masterBall'].sort()
   for (const formRoll of [0, .5]) {
-    const rolls = [0, 0, formRoll, .99]
+    const rolls = [0, .999, 0, formRoll, .99]
     const fresh = transition(started, { type: 'tool', name: 'Read' }, [at(774)], 0, () => rolls.shift())
     assert.equal(fresh.encounter.captureRate, formRoll === 0 ? 30 : 255)
     Object.assign(fresh.items, { greatBall: 1, ultraBall: 1, masterBall: 1 })
@@ -150,7 +173,7 @@ test('host odds match all five real throws at all 51 timing stops on fresh and m
         for (let i = 0; i <= 50; i++) {
           const timing = 1 + i / 100
           const base = .05 + .003 * state.encounter.captureRate
-          const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing)
+          const expected = ball === 'masterBall' ? 1 : Math.min(.95, base * (ball === 'quickBall' && retry ? 1 : multipliers[ball]) * timing) * .965
           near(ring[i], expected)
           const outcome = transition(state, attempt(ball, timing), catalog, 0, () => 0)
           assertCaught(state, outcome)

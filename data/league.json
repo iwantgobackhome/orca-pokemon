@@ -1,0 +1,145 @@
+[
+  {
+    "id": "gym-spout",
+    "mode": "gym",
+    "title": "물뿌리개 함수",
+    "name": "샘주",
+    "className": "새싹 함수의 정원사",
+    "theme": "grass",
+    "badge": "새싹 배지",
+    "party": [{"speciesId":43,"level":13},{"speciesId":69,"level":14},{"speciesId":1,"level":15}],
+    "lines": {"greeting":"입력은 물 한 방울, 출력은 새잎 한 장이에요.","victory":"정원이 한 뼘 자랐네요.","defeat":"이 새싹 배지를 손에 쥐어 보세요."}
+  },
+  {
+    "id": "gym-port",
+    "mode": "gym",
+    "title": "반짝 포트",
+    "name": "전솔",
+    "className": "전선에 별을 매다는 조립가",
+    "theme": "electric",
+    "badge": "접점 배지",
+    "party": [{"speciesId":179,"level":20},{"speciesId":309,"level":21},{"speciesId":180,"level":22}],
+    "lines": {"greeting":"빈 포트를 찾았네요. 연결해 볼까요?","victory":"불빛 셋이 모두 켜졌어요.","defeat":"당신의 접점엔 별빛이 흐르네요."}
+  },
+  {
+    "id": "gym-cache",
+    "mode": "gym",
+    "title": "조약돌 캐시",
+    "name": "자갈린",
+    "className": "조약돌을 분류하는 캐시지기",
+    "theme": "rock",
+    "badge": "조약돌 배지",
+    "party": [{"speciesId":185,"level":27},{"speciesId":525,"level":28},{"speciesId":75,"level":29}],
+    "lines": {"greeting":"잘 쓰는 작전은 맨 앞 주머니에 넣어 둬요.","victory":"딱 맞는 조약돌을 꺼냈어요.","defeat":"이 조약돌을 주머니에 간직해 주세요."}
+  },
+  {
+    "id": "gym-stream",
+    "mode": "gym",
+    "title": "개울 스트림",
+    "name": "물오름",
+    "className": "데이터 개울을 건너는 뱃사공",
+    "theme": "water",
+    "badge": "물길 배지",
+    "party": [{"speciesId":419,"level":34},{"speciesId":195,"level":35},{"speciesId":55,"level":36}],
+    "lines": {"greeting":"배에 올랐으면 흐름을 읽어 보세요.","victory":"노 젓는 박자가 좋았어요.","defeat":"당신이 연 물길이 참 시원하네요."}
+  },
+  {
+    "id": "gym-flame",
+    "mode": "gym",
+    "title": "벽난로 빌드실",
+    "name": "홍솜",
+    "className": "벽난로에서 코드를 굽는 빌더",
+    "theme": "fire",
+    "badge": "불씨 배지",
+    "party": [{"speciesId":324,"level":41},{"speciesId":323,"level":42},{"speciesId":663,"level":43}],
+    "lines": {"greeting":"장작을 한 줄씩 쌓았어요. 불을 붙여 볼까요?","victory":"노릇하게 잘 구워졌어요.","defeat":"불씨 하나 나눠 드릴게요."}
+  },
+  {
+    "id": "gym-thread",
+    "mode": "gym",
+    "title": "실타래 스레드",
+    "name": "비단결",
+    "className": "나란히 뜨개질하는 스레드 장인",
+    "theme": "bug",
+    "badge": "실매듭 배지",
+    "party": [{"speciesId":168,"level":48},{"speciesId":596,"level":49},{"speciesId":212,"level":50}],
+    "lines": {"greeting":"서로 엉키지 않게 실을 걸어 보세요.","victory":"세 가닥이 고르게 이어졌어요.","defeat":"그 매듭은 저도 배워 보고 싶네요."}
+  },
+  {
+    "id": "gym-clock",
+    "mode": "gym",
+    "title": "눈꽃 시계",
+    "name": "서릿잠",
+    "className": "시계 신호를 맞추는 동기화 기사",
+    "theme": "ice",
+    "badge": "눈금 배지",
+    "party": [{"speciesId":460,"level":55},{"speciesId":478,"level":56},{"speciesId":615,"level":57}],
+    "lines": {"greeting":"눈송이가 닿을 때 첫 신호를 주세요.","victory":"시곗바늘 둘이 포개졌어요.","defeat":"저보다 한 박자 먼저 읽으셨네요."}
+  },
+  {
+    "id": "gym-merge",
+    "mode": "gym",
+    "title": "은빛 병합소",
+    "name": "은모루",
+    "className": "코드 가지를 잇는 은세공사",
+    "theme": "steel",
+    "badge": "이음 배지",
+    "party": [{"speciesId":227,"level":62},{"speciesId":437,"level":63},{"speciesId":376,"level":64}],
+    "lines": {"greeting":"서로 다른 세 가지를 하나로 이어 봐요.","victory":"이음새가 매끈하게 붙었어요.","defeat":"여덟 번째 이음새를 완성하셨네요."}
+  },
+  {
+    "id": "elite-stack",
+    "mode": "elite",
+    "title": "사천왕 · 스택 탑",
+    "name": "층담",
+    "className": "층층이 쌓은 호출 기록의 파수꾼",
+    "theme": "fighting",
+    "badge": "층계 문장",
+    "party": [{"speciesId":68,"level":68},{"speciesId":448,"level":69},{"speciesId":534,"level":70}],
+    "lines": {"greeting":"마지막에 얹은 조각부터 꺼내 보세요.","victory":"층마다 한 발씩 힘을 실었어요.","defeat":"다음 층 문은 당신이 여세요."}
+  },
+  {
+    "id": "elite-index",
+    "mode": "elite",
+    "title": "사천왕 · 색인 서고",
+    "name": "책이슬",
+    "className": "꿈속 자료를 찾는 색인 사서",
+    "theme": "psychic",
+    "badge": "책갈피 문장",
+    "party": [{"speciesId":282,"level":70},{"speciesId":576,"level":71},{"speciesId":196,"level":72}],
+    "lines": {"greeting":"별이 그려진 책갈피를 찾아보세요.","victory":"끝 장까지 함께 읽었네요.","defeat":"새 책갈피는 당신의 이야기예요."}
+  },
+  {
+    "id": "elite-night",
+    "mode": "elite",
+    "title": "사천왕 · 야간 복구실",
+    "name": "밤살구",
+    "className": "사라진 기록을 되살리는 복구사",
+    "theme": "ghost",
+    "badge": "등불 문장",
+    "party": [{"speciesId":429,"level":72},{"speciesId":609,"level":73},{"speciesId":477,"level":74}],
+    "lines": {"greeting":"꺼진 기록에도 빛이 남아 있어요.","victory":"마지막 등불까지 밝혔어요.","defeat":"새벽을 여는 손길이 다르군요."}
+  },
+  {
+    "id": "elite-router",
+    "mode": "elite",
+    "title": "사천왕 · 하늘 경로국",
+    "name": "깃나래",
+    "className": "별자리 사이의 길을 잇는 라우터 설계자",
+    "theme": "flying",
+    "badge": "나침반 문장",
+    "party": [{"speciesId":398,"level":74},{"speciesId":823,"level":75},{"speciesId":149,"level":76}],
+    "lines": {"greeting":"별 사이를 건널 경로를 골라 보세요.","victory":"바람이 가리킨 곳에 닿았어요.","defeat":"챔피언에게 가는 길이 열렸어요."}
+  },
+  {
+    "id": "champion-release",
+    "mode": "champion",
+    "title": "챔피언 · 별사탕 출시실",
+    "name": "별모아",
+    "className": "친구들의 코드를 별사탕으로 빚는 출시 담당자",
+    "theme": "fairy",
+    "badge": "별사탕 문장",
+    "party": [{"speciesId":468,"level":78},{"speciesId":700,"level":79},{"speciesId":282,"level":80}],
+    "lines": {"greeting":"오늘의 출시 노트엔 우리 모두의 이름이 있어요.","victory":"다음 판엔 또 어떤 맛이 날까요?","defeat":"당신의 팀이 오늘의 별사탕이에요!"}
+  }
+]

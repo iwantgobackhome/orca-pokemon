@@ -1,0 +1,427 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PNG } from 'pngjs'
+import { frame, decoder, screenshot, T } from './protocol.mjs'
+import { mockGame,scenarios } from './mock.mjs'
+import { projection } from './view.mjs'
+import { trainerSnapshot,trainerFrames } from './trainer-art.mjs'
+import manifest from '../../data/trainer-art.json' with {type:'json'}
+import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { startLink,localSeconds } from './link.mjs'
+import { SerialPortMock } from 'serialport'
+import { sweepBacklight } from './backlight.mjs'
+import { crc32 } from 'node:zlib'
+
+test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bounded display fields',()=>{
+  const game=mockGame('battle-won').snapshot(0)
+  game.season={season:'winter',eventId:'christmas'}
+  Object.assign(game.battle.foe,{name:'긴이름🌟'.repeat(64),hp:0,level:100})
+  Object.assign(game.battle,{foeRemaining:0,gauge:100,lastLine:'이겼어요!\n마지막 한 턴'})
+  const view=projection()(game)
+  const envelope={session:'mock',base:65535,v:0,view}
+  const bytes=frame(T.FULL,65535,envelope)
+  assert.equal(bytes.readUInt32LE(7),Buffer.byteLength(JSON.stringify(envelope)))
+  assert.ok(bytes.readUInt32LE(7)<16000)
+  assert.equal(bytes.readUInt32LE(bytes.length-4),crc32(bytes.subarray(4,-4)))
+  const corrupt=Buffer.from(bytes)
+  corrupt[corrupt.indexOf(Buffer.from('이겼어요'))]^=1
+  const got=[],push=decoder((type,n,data)=>got.push([type,n,JSON.parse(data)]))
+  push(corrupt);push(bytes.subarray(0,12));push(bytes.subarray(12))
+  assert.deepEqual(got,[[T.FULL,65535,envelope]])
+  const b=got[0][2].view.battle
+  assert.equal(b.foe.art,0x8000|2<<12|2048|133)
+  assert.equal(b.ally.art,0x8000|2<<12|25)
+  assert.deepEqual([b.foe.hp,b.foe.maxHp,b.foe.lv,b.foeRemaining,b.gauge],[0,70,100,0,100])
+  assert.equal(Array.from(b.foe.name).length,40)
+  assert.ok(b.foe.name.endsWith('…') && !b.foe.name.includes('\ufffd'))
+  assert.equal(b.lastLine,'이겼어요! 마지막 한 턴')
+  assert.deepEqual(view.season,game.season)
+})
+
+test('both mock battles replay turns, replacements and a terminal result before clearing',()=>{
+  for(const outcome of ['won','lost']){
+    const mock=mockGame('battle-'+outcome), project=projection()
+    const frames=Array.from({length:7},(_,turn)=>project(mock.snapshot(100+2200*turn)).battle)
+    const battle=frames.slice(0,6)
+    assert.deepEqual(battle.map(b=>b.phase),['intro','turn','turn','turn','turn',outcome])
+    assert.deepEqual(battle.map(b=>b.seq),[0,1,2,3,4,5])
+    assert.equal(new Set(battle.map(b=>b.id)).size,1)
+    assert.notEqual(battle[0].foe.art,battle[3].foe.art)
+    assert.deepEqual([battle[0].auto,battle[5].auto],[false,true])
+    const loser=outcome==='won'?'foe':'ally'
+    assert.equal(battle[5][loser].hp,0)
+    assert.equal(battle[5][loser+'Remaining'],0)
+    assert.equal(frames[6],null)
+  }
+  const raw=mockGame('idle-day').snapshot(), view=projection()(raw)
+  assert.equal(view.battle,null);assert.equal(view.season,null)
+})
+
+test('255 flash frame indexes agree with resident atlas offsets, including old class names',()=>{
+  const paths=Object.entries(manifest.desk.frames).sort((a,b)=>a[1].offset-b[1].offset).map(([path])=>path)
+  const all=new Set()
+  for(const [id,job] of Object.entries(manifest.jobs)){
+    for(const variant of job.variants){
+      const f=trainerFrames({id,variant,pose:'lose'})
+      for(const pose of ['idle','throw']){
+        assert.equal(paths[f[pose]],job.files[pose].replace('{variant}',variant));all.add(f[pose])
+      }
+      assert.equal(f.result,f.idle)
+    }
+  }
+  for(const [id,league] of Object.entries(manifest.league)){
+    const f=trainerFrames({id,pose:'lose'})
+    for(const [key,pose] of [['idle','idle'],['throw','throw'],['result','lose']]){
+      assert.equal(paths[f[key]],league.files[pose]);all.add(f[key])
+    }
+  }
+  assert.equal(all.size,255)
+  const base={id:'day1',mode:'trainer',name:'보리',className:'테스트 장인',lines:{defeat:'졌다',victory:'이겼다'}}
+  const old=trainerSnapshot(base,'won'),current=trainerSnapshot({...base,id:'day2',className:'QA 엔지니어'},'lost')
+  assert.equal(old.variant,current.variant);assert.equal(old.id,'qa')
+  assert.deepEqual([old.resultLine,current.resultLine,old.pose],['졌다','이겼다','idle'])
+  assert.equal(old.challengeLine,'테스트 장인 보리가 승부를 걸어왔다!')
+  assert.equal(trainerFrames({id:'missing'}),null)
+})
+
+test('only a matching turn travels, with ordered events, bounded text and incoming art',()=>{
+  const game=mockGame('battle-won').snapshot(0)
+  const b=game.battle
+  b.seq=8
+  b.turn={seq:8,events:[
+    {kind:'ultimate',side:'ally',moveType:'electric',damage:20,critical:true,effectiveness:2,line:'전기 공격!'},
+    {kind:'switch',side:'foe',incoming:b.foe,line:'교대!'},
+    {kind:'exp',side:'ally',line:'경험치 20 · 레벨 업',amount:20},
+    {kind:'coinsLost',side:'ally',amount:40,line:'포켓머니 감소'},
+    {kind:'futureReward',line:'새 보상'},
+  ]}
+  const project=projection(),turn=project(game).battle.turn
+  assert.equal(turn.seq,b.seq)
+  assert.deepEqual(turn.events[0],b.turn.events[0])
+  assert.deepEqual(turn.events[1].incoming,project(game).battle.foe)
+  assert.deepEqual(turn.events.slice(2),[{kind:'exp',line:'경험치 20 · 레벨 업'},{kind:'coinsLost',line:'포켓머니 감소'},{kind:'futureReward',line:'새 보상'}])
+  b.turn.seq--
+  assert.ok(!('turn' in project(game).battle))
+  b.turn={seq:8,events:Array.from({length:16},()=>({...b.turn.events[1],line:'🌟'.repeat(120),
+    incoming:{...b.foe,name:'🌟'.repeat(50)}}))}
+  assert.ok(frame(T.FULL,1,{session:'x'.repeat(36),v:1,view:project(game)}).readUInt32LE(7)<16000)
+  b.turn.events.push({kind:'exp',line:'경험치'})
+  assert.ok(!('turn' in project(game).battle))
+})
+
+test('each event can be replayed in the window and clock with its full event ID',()=>{
+  const expected={winter:['christmas','new-year','seollal'],spring:['cherry-blossom'],
+    summer:['summer-sea','chilseok'],autumn:['halloween','chuseok']}
+  for(const [season,ids] of Object.entries(expected))for(const eventId of ids){
+    for(const room of ['idle','clock']){
+      const name=room+'-'+eventId
+      assert.ok(scenarios.includes(name))
+      const mock=mockGame(name),view=projection()(mock.snapshot())
+      assert.deepEqual(view.season,{season,eventId})
+      assert.equal(view.time,mock.eventDate.getHours()>=18?'night':'day')
+    }
+  }
+})
+
+test('Christmas previews cover three local lighting periods while preserving host weather and dialogue',()=>{
+  for(const room of ['idle','clock'])for(const [band,hour] of [['day',14],['dusk',17],['night',21]]){
+    const name=room+'-christmas'+(band==='day'?'':'-'+band)
+    assert.ok(scenarios.includes(name))
+    const mock=mockGame(name),raw=mock.snapshot(),project=projection()
+    assert.equal(mock.eventDate.getHours(),hour)
+    assert.equal(project(raw).line,'메리 크리스마스!')
+    for(const weather of ['clear','rain','fog']){
+      const view=project({...raw,weather,line:'창밖을 봐!'})
+      assert.deepEqual(view.season,{season:'winter',eventId:'christmas'})
+      assert.deepEqual([view.time,view.weather,view.line],[band,weather,'창밖을 봐!'])
+    }
+  }
+})
+
+test('USB snapshots introduce, replace and clear optional overlays through ordinary v3 patches',async t=>{
+  const packets=[],requests=[]
+  let game=mockGame('wild-normal').snapshot()
+  class Port extends EventEmitter {
+    constructor({path}){super();this.path=path}
+    open(done){this.isOpen=true;done()}
+    close(done){this.isOpen=false;done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,n,data)=>{
+        const body=JSON.parse(data)
+        if(type===T.HELLO)this.emit('data',frame(T.HELLO,n,{...body,device:'orca-desk'}))
+        if(type===T.FULL || type===T.PATCH)packets.push({type,...body})
+      })(bytes);done()
+    }
+  }
+  const link=startLink({managed:true,portName:'test',Serial:Port,maintenance:async()=>false,
+    log:()=>{},request:async(method,input)=>{requests.push([method,input]);return game}})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>assert.ok(link.current))
+  const [initial]=packets, mock=mockGame('battle-lost')
+  assert.deepEqual(requests[0],['desk.snapshot',{latest:true}])
+  assert.equal(initial.type,T.FULL)
+  assert.equal(initial.view.battle,null)
+  game.battle=mock.snapshot(0).battle
+  game.season={season:'spring',eventId:null}
+  await link.poll()
+  const intro=packets.at(-1)
+  assert.deepEqual(requests.at(-1),['desk.snapshot',undefined])
+  assert.equal(intro.base,initial.v)
+  assert.equal(intro.type,T.PATCH)
+  assert.deepEqual(Object.keys(intro.view).sort(),['battle','season'])
+  assert.equal(intro.view.battle.foe.hp,70)
+  Object.assign(game.season,{season:'winter',eventId:'christmas'})
+  await link.poll()
+  assert.deepEqual(packets.at(-1).view,{season:{season:'winter',eventId:'christmas'}})
+  game.battle=mock.snapshot(11000).battle
+  await link.poll()
+  assert.equal(packets.at(-1).view.battle.ally.hp,0)
+  delete game.battle;delete game.season
+  await link.poll()
+  assert.deepEqual(packets.at(-1).view,{battle:null,season:null})
+  assert.equal(link.current.scene,'wild')
+})
+
+test('serial reader recovers after a split header, CRC mismatch and invalid length',()=>{
+  const good=frame(T.PATCH,37,{v:2})
+  const bad=Buffer.from(good);bad[11]^=1
+  const oversized=Buffer.from(good);oversized.writeUInt32LE(0xffffffff,7)
+  const stream=Buffer.concat([Buffer.from('ESP-ROM'),bad,oversized,good])
+  const got=[],push=decoder((t,n,d)=>got.push([t,n,JSON.parse(d)]))
+  for(let i=0;i<stream.length;i+=3)push(stream.subarray(i,i+3))
+  assert.deepEqual(got,[[T.PATCH,37,{v:2}]])
+})
+test('screenshot expands exactly the physical pixels and validates run boundaries',()=>{
+  const h=Buffer.alloc(20);h.writeUInt16LE(480);h.writeUInt16LE(480,2)
+  let remaining=480*480
+  for(let offset=4;offset<h.length;offset+=4){
+    const run=Math.min(remaining,65535);remaining-=run
+    h.writeUInt16LE(run,offset);h.writeUInt16LE(0xf800,offset+2)
+  }
+  const png=PNG.sync.read(screenshot(h))
+  assert.deepEqual([png.width,png.height,png.data.readUInt32BE(0)],[480,480,0xff0000ff])
+  h.writeUInt16LE(0x07e0,10);h.writeUInt16LE(0x001f,14)
+  const mixed=PNG.sync.read(screenshot(h))
+  assert.equal(mixed.data.readUInt32BE(65534*4),0xff0000ff)
+  assert.equal(mixed.data.readUInt32BE(65535*4),0x00ff00ff)
+  assert.equal(mixed.data.readUInt32BE(2*65535*4),0x0000ffff)
+  assert.throws(()=>screenshot(h.subarray(0,16)))
+})
+test('session keeps its party member across reordered, joined and completed turns',()=>{
+  const s=mockGame('work-6').snapshot(),view=projection(),start=Date.now()
+  const first=view(s,start);assert.equal(first.workers.length,6)
+  const old=new Map(first.workers.map(a=>[a.id,a.art]))
+  s.agents.reverse();s.agents[0].state='waiting-input'
+  for(const a of view(s,start+1000).workers)assert.equal(a.art,old.get(a.id))
+  s.agents.forEach(a=>{a.state='done';a.changedAt=start+2000})
+  assert.equal(view(s,start+2001).scene,'work')
+  assert.equal(view(s,start+11000).scene,'desk')
+  s.party=s.party.slice(0,1);s.agents[0].state='working'
+  assert.equal(new Set(view(s,start+12000).workers.map(a=>a.art)).size,1)
+})
+
+test('finished workers rest after 75 seconds and leave after 90 while a colleague works',()=>{
+  const game=mockGame('work-6').snapshot(), project=projection(), start=Date.now()
+  for(const a of game.agents)a.changedAt=start
+  const at=t=>new Map(project(game,start+t).workers.map(a=>[a.id,a.state]))
+  assert.equal(at(74_999).get('mock-3'),'done')
+  assert.equal(at(74_999).get('mock-4'),'failed')
+  assert.equal(at(75_000).get('mock-3'),'idle')
+  assert.equal(at(89_999).get('mock-4'),'idle')
+  assert.equal(at(90_000).has('mock-3'),false)
+  assert.equal(at(90_000).has('mock-4'),false)
+  assert.equal(at(3_600_000).get('mock-1'),'waiting-input')
+  assert.equal(at(3_600_000).has('mock-2'),false)
+})
+test('a quiet room shows a brief farewell and never reopens for a stale terminal',()=>{
+  const game=mockGame('state-done').snapshot(), project=projection()
+  const stamp=game.agents[0].changedAt
+  assert.equal(project(game,stamp+4_999).workers[0].state,'done')
+  assert.equal(project(game,stamp+5_000).workers[0].state,'idle')
+  assert.equal(project(game,stamp+7_999).scene,'work')
+  assert.equal(project(game,stamp+8_000).scene,'desk')
+  assert.equal(projection()(game,stamp+600_000).scene,'desk')
+  game.agents[0].state='waiting-input'
+  assert.equal(project(game,stamp+600_000).scene,'work')
+})
+
+test('managed USB stays quiet, identifies the board, yields the port and stops even after hotplug',async t=>{
+  let ports=[],held=false,opens=0,closes=0
+  const log=[],packets=[]
+  class Adapter extends EventEmitter {
+    static async list(){return ports}
+    constructor({path}){super();this.path=path}
+    open(done){opens++;this.isOpen=true;done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        packets.push(type)
+        if(type===T.HELLO)this.emit('data',frame(T.HELLO,seq,{device:'orca-desk',...JSON.parse(data)}))
+        if(type===T.CLOCK)assert.ok(Math.abs(JSON.parse(data).local-localSeconds())<=1)
+      })(bytes)
+      done()
+    }
+    drain(done){done()}
+    close(done){closes++;this.isOpen=false;this.emit('close');done()}
+  }
+  const methods=[]
+  const link=startLink({managed:true,Serial:Adapter,maintenance:async()=>held,retryMs:10,
+    log:m=>log.push(m),request:async m=>{methods.push(m);return mockGame('idle-day').snapshot()}})
+  t.after(()=>link.stop())
+  ports=[{path:'other',vendorId:'1A86',productId:'0000'}]
+  await delay(35);assert.equal(opens,0);assert.deepEqual(log,[])
+  ports.push({path:'COM42',vendorId:'1a86',productId:'7523'})
+  await t.waitFor(()=>assert.ok(link.ready && link.current))
+  assert.equal(opens,1);assert.deepEqual(methods,['desk.snapshot'])
+  assert.ok(packets.indexOf(T.CLOCK)<packets.indexOf(T.FULL))
+  held=true;await t.waitFor(()=>assert.equal(closes,1))
+  ports=[];held=false;await delay(40);assert.equal(opens,1)
+  ports=[{path:'COM17',vendorId:'1A86',productId:'7523'}]
+  await t.waitFor(()=>assert.equal(opens,2))
+  await link.stop();await delay(40);assert.equal(opens,2);assert.equal(closes,2)
+})
+
+test('live USB only forwards physical GT911 commands for its current exclusive session',async t=>{
+  const path='desk-source-test'
+  SerialPortMock.binding.createPort(path,{record:true})
+  let port,hello
+  class Adapter extends SerialPortMock {
+    constructor(opts){super(opts);assert.equal(opts.lock,true);port=this}
+  }
+  const requests=[],logs=[],game=mockGame('wild').snapshot()
+  const link=startLink({Serial:Adapter,portName:path,managed:true,maintenance:async()=>false,
+    log:m=>logs.push(m),request:async(method,event)=>{
+      if(method==='desk.snapshot')return game
+      requests.push(event);return {state:{lastResult:{kind:'missed'}}}
+    }})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>{assert.ok(port?.port?.recording.length);decoder((type,seq,data)=>{
+    if(type===T.HELLO)hello=JSON.parse(data)
+  })(port.port.recording);assert.equal(hello.mode,'live')})
+  const emit=(type,seq,body)=>port.port.emitData(frame(type,seq,body))
+  const reply={...hello,device:'orca-desk',firmwareVersion:'v0.6.0 (012abcd)'}
+  emit(T.HELLO,1,{...reply,protocol:1});emit(T.HELLO,1,{...reply,protocol:1})
+  await t.waitFor(()=>assert.equal(logs.filter(s=>s.includes('포케데스크 펌웨어를 업데이트하세요')).length,1))
+  assert.deepEqual(await link.status(),{connected:false,protocol:1,firmwareVersion:reply.firmwareVersion})
+  emit(T.HELLO,2,reply);await t.waitFor(()=>assert.ok(link.current?.wild))
+  const status=link.status()
+  await t.waitFor(()=>{
+    let sequence
+    decoder((type,n)=>{if(type===T.STATS)sequence=n})(port.port.recording)
+    assert.ok(sequence);emit(T.METRICS,sequence,{scene:'wild',count:1,missing:0,version:17,touch:'gt911'})
+  })
+  assert.deepEqual(await status,{connected:true,protocol:3,firmwareVersion:reply.firmwareVersion,
+    scene:'wild',count:1,missing:0,version:17,touch:'gt911'})
+  await assert.rejects(link.mockTap({x:120,y:195}))
+  await assert.rejects(link.captureFrame(100))
+  await assert.rejects(link.backlight({duty:32}))
+  const offer=(seq,extra)=>emit(T.THROW,seq,{id:game.wild.id,ball:0,timing:1,...extra})
+  offer(5,{});offer(6,{...hello,origin:'injected'});offer(7,{...hello,origin:'gt911',session:'stale'})
+  offer(8,{...hello,origin:'gt911',mode:'mock'})
+  await t.waitFor(()=>assert.equal(logs.filter(s=>s.includes('거절')).length,4))
+  assert.deepEqual(requests,[])
+  // Host playback is a view patch, independent of the physical touch RPC.
+  game.lastThrow={id:'roll-1',encounterId:game.wild.id,source:'auto',ball:'greatBall',result:'missed'}
+  game.wild.throws=1
+  await link.poll()
+  const patches=[]
+  decoder((type,seq,data)=>{if(type===T.PATCH)patches.push(JSON.parse(data).view)})(port.port.recording)
+  assert.deepEqual(patches.at(-1).lastThrow,{id:'roll-1',wild:game.wild.id,ball:1,result:'missed'})
+  assert.deepEqual(requests,[])
+  offer(9,{...hello,origin:'gt911'});offer(9,{...hello,origin:'gt911'})
+  await t.waitFor(()=>assert.equal(requests.length,1))
+  assert.equal(requests[0].encounterId,game.wild.id)
+  assert.equal(requests[0].expectedThrows,1)
+})
+
+test('maintenance negotiates its own session and sends no game traffic or touch',async t=>{
+  let device
+  const packets=[],requests=[]
+  class Port extends EventEmitter {
+    constructor({path,lock}){super();this.path=path;assert.equal(lock,true);device=this}
+    open(done){this.isOpen=true;done()}
+    close(done){this.isOpen=false;done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        const body=JSON.parse(data);packets.push(type)
+        if(type===T.HELLO){
+          assert.equal(body.mode,'maintenance')
+          this.session=body.session
+          this.emit('data',frame(T.HELLO,seq,{...body,device:'orca-desk'}))
+        }
+        if(type===T.BACKLIGHT){
+          assert.equal(body.session,this.session)
+          this.emit('data',frame(T.BACKLIGHT_ACK,seq,{ok:true,active:true,pwm:body.duty,hz:body.hz}))
+        }
+      })(bytes);done()
+    }
+  }
+  const link=startLink({portName:'desk-test',Serial:Port,backlightTest:true,request:m=>requests.push(m),log:()=>{}})
+  t.after(()=>link.stop())
+  await t.waitFor(()=>assert.ok(link.ready))
+  device.emit('data',frame(T.THROW,12,{session:device.session,id:'wild-1',mode:'maintenance',origin:'gt911'}))
+  await link.poll();await assert.rejects(link.mockTap({x:1,y:1}))
+  assert.equal((await link.backlight({duty:32,hz:1000})).pwm,32)
+  assert.deepEqual(requests,[])
+  assert.ok(packets.includes(T.CLOCK))
+  assert.ok(packets.every(type=>[T.HELLO,T.CLOCK,T.BACKLIGHT].includes(type)))
+})
+
+test('sweep holds acknowledged raw duties for four seconds and always restores on exit',async()=>{
+  for(const interrupt of [false,true]){
+    const duties=[],controller=new AbortController()
+    const link={ready:true,async backlight({duty,restore,hz}){
+      duties.push(restore?'restore':duty)
+      return {pwm:restore?194:duty,hz,active:!restore}
+    }}
+    const run=sweepBacklight(link,{hz:160,log:()=>{},signal:controller.signal,hold:async ms=>{
+      assert.equal(ms,4000)
+      if(interrupt)controller.abort()
+    }})
+    if(interrupt)await assert.rejects(run,{name:'AbortError'})
+    else await run
+    assert.deepEqual(duties,interrupt?[255,'restore']:[255,224,192,160,128,112,96,80,64,48,32,'restore'])
+  }
+})
+
+test('mock capture waits for exclusive handoff and its throws never reach the live worker',async t=>{
+  let owner=null,maintenance=false
+  const attempts=[],liveRequests=[],logs=[]
+  const game=mockGame('wild').snapshot()
+  class Port extends EventEmitter {
+    constructor(opts){super();this.path=opts.path;assert.equal(opts.lock,true)}
+    open(done){
+      if(owner){attempts.push('busy');done(Error('busy'));return}
+      owner=this;this.isOpen=true;done()
+    }
+    close(done){if(owner===this)owner=null;this.isOpen=false;this.emit('close');done()}
+    drain(done){done()}
+    write(bytes,done){
+      decoder((type,seq,data)=>{
+        if(type===T.HELLO){this.hello=JSON.parse(data);this.emit('data',frame(T.HELLO,seq,{...this.hello,device:'orca-desk'}))}
+      })(bytes);done()
+    }
+  }
+  const base={Serial:Port,portName:'COM8',retryMs:12}
+  const live=startLink({...base,managed:true,maintenance:async()=>maintenance,
+    request:async(m)=>{if(m!=='desk.snapshot')liveRequests.push(m);return game},log:()=>{}})
+  t.after(()=>live.stop())
+  await t.waitFor(()=>assert.ok(live.current))
+  const former=owner.hello
+  const mock=startLink({...base,mock:true,initialScene:'wild',log:m=>logs.push(m),
+    request:async()=>{throw Error('mock called Orca')}})
+  t.after(()=>mock.stop())
+  await t.waitFor(()=>assert.ok(attempts.length));assert.equal(mock.ready,false)
+  maintenance=true
+  await t.waitFor(()=>assert.ok(mock.ready && mock.current && !live.ready))
+  const session=owner.hello
+  assert.notEqual(session.session,former.session);assert.equal(session.mode,'mock')
+  owner.emit('data',frame(T.THROW,14,{...session,origin:'injected',id:mock.current.wild.id,ball:0,timing:1}))
+  await t.waitFor(()=>assert.ok(logs.some(l=>l.includes('caught'))))
+  await mock.stop();maintenance=false
+  await t.waitFor(()=>assert.ok(live.current && owner.hello.mode==='live'))
+  owner.emit('data',frame(T.THROW,15,{...session,origin:'injected',id:game.wild.id,ball:0,timing:1}))
+  await delay(30);assert.deepEqual(liveRequests,[])
+})

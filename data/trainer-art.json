@@ -1,0 +1,1962 @@
+{
+  "size": [
+    128,
+    192
+  ],
+  "base": "sprites/trainers/",
+  "variantHash": {
+    "algorithm": "fnv1a32-codepoints",
+    "identity": [
+      "name",
+      "id",
+      "jobId"
+    ],
+    "modulus": 3
+  },
+  "jobs": {
+    "frontend": {
+      "className": "프론트엔드 개발자",
+      "concept": "산호색 재킷과 커서 핀, 한 손에 펼친 타일 화면 노트북",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/frontend/v{variant}-idle.png",
+        "throw": "jobs/frontend/v{variant}-throw.png"
+      }
+    },
+    "ios": {
+      "className": "iOS 개발자",
+      "concept": "흰 터틀넥 위에 자주색 멜빵, 손바닥만 한 둥근 모서리 폰을 부채처럼 펼친다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/ios/v{variant}-idle.png",
+        "throw": "jobs/ios/v{variant}-throw.png"
+      }
+    },
+    "android": {
+      "className": "안드로이드 개발자",
+      "concept": "이끼색 조끼 양쪽에 서로 다른 크기의 접이식 테스트폰",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/android/v{variant}-idle.png",
+        "throw": "jobs/android/v{variant}-throw.png"
+      }
+    },
+    "game-client": {
+      "className": "게임 클라이언트 개발자",
+      "concept": "소매를 접은 보라색 후디, 양손 사이에 초승달 모양 게임패드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "게임 기획자"
+      ],
+      "files": {
+        "idle": "jobs/game-client/v{variant}-idle.png",
+        "throw": "jobs/game-client/v{variant}-throw.png"
+      }
+    },
+    "firmware": {
+      "className": "임베디드·펌웨어 개발자",
+      "concept": "잿빛 작업복 가슴에 커다란 기판, 주머니 밖으로 집게 프로브 두 개",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "로봇 정비사",
+        "열관리 엔지니어"
+      ],
+      "files": {
+        "idle": "jobs/firmware/v{variant}-idle.png",
+        "throw": "jobs/firmware/v{variant}-throw.png"
+      }
+    },
+    "accessibility": {
+      "className": "접근성 엔지니어",
+      "concept": "남색 숄과 큼직한 점자 단말, 손등으로 박자를 느끼는 진동 밴드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "접근성 연구원"
+      ],
+      "files": {
+        "idle": "jobs/accessibility/v{variant}-idle.png",
+        "throw": "jobs/accessibility/v{variant}-throw.png"
+      }
+    },
+    "audio": {
+      "className": "게임 음향 프로그래머",
+      "concept": "헤드폰 한쪽을 젖히고 작은 건반을 어깨끈에 멘다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "음향 프로그래머"
+      ],
+      "files": {
+        "idle": "jobs/audio/v{variant}-idle.png",
+        "throw": "jobs/audio/v{variant}-throw.png"
+      }
+    },
+    "keyboard": {
+      "className": "키보드 조립가",
+      "concept": "키캡 주머니가 볼록한 앞치마, 양쪽으로 갈라지는 미니 키보드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/keyboard/v{variant}-idle.png",
+        "throw": "jobs/keyboard/v{variant}-throw.png"
+      }
+    },
+    "backend": {
+      "className": "백엔드 개발자",
+      "concept": "벽돌색 셔츠와 커피 보온병, 등 뒤에 세 칸짜리 요청함",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "야근하는 백엔드 개발자"
+      ],
+      "files": {
+        "idle": "jobs/backend/v{variant}-idle.png",
+        "throw": "jobs/backend/v{variant}-throw.png"
+      }
+    },
+    "fullstack": {
+      "className": "풀스택 개발자",
+      "concept": "앞면은 창 모양, 뒷면은 단자판인 뒤집개 가방을 둘러멘다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/fullstack/v{variant}-idle.png",
+        "throw": "jobs/fullstack/v{variant}-throw.png"
+      }
+    },
+    "compiler": {
+      "className": "컴파일러 개발자",
+      "concept": "각진 남색 재킷, 접으면 한 줄이 되는 구문 트리 종이 모형",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/compiler/v{variant}-idle.png",
+        "throw": "jobs/compiler/v{variant}-throw.png"
+      }
+    },
+    "kernel": {
+      "className": "커널 해커",
+      "concept": "손때 묻은 조끼와 황동 열쇠 꾸러미, 허리에 작은 직렬 콘솔",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/kernel/v{variant}-idle.png",
+        "throw": "jobs/kernel/v{variant}-throw.png"
+      }
+    },
+    "database": {
+      "className": "데이터베이스 관리자",
+      "concept": "줄무늬 셔츠에 층층이 쌓인 색인 서랍 가방",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "백업 관리자"
+      ],
+      "files": {
+        "idle": "jobs/database/v{variant}-idle.png",
+        "throw": "jobs/database/v{variant}-throw.png"
+      }
+    },
+    "sre": {
+      "className": "SRE / 온콜 엔지니어",
+      "concept": "남색 작업복에 호박색 헤드셋, 드라이브 세 칸이 보이는 서버랙 배낭",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "로그 수집가"
+      ],
+      "files": {
+        "idle": "jobs/sre/v{variant}-idle.png",
+        "throw": "jobs/sre/v{variant}-throw.png"
+      }
+    },
+    "devops": {
+      "className": "데브옵스 엔지니어",
+      "concept": "긴 공구 벨트에 접이식 발판, 양방향 화살표 자수가 박힌 장갑",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/devops/v{variant}-idle.png",
+        "throw": "jobs/devops/v{variant}-throw.png"
+      }
+    },
+    "cloud": {
+      "className": "클라우드 아키텍트",
+      "concept": "구름처럼 부푼 소매, 접이식 자로 공중에 연결도를 그린다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "클라우드 설계자"
+      ],
+      "files": {
+        "idle": "jobs/cloud/v{variant}-idle.png",
+        "throw": "jobs/cloud/v{variant}-throw.png"
+      }
+    },
+    "network": {
+      "className": "네트워크 엔지니어",
+      "concept": "둥근 케이블 릴을 방패처럼 들고 단자 펜치를 찬다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "패킷 배달원"
+      ],
+      "files": {
+        "idle": "jobs/network/v{variant}-idle.png",
+        "throw": "jobs/network/v{variant}-throw.png"
+      }
+    },
+    "data-engineer": {
+      "className": "데이터 엔지니어",
+      "concept": "방수 조끼, 유리관 안에서 구슬이 차례로 흐르는 배낭",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "데이터 분석가"
+      ],
+      "files": {
+        "idle": "jobs/data-engineer/v{variant}-idle.png",
+        "throw": "jobs/data-engineer/v{variant}-throw.png"
+      }
+    },
+    "ml": {
+      "className": "머신러닝 엔지니어",
+      "concept": "표본 카드가 꽂힌 긴 코트, 점이 움직이는 작은 발광 보드",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/ml/v{variant}-idle.png",
+        "throw": "jobs/ml/v{variant}-throw.png"
+      }
+    },
+    "security": {
+      "className": "보안 연구원",
+      "concept": "이중 잠금 서류 가방과 청록 장갑, 큼직한 자물쇠 배지",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "보안 담당자"
+      ],
+      "files": {
+        "idle": "jobs/security/v{variant}-idle.png",
+        "throw": "jobs/security/v{variant}-throw.png"
+      }
+    },
+    "bug-hunter": {
+      "className": "버그 헌터",
+      "concept": "반투명 표본통을 옆구리에 끼고 커다란 돋보기를 든다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "버그 추적자"
+      ],
+      "files": {
+        "idle": "jobs/bug-hunter/v{variant}-idle.png",
+        "throw": "jobs/bug-hunter/v{variant}-throw.png"
+      }
+    },
+    "qa": {
+      "className": "QA 엔지니어",
+      "concept": "체크 도장이 달린 클립보드, 어깨에 노란 고무오리",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "테스트 장인"
+      ],
+      "files": {
+        "idle": "jobs/qa/v{variant}-idle.png",
+        "throw": "jobs/qa/v{variant}-throw.png"
+      }
+    },
+    "maintainer": {
+      "className": "오픈소스 메인테이너",
+      "concept": "패치가 빼곡한 데님 재킷, 여러 손을 거친 낡은 재봉 상자",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "오픈소스 정원사"
+      ],
+      "files": {
+        "idle": "jobs/maintainer/v{variant}-idle.png",
+        "throw": "jobs/maintainer/v{variant}-throw.png"
+      }
+    },
+    "reviewer": {
+      "className": "코드 리뷰어",
+      "concept": "소매에 색연필을 꽂고 커다란 말풍선 모양 메모장을 펼친다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/reviewer/v{variant}-idle.png",
+        "throw": "jobs/reviewer/v{variant}-throw.png"
+      }
+    },
+    "tech-lead": {
+      "className": "테크 리드",
+      "concept": "짧은 망토에 세 갈래 길을 그린 지도, 접이식 지시봉",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/tech-lead/v{variant}-idle.png",
+        "throw": "jobs/tech-lead/v{variant}-throw.png"
+      }
+    },
+    "cto": {
+      "className": "최고기술책임자",
+      "concept": "정장 위에 현장 조끼, 큰 나침반과 낙서투성이 설계 수첩",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/cto/v{variant}-idle.png",
+        "throw": "jobs/cto/v{variant}-throw.png"
+      }
+    },
+    "founder": {
+      "className": "창업자",
+      "concept": "한쪽 무릎을 기운 바지, 골판지로 만든 첫 시제품을 소중히 안는다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/founder/v{variant}-idle.png",
+        "throw": "jobs/founder/v{variant}-throw.png"
+      }
+    },
+    "legacy": {
+      "className": "레거시 유지보수 개발자",
+      "concept": "팔꿈치 덧댄 가디건, 색이 바랜 운영 매뉴얼과 보라색 책갈피",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "레거시 유지보수자"
+      ],
+      "files": {
+        "idle": "jobs/legacy/v{variant}-idle.png",
+        "throw": "jobs/legacy/v{variant}-throw.png"
+      }
+    },
+    "refactor": {
+      "className": "리팩터링 장인",
+      "concept": "흰 셔츠에 가지치기 가위 모양 케이블 정리 도구, 짧은 선타래",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/refactor/v{variant}-idle.png",
+        "throw": "jobs/refactor/v{variant}-throw.png"
+      }
+    },
+    "intern": {
+      "className": "개발 인턴",
+      "concept": "새 사원증이 뒤집힌 커다란 후디, 양손에 꼭 쥔 작은 수첩",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "새내기 인턴"
+      ],
+      "files": {
+        "idle": "jobs/intern/v{variant}-idle.png",
+        "throw": "jobs/intern/v{variant}-throw.png"
+      }
+    },
+    "bootcamp": {
+      "className": "부트캠프 수강생",
+      "concept": "출석 스티커가 빼곡한 물병과 등까지 덮는 노트북 백팩",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/bootcamp/v{variant}-idle.png",
+        "throw": "jobs/bootcamp/v{variant}-throw.png"
+      }
+    },
+    "contest": {
+      "className": "알고리즘 대회 참가자",
+      "concept": "선명한 하늘색 트랙 재킷, 모래시계 타이머와 접은 격자 종이",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/contest/v{variant}-idle.png",
+        "throw": "jobs/contest/v{variant}-throw.png"
+      }
+    },
+    "hackathon": {
+      "className": "해커톤 참가자",
+      "concept": "손목에 천 입장띠, 여분 케이블과 테이프가 삐져나온 공구 상자",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/hackathon/v{variant}-idle.png",
+        "throw": "jobs/hackathon/v{variant}-throw.png"
+      }
+    },
+    "blogger": {
+      "className": "테크 블로거",
+      "concept": "접이식 촬영대와 잉크빛 숄더백, 소매에 꽂은 녹음 펜",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "문서 작가"
+      ],
+      "files": {
+        "idle": "jobs/blogger/v{variant}-idle.png",
+        "throw": "jobs/blogger/v{variant}-throw.png"
+      }
+    },
+    "designer": {
+      "className": "인터페이스 디자이너",
+      "concept": "색 견본을 부채처럼 펼치고 재단선 자수가 놓인 앞치마를 두른다.",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "previousNames": [
+        "픽셀 디자이너"
+      ],
+      "files": {
+        "idle": "jobs/designer/v{variant}-idle.png",
+        "throw": "jobs/designer/v{variant}-throw.png"
+      }
+    },
+    "pm": {
+      "className": "제품 매니저",
+      "concept": "주홍 조끼에 자석 메모판, 우선순위를 옮겨 붙이는 세모 자석",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "jobs/pm/v{variant}-idle.png",
+        "throw": "jobs/pm/v{variant}-throw.png"
+      }
+    }
+  },
+  "league": {
+    "gym-spout": {
+      "name": "샘주",
+      "className": "새싹 함수의 정원사",
+      "theme": "grass",
+      "files": {
+        "idle": "league/gym-spout/idle.png",
+        "throw": "league/gym-spout/throw.png",
+        "lose": "league/gym-spout/lose.png"
+      }
+    },
+    "gym-port": {
+      "name": "전솔",
+      "className": "전선에 별을 매다는 조립가",
+      "theme": "electric",
+      "files": {
+        "idle": "league/gym-port/idle.png",
+        "throw": "league/gym-port/throw.png",
+        "lose": "league/gym-port/lose.png"
+      }
+    },
+    "gym-cache": {
+      "name": "자갈린",
+      "className": "조약돌을 분류하는 캐시지기",
+      "theme": "rock",
+      "files": {
+        "idle": "league/gym-cache/idle.png",
+        "throw": "league/gym-cache/throw.png",
+        "lose": "league/gym-cache/lose.png"
+      }
+    },
+    "gym-stream": {
+      "name": "물오름",
+      "className": "데이터 개울을 건너는 뱃사공",
+      "theme": "water",
+      "files": {
+        "idle": "league/gym-stream/idle.png",
+        "throw": "league/gym-stream/throw.png",
+        "lose": "league/gym-stream/lose.png"
+      }
+    },
+    "gym-flame": {
+      "name": "홍솜",
+      "className": "벽난로에서 코드를 굽는 빌더",
+      "theme": "fire",
+      "files": {
+        "idle": "league/gym-flame/idle.png",
+        "throw": "league/gym-flame/throw.png",
+        "lose": "league/gym-flame/lose.png"
+      }
+    },
+    "gym-thread": {
+      "name": "비단결",
+      "className": "나란히 뜨개질하는 스레드 장인",
+      "theme": "bug",
+      "files": {
+        "idle": "league/gym-thread/idle.png",
+        "throw": "league/gym-thread/throw.png",
+        "lose": "league/gym-thread/lose.png"
+      }
+    },
+    "gym-clock": {
+      "name": "서릿잠",
+      "className": "시계 신호를 맞추는 동기화 기사",
+      "theme": "ice",
+      "files": {
+        "idle": "league/gym-clock/idle.png",
+        "throw": "league/gym-clock/throw.png",
+        "lose": "league/gym-clock/lose.png"
+      }
+    },
+    "gym-merge": {
+      "name": "은모루",
+      "className": "코드 가지를 잇는 은세공사",
+      "theme": "steel",
+      "files": {
+        "idle": "league/gym-merge/idle.png",
+        "throw": "league/gym-merge/throw.png",
+        "lose": "league/gym-merge/lose.png"
+      }
+    },
+    "elite-stack": {
+      "name": "층담",
+      "className": "층층이 쌓은 호출 기록의 파수꾼",
+      "theme": "fighting",
+      "files": {
+        "idle": "league/elite-stack/idle.png",
+        "throw": "league/elite-stack/throw.png",
+        "lose": "league/elite-stack/lose.png"
+      }
+    },
+    "elite-index": {
+      "name": "책이슬",
+      "className": "꿈속 자료를 찾는 색인 사서",
+      "theme": "psychic",
+      "files": {
+        "idle": "league/elite-index/idle.png",
+        "throw": "league/elite-index/throw.png",
+        "lose": "league/elite-index/lose.png"
+      }
+    },
+    "elite-night": {
+      "name": "밤살구",
+      "className": "사라진 기록을 되살리는 복구사",
+      "theme": "ghost",
+      "files": {
+        "idle": "league/elite-night/idle.png",
+        "throw": "league/elite-night/throw.png",
+        "lose": "league/elite-night/lose.png"
+      }
+    },
+    "elite-router": {
+      "name": "깃나래",
+      "className": "별자리 사이의 길을 잇는 라우터 설계자",
+      "theme": "flying",
+      "files": {
+        "idle": "league/elite-router/idle.png",
+        "throw": "league/elite-router/throw.png",
+        "lose": "league/elite-router/lose.png"
+      }
+    },
+    "champion-release": {
+      "name": "별모아",
+      "className": "친구들의 코드를 별사탕으로 빚는 출시 담당자",
+      "theme": "fairy",
+      "files": {
+        "idle": "league/champion-release/idle.png",
+        "throw": "league/champion-release/throw.png",
+        "lose": "league/champion-release/lose.png"
+      }
+    }
+  },
+  "desk": {
+    "base": "sprites/trainers/desk/",
+    "size": [
+      64,
+      96
+    ],
+    "scale": 2,
+    "baseline": 88,
+    "atlas": "trainers.bin",
+    "format": "ornament-rgb565le-a8",
+    "bytes": 2510264,
+    "frames": {
+      "jobs/frontend/v0-idle.png": {
+        "offset": 0,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/frontend/v0-throw.png": {
+        "offset": 11236,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/frontend/v1-idle.png": {
+        "offset": 22940,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/frontend/v1-throw.png": {
+        "offset": 34412,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/frontend/v2-idle.png": {
+        "offset": 46116,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/frontend/v2-throw.png": {
+        "offset": 56416,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/ios/v0-idle.png": {
+        "offset": 67652,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/ios/v0-throw.png": {
+        "offset": 76784,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/ios/v1-idle.png": {
+        "offset": 88020,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/ios/v1-throw.png": {
+        "offset": 95280,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/ios/v2-idle.png": {
+        "offset": 105816,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/ios/v2-throw.png": {
+        "offset": 113544,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/android/v0-idle.png": {
+        "offset": 124312,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/android/v0-throw.png": {
+        "offset": 132272,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/android/v1-idle.png": {
+        "offset": 142340,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/android/v1-throw.png": {
+        "offset": 150068,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/android/v2-idle.png": {
+        "offset": 159432,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/android/v2-throw.png": {
+        "offset": 166924,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/game-client/v0-idle.png": {
+        "offset": 176992,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/game-client/v0-throw.png": {
+        "offset": 184484,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/game-client/v1-idle.png": {
+        "offset": 195020,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/game-client/v1-throw.png": {
+        "offset": 202748,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/game-client/v2-idle.png": {
+        "offset": 213516,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/game-client/v2-throw.png": {
+        "offset": 221008,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/firmware/v0-idle.png": {
+        "offset": 232480,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/firmware/v0-throw.png": {
+        "offset": 240676,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/firmware/v1-idle.png": {
+        "offset": 251912,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/firmware/v1-throw.png": {
+        "offset": 258936,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/firmware/v2-idle.png": {
+        "offset": 269704,
+        "x": 19,
+        "y": 10
+      },
+      "jobs/firmware/v2-throw.png": {
+        "offset": 275792,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/accessibility/v0-idle.png": {
+        "offset": 285860,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/accessibility/v0-throw.png": {
+        "offset": 295460,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/accessibility/v1-idle.png": {
+        "offset": 306464,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/accessibility/v1-throw.png": {
+        "offset": 316532,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/accessibility/v2-idle.png": {
+        "offset": 328004,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/accessibility/v2-throw.png": {
+        "offset": 336900,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/audio/v0-idle.png": {
+        "offset": 347904,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/audio/v0-throw.png": {
+        "offset": 354928,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/audio/v1-idle.png": {
+        "offset": 366400,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/audio/v1-throw.png": {
+        "offset": 374360,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/audio/v2-idle.png": {
+        "offset": 385596,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/audio/v2-throw.png": {
+        "offset": 393088,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/keyboard/v0-idle.png": {
+        "offset": 404560,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/keyboard/v0-throw.png": {
+        "offset": 413924,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/keyboard/v1-idle.png": {
+        "offset": 425396,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/keyboard/v1-throw.png": {
+        "offset": 433592,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/keyboard/v2-idle.png": {
+        "offset": 444360,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/keyboard/v2-throw.png": {
+        "offset": 453960,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/backend/v0-idle.png": {
+        "offset": 464964,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/backend/v0-throw.png": {
+        "offset": 472924,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/backend/v1-idle.png": {
+        "offset": 484628,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/backend/v1-throw.png": {
+        "offset": 492120,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/backend/v2-idle.png": {
+        "offset": 502888,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/backend/v2-throw.png": {
+        "offset": 510616,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/fullstack/v0-idle.png": {
+        "offset": 521620,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/fullstack/v0-throw.png": {
+        "offset": 529816,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/fullstack/v1-idle.png": {
+        "offset": 541756,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/fullstack/v1-throw.png": {
+        "offset": 550184,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/fullstack/v2-idle.png": {
+        "offset": 560484,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/fullstack/v2-throw.png": {
+        "offset": 569148,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/compiler/v0-idle.png": {
+        "offset": 580620,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/compiler/v0-throw.png": {
+        "offset": 589048,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/compiler/v1-idle.png": {
+        "offset": 600284,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/compiler/v1-throw.png": {
+        "offset": 609648,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/compiler/v2-idle.png": {
+        "offset": 621120,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/compiler/v2-throw.png": {
+        "offset": 629784,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/kernel/v0-idle.png": {
+        "offset": 641256,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/kernel/v0-throw.png": {
+        "offset": 649452,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/kernel/v1-idle.png": {
+        "offset": 660688,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/kernel/v1-throw.png": {
+        "offset": 668180,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/kernel/v2-idle.png": {
+        "offset": 678716,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/kernel/v2-throw.png": {
+        "offset": 685740,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/database/v0-idle.png": {
+        "offset": 696040,
+        "x": 18,
+        "y": 10
+      },
+      "jobs/database/v0-throw.png": {
+        "offset": 702364,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/database/v1-idle.png": {
+        "offset": 712900,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/database/v1-throw.png": {
+        "offset": 719924,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/database/v2-idle.png": {
+        "offset": 729992,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/database/v2-throw.png": {
+        "offset": 737484,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/sre/v0-idle.png": {
+        "offset": 748252,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/sre/v0-throw.png": {
+        "offset": 758320,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/sre/v1-idle.png": {
+        "offset": 770260,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/sre/v1-throw.png": {
+        "offset": 779156,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/sre/v2-idle.png": {
+        "offset": 790392,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/sre/v2-throw.png": {
+        "offset": 800460,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/devops/v0-idle.png": {
+        "offset": 811932,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/devops/v0-throw.png": {
+        "offset": 820596,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/devops/v1-idle.png": {
+        "offset": 832068,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/devops/v1-throw.png": {
+        "offset": 840964,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/devops/v2-idle.png": {
+        "offset": 852436,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/devops/v2-throw.png": {
+        "offset": 861100,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/cloud/v0-idle.png": {
+        "offset": 873040,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/cloud/v0-throw.png": {
+        "offset": 882872,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/cloud/v1-idle.png": {
+        "offset": 894344,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/cloud/v1-throw.png": {
+        "offset": 904176,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/cloud/v2-idle.png": {
+        "offset": 915180,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/cloud/v2-throw.png": {
+        "offset": 924544,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/network/v0-idle.png": {
+        "offset": 935548,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/network/v0-throw.png": {
+        "offset": 944680,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/network/v1-idle.png": {
+        "offset": 955916,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/network/v1-throw.png": {
+        "offset": 965048,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/network/v2-idle.png": {
+        "offset": 976520,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/network/v2-throw.png": {
+        "offset": 986120,
+        "x": 5,
+        "y": 10
+      },
+      "jobs/data-engineer/v0-idle.png": {
+        "offset": 998528,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/data-engineer/v0-throw.png": {
+        "offset": 1007424,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/data-engineer/v1-idle.png": {
+        "offset": 1018660,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/data-engineer/v1-throw.png": {
+        "offset": 1027792,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/data-engineer/v2-idle.png": {
+        "offset": 1039264,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/data-engineer/v2-throw.png": {
+        "offset": 1047692,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/ml/v0-idle.png": {
+        "offset": 1059396,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/ml/v0-throw.png": {
+        "offset": 1068996,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/ml/v1-idle.png": {
+        "offset": 1079764,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/ml/v1-throw.png": {
+        "offset": 1088192,
+        "x": 5,
+        "y": 10
+      },
+      "jobs/ml/v2-idle.png": {
+        "offset": 1100832,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/ml/v2-throw.png": {
+        "offset": 1109028,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/security/v0-idle.png": {
+        "offset": 1120032,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/security/v0-throw.png": {
+        "offset": 1129396,
+        "x": 5,
+        "y": 10
+      },
+      "jobs/security/v1-idle.png": {
+        "offset": 1142036,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/security/v1-throw.png": {
+        "offset": 1151868,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/security/v2-idle.png": {
+        "offset": 1163104,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/security/v2-throw.png": {
+        "offset": 1172468,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/bug-hunter/v0-idle.png": {
+        "offset": 1183940,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/bug-hunter/v0-throw.png": {
+        "offset": 1192136,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/bug-hunter/v1-idle.png": {
+        "offset": 1201736,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/bug-hunter/v1-throw.png": {
+        "offset": 1211804,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/bug-hunter/v2-idle.png": {
+        "offset": 1222340,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/bug-hunter/v2-throw.png": {
+        "offset": 1230536,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/qa/v0-idle.png": {
+        "offset": 1242008,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/qa/v0-throw.png": {
+        "offset": 1251372,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/qa/v1-idle.png": {
+        "offset": 1262140,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/qa/v1-throw.png": {
+        "offset": 1270804,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/qa/v2-idle.png": {
+        "offset": 1282508,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/qa/v2-throw.png": {
+        "offset": 1290704,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/maintainer/v0-idle.png": {
+        "offset": 1300536,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/maintainer/v0-throw.png": {
+        "offset": 1308496,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/maintainer/v1-idle.png": {
+        "offset": 1319264,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/maintainer/v1-throw.png": {
+        "offset": 1327224,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/maintainer/v2-idle.png": {
+        "offset": 1338460,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/maintainer/v2-throw.png": {
+        "offset": 1347356,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/reviewer/v0-idle.png": {
+        "offset": 1358592,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/reviewer/v0-throw.png": {
+        "offset": 1365852,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/reviewer/v1-idle.png": {
+        "offset": 1376152,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/reviewer/v1-throw.png": {
+        "offset": 1384348,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/reviewer/v2-idle.png": {
+        "offset": 1395352,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/reviewer/v2-throw.png": {
+        "offset": 1403780,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/tech-lead/v0-idle.png": {
+        "offset": 1415016,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/tech-lead/v0-throw.png": {
+        "offset": 1425316,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/tech-lead/v1-idle.png": {
+        "offset": 1437488,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/tech-lead/v1-throw.png": {
+        "offset": 1447088,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/tech-lead/v2-idle.png": {
+        "offset": 1457156,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/tech-lead/v2-throw.png": {
+        "offset": 1467456,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/cto/v0-idle.png": {
+        "offset": 1477756,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/cto/v0-throw.png": {
+        "offset": 1485716,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/cto/v1-idle.png": {
+        "offset": 1496952,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/cto/v1-throw.png": {
+        "offset": 1504912,
+        "x": 7,
+        "y": 11
+      },
+      "jobs/cto/v2-idle.png": {
+        "offset": 1516236,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/cto/v2-throw.png": {
+        "offset": 1524664,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/founder/v0-idle.png": {
+        "offset": 1536368,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/founder/v0-throw.png": {
+        "offset": 1544096,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/founder/v1-idle.png": {
+        "offset": 1555800,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/founder/v1-throw.png": {
+        "offset": 1563996,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/founder/v2-idle.png": {
+        "offset": 1574532,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/founder/v2-throw.png": {
+        "offset": 1582492,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/legacy/v0-idle.png": {
+        "offset": 1593028,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/legacy/v0-throw.png": {
+        "offset": 1603096,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/legacy/v1-idle.png": {
+        "offset": 1615268,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/legacy/v1-throw.png": {
+        "offset": 1622996,
+        "x": 9,
+        "y": 11
+      },
+      "jobs/legacy/v2-idle.png": {
+        "offset": 1633628,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/legacy/v2-throw.png": {
+        "offset": 1642292,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/refactor/v0-idle.png": {
+        "offset": 1653764,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/refactor/v0-throw.png": {
+        "offset": 1661724,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/refactor/v1-idle.png": {
+        "offset": 1672728,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/refactor/v1-throw.png": {
+        "offset": 1680924,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/refactor/v2-idle.png": {
+        "offset": 1691460,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/refactor/v2-throw.png": {
+        "offset": 1700356,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/intern/v0-idle.png": {
+        "offset": 1711828,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/intern/v0-throw.png": {
+        "offset": 1719556,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/intern/v1-idle.png": {
+        "offset": 1728920,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/intern/v1-throw.png": {
+        "offset": 1735944,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/intern/v2-idle.png": {
+        "offset": 1746480,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/intern/v2-throw.png": {
+        "offset": 1754208,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/bootcamp/v0-idle.png": {
+        "offset": 1765212,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/bootcamp/v0-throw.png": {
+        "offset": 1773876,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/bootcamp/v1-idle.png": {
+        "offset": 1784176,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/bootcamp/v1-throw.png": {
+        "offset": 1793072,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/bootcamp/v2-idle.png": {
+        "offset": 1803372,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/bootcamp/v2-throw.png": {
+        "offset": 1811800,
+        "x": 9,
+        "y": 11
+      },
+      "jobs/contest/v0-idle.png": {
+        "offset": 1822432,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/contest/v0-throw.png": {
+        "offset": 1830160,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/contest/v1-idle.png": {
+        "offset": 1841864,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/contest/v1-throw.png": {
+        "offset": 1850528,
+        "x": 6,
+        "y": 10
+      },
+      "jobs/contest/v2-idle.png": {
+        "offset": 1862468,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/contest/v2-throw.png": {
+        "offset": 1870196,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/hackathon/v0-idle.png": {
+        "offset": 1880264,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/hackathon/v0-throw.png": {
+        "offset": 1888928,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/hackathon/v1-idle.png": {
+        "offset": 1900164,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/hackathon/v1-throw.png": {
+        "offset": 1908592,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/hackathon/v2-idle.png": {
+        "offset": 1919128,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/hackathon/v2-throw.png": {
+        "offset": 1928492,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/blogger/v0-idle.png": {
+        "offset": 1940196,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/blogger/v0-throw.png": {
+        "offset": 1948860,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/blogger/v1-idle.png": {
+        "offset": 1960096,
+        "x": 16,
+        "y": 10
+      },
+      "jobs/blogger/v1-throw.png": {
+        "offset": 1967356,
+        "x": 11,
+        "y": 10
+      },
+      "jobs/blogger/v2-idle.png": {
+        "offset": 1976956,
+        "x": 13,
+        "y": 10
+      },
+      "jobs/blogger/v2-throw.png": {
+        "offset": 1985620,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/designer/v0-idle.png": {
+        "offset": 1996388,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/designer/v0-throw.png": {
+        "offset": 2005752,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/designer/v1-idle.png": {
+        "offset": 2016052,
+        "x": 9,
+        "y": 10
+      },
+      "jobs/designer/v1-throw.png": {
+        "offset": 2026820,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/designer/v2-idle.png": {
+        "offset": 2037824,
+        "x": 12,
+        "y": 10
+      },
+      "jobs/designer/v2-throw.png": {
+        "offset": 2047188,
+        "x": 8,
+        "y": 10
+      },
+      "jobs/pm/v0-idle.png": {
+        "offset": 2058192,
+        "x": 14,
+        "y": 10
+      },
+      "jobs/pm/v0-throw.png": {
+        "offset": 2066388,
+        "x": 7,
+        "y": 10
+      },
+      "jobs/pm/v1-idle.png": {
+        "offset": 2077860,
+        "x": 17,
+        "y": 10
+      },
+      "jobs/pm/v1-throw.png": {
+        "offset": 2084884,
+        "x": 10,
+        "y": 10
+      },
+      "jobs/pm/v2-idle.png": {
+        "offset": 2095184,
+        "x": 15,
+        "y": 10
+      },
+      "jobs/pm/v2-throw.png": {
+        "offset": 2103144,
+        "x": 9,
+        "y": 10
+      },
+      "league/gym-spout/idle.png": {
+        "offset": 2113912,
+        "x": 12,
+        "y": 10
+      },
+      "league/gym-spout/throw.png": {
+        "offset": 2123276,
+        "x": 7,
+        "y": 10
+      },
+      "league/gym-spout/lose.png": {
+        "offset": 2134980,
+        "x": 19,
+        "y": 10
+      },
+      "league/gym-port/idle.png": {
+        "offset": 2141068,
+        "x": 14,
+        "y": 10
+      },
+      "league/gym-port/throw.png": {
+        "offset": 2149496,
+        "x": 7,
+        "y": 10
+      },
+      "league/gym-port/lose.png": {
+        "offset": 2160968,
+        "x": 15,
+        "y": 10
+      },
+      "league/gym-cache/idle.png": {
+        "offset": 2168928,
+        "x": 8,
+        "y": 10
+      },
+      "league/gym-cache/throw.png": {
+        "offset": 2179932,
+        "x": 5,
+        "y": 10
+      },
+      "league/gym-cache/lose.png": {
+        "offset": 2192572,
+        "x": 9,
+        "y": 10
+      },
+      "league/gym-stream/idle.png": {
+        "offset": 2203108,
+        "x": 14,
+        "y": 10
+      },
+      "league/gym-stream/throw.png": {
+        "offset": 2211304,
+        "x": 3,
+        "y": 10
+      },
+      "league/gym-stream/lose.png": {
+        "offset": 2224648,
+        "x": 13,
+        "y": 10
+      },
+      "league/gym-flame/idle.png": {
+        "offset": 2233544,
+        "x": 11,
+        "y": 10
+      },
+      "league/gym-flame/throw.png": {
+        "offset": 2243376,
+        "x": 5,
+        "y": 10
+      },
+      "league/gym-flame/lose.png": {
+        "offset": 2255784,
+        "x": 11,
+        "y": 10
+      },
+      "league/gym-thread/idle.png": {
+        "offset": 2265384,
+        "x": 13,
+        "y": 10
+      },
+      "league/gym-thread/throw.png": {
+        "offset": 2274280,
+        "x": 6,
+        "y": 10
+      },
+      "league/gym-thread/lose.png": {
+        "offset": 2286220,
+        "x": 14,
+        "y": 10
+      },
+      "league/gym-clock/idle.png": {
+        "offset": 2294416,
+        "x": 14,
+        "y": 10
+      },
+      "league/gym-clock/throw.png": {
+        "offset": 2302844,
+        "x": 7,
+        "y": 10
+      },
+      "league/gym-clock/lose.png": {
+        "offset": 2314548,
+        "x": 16,
+        "y": 10
+      },
+      "league/gym-merge/idle.png": {
+        "offset": 2322040,
+        "x": 11,
+        "y": 10
+      },
+      "league/gym-merge/throw.png": {
+        "offset": 2331872,
+        "x": 7,
+        "y": 10
+      },
+      "league/gym-merge/lose.png": {
+        "offset": 2343576,
+        "x": 13,
+        "y": 10
+      },
+      "league/elite-stack/idle.png": {
+        "offset": 2352472,
+        "x": 10,
+        "y": 10
+      },
+      "league/elite-stack/throw.png": {
+        "offset": 2362540,
+        "x": 3,
+        "y": 10
+      },
+      "league/elite-stack/lose.png": {
+        "offset": 2376116,
+        "x": 11,
+        "y": 10
+      },
+      "league/elite-index/idle.png": {
+        "offset": 2385716,
+        "x": 11,
+        "y": 10
+      },
+      "league/elite-index/throw.png": {
+        "offset": 2395316,
+        "x": 8,
+        "y": 10
+      },
+      "league/elite-index/lose.png": {
+        "offset": 2406320,
+        "x": 13,
+        "y": 10
+      },
+      "league/elite-night/idle.png": {
+        "offset": 2414984,
+        "x": 13,
+        "y": 10
+      },
+      "league/elite-night/throw.png": {
+        "offset": 2423880,
+        "x": 6,
+        "y": 10
+      },
+      "league/elite-night/lose.png": {
+        "offset": 2435820,
+        "x": 14,
+        "y": 10
+      },
+      "league/elite-router/idle.png": {
+        "offset": 2444248,
+        "x": 9,
+        "y": 10
+      },
+      "league/elite-router/throw.png": {
+        "offset": 2455016,
+        "x": 5,
+        "y": 10
+      },
+      "league/elite-router/lose.png": {
+        "offset": 2467424,
+        "x": 9,
+        "y": 10
+      },
+      "league/champion-release/idle.png": {
+        "offset": 2477960,
+        "x": 9,
+        "y": 10
+      },
+      "league/champion-release/throw.png": {
+        "offset": 2488728,
+        "x": 7,
+        "y": 10
+      },
+      "league/champion-release/lose.png": {
+        "offset": 2500432,
+        "x": 11,
+        "y": 10
+      }
+    }
+  }
+}

@@ -1,10 +1,14 @@
+import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, TrainerDay } from './battle/types.ts'
+
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
+export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
 export type Species = {
   id: number
   name: string
   en: string
   generation: number
   types: string[]
+  stats: StatSpread
   captureRate: number
   special: boolean
   sublegendary?: boolean
@@ -23,13 +27,15 @@ export type Pokemon = {
   friendship: number
   caughtAt: number
   partyExpRemainder: number
+  ivs?: StatSpread
   form?: string
   shiny?: boolean
 }
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
-export type Encounter = { id: string; speciesId: number; expiresAt: number; captureRate: number; hasThrown?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
+export type Encounter = { id: string; speciesId: number; level?: number; expiresAt: number; captureRate: number; hasThrown?: boolean; throws?: number; manual?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
+export type AutoCatchSettings = { enabled: boolean; preferRare: boolean; maxThrows: number }
 export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean; buddyCue?: { key: string; index: number } }
 export type WorkNotice = 'firstToolOfDay' | 'idleReturn' | 'thinking' | 'tokenMilestone'
 export type WorkActivity = {
@@ -73,6 +79,11 @@ export type GameState = {
   buddy: string | null
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
   wallet?: Wallet
+  battleGauge?: number
+  battleGaugeCredit?: GaugeCredit
+  battle?: BattleState
+  trainerDay?: TrainerDay
+  league?: LeagueProgress
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
@@ -86,7 +97,7 @@ export type GameState = {
   workActivity?: WorkActivity
   cooldownUntil: number
   bugBoostUntil: number
-  settings?: { weather?: WeatherSettings }
+  settings?: { weather?: WeatherSettings; autoCatch?: AutoCatchSettings }
   realWeather?: { kind: Weather; at: number }
   bigTaskBoostUntil?: number
   successStreak?: number
@@ -110,12 +121,18 @@ export type GameState = {
 
 export type GameEvent =
   | { type: 'starter'; speciesId: number }
+  | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
+  | { type: 'battle.act'; id: string; seq: number; action: BattleAction }
+  | { type: 'battle.dismiss'; id: string }
   | { type: 'tool'; name: string }
   | { type: 'done'; id: string; outcome: string }
   | { type: 'tokens'; sessions: { id: string; total: number }[] }
   | { type: 'workspace'; id: string }
-  | { type: 'throw'; encounterId: string; ball: Ball; timing: number }
+  | { type: 'throw'; encounterId: string; ball: Ball; timing: number; expectedThrows?: number; source?: 'auto' | 'desk' }
+  | { type: 'catch.manual'; encounterId: string }
+  | { type: 'catch.settings'; settings: AutoCatchSettings }
   | { type: 'buy'; ball: Ball; expectedPurchaseSeq: number }
+  | { type: 'buy'; product: string; expectedPurchaseSeq: number }
   | { type: 'research.claim'; id: string }
   | { type: 'buddy'; uid: string }
   | { type: 'party'; uids: string[] }

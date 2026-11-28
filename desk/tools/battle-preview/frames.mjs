@@ -1,0 +1,61 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { mockGame } from '../../bridge/mock.mjs'
+import { projection } from '../../bridge/view.mjs'
+import { screenshot } from '../../bridge/protocol.mjs'
+
+const desk=fileURLToPath(new URL('../../',import.meta.url))
+const out=path.join(desk,'firmware','.pio','battle-preview')
+const python=process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python3')
+mkdirSync(out,{recursive:true})
+if(process.argv[2]==='prepare'){
+  const keys=new Set()
+  const wild=mockGame('wild').snapshot(),projectWild=projection()
+  const wildView=projectWild(wild)
+  keys.add(wildView.wild.art)
+  writeFileSync(path.join(out,'wild.json'),JSON.stringify(wildView))
+  const caught=projectWild({...wild,wild:null,lastThrow:{id:'auto-1',encounterId:wild.wild.id,source:'auto',ball:'greatBall',result:'caught'}})
+  writeFileSync(path.join(out,'caught.json'),JSON.stringify(caught))
+  for(const outcome of ['won','lost']){
+    const mock=mockGame('battle-'+outcome),project=projection()
+    for(let seq=0;seq<=5;seq++){
+      const view=project(mock.snapshot(seq*2200))
+      view.season=outcome==='won'?{season:'winter',eventId:'christmas'}:{season:'summer',eventId:'chilseok'}
+      for(const side of ['ally','foe'])keys.add(view.battle[side].art)
+      writeFileSync(path.join(out,outcome+seq+'.json'),JSON.stringify(view))
+    }
+  }
+  for(const key of keys){
+    const atlas=path.join(desk,'..','pets',(key&2047)+'.codex-pet','spritesheet.webp')
+    const rows=key===wildView.wild.art?[0,4]:[0]
+    for(const motion of rows){
+      const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),String(motion)],{input:readFileSync(atlas)})
+      writeFileSync(path.join(out,key+'-'+motion+'.bin'),row)
+    }
+  }
+}else if(process.argv[2]==='export'){
+  const frames=mkdtempSync(path.join(out,'frames-'))
+  const intro=mkdtempSync(path.join(out,'intro-'))
+  const introCount=Number(readFileSync(path.join(out,'intro-frames.txt'),'utf8'))
+  const count=Number(readFileSync(path.join(out,'frames.txt'),'utf8'))
+  for(let i=1;i<=count;i++){
+    const png=screenshot(readFileSync(path.join(out,'frame-'+i+'.rgb')))
+    writeFileSync(path.join(frames,i+'.png'),png)
+    if(i<=introCount)writeFileSync(path.join(intro,i+'.png'),png)
+  }
+  for(const stage of ['intro','attack','super','ultimate','faint','won','lost','trainer-win']){
+    writeFileSync(path.join(desk,'screenshots','preview-battle-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
+  }
+  writeFileSync(path.join(desk,'screenshots','preview-auto-catch.png'),screenshot(readFileSync(path.join(out,'auto-catch.rgb'))))
+  for(const stage of ['settings','settings-low','settings-life','settings-about']){
+    const png=screenshot(readFileSync(path.join(out,stage+'.rgb')))
+    const name=stage==='settings-about'?'settings-info':stage
+    writeFileSync(path.join(desk,'screenshots',name+'.png'),png)
+  }
+  execFileSync(python,[path.join(desk,'tools','make_gif.py'),intro,path.join(desk,'media','battle-intro.gif'),
+    '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
+  execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
+    '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
+}else throw Error('Use prepare or export')

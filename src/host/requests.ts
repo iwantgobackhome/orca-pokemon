@@ -1,5 +1,7 @@
 import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { validAutoCatch } from '../engine/auto-catch.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
+import type { BattleAction } from '../engine/battle/types.ts'
 
 export function invalidRequest(): never {
   throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
@@ -24,24 +26,64 @@ function identifier(value: unknown): string {
 
 export const speciesId = (value: unknown) => boundedInt(value, 1, 1025)
 
-export function playerAction(input: unknown): GameEvent {
-  const { type } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id'])
+function battleMove(input: unknown): BattleAction {
+  const { type } = fields(input, ['type','moveType','slot','enabled'])
   switch (type) {
+    case 'attack': return { type, moveType: identifier(fields(input, ['type','moveType']).moveType) }
+    case 'switch': return { type, slot: boundedInt(fields(input, ['type','slot']).slot, 0, 2) }
+    case 'setAuto': {
+      const { enabled } = fields(input, ['type','enabled'])
+      if (typeof enabled !== 'boolean') invalidRequest()
+      return { type, enabled }
+    }
+    case 'auto': case 'guard': case 'ultimate':
+      fields(input, ['type'])
+      return { type }
+    default: return invalidRequest()
+  }
+}
+
+export type BattleStartRequest = Omit<Extract<GameEvent, {type:'battle.start'}>, 'seed'>
+
+export function playerAction(input: unknown): GameEvent | BattleStartRequest {
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings'])
+  switch (type) {
+    case 'battle.start': {
+      const { opponentId, uids } = fields(input, ['type','opponentId','uids'])
+      if (uids !== undefined && (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3)) invalidRequest()
+      return { type, opponentId: identifier(opponentId), ...(uids && { uids: uids.map(identifier) }) }
+    }
+    case 'battle.act': {
+      const { id, seq, action } = fields(input, ['type','id','seq','action'])
+      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: battleMove(action) }
+    }
+    case 'battle.dismiss': return { type, id: identifier(fields(input, ['type','id']).id) }
     case 'starter': {
       const { speciesId: id } = fields(input, ['type', 'speciesId'])
       return { type, speciesId: speciesId(id) }
     }
     case 'throw': {
-      const { encounterId, ball, timing } = fields(input, ['type','encounterId','ball','timing'])
+      const { encounterId, ball, timing, expectedThrows } = fields(input, ['type','encounterId','ball','timing','expectedThrows'])
       if (!isBall(ball)) invalidRequest()
       if (!validThrowTiming(timing)) invalidRequest()
-      return { type, encounterId: identifier(encounterId), ball, timing }
+      return { type, encounterId: identifier(encounterId), ball, timing,
+        ...(expectedThrows !== undefined && { expectedThrows: boundedInt(expectedThrows, 0, Number.MAX_SAFE_INTEGER) }) }
+    }
+    case 'catch.manual': return { type, encounterId: identifier(fields(input, ['type','encounterId']).encounterId) }
+    case 'catch.settings': {
+      const { settings } = fields(input, ['type','settings'])
+      if (!validAutoCatch(settings)) invalidRequest()
+      return { type, settings }
     }
     case 'buddy':
       return { type, uid: identifier(fields(input, ['type','uid']).uid) }
     case 'research.claim':
       return { type, id: identifier(fields(input, ['type','id']).id) }
     case 'buy': {
+      if (product !== undefined) {
+        const { expectedPurchaseSeq } = fields(input, ['type','product','expectedPurchaseSeq'])
+        return { type, product: identifier(product), expectedPurchaseSeq: boundedInt(expectedPurchaseSeq, 0, Number.MAX_SAFE_INTEGER) }
+      }
       const { ball, expectedPurchaseSeq } = fields(input, ['type','ball','expectedPurchaseSeq'])
       if (!isBall(ball)) invalidRequest()
       return { type, ball, expectedPurchaseSeq: boundedInt(expectedPurchaseSeq, 0, Number.MAX_SAFE_INTEGER) }

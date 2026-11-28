@@ -65,7 +65,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: { fe
     try { return await action() } catch (error) {
       const text = message(error, signedError)
       update('error', text)
-      throw new SaveError(text)
+      throw new SaveError(text, { cause: error })
     }
   }
 

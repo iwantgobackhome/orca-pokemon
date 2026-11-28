@@ -1,0 +1,13 @@
+{
+  "mode": "mock",
+  "checks": [
+    "work starts → workshop",
+    "manual party survives all agents leaving",
+    "automatic workshop resumes after 120 seconds",
+    "new input wait shows banner before switching",
+    "drag across throw control leaves encounter and inventory intact",
+    "wild encounter returns to the previously selected page",
+    "automatic switching can be disabled; wild banner opens by choice and returns to settings",
+    "12-hour clock works and the preferred clock room is restored after grace expires"
+  ]
+}

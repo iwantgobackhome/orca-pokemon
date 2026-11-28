@@ -1,15 +1,19 @@
 import { open, readFile } from 'node:fs/promises'
+import { autoCatchPlan, defaultAutoCatch, throwCount } from '../engine/auto-catch.ts'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
-import { TOKENS_PER_ROLL } from '../engine/odds.ts'
+import { ivRating, legacyIvs, statsFor } from '../engine/stats.ts'
+import { canEncounter, FEATURED_CAPTURE_RATE, minimumWildLevel, partyReferenceLevel, TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
-import { weeklySnapshot } from '../engine/weekly.ts'
+import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
+import { activeEvent } from '../engine/season.ts'
+import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, typeEffectiveness, TRAINER_OFFSET } from '../engine/battle/index.ts'
 import {
-  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
+  ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
@@ -22,6 +26,7 @@ export async function readCatalog(): Promise<Species[]> {
   const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
   if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
     row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Array.isArray(row.stats) || row.stats.length !== 6 || row.stats.some(n => !Number.isInteger(n) || n < 1 || n > 255) ||
     !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
     throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
   }
@@ -53,14 +58,11 @@ function byBall<T>(value: (ball: Ball) => T): Record<Ball, T> {
     quickBall: value('quickBall'), masterBall: value('masterBall') }
 }
 
-function dexChances(species: Pick<Species, 'captureRate' | 'forms'>) {
+function dexChances(species: Pick<Species, 'captureRate' | 'forms'>, level: number, reference: number) {
+  const chance = (ball: Ball, retry = false) => speciesCaptureChance(species, ball, 1, retry, level, reference)
   return {
-    ballChance: speciesCaptureChance(species, 'ball'),
-    greatBallChance: speciesCaptureChance(species, 'greatBall'),
-    ultraBallChance: speciesCaptureChance(species, 'ultraBall'),
-    quickBallChance: speciesCaptureChance(species, 'quickBall'),
-    quickBallRetryChance: speciesCaptureChance(species, 'quickBall', 1, true),
-    masterBallChance: speciesCaptureChance(species, 'masterBall'),
+    ballChance: chance('ball'), greatBallChance: chance('greatBall'), ultraBallChance: chance('ultraBall'),
+    quickBallChance: chance('quickBall'), quickBallRetryChance: chance('quickBall', true), masterBallChance: chance('masterBall'),
   }
 }
 
@@ -138,50 +140,78 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
     if (number !== null) return row.id === number
     return Boolean(game.dex[row.id]) && (row.name.includes(text) || row.en.toLowerCase().includes(text))
   })
-  const actual = encounterOdds(game, rows, now)
-  const eligible = eligibleEncounterOdds(game, rows, now)
+  const active = activeEvent(now), available = canEncounter(game, now), reference = partyReferenceLevel(game)
+  const eligible = eligibleEncounterOdds(game, rows, now, active)
   const page = filtered.slice(offset, offset + limit).map(row => {
-    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form) }))
+    const wild = game.encounter?.speciesId === row.id ? game.encounter : null
+    const captureLevel = wild ? wild.level ?? 1 : minimumWildLevel(row, rows, reference)
+    const forms = row.forms?.map(form => ({ ...form, ...dexChances(form, captureLevel, reference) }))
+    const captureRate = wild && !forms ? wild.captureRate :
+      row.special && active?.featured.includes(row.id) ? FEATURED_CAPTURE_RATE : row.captureRate
     return {
       ...row, seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
-      encounterChance: actual[row.id] ?? 0,
+      encounterChance: available ? eligible[row.id] : 0,
       eligibleEncounterChance: eligible[row.id] ?? 0,
-      ...dexChances(row),
+      captureLevel, captureRate, ...dexChances({ ...row, captureRate }, captureLevel, reference),
       ...(forms && { forms }),
     }
   })
   return { total: filtered.length, rows: page }
 }
 
+export function journalToday(state: GameState, date: string, earnedToday: number) {
+  const stats = state.dailyStats?.date === date ? state.dailyStats : null
+  // Progression counts full 1,000-token units and carries the remainder across midnight.
+  const tokens = state.daily.date === date ? state.daily.rawExp * 1_000 : 0
+  return { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, tokens,
+    coins: earnedToday, coinsCap: COIN_RULES.dailyCap, capReached: earnedToday >= COIN_RULES.dailyCap }
+}
+
+function jsonValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
-    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily } = state
+    cooldownUntil, bugBoostUntil, buddySince, recentTools, daily, battle } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
   const buddySpecies = member(buddy)
-  const environment = environmentView(state, now)
+  const active = activeEvent(now)
+  const environment = environmentView(state, now, active)
   const today = localDay(now)
-  const stats = state.dailyStats?.date === today ? state.dailyStats : null
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
-  const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
-    uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
-    friendshipTier: friendshipTier(p.friendship),
-    nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
-    caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
-  }]))
+  const boxSpecies: Record<number, Pick<Species, 'name' | 'types' | 'generation'> & { baseTotal: number }> = {}
+  const pokemon = Object.fromEntries(Object.values(box).map(p => {
+    const ivs = p.ivs ?? legacyIvs(p)
+    const row = catalog[p.speciesId - 1]
+    if (!party.includes(p.uid) && !boxSpecies[row.id]) {
+      boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
+        baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
+    }
+    return [p.uid, {
+      uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+      friendshipTier: friendshipTier(p.friendship),
+      nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
+      caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
+      ivs, stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
+    }]
+  }))
   const buddyView = buddy && buddySpecies ? {
     tier: pokemon[buddy].friendshipTier,
-    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment)),
+    reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment), active?.event),
     pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
   } : null
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
+    level: encounter.level ?? 1, throws: throwCount(state),
     captureRate: encounter.captureRate, hasThrown: encounterHasThrown(encounter, lastResult), shiny: encounter.shiny ?? false,
     ...(encounter.form && { form: encounter.form }),
     ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
   }
+  const reference = partyReferenceLevel(state)
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
     ...(lastResult.shiny !== undefined && { shiny: lastResult.shiny }),
@@ -190,14 +220,16 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const options: Record<string, number[]> = {}
   const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
   for (const uid of Object.keys(box)) {
-    options[uid] = evolutionOptions(state, uid, catalog)
+    options[uid] = battle && ['intro', 'turn'].includes(battle.phase) && battle.ally.members.some(p => p.uid === uid) ? [] : evolutionOptions(state, uid, catalog)
     const candy = candyFor(state, uid, catalog)
     if (candy) candyByMember[uid] = candy
   }
   return {
     state: {
       version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
-      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) } },
+      buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
+        autoCatch: state.settings?.autoCatch ?? defaultAutoCatch },
+      autoCatchStatus: autoCatchPlan(state, catalog, now).status,
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,
       items: ballInventory(items),
@@ -205,22 +237,43 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
-      today: { catches: stats?.catches ?? 0, encounters: stats?.encounters ?? 0, coins: wallet.earnedToday,
-        coinsCap: COIN_RULES.dailyCap, tokens: state.wallet?.date === today ? state.wallet.dayTokens : 0 },
+      today: journalToday(state, today, wallet.earnedToday),
       journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
       research: researchSnapshot(state.research, today),
       weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
-    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES },
+    // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
+    battle: battle ? jsonValue({
+      ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny }) => ({
+        uid, name, hp, maxHp, speciesId, shiny, exp: pokemon[uid!].exp, nextLevelExp: pokemon[uid!].nextLevelExp })),
+      moveHints: Object.fromEntries(battle.ally.members[battle.ally.active].types.map(type =>
+        [type, typeEffectiveness(type, battle.foe.members[battle.foe.active].types)])),
+      log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
+    }) : null,
+    battleBoard: buddy ? jsonValue({
+      league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
+      gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
+      opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
+        id: row.id, mode: row.mode, title: row.title, className: row.className, name: row.name, theme: row.theme,
+        badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
+        levels: row.party.map(p => p.level), level: Math.max(...row.party.map(p => p.level)),
+        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: prizeFor(row),
+        prize: row.mode === 'gym' && gymIds.indexOf(row.id) < (state.league?.badges ?? 0) ? 0 : prizeFor(row),
+        available: row.available, reason: row.reason,
+      })),
+    }) : null,
+    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES, ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),
+    boxSpecies,
     evolutionOptions: options,
     candyByMember,
-    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown)) : null,
+    capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown, wild.level, reference)) : null,
     // Each of the 51 ring stops uses the same uncapped base rate as a real throw.
     captureByTiming: wild ? byBall(ball => Array.from({length: 51}, (_, i) =>
-      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown))) : null,
+      captureChance(wild.captureRate, ball, 1 + i / 100, wild.hasThrown, wild.level, reference))) : null,
   }
 }

@@ -148,7 +148,7 @@ test('every generated kind can be completed and pays its displayed reward throug
           at += HOUR_MS
         }
         assert.equal(localDay(at), date)
-        const draws = [0, t.kind === 'newDex' || t.params.type === 'fire' ? .999 : 0, .99]
+        const draws = [0, 0, t.kind === 'newDex' || t.params.type === 'fire' ? .999 : 0, .99]
         s = step(s, tool, at, () => draws.shift())
         s = toss(s, t.kind === 'quickFirst' ? 'quickBall' : t.params.ball ?? 'ball', () => 0, at)
       }
@@ -176,7 +176,7 @@ test('encounters from tools and token polls count once, including first discover
   assert.deepEqual(progress(s), [1,0,0])
   s = toss(s, 'ball')
   s = step(s, tokens(0))
-  const rolls = [0,.99,.99]
+  const rolls = [0,0,.99,.99]
   s = step(s, tokens(100000), now + 180000, () => rolls.shift())
   assert.equal(s.encounter.speciesId, 4)
   assert.deepEqual(progress(s), [2,1,0])
