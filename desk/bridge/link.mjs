@@ -144,7 +144,8 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
     try {
       if (current?.scene==='wild' && current.wild?.id===body.id && Date.now()-lastTick<6000 &&
           Number.isInteger(body.ball) && current.balls[body.ball]>0 && Number.isFinite(body.timing) && body.timing>=1 && body.timing<=1.5) {
-        const event={type:'throw',encounterId:body.id,ball:balls[body.ball],timing:body.ball===4?1:body.timing}
+        const event={type:'throw',encounterId:body.id,ball:balls[body.ball],timing:body.ball===4?1:body.timing,
+          expectedThrows:body.expectedThrows ?? current.wild.throws}
         if (mock) result=source.throw(event)
         else {
           physicalThrow=true;log('USB 실물 터치 투구 · '+event.encounterId+' · '+event.ball)

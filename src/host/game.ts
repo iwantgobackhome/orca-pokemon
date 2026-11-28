@@ -2,18 +2,21 @@ import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
-import type { WeatherCity } from '../engine/types.ts'
+import type { Ball, WeatherCity } from '../engine/types.ts'
+import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest } from './requests.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
 type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
+type ThrowPlayback = { id: string; encounterId: string; ball: Ball; timing: number; result: 'caught' | 'missed' | 'fled'; source: 'auto' | 'desk' | 'panel' }
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
 export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean, events?: BattleEvent[]) => void,
     clock: () => number = Date.now, rng: () => number = Math.random) {
   let game: GameState | null = null
   let evolution: Evolution | null = null
+  let lastThrow: ThrowPlayback | null = null
   let tail: Promise<void> = Promise.resolve()
   function serial<T>(job: () => Promise<T>) {
     const result = tail.then(job)
@@ -34,6 +37,12 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     }
     if (!event) evolution = null
     else if (changes.length) evolution = { id: randomUUID(), changes }
+    if (!event || (state.encounter && state.encounter.id !== previous?.encounter?.id)) lastThrow = null
+    if (event?.type === 'throw' && previous?.encounter?.id === event.encounterId &&
+        state.lastResult?.ball === event.ball && (!state.encounter || throwCount(state) > throwCount(previous))) {
+      lastThrow = { id: randomUUID(), encounterId: event.encounterId, ball: event.ball, timing: event.timing, source: event.source ?? 'panel',
+        result: state.encounter ? 'missed' : state.nextId > previous.nextId ? 'caught' : 'fled' }
+    }
     game = state
     changed(state, event, previous, changes.length > 0, events)
     return state
@@ -46,13 +55,14 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     await save.seed(initial)
     return use(initial)
   }
-  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[]) {
+  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[], valid?: () => boolean) {
     let previous = await current()
     // A fresh PC must remain eligible for automatic restore until a starter is chosen.
     if (fromHost && !previous.buddy) return previous
     const now = clock()
     let lastWriteError: unknown
     for (let attempt = 0; ; attempt++) {
+      if (valid && !valid()) return previous
       // A request can outlive a city change or a concurrent cloud restore.
       if (expectedCity) {
         const settings = previous.settings?.weather
@@ -89,6 +99,9 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   }
   return {
     get evolution() { return evolution },
+    get lastThrow() { return lastThrow },
+    autoThrow: (event: Extract<GameEvent, {type:'throw'}>, valid: () => boolean) =>
+      serial(() => apply(event, true, undefined, undefined, valid)),
     battleTurn: (event: Extract<GameEvent, {type:'battle.act'}>) => serial(async () => {
       const events: BattleEvent[] = []
       const state = await apply(event, false, undefined, events)

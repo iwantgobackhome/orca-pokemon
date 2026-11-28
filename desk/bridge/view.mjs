@@ -65,7 +65,8 @@ export function projection() {
       const p = party[seats.get(a.id)%party.length]
       return {id:a.id, art:spriteKey(p,rows.length===1?3:1), name:p?.name ?? '알', kind:a.kind, state:a.state}
     })
-    const wild=s.wild && s.wild.expiresAt>now ? {id:s.wild.id,name:s.wild.name,art:spriteKey(s.wild,2),shiny:s.wild.shiny} : null
+    const wild=s.wild && s.wild.expiresAt>now ? {id:s.wild.id,name:s.wild.name,art:spriteKey(s.wild,2),shiny:s.wild.shiny,throws:s.wild.throws??0} : null
+    const roll=s.lastThrow
     return {
       scene:wild?'wild':workers.length && (busy || farewellAge<farewellMs)?'work':'desk',
       weather:s.weather,time:s.timeOfDay,
@@ -79,6 +80,7 @@ export function projection() {
           s.today?.nextEncounter?.kind==='tokens'?'다음 발자국까지 '+Math.ceil((s.today.nextEncounter.target-s.today.nextEncounter.current)/1000)+'천 토큰':'작업할 때 풀숲을 살펴봐요.',
         news:s.today?.news?.[0]??''},
       wild, battle:battleView(s.battle),
+      lastThrow:roll && roll.source!=='desk' ? {id:roll.id,wild:roll.encounterId,ball:balls.indexOf(roll.ball),result:roll.result} : null,
       season:s.season ? {season:s.season.season,eventId:s.season.eventId ?? null} : null,
       balls:balls.map(b=>s.balls[b]||0),
       research:[s.research.filter(t=>t.progress>=t.target).length,s.research.length]

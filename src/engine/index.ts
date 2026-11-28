@@ -17,6 +17,7 @@ import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
 import { migrateIvs } from './stats.ts'
+import { autoCatchPlan, throwCount, validAutoCatch } from './auto-catch.ts'
 
 export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species, StatSpread } from './types.ts'
 export { attackCategory, ivRating, statsFor } from './stats.ts'
@@ -93,12 +94,23 @@ function onTokens(state: GameState, sessions: { id: string; total: number }[], c
 
 function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number) {
   const wild = state.encounter
+  // A queued timer (including a rebased save write) must still own this exact attempt.
+  if (event.source === 'auto') {
+    const plan = autoCatchPlan(state, catalog, now)
+    if (plan.status !== 'ready' || plan.ball !== event.ball || event.timing !== 1 ||
+        event.encounterId !== wild?.id || event.expectedThrows !== throwCount(state)) return
+  }
   if (!wild || wild.id !== event.encounterId) {
     state.lastResult = { kind: 'unavailable', message: '이 포켓몬과의 만남은 끝났어요.' }
     return
   }
   if (!isBall(event.ball) || !validThrowTiming(event.timing)) {
     state.lastResult = { kind: 'invalid', message: '볼과 던지는 타이밍을 다시 선택해 주세요.' }
+    return
+  }
+  if (event.expectedThrows !== undefined && event.expectedThrows !== throwCount(state)) {
+    if (state.settings?.autoCatch?.enabled) wild.manual = true
+    state.lastResult = { kind: 'unavailable', message: '이미 볼을 던졌어요. 현재 조우를 확인해 주세요.' }
     return
   }
   const inventory = ballInventory(state.items)
@@ -113,6 +125,8 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
   const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
   inventory[event.ball]--
   Object.assign(state.items, inventory)
+  wild.throws = throwCount(state) + 1
+  if (event.source !== 'auto') wild.manual = true
   wild.hasThrown = true
   if (chance === 1 || rng() < chance) {
     const family = familyById.get(wild.speciesId)
@@ -287,6 +301,14 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       else buyBall(state, event.ball, event.expectedPurchaseSeq)
       break
     case 'research.claim': claimResearch(state, event.id, today); break
+    case 'catch.settings':
+      if (state.buddy && validAutoCatch(event.settings))
+        state.settings = { ...state.settings, autoCatch: { ...event.settings } }
+      break
+    case 'catch.manual':
+      if (state.settings?.autoCatch?.enabled && state.encounter?.id === event.encounterId)
+        state.encounter.manual = true
+      break
     case 'throw':
       if (!expired) onThrow(state, event, catalog, now, rng)
       break

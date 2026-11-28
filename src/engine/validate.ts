@@ -1,4 +1,5 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
+import { validAutoCatch } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
@@ -298,7 +299,8 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(value, 'pickups') && (!record(value.pickups) || !validDate(value.pickups.date) ||
         !integer(value.pickups.count, 0, DAILY_PICKUPS) || Object.keys(value.pickups).some(k => k !== 'date' && k !== 'count'))) ||
       (Object.hasOwn(value, 'research') && !validResearch(value.research)) ||
-      (Object.hasOwn(value, 'settings') && (!record(value.settings) || Object.keys(value.settings).some(k => k !== 'weather') ||
+      (Object.hasOwn(value, 'settings') && (!record(value.settings) || Object.keys(value.settings).some(k => k !== 'weather' && k !== 'autoCatch') ||
+        (Object.hasOwn(value.settings, 'autoCatch') && !validAutoCatch(value.settings.autoCatch)) ||
         (Object.hasOwn(value.settings, 'weather') && !validWeatherSettings(value.settings.weather)))) ||
       (Object.hasOwn(value, 'realWeather') && (!record(value.realWeather) || Object.keys(value.realWeather).some(k => k !== 'kind' && k !== 'at') ||
         !isWeather(value.realWeather.kind) || !integer(value.realWeather.at))) ||
@@ -340,6 +342,8 @@ export function validateGame(value: unknown): value is GameState {
       (Object.hasOwn(encounter, 'weather') && !isWeather(encounter.weather)) ||
       (Object.hasOwn(encounter, 'timeOfDay') && !isTimeOfDay(encounter.timeOfDay)) ||
       (Object.hasOwn(encounter, 'hasThrown') && typeof encounter.hasThrown !== 'boolean') ||
+      (Object.hasOwn(encounter, 'manual') && typeof encounter.manual !== 'boolean') ||
+      (Object.hasOwn(encounter, 'throws') && !integer(encounter.throws)) ||
       !dex[encounter.speciesId] || !integer(encounter.expiresAt) || !integer(encounter.captureRate, 0, 255) || !validForm(encounter) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30)))) return false
   return true
