@@ -163,6 +163,10 @@ export function journalToday(state: GameState, date: string, earnedToday: number
     coins: earnedToday, coinsCap: COIN_RULES.dailyCap, capReached: earnedToday >= COIN_RULES.dailyCap }
 }
 
+function jsonValue<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
@@ -221,12 +225,13 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       weeklyReport: weeklySnapshot(state, catalog, now),
     },
     sync,
-    battle: state.battle ? {
+    // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
+    battle: state.battle ? jsonValue({
       ...toBattleView(state.battle, catalog), opponent: state.battle.opponent, active: state.battle.ally.active,
       members: state.battle.ally.members.map(({ name, hp, speciesId, shiny }) => ({ name, hp, speciesId, shiny })),
       log: state.battle.log ?? [state.battle.lastLine], reward: state.battle.reward ?? null,
-    } : null,
-    battleBoard: buddy ? {
+    }) : null,
+    battleBoard: buddy ? jsonValue({
       league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
       gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
       opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
@@ -235,7 +240,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         level: Math.max(...row.party.map(p => p.level)), prize: row.difficulty ? TRAINER_PRIZE[row.difficulty] : 0,
         available: row.available, reason: row.reason,
       })),
-    } : null,
+    }) : null,
     shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES, ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,

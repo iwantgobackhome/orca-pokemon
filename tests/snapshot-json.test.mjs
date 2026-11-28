@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import dex from '../data/pokedex.json' with { type: 'json' }
+import { createGame } from '../src/engine/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
+import { snapshot } from '../src/host/catalog.ts'
+
+// Orca refuses a worker reply that holds undefined-valued properties or non-finite numbers,
+// even though JSON.stringify would silently drop or null them.
+function strictJsonProblems(value, path = '') {
+  if (value === undefined) return [path + ' is undefined']
+  if (typeof value === 'number') return Number.isFinite(value) ? [] : [path + ' is ' + value]
+  if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') return [path + ' is ' + typeof value]
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => strictJsonProblems(item, path + '.' + key))
+  return []
+}
+
+const at = new Date(2026, 10, 28, 12).getTime()
+const sync = { status: 'local', message: '', lastSyncedAt: null }
+
+function player() {
+  const game = createGame(at)
+  game.starterId = 4
+  for (const [id, level] of [[6, 40], [871, 25], [1021, 25], [937, 20]]) addPokemon(game, id, level, at)
+  game.party = Object.keys(game.box)
+  game.buddy = game.party[0]
+  return game
+}
+
+test('panel snapshots with the battle board are strict JSON for Orca', () => {
+  const game = player()
+  assert.deepEqual(strictJsonProblems(snapshot(game, dex, sync, 1, at)), [])
+})
+
+test('panel snapshots during a gym battle are strict JSON for Orca', () => {
+  const game = player()
+  const gym = listChallenges(game, dex, at).find(row => row.mode === 'gym' && row.available)
+  assert.ok(gym)
+  const started = beginChallenge(game, gym.id, dex, at, 7)
+  assert.ok(started.battle)
+  assert.deepEqual(strictJsonProblems(snapshot(started, dex, sync, 1, at)), [])
+})
