@@ -34,7 +34,13 @@ function player() {
 
 test('panel snapshots with the battle board are strict JSON for Orca', () => {
   const game = player()
-  assert.deepEqual(strictJsonProblems(snapshot(game, dex, sync, 1, at)), [])
+  addPokemon(game, 871, 10, at)
+  game.party = [game.buddy]
+  const view = snapshot(game, dex, sync, 1, at)
+  assert.deepEqual(strictJsonProblems(view), [])
+  assert.deepEqual(Object.keys(view.boxSpecies).sort(), ['1021', '871', '937'])
+  const { name, types, generation, stats } = dex[870]
+  assert.deepEqual(view.boxSpecies[871], { name, types, generation, baseTotal: stats.reduce((a,b) => a+b, 0) })
 })
 
 test('panel snapshots during a gym battle are strict JSON for Orca', () => {

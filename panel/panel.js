@@ -18,7 +18,6 @@ const starters = [1,4,7];
 const pageSize = 20;
 // Inclusive National Pokédex boundaries. Progress uses only the local discovery record.
 const generationEnds = [151,251,386,493,649,721,809,905,1025];
-const boxSize = 10;
 const species = new Map();
 const pendingSpecies = new Map();
 const spriteFallbacks = new Map();
@@ -193,7 +192,7 @@ function friendshipHearts(member) {
 function memberCard(uid, boxed = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
-  const name=escapeHtml(shinyName(sName(member.speciesId),member.shiny));
+  const name=escapeHtml(shinyName(game.boxSpecies[member.speciesId]?.name ?? sName(member.speciesId),member.shiny));
   const choice=evolutionOptions[uid]?.length && hasEvolutionChoice(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + ' title="'+name+' · 레벨 '+member.level+'">' +
     (uid===state.buddy ? badge('동행') : '') + art(member.speciesId,'',member.shiny) + '<strong>'+name+'</strong>'+
@@ -799,27 +798,126 @@ function shopView() {
   if (focusedItem && document.activeElement===document.body) $('product-'+focusedItem)?.focus({preventScroll:true});
 }
 
+const boxStoreKey='pokemon.boxView';
+const boxNames=new Intl.Collator('ko');
+const newestFirst=(a,b)=>b.caughtAt-a.caughtAt;
+const boxSorts={
+  recent:['최근 잡은 순',newestFirst],
+  oldest:['오래된 순',(a,b)=>a.caughtAt-b.caughtAt],
+  levelHigh:['레벨 높은 순',(a,b)=>b.level-a.level],
+  levelLow:['레벨 낮은 순',(a,b)=>a.level-b.level],
+  dex:['도감 번호순',(a,b)=>a.speciesId-b.speciesId],
+  name:['이름 가나다순',(a,b)=>boxNames.compare(game.boxSpecies[a.speciesId].name,game.boxSpecies[b.speciesId].name)],
+  iv:['개체치 평가 높은 순',(a,b)=>b.ivRating.stars-a.ivRating.stars || b.ivRating.percent-a.ivRating.percent],
+  base:['종족치 합계 높은 순',(a,b)=>game.boxSpecies[b.speciesId].baseTotal-game.boxSpecies[a.speciesId].baseTotal],
+};
+let boxMembers=[], boxSize=0;
+
+function boxPageSize() {
+  return 3*Number(getComputedStyle($('box-results')).getPropertyValue('--box-columns'));
+}
+
+function renderBoxPage() {
+  boxSize=boxPageSize();
+  // Re-align around the previous page's first member when the column count changes.
+  boxOffset=Math.floor(Math.max(0,Math.min(boxOffset,boxMembers.length-1))/boxSize)*boxSize;
+  const visible=boxMembers.slice(boxOffset,boxOffset+boxSize);
+  replace('box-results',visible.length ? '<div class="box-grid">'+visible.map(p=>memberCard(p.uid,true)).join('')+'</div>'+
+    (boxMembers.length>boxSize ? pager('box',boxOffset,boxMembers.length,boxSize) : '') :
+    '<p class="minor">'+($('box-reset').hidden ? '보관 중인 포켓몬이 없어요.' : '조건에 맞는 포켓몬이 없어요.')+'</p>');
+  // The compact index covers the list. Only a visible evolution badge needs the full species row.
+  const missing=visible.filter(p=>game.evolutionOptions[p.uid]?.length && !species.has(p.speciesId)).map(p=>p.speciesId);
+  if (missing.length) Promise.all([...new Set(missing)].map(loadSpecies)).then(rows=>{
+    if (page==='party' && rows.every(Boolean)) renderBoxPage();
+  }).catch(()=>{ if (page==='party') showNotice('일부 포켓몬 정보를 불러오지 못했어요. 다시 열어 주세요.'); });
+}
+
+function filterBox() {
+  const {state,boxSpecies}=game, fields=$('box-tools').elements;
+  const query=fields.query.value.trim().normalize(), type=fields.type.value;
+  const generation=Number(fields.generation.value), stars=Number(fields.stars.value), shiny=fields.shiny.checked;
+  const active=[query,type,generation,stars,shiny].filter(Boolean).length;
+  const stored=Object.values(state.box).filter(p=>!state.party.includes(p.uid));
+  const compare=boxSorts[fields.sort.value][1];
+  boxMembers=stored.filter(p=>{
+    const row=boxSpecies[p.speciesId];
+    return (!query || row.name.includes(query)) && (!type || row.types.includes(type)) &&
+      (!generation || row.generation===generation) && p.ivRating.stars>=stars && (!shiny || p.shiny);
+  }).sort((a,b)=>compare(a,b) || newestFirst(a,b));
+  $('box-count').textContent=(active ? num(boxMembers.length)+' / ' : '')+num(stored.length)+'마리';
+  $('box-toggle').textContent=active ? '필터 '+active : '필터';
+  $('box-reset').hidden=!active;
+  renderBoxPage();
+}
+
+function saveBoxPreferences() {
+  try {
+    localStorage.setItem(boxStoreKey,JSON.stringify({...Object.fromEntries(new FormData($('box-tools'))),
+      expanded:!$('box-filters').hidden}));
+  } catch { /* Opaque frames keep the controls in memory. */ }
+}
+
+function setBoxExpanded(open) {
+  $('box-filters').hidden=!open;
+  $('box-toggle').setAttribute('aria-expanded',String(open));
+}
+
+function initPartyView() {
+  const options=entries=>entries.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
+  const tools='<form id="box-tools"><div class="box-toolbar">'+
+    '<button type="button" id="box-toggle" aria-expanded="false" aria-controls="box-filters">필터</button>'+
+    '<button type="button" id="box-reset" class="text-button" hidden>필터 초기화</button>'+
+    '<select name="sort" aria-label="보관함 정렬">'+options(Object.entries(boxSorts).map(([key,[label]])=>[key,label]))+'</select></div>'+
+    '<div id="box-filters" hidden><input name="query" type="search" maxlength="80" aria-label="포켓몬 이름 검색" placeholder="이름 검색" autocomplete="off">'+
+    '<label><input name="shiny" type="checkbox"> 이로치만</label>'+
+    '<select name="type" aria-label="타입"><option value="">모든 타입</option>'+options(Object.entries(typeNames))+'</select>'+
+    '<select name="stars" aria-label="최소 개체치 별"><option value="0">개체치 전체</option>'+
+    options([[1,'★1 이상'],[2,'★2 이상'],[3,'★3']])+'</select>'+
+    '<select name="generation" aria-label="세대"><option value="">모든 세대</option>'+
+    options(generationEnds.map((_,i)=>[i+1,(i+1)+'세대']))+'</select></div></form>';
+  replace('party','<div class="roster-layout"><div id="party-roster"></div><div id="box-section">'+
+    titleRow('보관함','<span class="counter" id="box-count" role="status"></span>')+tools+
+    '<div id="box-results"></div></div></div><div class="egg-section" id="party-eggs"></div>');
+  const form=$('box-tools');
+  try {
+    const prefs=JSON.parse(localStorage.getItem(boxStoreKey));
+    if (prefs) {
+      form.elements.query.value=typeof prefs.query==='string' ? prefs.query.slice(0,80) : '';
+      form.elements.shiny.checked=prefs.shiny==='on';
+      for (const select of form.querySelectorAll('select')) {
+        if ([...select.options].some(option=>option.value===prefs[select.name])) select.value=prefs[select.name];
+      }
+      setBoxExpanded(prefs.expanded===true);
+    }
+  } catch { /* Start with the default view when storage is unavailable. */ }
+  form.onsubmit=event=>event.preventDefault();
+  form.oninput=()=>{ boxOffset=0; filterBox(); saveBoxPreferences(); };
+  $('box-toggle').onclick=()=>{ setBoxExpanded($('box-filters').hidden); saveBoxPreferences(); };
+  $('box-reset').onclick=()=>{
+    const sort=form.elements.sort.value;
+    form.reset();
+    form.elements.sort.value=sort;
+    boxOffset=0; filterBox(); saveBoxPreferences();
+    ($('box-filters').hidden ? $('box-toggle') : form.elements.query).focus();
+  };
+  new ResizeObserver(()=>{
+    if (page==='party' && boxSize!==boxPageSize()) renderBoxPage();
+  }).observe($('box-section'));
+}
+
 function partyView() {
-  const {state} = game;
-  const boxed = Object.keys(state.box).filter(uid => !state.party.includes(uid));
-  boxOffset = Math.min(boxOffset, Math.max(0, Math.floor((boxed.length-1)/boxSize)*boxSize));
-  const visible = boxed.slice(boxOffset,boxOffset+boxSize);
-  const missing = visible.map(uid => state.box[uid].speciesId).filter(id => !species.has(id));
-  if (missing.length) Promise.all([...new Set(missing)].map(loadSpecies)).then(rows => {
-    if (page==='party' && rows.every(Boolean)) partyView();
-  }).catch(() => showNotice('일부 포켓몬 정보를 불러오지 못했어요. 다시 열어 주세요.'));
+  if (!$('box-section')) initPartyView();
+  const {state}=game;
+  replace('party-roster',titleRow('파티',countTag(state.party.length+' / 6'))+
+    (state.party.length ? '<div class="party-grid">'+state.party.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
+  filterBox();
   const eggs = state.eggs.map((egg,index) => {
     const progress=Math.floor(egg.tokens/200000*100);
     return '<div class="egg" title="'+num(egg.tokens)+' / 200,000 토큰"><span class="egg-ring" style="--progress:'+progress+'%" aria-hidden="true"><i></i></span>'+
       '<span>알 '+(index+1)+'<small>'+progress+'%</small></span><progress class="sr-only" value="'+egg.tokens+'" max="200000" aria-label="알 '+(index+1)+' 부화 진행"></progress></div>';
   }).join('');
-  replace('party','<div class="roster-layout"><div>'+titleRow('파티',countTag(state.party.length+' / 6'))+
-    (state.party.length ? '<div class="party-grid">'+state.party.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>')+
-    '</div><div>'+titleRow('보관함',countTag(num(boxed.length)+'마리'))+
-    (visible.length ? '<div class="box-grid">'+visible.map(uid=>memberCard(uid,true)).join('')+'</div>' : '<p class="minor">보관 중인 포켓몬이 없어요.</p>')+
-    (boxed.length>boxSize ? pager('box',boxOffset,boxed.length,boxSize) : '')+
-    '</div></div><div class="egg-section">'+titleRow('부화 중인 알')+
-    (eggs ? '<div class="egg-grid">'+eggs+'</div>' : '<p class="minor">새 작업 공간을 만들면 알을 발견할 수 있어요.</p>')+'</div>');
+  replace('party-eggs',titleRow('부화 중인 알')+
+    (eggs ? '<div class="egg-grid">'+eggs+'</div>' : '<p class="minor">새 작업 공간을 만들면 알을 발견할 수 있어요.</p>'));
 }
 
 function dexName(row) { return recordNames[row.seen] ? row.name : '???'; }
@@ -1641,7 +1739,7 @@ document.addEventListener('click',event => {
       filterChanged(); break;
     case 'dex-prev': case 'dex-next': dexOffset=Math.max(0,dexOffset+(action==='dex-next' ? pageSize : -pageSize)); void loadDex(); break;
     case 'dex-retry': void loadDex(); break;
-    case 'box-prev': case 'box-next': boxOffset=Math.max(0,boxOffset+(action==='box-next' ? boxSize : -boxSize)); partyView(); break;
+    case 'box-prev': case 'box-next': boxOffset+=action==='box-next' ? boxSize : -boxSize; renderBoxPage(); break;
     case 'sync-status': void refreshSync(); break;
     case 'sync-now': void syncAction('sync.now'); break;
     case 'connect': {
