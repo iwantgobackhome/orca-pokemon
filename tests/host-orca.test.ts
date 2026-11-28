@@ -9,6 +9,79 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { assertCaught } from './capture-assertions.mjs'
+import { projection, spriteKey } from '../desk/bridge/view.mjs'
+
+test('mounted battle actions serialize against coding updates and deliver both results through the live desk projection', async t => {
+  const now = new Date(2026, 11, 24, 12).getTime(), catalog = await readCatalog()
+  t.mock.timers.enable({apis:['Date','setInterval'], now})
+  t.mock.method(Math, 'random', () => .9)
+  const pc = device(fakeGoogle()), initial = createGame(now)
+  t.after(() => pc.save.dispose())
+  const party = transition(initial, {type:'starter',speciesId:4}, catalog, now, () => .9)
+  party.box[party.buddy!].level = 60
+  addPokemon(party, 6, 60, now)
+  addPokemon(party, 38, 60, now)
+  await pc.save.seed(initial)
+  await pc.save.write(party, initial)
+  const usage = {agent:'codex', hostId:'pc', sessionId:'battle-session', totalTokens:40000, title:'배틀 테스트',
+    workspaceId:null, branch:null, createdAt:null, updatedAt:now, messageCount:2, running:true}
+  const host = mockHost({storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[usage], truncated:false}, 'workspace.list':{workspaces:[], truncated:false}}})
+  const worker = await mountWorker(main, { host })
+  t.after(() => worker.deactivate())
+  const action = (input: unknown) => worker.request('game.action', input)
+  const project = projection(), read = async () => project(await worker.request('desk.snapshot'))
+  await t.waitFor(() => assert.ok(Object.values(JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game.tokenBaseline).includes(40000)))
+  assert.deepEqual((await read()).season, {season:'winter',eventId:'christmas'})
+  assert.equal((await read()).battle, null)
+  const start = {type:'battle.start',opponentId:'gym-spout'}
+  for (const bad of [{...start,seed:1},{...start,uids:[]},{...start,uids:[...party.party.slice(0,2),party.buddy]},
+    {type:'battle.act',id:'battle-1',seq:-1,action:{type:'guard'}},{type:'battle.act',id:'battle-1',seq:'0',action:{type:'auto'}},
+    {type:'battle.act',id:'battle-1',seq:0,action:{type:'setAuto',enabled:1}},
+    {type:'battle.act',id:'battle-1',seq:0,action:{type:'switch',slot:3}},
+    {type:'battle.act',id:'battle-1',seq:0,action:{type:'guard',damage:999}},{type:'battle.dismiss',id:'battle-1',seq:0}])
+    await assert.rejects(action(bad), /요청 값/)
+  for (const opponentId of ['missing','gym-port']) assert.equal((await action({...start,opponentId})).battle,null)
+  assert.equal((await action({...start,uids:[...party.party.slice(0,2),'absent']})).battle,null)
+  let b = (await action(start)).battle
+  assert.equal(b.phase,'intro')
+  assert.equal(b.gauge,0)
+  assert.equal((await read()).battle.ally.art,spriteKey(b.ally,2))
+  const move = (type: string) => ({type:'battle.act',id:b.id,seq:b.seq,action:{type}})
+  const stale = move('guard')
+  await worker.hooks.fire('agent.tool.after', {agent:'codex',tool:'Read',workspaceId:null,input:{}})
+  host.respond('agent.listSessions',{sessions:[{...usage,totalTokens:50000}],truncated:false})
+  t.mock.timers.tick(60000)
+  await t.waitFor(async () => assert.equal((await read()).battle.gauge,3))
+  b = (await action(stale)).battle
+  assert.equal(b.gauge,3)
+  assert.equal(b.phase,'intro')
+  assert.equal((await action({...move('guard'),id:'another'})).battle.seq,b.seq)
+  assert.equal((await action({...move('guard'),action:{type:'attack',moveType:'water'}})).battle.seq,b.seq)
+  assert.equal((await action({type:'battle.dismiss',id:b.id})).battle.seq,b.seq)
+  const [first,replay] = await Promise.all([action(move('guard')),action(move('guard'))])
+  assert.equal(first.battle.seq,b.seq+1)
+  assert.deepEqual(first.battle,replay.battle)
+  b = first.battle
+  assert.equal((await read()).battle.phase,'turn')
+  for (let i=0; i<80 && b.phase==='turn'; i++) b=(await action(move('auto'))).battle
+  assert.equal(b.phase,'won')
+  assert.ok(b.reward.expPerMember>0 && b.log.length>3)
+  const paid = (await action({...move('auto'),seq:b.seq-1})).battle
+  assert.deepEqual(paid,b)
+  assert.equal((await action({type:'battle.dismiss',id:b.id})).battle,null)
+  // Start a second match before the bridge has polled the first result.
+  const next=(await action({...start,opponentId:'gym-port'})).battle
+  const won=(await read()).battle
+  assert.deepEqual([won.id,won.phase,won.foeRemaining],[b.id,'won',0])
+  assert.equal((await read()).battle.id,next.id)
+  b=next
+  for (let i=0; i<100 && b.phase!=='lost'; i++) b=(await action(move('guard'))).battle
+  assert.equal(b.phase,'lost')
+  assert.equal((await read()).battle.allyRemaining,0)
+  await action({type:'battle.dismiss',id:b.id})
+  assert.equal((await read()).battle,null)
+})
 
 test('mounted weather handlers persist opt-in settings, keep offline readings, and discard a reply after opting out', async t => {
   const start = Date.now()

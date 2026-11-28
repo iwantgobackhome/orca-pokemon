@@ -11,6 +11,7 @@ import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, lockReason } from './battle/opponents.ts'
 import { maxHp, stageMult } from './battle/rules.ts'
 import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
+import { BATTLE_LOG_LIMIT } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -234,6 +235,11 @@ function validBattleFields(state: Record<string, unknown>, box: Record<string, u
       !validTeam(battle.ally, box, true) || !validTeam(battle.foe, box, false)) return false
   const allyAlive = battle.ally.members.some(member => member.hp > 0)
   const foeAlive = battle.foe.members.some(member => member.hp > 0)
+  if (Object.hasOwn(battle, 'log') && (!Array.isArray(battle.log) || battle.log.length > BATTLE_LOG_LIMIT ||
+      !battle.log.every(shortText))) return false
+  if (Object.hasOwn(battle, 'reward') && ((battle.phase !== 'won' && battle.phase !== 'lost') ||
+      !record(battle.reward) || !integer(battle.reward.coins, 0, 100) || !integer(battle.reward.expPerMember, 1, 210) ||
+      !integer(battle.reward.friendshipPerMember, 1, 2))) return false
   if (battle.phase === 'won') return allyAlive && !foeAlive
   if (battle.phase === 'lost') return !allyAlive && foeAlive
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined }

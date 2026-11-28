@@ -2,6 +2,7 @@ import { speciesIndex } from '../evolution.ts'
 import { typeWeights } from '../odds.ts'
 import type { Species } from '../types.ts'
 import { randomStream } from './random.ts'
+import { BATTLE_LOG_LIMIT } from './types.ts'
 import { criticalChance, damageFor, endureChance, firstMoveChance, maxHp, stageMult, typeEffectiveness } from './rules.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
@@ -149,6 +150,7 @@ export function applyAction(previous: BattleState, action: BattleAction): { stat
       state.opponent.name + ' “' + (won ? state.opponent.lines.defeat : state.opponent.lines.victory) + '”' })
   }
   state.lastLine = events[events.length - 1].line
+  state.log = [...(previous.log ?? [previous.lastLine]), ...events.map(event => event.line)].slice(-BATTLE_LOG_LIMIT)
   state.rng = rng.cursor()
   state.seq++
   return { state, events }

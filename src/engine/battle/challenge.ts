@@ -5,7 +5,8 @@ import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
 import { applyAction, startBattle } from './combat.ts'
 import { gymIds, leagueProgress, listChallenges, TRAINER_PRIZE } from './opponents.ts'
-import type { BattleAction, BattleEvent, BattleState } from './types.ts'
+import type { BattleAction, BattleEvent, BattleReward, BattleState } from './types.ts'
+export type { BattleReward } from './types.ts'
 
 export function beginChallenge(game: GameState, opponentId: string, catalog: Species[], now: number, seed: number,
   uids = game.party.slice(0, 3)): GameState {
@@ -17,8 +18,6 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
   battle.startedDay = localDay(now)
   return { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
 }
-
-export type BattleReward = { coins: number; expPerMember: number; friendshipPerMember: number }
 
 // Called only on the single transition into a terminal phase, on a private game copy.
 function settle(game: GameState, battle: BattleState, catalog: Species[], now: number): BattleReward {
@@ -65,7 +64,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (battle === previous) return { state: game, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   const state = { ...(finished ? structuredClone(game) : game), battle, battleGauge: battle.ally.gauge }
-  return finished ? { state, events, reward: settle(state, battle, catalog, now) } : { state, events }
+  if (finished) battle.reward = settle(state, battle, catalog, now)
+  return { state, events, ...(battle.reward && { reward: battle.reward }) }
 }
 
 export function dismissBattle(game: GameState, id: string): GameState {

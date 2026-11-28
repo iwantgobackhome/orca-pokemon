@@ -8,6 +8,7 @@ import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuer
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
+import { toBattleView, type BattleView } from './engine/battle/index.ts'
 import { deskPanes, deskSnapshot } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
@@ -23,6 +24,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   let closed = false
   let hasBuddy = false
   let publishedState: GameState | undefined
+  const deskResults: BattleView[] = []
   let pulse: NodeJS.Timeout | undefined
   let backup: NodeJS.Timeout | undefined
   let backupDue = Infinity
@@ -107,6 +109,11 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false) {
     if (closed) return
+    const battle = game.battle
+    if (battle && (battle.phase === 'won' || battle.phase === 'lost') &&
+        (previous?.battle?.id !== battle.id || previous.battle.phase !== battle.phase)) {
+      deskResults.push(toBattleView(battle, catalog))
+    }
     publishedState = game
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
@@ -200,7 +207,11 @@ export default async function activate(orca: OrcaWorkerApi) {
   async function readDesk(input?: unknown) {
     if (input != null && (typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length)) invalidRequest()
     if (!publishedState) throw new Error('로컬 도감 대기 중')
-    return deskSnapshot(publishedState, catalog, await panes.list())
+    const agents = await panes.list()
+    const view = deskSnapshot(publishedState, catalog, agents)
+    // Dismiss and subsequent matches may arrive between two device polls.
+    view.battle = deskResults.shift() ?? view.battle
+    return view
   }
   handle('desk.snapshot', readDesk)
   handle('game.get', async input => {

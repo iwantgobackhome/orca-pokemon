@@ -64,6 +64,17 @@ async function playTui(t, steps, {setup = '', beforeAction = '', afterAction = '
   return output
 }
 
+test('interactive TUI still opens with an active battle in the host snapshot', {timeout:10000}, async t => {
+  await playTui(t, [['0 종료','0']], {setup:`
+    const at=Date.now()
+    state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+    addPokemon(state,7,10,at)
+    addPokemon(state,1,10,at)
+    state=transition(state,{type:'battle.start',opponentId:'gym-spout',seed:42},rows,at,()=>0)
+    assert.equal(state.battle.phase,'intro')
+  `})
+})
+
 test('interactive TUI masks unknown dex entries, identifies seen and caught species, and plays a wild encounter', {timeout:10000}, async t => {
   const output = await playTui(t, [
     ['0 종료','3'], ['엔터는 전체','피카츄'],
