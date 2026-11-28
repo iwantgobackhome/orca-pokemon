@@ -11,6 +11,9 @@ static const int ink=0x473e45, paper=0xfff3d6, faded=0x75665e, moss=0x426d62, go
 static const int ballColors[]={0xd87c70,0x729aa9,0xbfa14e,0x6eafb4,0xa880ae};
 static const char *ballNames[]={"몬스터볼","슈퍼볼","하이퍼볼","퀵볼","마스터볼"};
 static JsonDocument model;
+static JsonDocument battleView; // Retain the result even if the next host snapshot clears it.
+static String finishedBattle,beforeBattle;
+static uint32_t battleResultAt;
 static String scene="sleep",wildId,pendingId,resultText,lastResult;
 static uint32_t entered=0,throwAt=0,revealAt=0,lastAnim=0,lastAsk=0;
 static uint16_t actionSeq=0;
@@ -318,6 +321,73 @@ static void wild(){
   for(int i=0;i<(rare?4:1);i++)spark[i]=mark(root,68+(i%2)*93,78+(i/2)*39,0xffefb0);
   ballTray();flight=ball(root,35,163,chosen,13);hide(flight,true);
 }
+static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,int color){
+  auto *label=text(parent,x,y,s,color,false,width);
+  lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
+  lv_obj_set_height(label,desk_small.line_height);
+  return label;
+}
+static void meter(lv_obj_t *parent,int x,int y,int width,int value,int limit,int color){
+  box(parent,x,y,width,5,0xd2c6ac,2);
+  if(value>0)box(parent,x,y,max(1,min(value,limit)*width/limit),5,color,2);
+}
+static void fighterCard(JsonObjectConst fighter,int x,int y,int remaining){
+  auto *card=box(root,x,y,137,49,paper,4);border(card,0x987c66);
+  oneLine(card,6,3,87,fighter["name"]|"",ink);
+  auto *level=oneLine(card,91,3,39,String("Lv.")+String(fighter["lv"]|1),moss);
+  lv_obj_set_style_text_align(level,LV_TEXT_ALIGN_RIGHT,0);
+  int limit=constrain(fighter["maxHp"]|1,1,65535);
+  int hp=constrain(fighter["hp"]|0,0,limit);
+  meter(card,6,20,123,hp,limit,hp*4<=limit?0xc17265:hp*2<=limit?0xd9a94e:0x619779);
+  text(card,6,29,String("HP ")+String(hp)+"/"+String(limit),ink);
+  auto *team=oneLine(card,83,29,47,String("남은 ")+String(remaining),faded);
+  lv_obj_set_style_text_align(team,LV_TEXT_ALIGN_RIGHT,0);
+}
+static void battleRoom(){
+  auto b=battleView.as<JsonObjectConst>();
+  String phase=b["phase"]|"turn";
+  auto *top=box(root,0,0,240,41,0x394c49);
+  oneLine(top,8,3,138,b["title"]|"배틀",paper);
+  String opponent=b["opponentClass"]|"";
+  if(opponent.length())opponent+=" ";
+  opponent+=b["opponentName"]|"";
+  oneLine(top,8,21,143,opponent,0xe5d4af);
+  auto *badge=box(top,159,4,74,16,phase=="lost"?0x935856:phase=="won"?0x47755f:0x596b62,3);
+  center(text(badge,0,0,phase=="won"?"승리":phase=="lost"?"패배":phase=="intro"?"배틀 시작":"배틀 중",paper),37,1);
+  center(text(top,0,0,b["auto"]==true?"자동 전투":"수동 전투",0xe6d6b6),196,22);
+
+  count=2;
+  actor(0,b["foe"]["art"]|0,187,104,"foe","");
+  actor(1,b["ally"]["art"]|0,48,170,"ally","");
+  if(actors[0].key & 2048)spark[0]=mark(root,216,65,0xffe394);
+  if(actors[1].key & 2048)spark[1]=mark(root,15,134,0xffe394);
+  fighterCard(b["foe"],6,50,b["foeRemaining"]|0);
+  fighterCard(b["ally"],97,119,b["allyRemaining"]|0);
+
+  auto *log=box(root,0,177,240,63,paper);
+  box(log,0,0,240,2,0xa78970);
+  int gauge=constrain(b["gauge"]|0,0,100);
+  text(log,8,7,"필살기",moss);
+  meter(log,51,11,133,gauge,100,gauge==100?0xd3a249:0x7493a0);
+  auto *percent=oneLine(log,187,7,44,String(gauge)+"%",moss);
+  lv_obj_set_style_text_align(percent,LV_TEXT_ALIGN_RIGHT,0);
+  box(log,8,27,224,1,0xdac8a9);
+  auto *line=oneLine(log,8,37,224,b["lastLine"]|"",ink);
+  lv_label_set_long_mode(line,LV_LABEL_LONG_SCROLL_CIRCULAR);
+}
+static void seasonDecor(){
+  if(scene!="desk" && scene!="clock")return;
+  auto s=model["season"].as<JsonObjectConst>();
+  if(s["eventId"]=="christmas"){
+    imageAt(211,104,ornamentArt(Ornament::Tree));
+    for(int i=0;i<4;i++)imageAt(20+i*42,29,ornamentArt(Ornament::Lights));
+    const int flakes[][2]={{30,66},{62,86},{103,63},{138,95},{161,72}};
+    for(auto &xy:flakes)imageAt(xy[0],xy[1],ornamentArt(Ornament::Snowflake));
+  }else if(s["season"]=="spring")imageAt(207,104,ornamentArt(Ornament::Blossom));
+  else if(s["season"]=="summer")imageAt(208,102,ornamentArt(Ornament::Sunflower));
+  else if(s["season"]=="autumn")imageAt(202,66,ornamentArt(Ornament::Maple));
+  else if(s["season"]=="winter")imageAt(160,69,ornamentArt(Ornament::Snowflake));
+}
 static void windowWeather() {
   if((scene!="desk" && scene!="work") || weatherKind<2)return;
   const bool work=scene=="work";
@@ -477,7 +547,7 @@ static void settingsTap(int x,int y){
   storeOptions();build(false);
 }
 static void navigation(){
-  if(scene=="sleep")return;
+  if(scene=="sleep" || scene=="battle")return;
   auto *rail=box(root,0,218,240,22,panelColor());box(rail,0,0,240,1,0xb39782);
   for(int i=0;i<6;i++){
     int p=tabs[i];bool selected=scene==pages[p];
@@ -506,16 +576,18 @@ static void build(bool transition){
   memset(spark,0,sizeof(spark));memset(particles,0,sizeof(particles));count=0;
   for(auto &a:actors)a=Actor{};
   String t=model["time"]|"day",w=model["weather"]|"clear";
-  lightLevel=scene=="wild"?0:scene=="sleep"||t=="night"?2:t=="dusk"||t=="dawn"?1:0;
+  bool field=scene=="wild" || scene=="battle";
+  lightLevel=field?0:scene=="sleep"||t=="night"?2:t=="dusk"||t=="dawn"?1:0;
   weatherKind=scene=="sleep"?0:w=="rain"?2:w=="snow"?3:w=="fog"?4:w=="cloudy"||w=="partlyCloudy"?1:0;
-  imageAt(0,0,backdrop(scene=="wild"?2:scene=="work"?1:0,lightLevel,weatherKind));
+  imageAt(0,0,backdrop(field?2:scene=="work"?1:0,lightLevel,weatherKind));
   windowWeather();
+  seasonDecor();
   if(scene=="work" || scene=="desk" || scene=="party" || scene=="clock"){
     // Dust in the window light stays behind speech, the desks and their occupants.
     const int color=lightLevel==2?0xf9cb8c:0xffefc5;
     shine=mark(root,117,51,color);mote=box(root,100,60,2,2,color);
   }
-  if(scene=="work")workshop();else if(scene=="wild")wild();else if(scene=="party")partyRoom();else if(scene=="today")journal();else if(scene=="clock")clockRoom();else if(scene=="settings")settingsRoom();else idle(scene=="sleep");
+  if(scene=="battle")battleRoom();else if(scene=="work")workshop();else if(scene=="wild")wild();else if(scene=="party")partyRoom();else if(scene=="today")journal();else if(scene=="clock")clockRoom();else if(scene=="settings")settingsRoom();else idle(scene=="sleep");
   navigation();
   updateClock();
   for(int i=0;i<count;i++){
@@ -536,6 +608,17 @@ void uiInit(){
 }
 static JsonDocument deferred;
 static String desiredPage(){
+  if(!battleView.isNull()){
+    if(finishedBattle!=(battleView["id"]|"") || uiNow()-battleResultAt<3500)return "battle";
+    battleView.clear();
+  }
+  if(scene=="battle"){
+    returnUntil=uiNow()+3000;
+    if(beforeBattle=="wild" && hasWild())return "wild";
+    if(hasWild())wildAt=uiNow(); // Give the restored page its usual encounter banner.
+    if(beforeBattle!="wild")page=pageIndex(beforeBattle);
+    return pages[page];
+  }
   if((options.automatic || scene=="wild" || (simulated && preview.length())) && hasWild() && dismissWild!=noticedWild && !(linkMode=="read-only" && preview.length())){
     if(scene=="wild" || uiNow()-wildAt>=1250)return "wild";
     return pages[page];
@@ -555,8 +638,32 @@ static void evaluatePage(){
   String next=desiredPage();
   if(next!=scene){scene=next;memberDetail=-1;chosen=0;confirmed=false;build(true);}
 }
+static bool updateBattle(JsonObjectConst b){
+  String id=b["id"]|"";
+  if(!id.length()){
+    if(battleView.isNull() || finishedBattle==(battleView["id"]|""))return false;
+    battleView.clear();
+    return true;
+  }
+  if(id==finishedBattle)return false;
+  if(id!=(battleView["id"]|"")){
+    if(scene!="battle")beforeBattle=dragging?fromScene:scene=="sleep"?desiredPage():scene;
+    if(pressed)wakePress=true;
+    pressed=swiped=dragging=snapping=false;slider=-1;
+    wakeDisplay();
+  }else if(b["seq"].as<uint64_t>()<=battleView["seq"].as<uint64_t>())return false;
+  battleView.set(b);
+  if(b["phase"]=="won" || b["phase"]=="lost"){
+    finishedBattle=id;
+    battleResultAt=uiNow();
+  }
+  return true;
+}
 void uiState(const JsonDocument &view){
-  if(throwAt){deferred.set(view);return;}
+  if(throwAt){
+    if(view["battle"].isNull()){deferred.set(view);return;}
+    throwAt=revealAt=0;pendingId=resultText=lastResult="";deferred.clear();
+  }
   String oldScene=scene,oldTime=model["time"]|"",oldWeather=model["weather"]|"";
   model.set(view);
   String wait;bool newWait=false;
@@ -572,8 +679,10 @@ void uiState(const JsonDocument &view){
   }
   String visit=model["visit"]|"";
   if(visit!=preview){preview=visit;holdUntil=returnUntil=0;memberDetail=-1;if(visit.length())page=pageIndex(visit);}
+  bool battleChanged=updateBattle(model["battle"].as<JsonObjectConst>());
   if(dragging)return;
   scene=desiredPage();
+  if(scene=="battle" && oldScene==scene && !battleChanged)return;
   bool change=oldScene!=scene || oldTime!=(model["time"]|"") || oldWeather!=(model["weather"]|"") ||
     (scene=="wild" && wildId!=wild);
   if(change){chosen=0;confirmed=false;lastResult="";memberDetail=-1;}
@@ -582,6 +691,7 @@ void uiState(const JsonDocument &view){
 void uiSleep(){
   settingsTab=0;slider=-1;pressed=swiped=dragging=snapping=false;holdUntil=attentionAt=returnUntil=0;memberDetail=-1;page=0;
   preview=lastWaiting=dismissWild=noticedWild="";
+  battleView.clear();beforeBattle=finishedBattle="";
   throwAt=revealAt=0;deferred.clear();pendingId=lastResult="";model.clear();
   if(scene!="sleep"){scene="sleep";build(true);}
 }
@@ -592,7 +702,9 @@ static void navigate(int next,bool manual){
 bool uiSliding(){return dragging;}
 void uiPointer(bool down,int x,int y,bool injected){
   if(wakePress){if(!down)wakePress=false;return;}
-  if(down){if(panelOff){wakeDisplay();wakePress=true;return;}touchedAt=millis();}
+  if(down && panelOff){wakeDisplay();wakePress=true;return;}
+  if(scene=="battle"){if(down)wakePress=true;return;}
+  if(down)touchedAt=millis();
   if(snapping || preparing || throwAt)return;
   if(scene=="sleep"){if(down && x>=180 && y>=199){navigate(5,true);wakePress=true;}return;}
   if(slider>=0){
@@ -654,7 +766,7 @@ void uiResult(uint16_t seq,const char *id,const char *result){
 }
 bool inRoom(){return scene=="desk";}
 void uiTap(int x,int y,bool injected){
-  if(scene=="sleep")return;
+  if(scene=="sleep" || scene=="battle")return;
   if(y>=218){if(!hostConnected()){scene="sleep";build(true);}else navigate(tabs[constrain(x/40,0,5)],true);return;}
   if(banner && x>=84 && y>=29 && y<=52){
     if(hasWild()){dismissWild="";scene="wild";build(true);}
@@ -692,6 +804,7 @@ void uiStats(JsonDocument &d){
   int missing=0;for(int i=0;i<count;i++)if(actors[i].key&&!findSprite(actors[i].key,actors[i].row))missing++;
   lv_mem_monitor_t mem;lv_mem_monitor(&mem);d["lvFree"]=mem.free_size;d["lvLargest"]=mem.free_biggest_size;
   d["scene"]=scene;d["count"]=count;d["missing"]=missing;d["frames"]=presented;d["ms"]=millis();d["touch"]=touchProduct;d["result"]=lastResult;
+  if(scene=="battle")d["battlePhase"]=battleView["phase"];
   d["pwm"]=readBacklightDuty();d["pwmHz"]=readBacklightHz();d["pwmFloor"]=BacklightFloor;
   d["sweep"]=sweepActive();d["level"]=options.level;d["nightLevel"]=options.nightLevel;d["off"]=panelOff;
   d["timeoutMinutes"]=offMinutes[options.timeout];d["inactiveMs"]=millis()-touchedAt;

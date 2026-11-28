@@ -1,9 +1,38 @@
 import { balls } from './view.mjs'
 export const scenarios=['idle-day','idle-night','idle-dusk','idle-rain','idle-snow','idle-fog','idle-long','work-1','work-3','work-6',
   'work-dusk','work-rain','work-snow','work-fog',
-  'state-working','state-waiting-input','state-idle','state-done','state-failed','work-quiet','party','today','clock-day','clock-night','settings','wild-normal','wild','disconnected']
+  'state-working','state-waiting-input','state-idle','state-done','state-failed','work-quiet','party','today','clock-day','clock-night','settings','wild-normal','wild','disconnected',
+  'battle-won','battle-lost','idle-christmas','clock-christmas']
 const names=['피카츄','이상해씨','파이리','꼬부기','이브이','고라파덕']
 const ids=[25,1,4,7,133,54]
+const allies=[
+  {speciesId:25,name:'피카츄',level:18,maxHp:66,types:['electric']},
+  {speciesId:1,name:'이상해씨',level:19,maxHp:68,types:['grass','poison']},
+  {speciesId:7,name:'꼬부기',level:21,maxHp:72,types:['water']},
+]
+const foes=[
+  {speciesId:133,name:'이브이',level:20,maxHp:70,types:['normal'],shiny:true},
+  {speciesId:54,name:'고라파덕',level:19,maxHp:68,types:['water']},
+  {speciesId:4,name:'파이리',level:20,maxHp:70,types:['fire']},
+]
+function mockBattle(outcome, id, elapsed) {
+  const seq=Math.floor(elapsed/2200)
+  if(seq>5)return null
+  const won=outcome==='won'
+  const turns=[
+    [0,66,0,70,65,'준비됐어? 오늘도 같이 힘내자!'],
+    [0,42,0,25,70,'피카츄의 전기 공격!'],
+    [1,51,1,39,85,'이상해씨가 고라파덕의 공격을 막았어요.'],
+    [2,61,2,47,100,'꼬부기와 파이리가 마지막으로 나왔어요.'],
+    [2,28,2,12,won?100:5,'마지막 한 번, 힘을 모아요!'],
+    [2,won?28:0,2,won?0:12,won?0:10,won?'꼬부기의 필살기! 배틀에서 이겼어요.':'잘했어, 꼬부기! 다음에 다시 만나자.'],
+  ]
+  const [a,hp,f,enemyHp,gauge,lastLine]=turns[seq]
+  return {id,mode:'trainer',title:'오늘의 트레이너',opponentName:'보리',opponentClass:'테스트 장인',
+    phase:seq===0?'intro':seq===5?outcome:'turn',auto:seq>=2,seq,
+    ally:{...allies[a],hp},foe:{...foes[f],hp:enemyHp},
+    allyRemaining:hp?3-a:0,foeRemaining:enemyHp?3-f:0,gauge,lastLine}
+}
 export function mockGame(scenario) {
   const now=Date.now()
   const party=ids.map((speciesId,i)=>({speciesId,name:names[i],level:18+i,affection:168,shiny:false}))
@@ -21,7 +50,14 @@ export function mockGame(scenario) {
     agents:Array.from({length:n},(_,i)=>({id:'mock-'+i,kind:i%2?'claude':'codex',state:states[i],changedAt:now})),
     balls:Object.fromEntries(balls.map((b,i)=>[b,[12,6,4,2,1][i]])),
     wild:scenario.startsWith('wild')?{id:'mock-meadow-'+scenario,name:'이브이',speciesId:133,shiny:scenario==='wild',expiresAt:now+600000}:null}
-  return { snapshot:()=>scenario==='disconnected'?null:data, throw(event){
+  if(scenario.endsWith('-christmas'))data.season={season:'winter',eventId:'christmas'}
+  let battleStart
+  return { snapshot(at=Date.now()){
+    if(scenario==='disconnected')return null
+    if(!scenario.startsWith('battle-'))return data
+    battleStart??=at
+    return {...data,battle:mockBattle(scenario.slice(7),scenario+'-'+now,Math.max(0,at-battleStart))}
+  }, throw(event){
     if (!data.wild || data.wild.id!==event.encounterId || !data.balls[event.ball]) return 'stale'
     data.balls[event.ball]--;data.wild=null
     return 'caught'

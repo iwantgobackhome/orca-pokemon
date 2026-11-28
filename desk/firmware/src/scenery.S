@@ -15,3 +15,7 @@ badge_pixels:
 .global sleepy_pixels
 sleepy_pixels:
 .incbin "assets/sleep.bin"
+.balign 4
+.global ornament_pixels
+ornament_pixels:
+.incbin "assets/ornaments.bin"

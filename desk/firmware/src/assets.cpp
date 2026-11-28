@@ -87,6 +87,19 @@ const lv_image_dsc_t *tableArt(bool wide,int light) {
   }
   return &d;
 }
+extern "C" const uint8_t ornament_pixels[];
+const lv_image_dsc_t *ornamentArt(Ornament kind) {
+  static lv_image_dsc_t images[6]={};
+  if(!images[0].data){
+    const uint8_t *p=ornament_pixels;
+    for(auto &image:images){
+      int w=p[0],h=p[1];p+=4;
+      fixedImage(image,w,h,p);
+      p+=(w*h*3+3)&~3;
+    }
+  }
+  return &images[static_cast<int>(kind)];
+}
 const lv_image_dsc_t *agentBadge(const char *kind) {
   static const char *names[]={"claude","codex","gemini","opencode","omp","antigravity","aider","cursor","copilot"};
   static lv_image_dsc_t images[10]={};
