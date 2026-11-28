@@ -91,11 +91,15 @@ int main(int argc,char**argv){
   uiState(view("lost4"));advance(200);assert(stats()["turnMs"].as<int>()>0);
   uiState(view("lost5"));assert(stats()["allyHp"]==28);advance(3350);scene("battle");shot("lost");
   uiSleep();uiState(view("lost5"));advance(550);assert(stats()["turnMs"]==0 && stats()["allyHp"]==0);
-  // Unknown future events need only a line.
+  // The last legal guard still shows its shield. Reward events use the caption lane.
   uiSleep();uiState(view("won3"));auto reward=view("won4");auto events=reward["battle"]["turn"]["events"].to<JsonArray>();
-  auto e=events.add<JsonObject>();e["kind"]="exp";e["line"]="경험치 획득! 레벨 업!";
-  uiState(reward);assert(stats()["turnMs"]==2000);advance(1100);
-  assert(hasLabel(lv_screen_active(),"경험치 획득! 레벨 업!"));advance(1000);assert(stats()["allyHp"]==28);
+  auto guard=events.add<JsonObject>();guard["kind"]="guard";guard["side"]="ally";guard["line"]="꼬부기의 방어!";
+  auto gain=events.add<JsonObject>();gain["kind"]="exp";gain["line"]="경험치 획득!";
+  auto loss=events.add<JsonObject>();loss["kind"]="coinsLost";loss["line"]="10코인을 떨어뜨렸다…";
+  uiState(reward);assert(stats()["turnMs"]==2000);advance(300);assert(hasLabel(lv_screen_active(),"방어!"));
+  advance(900);assert(hasLabel(lv_screen_active(),"경험치 획득!"));
+  advance(650);assert(hasLabel(lv_screen_active(),"10코인을 떨어뜨렸다…"));
+  advance(250);assert(stats()["allyHp"]==28);
   // Re-enter, interrupt and clear successive battles; the LVGL pool remains bounded.
   uint32_t low=0,high=0;
   for(int i=0;i<20;i++){

@@ -79,22 +79,26 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
   } }
 }
 
-function deskTurn(battle: BattleState, events: BattleEvent[]) {
-  return { id: battle.id, seq: battle.seq, events: events.map(e => {
-    const base = { kind: e.kind, line: e.line }
-    switch (e.kind) {
-      case 'attack': case 'ultimate':
-        return { ...base, side: e.side, moveType: e.moveType ?? 'normal', damage: e.damage ?? 0,
-          effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
-      case 'switch': {
-        if (!e.incoming) return base
-        const { speciesId, name, level, hp, maxHp, shiny } = e.incoming
-        return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny } }
-      }
-      case 'guard': case 'endure': case 'faint': case 'won': case 'lost':
-        return { ...base, side: e.side }
-      default: return base
+function deskEvent(e: BattleEvent) {
+  const base = { kind: e.kind, line: e.line }
+  switch (e.kind) {
+    case 'attack': case 'ultimate':
+      return { ...base, side: e.side, moveType: e.moveType ?? 'normal', damage: e.damage ?? 0,
+        effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
+    case 'switch': {
+      if (!e.incoming) return base
+      const { speciesId, name, level, hp, maxHp, shiny } = e.incoming
+      return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny } }
     }
+    case 'guard': case 'endure': case 'faint': case 'won': case 'lost':
+      return { ...base, side: e.side }
+    default: return base
+  }
+}
+function deskTurn(battle: BattleState, events: BattleEvent[]) {
+  return { id: battle.id, seq: battle.seq, events: events.flatMap(e => {
+    const entry = deskEvent(e)
+    return e.kind === 'exp' && e.levelLine ? [entry, { kind: e.kind, line: e.levelLine }] : [entry]
   }) }
 }
 type DeskTurn = ReturnType<typeof deskTurn>

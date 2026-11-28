@@ -6,6 +6,8 @@ import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
+import { deskBattleFeed } from '../src/host/desk.ts'
+import { projection } from '../desk/bridge/view.mjs'
 
 // Orca refuses a worker reply that holds undefined-valued properties or non-finite numbers,
 // even though JSON.stringify would silently drop or null them.
@@ -61,6 +63,23 @@ test('only the committed action reply carries ordered, JSON-safe presentation ev
   assert.ok(!('battleEvents' in view))
 })
 
+test('desk plays the final allowed guard and an exhausted guard produces no new turn', async () => {
+  const started=beginChallenge(player(),'gym-spout',dex,at,7)
+  started.battle.ally.guardsLeft=1
+  const desk=deskBattleFeed(dex)
+  const session=gameSession({load:async()=>started,write:async()=>{}},dex,
+    (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
+  const guard={type:'battle.act',id:started.battle.id,seq:0,action:{type:'guard'}}
+  const {state}=await session.battleTurn(guard)
+  const view=desk.snapshot(state,[])
+  assert.equal(view.battle.guardsLeft,0)
+  const turn=projection()(view).battle.turn
+  assert.equal(turn.events.filter(e=>e.kind==='guard' && e.side==='ally').length,1)
+  const rejected=await session.battleTurn({...guard,seq:turn.seq})
+  assert.deepEqual(rejected.events,[])
+  assert.deepEqual(projection()(desk.snapshot(rejected.state,[])).battle.turn,turn)
+})
+
 test('a committed KO, max-level overflow, prize and loss all survive strict JSON without duplicate payouts', async () => {
   for (const won of [true, false]) {
     const game = player(), uid = game.party[0]
@@ -73,12 +92,21 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
     for (const member of team.members) member.hp = 0
     team.members[0].hp = 1
     team.endured = true
-    const session = gameSession({load: async () => started, write: async () => {}},dex,()=>{},()=>at)
+    const desk = deskBattleFeed(dex)
+    const session = gameSession({load: async () => started, write: async () => {}},dex,
+      (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
     const action = {type:'battle.act',id:b.id,seq:0,action:won ? {type:'attack',moveType:'fire'} : {type:'guard'}}
     const {state,events} = await session.battleTurn(action)
     const view = snapshot(state,dex,sync,1,at)
     assert.deepEqual(strictJsonProblems({...view,battleEvents:events}),[])
     assert.equal(view.battle.phase, won ? 'won' : 'lost')
+    const raw = desk.snapshot(state,[])
+    assert.deepEqual(strictJsonProblems(raw),[])
+    const shown = projection()(raw).battle.turn
+    const captions = events.flatMap(e=>e.kind==='exp' && e.levelLine?[e.line,e.levelLine]:[e.line])
+    assert.deepEqual(shown.events.map(e=>e.line),captions)
+    for(const e of shown.events.filter(e=>e.kind==='exp' || e.kind==='coinsLost'))
+      assert.deepEqual(Object.keys(e).sort(),['kind','line'])
     if (won) {
       const gain = events.find(e => e.kind === 'exp' && e.uid === uid)
       assert.deepEqual([gain.amount,gain.level,gain.exp,gain.nextLevelExp,gain.leveledUp],[1,100,0,null,true])

@@ -62,11 +62,13 @@ test('mounted battle actions serialize against coding updates and deliver both r
   assert.equal((await action({type:'battle.dismiss',id:b.id})).battle.seq,b.seq)
   const [first,replay] = await Promise.all([action(move('guard')),action(move('guard'))])
   assert.equal(first.battle.seq,b.seq+1)
+  assert.equal(first.battle.guardsLeft,b.guardsLeft-1)
   assert.deepEqual(first.battle,replay.battle)
   b = first.battle
   const shown = (await read()).battle
   assert.equal(shown.phase,'turn')
   assert.equal(shown.turn.seq,b.seq)
+  assert.ok(shown.turn.events.some(e=>e.kind==='guard' && e.side==='ally'))
   assert.deepEqual(shown.turn.events.map(e=>e.line),first.battleEvents.map(e=>e.line))
   assert.deepEqual((await read()).battle.turn,shown.turn)
   assert.deepEqual(replay.battleEvents,[])
