@@ -1,5 +1,3 @@
-import type { Species } from '../types.ts'
-
 // Each attacking type lists super-effective, resisted and normally immune defenders.
 const chart: Record<string, [string[], string[], string[]]> = {
   normal: [[], ['rock', 'steel'], ['ghost']],
@@ -24,36 +22,19 @@ const chart: Record<string, [string[], string[], string[]]> = {
 
 export function typeEffectiveness(attack: string, defending: readonly string[]): number {
   const [strong, resisted, immune] = chart[attack]
-  const factor = defending.reduce((total, type) => total *
-    (strong.includes(type) ? 1.1 : resisted.includes(type) ? 0.95 : immune.includes(type) ? 0.5 : 1), 1)
-  return Math.max(0.4, Math.min(1.21, factor))
+  const stages = defending.reduce((total, type) =>
+    total + (strong.includes(type) ? 1 : resisted.includes(type) ? -1 : immune.includes(type) ? -2 : 0), 0)
+  // 8/5 per weakness; combine stages first so a weakness and a resistance cancel exactly.
+  return stages > 0 ? 8 ** stages / 5 ** stages : 0.625 ** -stages
 }
 
-export function stageMult(species: Species): number {
-  if (species.legendary || species.mythical) return 1.3
-  if (species.sublegendary) return 1.25
-  if (!species.evolvesTo?.length) return 1.2
-  return species.baseStage === false ? 1.1 : 1
-}
-
-export function maxHp(level: number, multiplier: number): number {
-  return Math.floor((30 + 2 * level) * multiplier)
-}
-
-export function levelFactor(level: number, targetLevel: number): number {
-  return Math.max(0.6, Math.min(1.6, 1 + (level - targetLevel) / 100))
-}
-
-export function firstMoveChance(level: number, targetLevel: number): number {
-  return Math.max(0.1, Math.min(0.9, 0.5 + (level - targetLevel) / 100))
-}
-
-export function damageFor(level: number, multiplier: number, targetLevel: number, effectiveness: number,
+export const MOVE_POWER = 50
+export function damageFor(level: number, attack: number, defense: number, effectiveness: number,
   variance: number, critical = false, guarded = false, ultimate = false): number {
-  // Express one hit in the target level's HP units. The attacker's level
-  // advantage then enters damage once, and each species keeps its own stage bonus.
-  const base = 0.3 * maxHp(targetLevel, 1) * multiplier * effectiveness * levelFactor(level, targetLevel)
-  return Math.max(1, Math.floor(base * variance * (critical ? 1.5 : 1) * (guarded ? 0.5 : 1) * (ultimate ? 1.7 : 1)))
+  const scaled = Math.floor(Math.floor(2 * level / 5 + 2) * MOVE_POWER * attack / defense)
+  const base = Math.floor(scaled / 50) + 2
+  return Math.max(1, Math.floor(base * 1.5 * effectiveness * variance * (critical ? 1.5 : 1) *
+    (guarded ? 0.5 : 1) * (ultimate ? 1.7 : 1)))
 }
 
 export function criticalChance(friendship: number): number {

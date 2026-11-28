@@ -202,6 +202,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   if (scene==='battle' || scene==='battle-fire') {
     state.party=Object.keys(state.box)
+    for (const uid of state.party) state.box[uid].ivs=[16,16,16,16,16,16]
     state.league={badges:2,eliteWins:0,clears:0}
     state.trainerDay={date:state.daily.date,results:{normal:'won'}}
     state.battleGauge=85
@@ -454,7 +455,7 @@ async function run(model,name,input) {
       }
       if (action.type==='battle.act') {
         const {state,events}=await model.session.battleTurn(action)
-        return {...snapshot(state,catalog,model.sync,1,now),evolution:model.session.evolution,battleEvents:events}
+        return {...snapshot(state,catalog,model.sync,1,Date.now()+model.clockOffset),evolution:model.session.evolution,battleEvents:events}
       }
       state=await model.session.action(action)
       break
@@ -490,7 +491,8 @@ async function run(model,name,input) {
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined
-  return {...snapshot(state ?? model.state,catalog,model.sync,timing,now),evolution:model.session.evolution}
+  // The action may have recorded its result after the request began.
+  return {...snapshot(state ?? model.state,catalog,model.sync,timing,Date.now()+model.clockOffset),evolution:model.session.evolution}
 }
 export async function startPanelPreview(port = 0) {
   const models=new Map()

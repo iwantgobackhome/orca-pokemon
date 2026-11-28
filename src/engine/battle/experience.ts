@@ -1,6 +1,7 @@
 import { addExp, dailyExp, MAX_LEVEL, nextLevelExp } from '../progression.ts'
-import type { GameState, Pokemon } from '../types.ts'
-import { maxHp } from './rules.ts'
+import type { GameState, Pokemon, Species } from '../types.ts'
+import { statsFor } from '../stats.ts'
+import { allyIvs, resumeStats } from './stats.ts'
 import type { Battler, ExpEvent } from './types.ts'
 
 export const KO_EXP_SHARE = 0.22
@@ -25,14 +26,18 @@ export function koExp(base: number, foeLevel: number, ownLevel: number, finisher
   return finisher ? full : Math.floor(full / 2)
 }
 
-export function syncBattleLevel(fighter: Battler, level: number) {
-  const hp = maxHp(level, fighter.multiplier)
-  if (fighter.hp > 0) fighter.hp = Math.max(1, fighter.hp + hp - fighter.maxHp)
-  fighter.maxHp = hp
-  fighter.level = level
+export function syncBattleLevel(fighter: Battler, member: Pokemon, species: Species) {
+  if (fighter.level === member.level) return
+  if (!fighter.stats) resumeStats(fighter, species, allyIvs(member))
+  const stats = statsFor(species, member.level, fighter.ivs!)
+  const gained = stats[0] - fighter.stats![0]
+  if (fighter.hp > 0) fighter.hp += gained
+  fighter.maxHp += gained
+  fighter.stats = stats
+  fighter.level = member.level
 }
 
-export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number): ExpEvent | null {
+export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number, species: Species): ExpEvent | null {
   if (!amount || member.level === MAX_LEVEL) return null
   const from = member.level, before = member.exp
   addExp(member, amount)
@@ -42,7 +47,7 @@ export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number
     for (let level = from; level < MAX_LEVEL; level++) amount += nextLevelExp(level)
   }
   const { uid, level, exp } = member, { name } = fighter
-  syncBattleLevel(fighter, level)
+  syncBattleLevel(fighter, member, species)
   fighter.earnedExp = (fighter.earnedExp ?? 0) + amount
   fighter.levelsGained = (fighter.levelsGained ?? 0) + level - from
   const syllable = name.charCodeAt(name.length - 1) - 0xac00

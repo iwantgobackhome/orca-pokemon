@@ -41,7 +41,10 @@ test('panel snapshots during a gym battle are strict JSON for Orca', () => {
   assert.ok(gym)
   const started = beginChallenge(game, gym.id, dex, at, 7)
   assert.ok(started.battle)
-  assert.deepEqual(strictJsonProblems(snapshot(started, dex, sync, 1, at)), [])
+  const view = snapshot(started, dex, sync, 1, at)
+  assert.equal(view.battle.ally.maxHp,view.state.box[game.buddy].stats[0])
+  assert.equal(view.battle.moveHints.fire,1.6)
+  assert.deepEqual(strictJsonProblems(view), [])
 })
 
 test('only the committed action reply carries ordered, JSON-safe presentation events', async () => {
@@ -80,6 +83,7 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
     assert.deepEqual(strictJsonProblems({...view,battleEvents:events}),[])
     assert.equal(view.battle.phase, won ? 'won' : 'lost')
     if (won) {
+      assert.equal(events.find(e => e.kind === 'attack').effectiveness,1.6)
       const gain = events.find(e => e.kind === 'exp' && e.uid === uid)
       assert.deepEqual([gain.amount,gain.level,gain.exp,gain.nextLevelExp,gain.leveledUp],[1,100,0,null,true])
       assert.equal(view.battle.reward.coins,40)

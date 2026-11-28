@@ -6,6 +6,8 @@ import { createGame, transition, transitionWithEvents, validateGame } from '../s
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { candidates } from '../src/engine/battle/opponents.ts'
 import { koBase, koExp } from '../src/engine/battle/experience.ts'
+import { statsFor } from '../src/engine/stats.ts'
+import { opponentIvs } from '../src/engine/battle/stats.ts'
 import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
@@ -18,7 +20,7 @@ const trainer = (difficulty, date = day) => 'trainer/' + date + '/' + difficulty
 function player(level = 30) {
   const game = createGame(at)
   game.starterId = 1
-  for (const id of [1, 52, 7, 4]) addPokemon(game, id, level, at)
+  for (const id of [1, 52, 7, 4]) addPokemon(game, id, level, at, undefined, undefined, () => .5)
   return game
 }
 function act(game, move, now = at) {
@@ -172,6 +174,11 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   assert.equal(gains[0].nextLevelExp,nextLevelExp(16))
   assert.ok(state.battle.log.includes(gains[0].levelLine))
   assert.equal(state.battle.ally.members[1].level,16)
+  const fighter = state.battle.ally.members[1]
+  assert.deepEqual(fighter.stats, statsFor(dex[0], 16, game.box[lead].ivs))
+  assert.equal(fighter.maxHp, fighter.stats[0])
+  const damage = events.filter(e => e.side === 'foe').reduce((sum,e) => sum + (e.damage ?? 0), 0)
+  assert.equal(fighter.hp, b.ally.members[1].hp - damage + fighter.maxHp - b.ally.members[1].maxHp)
   assert.equal(state.box[lead].speciesId,1)
   assert.equal(transition(state,{type:'evolve',uid:lead,to:2},dex,at,()=>0).box[lead].speciesId,1)
   assert.deepEqual(state.box[down],game.box[down])
@@ -236,6 +243,67 @@ test('previous signed battle shapes stay valid and new guard, payout and trainin
     mutate(invalid)
     assert.equal(validateGame(invalid),false)
   }
+})
+
+test('opponent IVs are per slot and invitation, repeatable across battle seeds, within every difficulty range', () => {
+  const game = player(70)
+  for (const [id, min, max] of [[trainer('easy'),0,15], [trainer('normal'),8,23], [trainer('hard'),16,31],
+    [gymIds[0],20,31], [leagueRunIds[0],25,31], [leagueRunIds[4],31,31]]) {
+    game.league = {badges:8, eliteWins:id === leagueRunIds[4] ? 4 : 0, clears:0}
+    const first = beginChallenge(game,id,dex,at,7).battle
+    const repeat = beginChallenge(game,id,dex,at,999).battle
+    assert.deepEqual(first.foe, repeat.foe)
+    first.foe.members.forEach((p,i) => {
+      assert.deepEqual(p.ivs, opponentIvs(first.opponent,i))
+      assert.ok(p.ivs.every(n => Number.isInteger(n) && n >= min && n <= max))
+      assert.deepEqual(p.stats, statsFor(dex[p.speciesId-1],p.level,p.ivs))
+      assert.equal(p.maxHp,p.stats[0])
+    })
+    if (min !== max) assert.notDeepEqual(first.foe.members[0].ivs,first.foe.members[1].ivs)
+    if (first.opponent.mode === 'trainer') {
+      const tomorrow = beginChallenge(game,trainer(first.opponent.difficulty,localDay(nextDay)),dex,nextDay,7).battle
+      assert.notDeepEqual(first.foe.members[0].ivs,tomorrow.foe.members[0].ivs)
+    }
+  }
+})
+
+test('a signed pre-stat battle keeps its HP, applies new damage and speed, and gains only earned HP on level-up', async t => {
+  const game = player(15), uid = game.buddy
+  game.box[uid].exp = nextLevelExp(15)-1
+  const old = beginChallenge(game,gymIds[0],dex,at,4)
+  old.battle.phase = 'turn'
+  for (const side of ['ally','foe']) for (const p of old.battle[side].members) {
+    delete p.ivs
+    delete p.stats
+    delete p.category
+    p.multiplier = 1 // All six participants are unevolved.
+    p.maxHp = 30 + 2*p.level
+    p.hp = p.maxHp - 8
+  }
+  old.battle.foe.members[0].hp = 1
+  old.battle.ally.members[2].hp = 0
+  assert.ok(validateGame(old))
+  const pc = device(fakeGoogle())
+  t.after(()=>pc.save.dispose())
+  await pc.save.write(old)
+  const loaded = await pc.save.load()
+  const expected = act(old,{type:'attack',moveType:'grass'})
+  assert.deepEqual(act(loaded,{type:'attack',moveType:'grass'}), expected)
+  const battle = expected.state.battle, fighter = battle.ally.members[0]
+  const beforeStats = statsFor(dex[0],15,game.box[uid].ivs)
+  const grownStats = statsFor(dex[0],16,game.box[uid].ivs)
+  assert.deepEqual(fighter.stats,grownStats)
+  assert.deepEqual(fighter.ivs,game.box[uid].ivs)
+  assert.equal(fighter.legacyHpLevel,15)
+  assert.equal(fighter.maxHp,60 + grownStats[0] - beforeStats[0])
+  const incoming = expected.events.filter(e=>e.side==='foe').reduce((sum,e)=>sum+(e.damage??0),0)
+  assert.equal(fighter.hp,52 - incoming + grownStats[0] - beforeStats[0])
+  assert.equal(battle.ally.members[2].hp,0)
+  assert.equal(battle.foe.members[1].maxHp,old.battle.foe.members[1].maxHp)
+  assert.deepEqual(battle.foe.members[1].ivs,opponentIvs(battle.opponent,1))
+  assert.ok(validateGame(expected.state))
+  await pc.save.write(expected.state,loaded)
+  assert.deepEqual(await pc.save.load(),expected.state)
 })
 
 test('daily work cap, overflow, cross-midnight token fractions and clock rollback', () => {
@@ -361,6 +429,8 @@ test('old and active signed saves round-trip, resume exact outcomes and reject i
   for (const mutate of [
     x => { x.battle.ally.active = 3 }, x => { x.battle.foe.members[1].hp = -1 },
     x => { x.battle.ally.members[0].multiplier = 0 }, x => { x.battle.ally.members[0].types.push('rock') },
+    x => { x.battle.ally.members[0].stats[5]++ }, x => { x.battle.foe.members[0].ivs[3] = 32 },
+    x => { x.battle.ally.members[0].category = 'other' }, x => { x.battle.ally.members[1].maxHp++ },
     x => { x.battleGauge = 101 }, x => { x.battleGauge = 42 }, x => { x.battle.rng = 2 ** 32 },
     x => { x.battle.phase = 'won' }, x => { x.battle.ally.members[1].uid = x.battle.ally.members[0].uid },
     x => { x.battle.log = Array(256).fill('기록') }, x => { x.battle.log = [null] },

@@ -10,7 +10,8 @@ import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, lockReason, prizeFor } from './battle/opponents.ts'
 import { MAX_KO_EXP } from './battle/experience.ts'
-import { maxHp, stageMult } from './battle/rules.ts'
+import { attackCategory, statsFor, validIvs } from './stats.ts'
+import { oldHpMultiplier } from './battle/stats.ts'
 import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
@@ -56,8 +57,7 @@ function validDex(value: unknown): value is GameState['dex'] {
 
 function validMember(value: unknown, uid: string) {
   return record(value) && value.uid === uid && speciesId(value.speciesId) && validForm(value) && validShiny(value) &&
-    (!Object.hasOwn(value, 'ivs') || (Array.isArray(value.ivs) && value.ivs.length === 6 &&
-      [...value.ivs].every(iv => integer(iv, 0, 31)))) &&
+    (!Object.hasOwn(value, 'ivs') || validIvs(value.ivs)) &&
     integer(value.level, 1, MAX_LEVEL) && integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1) &&
     integer(value.friendship, 0, 255) && integer(value.partyExpRemainder, 0, 9) && integer(value.caughtAt)
 }
@@ -180,6 +180,21 @@ function validLeague(value: unknown): value is LeagueProgress {
   return typeof week === 'string' && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) && week <= isoWeek(week.slice(0, 4) + '-12-28')
 }
 
+function validBattleStats(member: Record<string, unknown>, species: Species, level: number) {
+  const oldHp = (at: number) => Math.floor((30 + 2 * at) * oldHpMultiplier(species))
+  if (Object.hasOwn(member, 'multiplier')) {
+    return member.multiplier === oldHpMultiplier(species) && member.maxHp === oldHp(level) &&
+      !['stats', 'ivs', 'category', 'legacyHpLevel'].some(key => Object.hasOwn(member, key))
+  }
+  if (!validIvs(member.ivs) || !Array.isArray(member.stats) || member.stats.length !== 6 ||
+      member.category !== attackCategory(species)) return false
+  const stats = statsFor(species, level, member.ivs), saved = member.stats
+  if (!stats.every((n, i) => n === saved[i])) return false
+  if (!Object.hasOwn(member, 'legacyHpLevel')) return member.maxHp === stats[0]
+  const at = member.legacyHpLevel
+  return integer(at, 1, level) && member.maxHp === oldHp(at) + stats[0] - statsFor(species, at, member.ivs)[0]
+}
+
 function validTeam(value: unknown, box: Record<string, unknown>, ally: boolean): value is Team {
   if (!record(value) || !Array.isArray(value.members) || value.members.length !== 3 ||
       !integer(value.active, 0, value.members.length - 1) || !integer(value.gauge, 0, 100) || typeof value.endured !== 'boolean' ||
@@ -188,9 +203,9 @@ function validTeam(value: unknown, box: Record<string, unknown>, ally: boolean):
   for (const member of value.members) {
     if (!record(member) || !speciesId(member.speciesId) || !integer(member.level, 1, MAX_LEVEL) ||
         !integer(member.friendship, 0, 255) || !validShiny(member)) return false
-    const species = pokedex[member.speciesId - 1], mult = stageMult(species), hp = maxHp(member.level, mult)
+    const species = pokedex[member.speciesId - 1], hp = member.maxHp
     const types = member.types
-    if (member.name !== species.name || member.multiplier !== mult || member.maxHp !== hp ||
+    if (member.name !== species.name || !integer(hp, 1) || !validBattleStats(member, species, member.level) ||
         !integer(member.hp, 0, hp) || !Array.isArray(types) ||
         types.length !== species.types.length || !species.types.every((t, i) => t === types[i])) return false
     if (ally) {

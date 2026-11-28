@@ -173,7 +173,7 @@ function activeBattle(b) {
   const moves=b.ally.types.map(type=>{
     const factor=b.moveHints?.[type] ?? 1;
     return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
-      ${mark(type)}<span>${typeNames[type]} 기술<small>${factor>1 ? '효과 굉장 ↑' : factor<1 ? '효과 별로 ↓' : '보통 효과'}</small></span></button>`;
+      ${mark(type)}<span>${typeNames[type]} 기술<small>${factor>1 ? '효과 굉장' : factor<1 ? '효과 별로' : '보통 효과'} ×${Number(factor.toFixed(3))}</small></span></button>`;
   }).join('');
   const reserve=switching && !b.auto ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
     ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';

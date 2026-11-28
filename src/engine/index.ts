@@ -318,7 +318,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
     for (const fighter of state.battle.ally.members) {
       candidates.delete(fighter.uid!)
-      syncBattleLevel(fighter, state.box[fighter.uid!].level)
+      syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
     }
   }
   for (const uid of candidates) {

@@ -2,6 +2,10 @@ import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import { randomStream, seedFor } from './battle/random.ts'
 import type { GameState, Pokemon, Species, StatSpread } from './types.ts'
 
+export function validIvs(value: unknown): value is StatSpread {
+  return Array.isArray(value) && value.length === 6 && [...value].every(iv => Number.isInteger(iv) && iv >= 0 && iv <= 31)
+}
+
 export function statsFor(species: Species, level: number, ivs: StatSpread): StatSpread {
   return species.stats.map((base, index) =>
     Math.floor((2 * base + ivs[index]) * level / 100) + (index === 0 ? level + 10 : 5)) as StatSpread
@@ -23,7 +27,7 @@ export function rollIvs(speciesId: number, rng: () => number): StatSpread {
   return [roll(), roll(), roll(), roll(), roll(), roll()]
 }
 
-export function legacyIvs(member: Pokemon): StatSpread {
+export function legacyIvs(member: Pick<Pokemon, 'uid' | 'speciesId' | 'caughtAt'>): StatSpread {
   const seed = seedFor(JSON.stringify([member.uid, member.speciesId, member.caughtAt]))
   return rollIvs(member.speciesId, randomStream(seed).next)
 }
