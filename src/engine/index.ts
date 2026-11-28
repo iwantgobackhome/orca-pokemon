@@ -13,6 +13,7 @@ import { recordWork } from './work-activity.ts'
 import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
+import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
 
@@ -256,9 +257,9 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       state = result.state
       events = result.events
       if (result.reward) {
-        const { coins, expPerMember, friendshipPerMember } = result.reward
-        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 참가 포켓몬마다 경험치 +' + expPerMember +
-          ', 친밀도 +' + friendshipPerMember + (coins ? ' · 포켓머니 +' + coins + 'P' : '') }
+        const { coins, coinsLost, totalExp, friendshipPerMember } = result.reward
+        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 팀 경험치 +' + totalExp +
+          ' · 친밀도 각 +' + friendshipPerMember + (coins ? ' · 상금 +' + coins + 'P' : coinsLost ? ' · 잃은 돈 ' + coinsLost + 'P' : '') }
       }
       break
     }
@@ -298,7 +299,11 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     case 'buddy': setBuddy(state, event.uid, now); break
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
-    case 'evolve': evolve(state, event.uid, event.to, catalog, now); break
+    case 'evolve':
+      if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
+        state.lastResult = { kind: 'invalid', message: '출전 중인 포켓몬은 배틀이 끝나면 진화할 수 있어요.' }
+      } else evolve(state, event.uid, event.to, catalog, now)
+      break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
@@ -307,6 +312,12 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   const candidates = new Set(previous.party)
   if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
+  if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
+    for (const fighter of state.battle.ally.members) {
+      candidates.delete(fighter.uid!)
+      syncBattleLevel(fighter, state.box[fighter.uid!].level)
+    }
+  }
   for (const uid of candidates) {
     const before = previous.box[uid]
     const after = state.box[uid]

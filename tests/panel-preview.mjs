@@ -202,8 +202,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.trainerDay={date:state.daily.date,results:{normal:'won'}}
     state.battleGauge=85
     state.box[state.buddy].friendship=186
+    state.wallet={balance:190,purchaseSeq:0,date:state.daily.date,dayTokens:0}
     // The fire preview covers both the opening matchup and the gym leader's defeat portrait.
-    if (scene==='battle-fire') for (const uid of state.party.slice(1)) state.box[uid].level=50
+    if (scene==='battle-fire') {
+      state.box[state.buddy].exp=nextLevelExp(15)-10
+      for (const uid of state.party.slice(1)) state.box[uid].level=50
+    }
   }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1

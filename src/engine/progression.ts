@@ -90,7 +90,7 @@ export function addEgg(state: GameState, catalog: Species[], now: number, rng: (
   return true
 }
 
-function dailyExp(rawExp: number) {
+export function dailyExp(rawExp: number) {
   const full = Math.min(300, rawExp)
   const half = Math.min(300, Math.max(0, rawExp - 300)) / 2
   const fifth = Math.max(0, rawExp - 600) / 5

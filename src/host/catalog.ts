@@ -9,7 +9,7 @@ import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
-import { listChallenges, leagueProgress, toBattleView, typeEffectiveness, TRAINER_PRIZE } from '../engine/battle/index.ts'
+import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, typeEffectiveness, TRAINER_OFFSET } from '../engine/battle/index.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, encounterOdds, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -204,7 +204,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const options: Record<string, number[]> = {}
   const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
   for (const uid of Object.keys(box)) {
-    options[uid] = evolutionOptions(state, uid, catalog)
+    options[uid] = battle && ['intro', 'turn'].includes(battle.phase) && battle.ally.members.some(p => p.uid === uid) ? [] : evolutionOptions(state, uid, catalog)
     const candy = candyFor(state, uid, catalog)
     if (candy) candyByMember[uid] = candy
   }
@@ -228,7 +228,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ name, hp, maxHp, speciesId, shiny }) => ({ name, hp, maxHp, speciesId, shiny })),
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny }) => ({
+        uid, name, hp, maxHp, speciesId, shiny, exp: pokemon[uid!].exp, nextLevelExp: pokemon[uid!].nextLevelExp })),
       moveHints: Object.fromEntries(battle.ally.members[battle.ally.active].types.map(type =>
         [type, typeEffectiveness(type, battle.foe.members[battle.foe.active].types)])),
       log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
@@ -239,7 +240,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
         id: row.id, mode: row.mode, title: row.title, className: row.className, name: row.name, theme: row.theme,
         badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
-        level: Math.max(...row.party.map(p => p.level)), prize: row.difficulty ? TRAINER_PRIZE[row.difficulty] : 0,
+        levels: row.party.map(p => p.level), level: Math.max(...row.party.map(p => p.level)),
+        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: prizeFor(row),
+        prize: row.mode === 'gym' && gymIds.indexOf(row.id) < (state.league?.badges ?? 0) ? 0 : prizeFor(row),
         available: row.available, reason: row.reason,
       })),
     }) : null,

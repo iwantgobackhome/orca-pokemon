@@ -167,6 +167,24 @@ def check_battle_presentation(page, base):
     page.clock.run_for(1800)
     expect(board).not_to_have_attribute("aria-busy","true")
     expect(board.locator(".fx-layer > *")).to_have_count(0)
+    guard=board.locator('[data-action="battle-guard"]')
+    expect(guard).to_be_disabled()
+    expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
+    page.emulate_media(reduced_motion="no-preference")
+    turn=action("attack")
+    gain=next(e for e in turn["battleEvents"] if e["kind"]=="exp" and e["leveledUp"])
+    until(".exp-gain")
+    expect(board.locator(".caption-text")).to_have_text(gain["line"])
+    track=board.locator(".exp-track")
+    expect(track).to_have_attribute("aria-valuenow",str(gain["exp"]))
+    assert track.locator("i").evaluate("e=>e.getAnimations().length") > 0
+    until(".fx-message.level-up")
+    page.clock.run_for(410)
+    expect(board.locator(".exp-gain")).to_have_text(f"+{gain['amount']} EXP")
+    expect(board.locator(".caption-text")).to_have_text(gain["levelLine"])
+    frame("battle-exp")
+    until('.battle-moves button:enabled')
+    page.emulate_media(reduced_motion="reduce")
     for _ in range(40):
         if board.locator(".battle-result").count():
             break
@@ -209,6 +227,7 @@ def check_trainer_battle(page, base):
     capture("explore-trainers")
     tab.click()
     expect(board.locator(".opponent-row")).to_have_count(3)
+    expect(board.locator(".opponent-row").first).to_contain_text("패배 시 최대 30코인을 잃어요.")
     for portrait in board.locator(".opponent-row .trainer-portrait img").all():
         expect(portrait).to_have_attribute("src",re.compile(r"^\.\./sprites/trainers/jobs/[a-z-]+/v[012]-idle\.png$"))
         expect(portrait).to_have_js_property("naturalWidth",64)
@@ -224,6 +243,7 @@ def check_trainer_battle(page, base):
     choices.nth(2).click()
     expect(board.get_by_role("button", name="배틀 시작")).to_be_disabled()
     choices.nth(3).click()
+    expect(board.locator(".battle-stakes")).to_contain_text("상대 Lv. 5 / 5 / 12")
     start = click_action("start")["battle"]
     assert [p["speciesId"] for p in start["members"]] == [1,25,7]
     expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
@@ -286,10 +306,13 @@ def check_trainer_battle(page, base):
     for _ in range(70):
         if lost["phase"] == "lost":
             break
-        lost = click_action("guard")["battle"]
+        turn = click_action("guard") if lost["guardsLeft"] else click_action("attack", move=lost["ally"]["types"][0])
+        lost = turn["battle"]
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
+    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22
+    expect(board.locator(".loss-amount")).to_contain_text("−22P")
     capture("battle-lost")
     click_action("dismiss")
     expect(board.locator(".opponent-row").last).to_contain_text("재도전")

@@ -8,10 +8,11 @@ import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
-import { gymIds, leagueRunIds, lockReason } from './battle/opponents.ts'
+import { gymIds, leagueRunIds, lockReason, prizeFor } from './battle/opponents.ts'
+import { MAX_KO_EXP } from './battle/experience.ts'
 import { maxHp, stageMult } from './battle/rules.ts'
 import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
-import { BATTLE_LOG_LIMIT } from './battle/types.ts'
+import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -178,7 +179,8 @@ function validLeague(value: unknown): value is LeagueProgress {
 
 function validTeam(value: unknown, box: Record<string, unknown>, ally: boolean): value is Team {
   if (!record(value) || !Array.isArray(value.members) || value.members.length !== 3 ||
-      !integer(value.active, 0, value.members.length - 1) || !integer(value.gauge, 0, 100) || typeof value.endured !== 'boolean') return false
+      !integer(value.active, 0, value.members.length - 1) || !integer(value.gauge, 0, 100) || typeof value.endured !== 'boolean' ||
+      (Object.hasOwn(value, 'guardsLeft') && !integer(value.guardsLeft, 0, GUARDS_PER_BATTLE))) return false
   const participants = new Set<string>()
   for (const member of value.members) {
     if (!record(member) || !speciesId(member.speciesId) || !integer(member.level, 1, MAX_LEVEL) ||
@@ -190,6 +192,8 @@ function validTeam(value: unknown, box: Record<string, unknown>, ally: boolean):
         types.length !== species.types.length || !species.types.every((t, i) => t === types[i])) return false
     if (ally) {
       if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return false
+      if ((Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP + 10)) ||
+          (Object.hasOwn(member, 'levelsGained') && !integer(member.levelsGained, 0, member.level - 1))) return false
       participants.add(member.uid)
     } else if (Object.hasOwn(member, 'uid')) return false
   }
@@ -214,6 +218,7 @@ function validOpponent(opponent: unknown, day: string): opponent is Omit<Opponen
 
 function validTrainerDay(daily: unknown): daily is TrainerDay {
   return record(daily) && validDate(daily.date) && record(daily.results) &&
+    (!Object.hasOwn(daily, 'kos') || integer(daily.kos, 0, 9)) &&
     Object.entries(daily.results).every(([key, result]) => difficulties.includes(key) &&
       (result === 'won' || result === 'lost' || result === 'exhausted'))
 }
@@ -237,9 +242,17 @@ function validBattleFields(state: Record<string, unknown>, box: Record<string, u
   const foeAlive = battle.foe.members.some(member => member.hp > 0)
   if (Object.hasOwn(battle, 'log') && (!Array.isArray(battle.log) || battle.log.length > BATTLE_LOG_LIMIT ||
       !battle.log.every(shortText))) return false
-  if (Object.hasOwn(battle, 'reward') && ((battle.phase !== 'won' && battle.phase !== 'lost') ||
-      !record(battle.reward) || !integer(battle.reward.coins, 0, 100) || !integer(battle.reward.expPerMember, 1, 210) ||
-      !integer(battle.reward.friendshipPerMember, 1, 2))) return false
+  if (Object.hasOwn(battle, 'reward')) {
+    const r = battle.reward, won = battle.phase === 'won'
+    if ((!won && battle.phase !== 'lost') || !record(r) || !integer(r.friendshipPerMember, 1, 2)) return false
+    if (['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
+      const cap = prizeFor(battle.opponent), members = battle.ally.members
+      if (!integer(r.coins, 0, won ? cap : 0) || !integer(r.coinsLost, 0, won ? 0 : cap) ||
+          !integer(r.expPerMember, 0, won ? 10 : 0) || r.friendshipPerMember !== (won ? 2 : 1) ||
+          r.totalExp !== members.reduce((sum, p) => sum + (p.earnedExp ?? 0), 0) ||
+          r.levelsGained !== members.reduce((sum, p) => sum + (p.levelsGained ?? 0), 0)) return false
+    } else if (!integer(r.coins, 0, 100) || !integer(r.expPerMember, 1, 210)) return false
+  }
   if (battle.phase === 'won') return allyAlive && !foeAlive
   if (battle.phase === 'lost') return !allyAlive && foeAlive
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined }
