@@ -1,4 +1,5 @@
 import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { validAutoCatch } from '../engine/auto-catch.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
 
@@ -45,7 +46,7 @@ function battleMove(input: unknown): BattleAction {
 export type BattleStartRequest = Omit<Extract<GameEvent, {type:'battle.start'}>, 'seed'>
 
 export function playerAction(input: unknown): GameEvent | BattleStartRequest {
-  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action'])
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings'])
   switch (type) {
     case 'battle.start': {
       const { opponentId, uids } = fields(input, ['type','opponentId','uids'])
@@ -62,10 +63,17 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest {
       return { type, speciesId: speciesId(id) }
     }
     case 'throw': {
-      const { encounterId, ball, timing } = fields(input, ['type','encounterId','ball','timing'])
+      const { encounterId, ball, timing, expectedThrows } = fields(input, ['type','encounterId','ball','timing','expectedThrows'])
       if (!isBall(ball)) invalidRequest()
       if (!validThrowTiming(timing)) invalidRequest()
-      return { type, encounterId: identifier(encounterId), ball, timing }
+      return { type, encounterId: identifier(encounterId), ball, timing,
+        ...(expectedThrows !== undefined && { expectedThrows: boundedInt(expectedThrows, 0, Number.MAX_SAFE_INTEGER) }) }
+    }
+    case 'catch.manual': return { type, encounterId: identifier(fields(input, ['type','encounterId']).encounterId) }
+    case 'catch.settings': {
+      const { settings } = fields(input, ['type','settings'])
+      if (!validAutoCatch(settings)) invalidRequest()
+      return { type, settings }
     }
     case 'buddy':
       return { type, uid: identifier(fields(input, ['type','uid']).uid) }

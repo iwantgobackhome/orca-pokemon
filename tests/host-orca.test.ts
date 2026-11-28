@@ -10,6 +10,57 @@ import { readCatalog } from '../src/host/catalog.ts'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { assertCaught } from './capture-assertions.mjs'
 import { projection, spriteKey } from '../desk/bridge/view.mjs'
+import { defaultAutoCatch } from '../src/engine/auto-catch.ts'
+
+test('worker throws without panel reads, pauses at empty stock, resumes after purchase and restores its limit on restart', async t => {
+  const now = new Date(2026, 10, 28, 12).getTime(), catalog = await readCatalog()
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now})
+  const pc = device(fakeGoogle()), initial = createGame(now)
+  t.after(() => pc.save.dispose())
+  const game = transition(initial, {type:'starter',speciesId:4}, catalog, now, () => .2)
+  game.settings = {autoCatch:{...defaultAutoCatch,enabled:true,maxThrows:2}}
+  game.items = {ball:1,greatBall:0,quickBall:0,masterBall:2}
+  game.wallet = {date:'2026-11-28',balance:1000,dayTokens:0,purchaseSeq:0}
+  await pc.save.seed(initial)
+  await pc.save.write(game,initial)
+  let random = 0
+  t.mock.method(Math,'random',()=>random)
+  const host = mockHost({storage:Object.fromEntries(pc.host.data),secrets:Object.fromEntries(pc.host.secret),
+    results:{'workspace.list':{workspaces:[],truncated:false},'agent.listSessions':{sessions:[],truncated:false}}})
+  let worker = await mountWorker(main,{host})
+  t.after(() => worker.deactivate())
+  const durable = () => JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game
+  await worker.hooks.fire('agent.tool.after',{agent:'codex',tool:'read',workspaceId:null,input:{}})
+  const wild = durable().encounter
+  assert.ok(wild)
+  random=.999
+  t.mock.timers.tick(2749)
+  assert.equal(durable().items.ball,1)
+  t.mock.timers.tick(1)
+  await t.waitFor(()=>assert.equal(durable().items.ball,0))
+  assert.equal(durable().lastResult.timing,1)
+  const read=()=>worker.request('game.get')
+  assert.equal((await read()).state.autoCatchStatus,'empty')
+  const desk = projection()(await worker.request('desk.snapshot'))
+  assert.deepEqual({wild:desk.lastThrow.wild,result:desk.lastThrow.result,ball:desk.lastThrow.ball},
+    {wild:wild.id,result:'missed',ball:0})
+  t.mock.timers.tick(10000)
+  assert.equal(durable().encounter.throws,1)
+  assert.equal(durable().settings.autoCatch.enabled,true)
+  await worker.request('game.action',{type:'buy',ball:'greatBall',expectedPurchaseSeq:0})
+  await worker.request('game.action',{type:'buy',ball:'greatBall',expectedPurchaseSeq:1})
+  assert.equal((await read()).state.autoCatchStatus,'ready')
+  await worker.deactivate()
+  t.mock.timers.tick(4000)
+  assert.equal(durable().encounter.throws,1)
+  worker=await mountWorker(main,{host})
+  t.mock.timers.tick(4000)
+  await t.waitFor(()=>assert.equal(durable().encounter.throws,2))
+  assert.equal(durable().items.masterBall,2)
+  assert.equal((await read()).state.autoCatchStatus,'limit')
+  t.mock.timers.tick(8000)
+  assert.equal(durable().encounter.throws,2)
+})
 
 test('mounted battle actions serialize against coding updates and deliver both results through the live desk projection', async t => {
   const now = new Date(2026, 11, 24, 12).getTime(), catalog = await readCatalog()
@@ -119,7 +170,7 @@ test('mounted weather handlers persist opt-in settings, keep offline readings, a
   t.after(async () => { pending.resolve(Response.json({})); await worker.deactivate() })
   const set = (input: unknown) => worker.request('weather.set', input)
   await worker.request('game.action', { type: 'starter', speciesId: 1 })
-  assert.deepEqual((await worker.request('game.get')).state.settings, { weather: { mode: 'game' } })
+  assert.deepEqual((await worker.request('game.get')).state.settings.weather, { mode: 'game' })
   await assert.rejects(worker.request('weather.search', { query: '서울', host: 'private' }), /요청 값/)
   await assert.rejects(set({ mode: 'real', city: { ...city, lat: '37.5' } }), /요청 값/)
   assert.deepEqual(await worker.request('weather.search', { query: '서울' }), { results: [{ ...city, country: '대한민국' }] })

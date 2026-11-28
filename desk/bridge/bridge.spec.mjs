@@ -321,9 +321,18 @@ test('live USB only forwards physical GT911 commands for its current exclusive s
   offer(8,{...hello,origin:'gt911',mode:'mock'})
   await t.waitFor(()=>assert.equal(logs.filter(s=>s.includes('거절')).length,4))
   assert.deepEqual(requests,[])
+  // Host playback is a view patch, independent of the physical touch RPC.
+  game.lastThrow={id:'roll-1',encounterId:game.wild.id,source:'auto',ball:'greatBall',result:'missed'}
+  game.wild.throws=1
+  await link.poll()
+  const patches=[]
+  decoder((type,seq,data)=>{if(type===T.PATCH)patches.push(JSON.parse(data).view)})(port.port.recording)
+  assert.deepEqual(patches.at(-1).lastThrow,{id:'roll-1',wild:game.wild.id,ball:1,result:'missed'})
+  assert.deepEqual(requests,[])
   offer(9,{...hello,origin:'gt911'});offer(9,{...hello,origin:'gt911'})
   await t.waitFor(()=>assert.equal(requests.length,1))
   assert.equal(requests[0].encounterId,game.wild.id)
+  assert.equal(requests[0].expectedThrows,1)
 })
 
 test('maintenance negotiates its own session and sends no game traffic or touch',async t=>{

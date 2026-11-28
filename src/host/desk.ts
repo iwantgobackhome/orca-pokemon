@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { trainerSnapshot } from '../../desk/bridge/trainer-art.mjs'
+import { throwCount } from '../engine/auto-catch.ts'
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
@@ -170,7 +171,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     lead, party: game.party.slice(0, 6).map(member), agents,
     line: lead ? buddyReaction(reactionInput(game, catalog[lead.speciesId - 1], now, environment))?.text ?? '' : '',
     wild: wild ? { id: wild.id, speciesId: wild.speciesId, name: catalog[wild.speciesId - 1].name,
-      level: wild.level ?? 1, shiny: !!wild.shiny, expiresAt: wild.expiresAt, leftMs: wild.expiresAt - now } : null,
+      level: wild.level ?? 1, throws: throwCount(game), shiny: !!wild.shiny, expiresAt: wild.expiresAt, leftMs: wild.expiresAt - now } : null,
     balls: ballInventory(game.items), weather: environment.weather, timeOfDay: environment.timeOfDay,
     research: research.tasks.map(({ title, progress, target, claimed, reward }) => ({ title, progress, target, claimed, reward })),
   }

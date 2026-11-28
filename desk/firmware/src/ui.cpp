@@ -18,7 +18,8 @@ static JsonDocument battleFrom; // Two plates and their HP before a contiguous t
 static bool battleIntro=false;
 static String finishedBattle,beforeBattle;
 static uint32_t battleResultUntil;
-static String scene="sleep",wildId,pendingId,resultText,lastResult;
+static String scene="sleep",wildId,pendingId,resultText,lastResult,shownThrow;
+static bool hostThrow=false;
 static uint32_t entered=0,throwAt=0,revealAt=0,lastAnim=0,lastAsk=0;
 static uint16_t actionSeq=0;
 static int chosen=0,count=0,lightLevel=0,weatherKind=0;
@@ -815,10 +816,29 @@ static bool updateBattle(JsonObjectConst b){
   }
   return true;
 }
+static void startThrow(const String &result){
+  throwAt=uiNow();pendingId=wildId;resultText=result;lastResult="";revealAt=0;confirmed=false;
+  hostThrow=result.length()>0;
+  foot(153);ball(root,14,197,chosen,18);
+  throwCaption=text(root,40,162,"볼이 흔들려요",ink,true);
+  throwDetail=text(root,40,188,"살금살금, 기다리는 중…",moss);
+}
 void uiState(const JsonDocument &view){
   if(throwAt){
     if(view["battle"].isNull()){deferred.set(view);return;}
     throwAt=revealAt=0;pendingId=resultText=lastResult="";deferred.clear();
+  }
+  // PC rolls are committed results. Play against the previous wild scene before applying its removal.
+  auto roll=view["lastThrow"].as<JsonObjectConst>();
+  String rollId=roll["id"]|"",priorWild=model["wild"]["id"]|"";
+  if(rollId!=shownThrow){
+    shownThrow=rollId;
+    int slot=roll["ball"]|-1;
+    if(rollId.length() && priorWild.length() && priorWild==(roll["wild"]|"") && slot>=0 && slot<5 &&
+       view["battle"].isNull() && !dragging && (scene=="wild" || (options.automatic && dismissWild!=priorWild))){
+      pressed=false;scene="wild";chosen=slot;build(false);
+      startThrow(roll["result"]|"unknown");deferred.set(view);return;
+    }
   }
   String oldScene=scene,oldTime=model["time"]|"",oldWeather=model["weather"]|"";
   model.set(view);
@@ -848,7 +868,7 @@ void uiState(const JsonDocument &view){
 }
 void uiSleep(){
   settingsTab=0;slider=-1;pressed=swiped=dragging=snapping=false;holdUntil=attentionAt=returnUntil=0;memberDetail=-1;page=0;
-  preview=lastWaiting=dismissWild=noticedWild="";
+  preview=lastWaiting=dismissWild=noticedWild=shownThrow="";
   battleView.clear();battleFrom.clear();beforeBattle=finishedBattle="";battleIntro=false;
   throwAt=revealAt=0;deferred.clear();pendingId=lastResult="";model.clear();
   if(scene!="sleep"){scene="sleep";build(true);}
@@ -953,11 +973,9 @@ void uiTap(int x,int y,bool injected){
     if((model["balls"][slot]|0)>0){chosen=slot;confirmed=false;build(false);}
   }else if(y>=184 && y<=216 && (model["balls"][chosen]|0)>0){
     if(chosen==4 && !confirmed){confirmed=true;build(false);return;}
-    throwAt=uiNow();pendingId=wildId;resultText="";lastResult="";revealAt=0;confirmed=false;
-    foot(153);ball(root,14,197,chosen,18);
-    throwCaption=text(root,40,162,"볼이 흔들려요",ink,true);
-    throwDetail=text(root,40,188,"살금살금, 기다리는 중…",moss);
+    startThrow("");
     JsonDocument doc;doc["id"]=wildId;doc["ball"]=chosen;
+    doc["expectedThrows"]=model["wild"]["throws"]|0;
     doc["timing"]=chosen==4?1:1.5-fabs(0.5*cos((uiNow()-entered)*0.00349));
     doc["origin"]=injected?"injected":"gt911";doc["session"]=linkSession;doc["mode"]=linkMode;
     jsonPacket(Throw,++actionSeq,doc);
@@ -1190,7 +1208,7 @@ void uiStep(){
     uint32_t t=now-throwAt;float p=min(1.f,t/500.f);
     hide(flight,false);lv_obj_set_pos(flight,36+int(78*p)+(t>500?int(3*sin(t*.035)):0),162-int(26*p+67*sinf(p*PI)));
     if(!revealAt && t>1050 && (resultText.length() || t>14000))setResult(resultText.length()?resultText:String("unknown"));
-    if(revealAt && uiNow()-revealAt>3900){
+    if(revealAt && uiNow()-revealAt>(hostThrow?1400u:3900u)){
       throwAt=revealAt=0;pendingId="";lastResult="";resultText="";
       if(!deferred.isNull()){JsonDocument next;next.set(deferred);deferred.clear();uiState(next);}else build(false);
     }
