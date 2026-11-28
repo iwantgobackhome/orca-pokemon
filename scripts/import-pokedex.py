@@ -49,6 +49,27 @@ def evolution_graph(canonical, source):
     return graph
 
 
+def default_stats(source):
+    defaults = [row for row in rows(source / "pokemon.csv") if row["is_default"] == "1"]
+    species_by_pokemon = {int(row["id"]): int(row["species_id"]) for row in defaults}
+    if len(defaults) != len(IDS) or set(species_by_pokemon.values()) != IDS:
+        raise ValueError("Expected exactly one default Pokémon per species")
+    stats = {number: {} for number in IDS}
+    for row in rows(source / "pokemon_stats.csv"):
+        number = species_by_pokemon.get(int(row["pokemon_id"]))
+        if number is None:
+            continue
+        stat, value = int(row["stat_id"]), int(row["base_stat"])
+        if stat not in range(1, 7) or stat in stats[number] or not 1 <= value <= 255:
+            raise ValueError(f"Invalid or duplicate base stat at {number}: {row}")
+        stats[number][stat] = value
+    for number, values in stats.items():
+        if len(values) != 6:
+            raise ValueError(f"Expected six base stats for species {number}")
+    # PokeAPI stat IDs 1–6 are HP, Attack, Defense, Sp. Atk, Sp. Def, Speed.
+    return {number: [values[stat] for stat in range(1, 7)] for number, values in stats.items()}
+
+
 def capture(row):
     raw = row["capture_rate"].strip()
     if int(row["national_number"]) == 774:
@@ -73,6 +94,7 @@ def build(downloads):
     source = ROOT / "data" / "source"
     canonical = indexed(source / "pokemon_species.csv", "id")
     graph = evolution_graph(canonical, source)
+    base_stats = default_stats(source)
     catalog = []
     for number in sorted(IDS):
         names, row, species = korean[number], stats[number], canonical[number]
@@ -93,8 +115,14 @@ def build(downloads):
             "types": types, **capture(row), "sublegendary": sublegendary,
             "legendary": legendary, "mythical": mythical, "special": sublegendary or legendary or mythical,
             "baseStage": not species["evolves_from_species_id"], "evolvesTo": graph[number],
+            "stats": base_stats[number],
         })
     return catalog
+
+
+def write_catalog(path, catalog):
+    lines = [json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in catalog]
+    path.write_bytes(("[\n" + ",\n".join(lines) + "\n]\n").encode())
 
 
 def main():
@@ -102,7 +130,19 @@ def main():
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     parser.add_argument("--output", type=Path, default=ROOT)
     parser.add_argument("--original-images", action="store_true", help="copy original PNGs without Pillow")
+    parser.add_argument("--stats-only", action="store_true", help="refresh base stats in an existing output catalog")
     args = parser.parse_args()
+    catalog_path = args.output / "data" / "pokedex.json"
+    if args.stats_only:
+        catalog = json.loads(catalog_path.read_bytes())
+        if [row["id"] for row in catalog] != sorted(IDS):
+            raise ValueError("Expected the national catalog in order")
+        base_stats = default_stats(ROOT / "data" / "source")
+        for row in catalog:
+            row["stats"] = base_stats[row["id"]]
+        write_catalog(catalog_path, catalog)
+        print(f"{len(catalog)} default-form stat spreads")
+        return
     catalog = build(args.downloads)
     image_dir = args.downloads / "archive" / "small_images"
     if (image_dir / "small_images").is_dir():
@@ -123,10 +163,8 @@ def main():
                 rgba = source.convert("RGBA")
                 rgba.thumbnail((160, 160), Image.Resampling.LANCZOS)
                 rgba.quantize(colors=128, method=Image.Quantize.FASTOCTREE).save(output, optimize=True)
-    data = args.output / "data"
-    data.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in catalog]
-    (data / "pokedex.json").write_bytes(("[\n" + ",\n".join(lines) + "\n]\n").encode())
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    write_catalog(catalog_path, catalog)
     print(f"{len(catalog)} species, {sum(len(s['evolvesTo']) for s in catalog)} evolution edges, "
           f"{sum(s['special'] for s in catalog)} special, "
           f"{sum(p.stat().st_size for p in target.glob('*.png')):,} bytes of PNGs")

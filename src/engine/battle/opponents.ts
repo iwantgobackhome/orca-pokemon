@@ -1,5 +1,6 @@
 import trainers from '../../../data/trainers.json' with { type: 'json' }
 import league from '../../../data/league.json' with { type: 'json' }
+import trainerSpecies from '../../../data/trainer-species.json' with { type: 'json' }
 import { speciesIndex } from '../evolution.ts'
 import { localDay } from '../shop.ts'
 import { isoWeek } from '../weekly.ts'
@@ -8,11 +9,19 @@ import { randomStream, seedFor } from './random.ts'
 import type { Difficulty, LeagueProgress, Opponent } from './types.ts'
 
 const difficulties = ['easy', 'normal', 'hard'] as const
-const levelOffset = { easy: -3, normal: 0, hard: 4 }
+export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 3 } as const
 export const TRAINER_PRIZE = { easy: 30, normal: 60, hard: 100 } as const
 const leagueRoster = league as Opponent[]
 export const gymIds = Object.freeze(leagueRoster.filter(row => row.mode === 'gym').map(row => row.id))
 export const leagueRunIds = Object.freeze(leagueRoster.filter(row => row.mode !== 'gym').map(row => row.id))
+const minLevels = new Map(trainerSpecies.minLevel.flatMap(({ level, speciesIds }) => speciesIds.map(id => [id, level] as const)))
+const pools = new WeakMap<Species[], Map<number, Species[]>>()
+
+export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
+  if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
+  if (opponent.mode === 'gym') return 40 + 10 * gymIds.indexOf(opponent.id)
+  return opponent.mode === 'elite' ? 140 : 200
+}
 
 function draw<T>(pool: T[], roll: () => number): T {
   return pool.splice(Math.floor(roll() * pool.length), 1)[0]
@@ -21,40 +30,48 @@ function draw<T>(pool: T[], roll: () => number): T {
 // Follow all eligible branches from family roots, keeping only stages a
 // trainer at this level would still have. Friendship-only edges use the
 // trainer's growing bond, so level-one teams don't skip straight to Espeon.
-function candidates(catalog: Species[], level: number): Species[] {
+export function candidates(catalog: Species[], level: number): readonly Species[] {
+  let levels = pools.get(catalog)
+  if (!levels) pools.set(catalog, levels = new Map())
+  const cached = levels.get(level)
+  if (cached) return cached
   const { byId, familyById } = speciesIndex(catalog)
   const friendship = Math.min(255, 70 + 3 * level)
   const seen = new Set<number>(), pool: Species[] = []
   function visit(species: Species) {
-    if (seen.has(species.id) || species.special) return
+    if (seen.has(species.id) || species.special || level < (minLevels.get(species.id) ?? 1)) return
     seen.add(species.id)
     const children = (species.evolvesTo ?? []).filter(rule => rule.level <= level && rule.friendship <= friendship)
-      .map(rule => byId.get(rule.to)).filter((child): child is Species => !!child && !child.special)
+      .map(rule => byId.get(rule.to)).filter((child): child is Species => !!child && !child.special && level >= (minLevels.get(child.id) ?? 1))
     if (!children.length) pool.push(species)
     else children.forEach(visit)
   }
   for (const species of catalog) if (familyById.get(species.id) === species.id) visit(species)
+  levels.set(level, pool)
   return pool
 }
 
 export function generateTrainers(day: string, levels: readonly number[], catalog: Species[]): Opponent[] {
   const roll = randomStream(seedFor(day)).next
   const jobs = [...trainers.jobs], names = [...trainers.names]
-  const mean = levels.length ? levels.reduce((sum, level) => sum + level, 0) / levels.length : 1
+  const sorted = [...levels].sort((a, b) => a - b)
   return difficulties.map(difficulty => {
     const id = 'trainer/' + day + '/' + difficulty
     const job = draw(jobs, roll), name = draw(names, roll)
-    const level = Math.max(1, Math.min(100, Math.round(mean + levelOffset[difficulty])))
-    const eligible = candidates(catalog, level)
-    const available = job.types.filter(type => eligible.some(row => row.types.includes(type)))
+    const slots = [0, 1, 2].map(i => Math.max(1, Math.min(100, (sorted[i] ?? sorted.at(-1) ?? 1) + TRAINER_OFFSET[difficulty])))
+    const eligible = slots.map(level => candidates(catalog, level))
+    const available = job.types.filter(type => eligible.every(pool => pool.some(row => row.types.includes(type))))
     if (!available.length) throw new RangeError('도감에 트레이너의 선호 타입이 없어요.')
     const partyRoll = randomStream(seedFor(id)).next
     const theme = draw(available, partyRoll)
-    const pool = eligible.filter(species => species.types.includes(theme))
-    const unique = [...pool]
-    const party = Array.from({ length: 3 }, () => ({
-      speciesId: (unique.length ? draw(unique, partyRoll) : pool[Math.floor(partyRoll() * pool.length)]).id, level,
-    }))
+    const chosen = new Set<number>()
+    const party = slots.map((level, i) => {
+      const pool = eligible[i].filter(row => row.types.includes(theme))
+      const unique = pool.filter(row => !chosen.has(row.id))
+      const speciesId = draw(unique.length ? unique : pool, partyRoll).id
+      chosen.add(speciesId)
+      return { speciesId, level }
+    })
     return { id, mode: 'trainer', title: '오늘의 트레이너', difficulty, className: job.name, name, theme, party, lines: { ...job.lines } }
   })
 }

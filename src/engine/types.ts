@@ -1,12 +1,14 @@
 import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, TrainerDay } from './battle/types.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
+export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
 export type Species = {
   id: number
   name: string
   en: string
   generation: number
   types: string[]
+  stats: StatSpread
   captureRate: number
   special: boolean
   sublegendary?: boolean
@@ -25,6 +27,7 @@ export type Pokemon = {
   friendship: number
   caughtAt: number
   partyExpRemainder: number
+  ivs?: StatSpread
   form?: string
   shiny?: boolean
 }

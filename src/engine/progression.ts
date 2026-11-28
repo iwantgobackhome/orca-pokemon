@@ -1,6 +1,7 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { rollIvs } from './stats.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { recordJournal } from './journal.ts'
 import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
@@ -67,10 +68,11 @@ export function validId(value: unknown): value is string {
     !Object.hasOwn(Object.prototype, value) && value !== 'prototype'
 }
 
-export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean) {
+export function addPokemon(state: GameState, speciesId: number, level: number, now: number, form?: string, shiny?: boolean,
+    rng: () => number = Math.random) {
   const uid = 'p-' + state.nextId++
   state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
-    ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
+    ivs: rollIvs(speciesId, rng), ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
   state.dex[speciesId] = 'caught'
   if (shiny) (state.shinyDex ??= {})[speciesId] = 'caught'
   if (state.party.length < 6) state.party.push(uid)
@@ -90,7 +92,7 @@ export function addEgg(state: GameState, catalog: Species[], now: number, rng: (
   return true
 }
 
-function dailyExp(rawExp: number) {
+export function dailyExp(rawExp: number) {
   const full = Math.min(300, rawExp)
   const half = Math.min(300, Math.max(0, rawExp - 300)) / 2
   const fifth = Math.max(0, rawExp - 600) / 5
@@ -154,7 +156,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     egg.tokens = Math.min(EGG_TOKENS, egg.tokens + earned)
     if (egg.tokens < EGG_TOKENS) continue
     const shiny = rng() < SHINY_ODDS
-    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny)
+    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny, rng)
     recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
     const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
     hatched.push(shiny ? '✦ ' + name : name)

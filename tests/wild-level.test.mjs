@@ -128,6 +128,10 @@ test('Pokédex odds include stage downgrades and low-level Paradox rerolls witho
     assert.equal(wild.level, Math.min(100, Math.max(40, reference + 10)))
     assert.ok(meet(unlocked, 1007, 1).encounter.level >= 50)
   }
+  const fractional = player(40)
+  addPokemon(fractional, 7, 41, now)
+  fractional.counters.tools = 499
+  assert.equal(meet(fractional, 150, 1).encounter.level, 51)
 })
 
 test('evolved seasonal guests keep their spotlight even with a low-level party', () => {

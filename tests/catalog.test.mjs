@@ -76,10 +76,32 @@ test('all species-level evolution edges match pinned canonical parents, includin
   for (const [file, digest] of Object.entries({
     pokemon_species: 'e66e2eeb25fd3836b0ebab6bf87bbf01960aa3c0555e2bac495fa8393c5e0c45',
     pokemon_evolution: 'a7a57fe79c076264e4895c889a736114ee57061d539ead236d8ab2e9ac3a5efa',
+    egg_groups: '71c825ac27eab7a08d8d42d2c9726276f167e3f6a22d4747598c6838c8d9680e',
+    pokemon_egg_groups: 'a49e707ed5eb26fd27233ce2699ae336ca1c445b66b02fd653e9a06fee9e3c5a',
+    pokemon: 'eb8a7f59134bf3763a0f3072a7794cb097413e6f6027c380a92dd8d63082ab80',
+    pokemon_stats: 'fa2c44263a3706468682fefc3e0b3c4f5487fe9febed7d4ebcd6939c34b16aa8',
   })) {
     const data = await readFile(new URL('../data/source/' + file + '.csv', import.meta.url), 'utf8')
     // Git for Windows may check text files out with CRLF.
     assert.equal(createHash('sha256').update(data.replaceAll('\r\n', '\n')).digest('hex'), digest)
+  }
+})
+
+test('all six base stats match the default Pokémon for every species in the pinned CSVs', async () => {
+  const csv = async name => (await readFile(new URL('../data/source/' + name + '.csv', import.meta.url), 'utf8'))
+    .trim().split(/\r?\n/).slice(1).map(line => line.split(','))
+  const defaults = (await csv('pokemon')).filter(row => row[7] === '1')
+  const byPokemon = new Map()
+  for (const [pokemonId, statId, base] of await csv('pokemon_stats')) {
+    if (!byPokemon.has(pokemonId)) byPokemon.set(pokemonId, [])
+    byPokemon.get(pokemonId)[Number(statId) - 1] = Number(base)
+  }
+  assert.equal(defaults.length, catalog.length)
+  for (const [pokemonId, , speciesId] of defaults) {
+    const stats = at(Number(speciesId)).stats
+    assert.equal(stats.length, 6)
+    assert.ok(stats.every(n => Number.isInteger(n) && n >= 1 && n <= 255))
+    assert.deepEqual(stats, byPokemon.get(pokemonId), speciesId)
   }
 })
 

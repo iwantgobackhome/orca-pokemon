@@ -13,10 +13,13 @@ import { recordWork } from './work-activity.ts'
 import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
+import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
+import { migrateIvs } from './stats.ts'
 
-export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species, StatSpread } from './types.ts'
+export { attackCategory, ivRating, statsFor } from './stats.ts'
 export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
@@ -122,7 +125,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny)
+    addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, rng)
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
@@ -195,6 +198,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
 }
 
 export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
+  previous = migrateIvs(previous)
   let events: BattleEvent[] = []
   const today = localDay(now)
   const week = isoWeek(today)
@@ -257,9 +261,9 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       state = result.state
       events = result.events
       if (result.reward) {
-        const { coins, expPerMember, friendshipPerMember } = result.reward
-        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 참가 포켓몬마다 경험치 +' + expPerMember +
-          ', 친밀도 +' + friendshipPerMember + (coins ? ' · 포켓머니 +' + coins + 'P' : '') }
+        const { coins, coinsLost, totalExp, friendshipPerMember } = result.reward
+        state.lastResult = { kind: 'battle', message: state.battle!.lastLine + ' 팀 경험치 +' + totalExp +
+          ' · 친밀도 각 +' + friendshipPerMember + (coins ? ' · 상금 +' + coins + 'P' : coinsLost ? ' · 잃은 돈 ' + coinsLost + 'P' : '') }
       }
       break
     }
@@ -271,7 +275,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         break
       }
       state.starterId = species.id
-      addPokemon(state, species.id, 5, now)
+      addPokemon(state, species.id, 5, now, undefined, undefined, rng)
       addEgg(state, catalog, now, rng)
       state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
@@ -299,7 +303,11 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     case 'buddy': setBuddy(state, event.uid, now); break
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
-    case 'evolve': evolve(state, event.uid, event.to, catalog, now); break
+    case 'evolve':
+      if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
+        state.lastResult = { kind: 'invalid', message: '출전 중인 포켓몬은 배틀이 끝나면 진화할 수 있어요.' }
+      } else evolve(state, event.uid, event.to, catalog, now)
+      break
     case 'tick': break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
@@ -308,6 +316,12 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   const candidates = new Set(previous.party)
   if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
+  if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
+    for (const fighter of state.battle.ally.members) {
+      candidates.delete(fighter.uid!)
+      syncBattleLevel(fighter, state.box[fighter.uid!].level)
+    }
+  }
   for (const uid of candidates) {
     const before = previous.box[uid]
     const after = state.box[uid]

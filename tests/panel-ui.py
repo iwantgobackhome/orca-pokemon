@@ -34,6 +34,50 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_stats(page, base):
+    page.set_viewport_size({"width":360, "height":760})
+    page.goto(base+"?scene=stats")
+    tabs = page.get_by_role("navigation")
+    tabs.get_by_role("button", name="파티").click()
+    dialog = page.get_by_role("dialog")
+
+    def check_bars(selector, values, maximum):
+        bars = dialog.locator(selector)
+        assert bars.evaluate_all("els=>els.map(e=>[e.value,e.max])") == [[v, maximum] for v in values]
+
+    def themes(name):
+        for theme in ("light", "dark"):
+            page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+            check_width(page)
+            assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth")
+            screenshot(page, "stats-"+name+"-"+theme)
+
+    base_stats = [45,49,49,65,65,45]
+    page.locator('.party-grid .member').filter(has_text="이상해씨").click()
+    table = dialog.get_by_role("table", name="능력치", exact=True)
+    expect(table.locator("tbody th")).to_have_text(["HP","공격","방어","특수공격","특수방어","스피드"])
+    expect(table.locator(".stat-actual")).to_have_text(["120","66","63","85","84","63"])
+    check_bars("td:not(.stat-iv) progress", base_stats, 255)
+    check_bars(".stat-iv progress", [31,24,18,30,29,26], 31)
+    expect(dialog.get_by_role("img", name="별 3개 중 3개")).to_be_visible()
+    expect(dialog.locator(".iv-appraisal")).to_contain_text("최고 · 85%")
+    themes("party")
+    page.keyboard.press("Escape")
+    page.locator('.box-grid .member').filter(has_text="이브이").click()
+    expect(table.locator("tbody tr")).to_have_count(6)
+    check_bars(".stat-iv progress", [0,1,7,12,17,22], 31)
+    expect(dialog.locator(".iv-appraisal")).to_contain_text("평범 · 32%")
+    page.keyboard.press("Escape")
+    tabs.get_by_role("button", name="도감").click()
+    page.locator('.dex-item[data-id="1"]').click()
+    expect(dialog.get_by_role("table", name="종족치")).to_be_visible()
+    expect(dialog.locator(".stat-total")).to_have_text("합계 318")
+    check_bars(".stat-table progress", base_stats, 255)
+    themes("dex")
+    page.keyboard.press("Escape")
+    print("PASS: Actual stats, species bases and appraisal bars on party, box and Pokédex details at 360px in both themes.")
+
+
 def check_battle_presentation(page, base):
     # Stop the JS clock between real engine events to inspect short-lived frames.
     from datetime import datetime, timedelta, timezone
@@ -167,6 +211,24 @@ def check_battle_presentation(page, base):
     page.clock.run_for(1800)
     expect(board).not_to_have_attribute("aria-busy","true")
     expect(board.locator(".fx-layer > *")).to_have_count(0)
+    guard=board.locator('[data-action="battle-guard"]')
+    expect(guard).to_be_disabled()
+    expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
+    page.emulate_media(reduced_motion="no-preference")
+    turn=action("attack")
+    gain=next(e for e in turn["battleEvents"] if e["kind"]=="exp" and e["leveledUp"])
+    until(".exp-gain")
+    expect(board.locator(".caption-text")).to_have_text(gain["line"])
+    track=board.locator(".exp-track")
+    expect(track).to_have_attribute("aria-valuenow",str(gain["exp"]))
+    assert track.locator("i").evaluate("e=>e.getAnimations().length") > 0
+    until(".fx-message.level-up")
+    page.clock.run_for(410)
+    expect(board.locator(".exp-gain")).to_have_text(f"+{gain['amount']} EXP")
+    expect(board.locator(".caption-text")).to_have_text(gain["levelLine"])
+    frame("battle-exp")
+    until('.battle-moves button:enabled')
+    page.emulate_media(reduced_motion="reduce")
     for _ in range(40):
         if board.locator(".battle-result").count():
             break
@@ -209,6 +271,7 @@ def check_trainer_battle(page, base):
     capture("explore-trainers")
     tab.click()
     expect(board.locator(".opponent-row")).to_have_count(3)
+    expect(board.locator(".opponent-row").first).to_contain_text("패배 시 최대 30코인을 잃어요.")
     for portrait in board.locator(".opponent-row .trainer-portrait img").all():
         expect(portrait).to_have_attribute("src",re.compile(r"^\.\./sprites/trainers/jobs/[a-z-]+/v[012]-idle\.png$"))
         expect(portrait).to_have_js_property("naturalWidth",64)
@@ -224,6 +287,7 @@ def check_trainer_battle(page, base):
     choices.nth(2).click()
     expect(board.get_by_role("button", name="배틀 시작")).to_be_disabled()
     choices.nth(3).click()
+    expect(board.locator(".battle-stakes")).to_contain_text("상대 Lv. 5 / 5 / 12")
     start = click_action("start")["battle"]
     assert [p["speciesId"] for p in start["members"]] == [1,25,7]
     expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
@@ -286,10 +350,13 @@ def check_trainer_battle(page, base):
     for _ in range(70):
         if lost["phase"] == "lost":
             break
-        lost = click_action("guard")["battle"]
+        turn = click_action("guard") if lost["guardsLeft"] else click_action("attack", move=lost["ally"]["types"][0])
+        lost = turn["battle"]
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
+    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22
+    expect(board.locator(".loss-amount")).to_contain_text("−22P")
     capture("battle-lost")
     click_action("dismiss")
     expect(board.locator(".opponent-row").last).to_contain_text("재도전")
@@ -1772,7 +1839,7 @@ def check_sidebar_layout(page, base):
 
 
 def check_wild_levels(page, base):
-    page.set_viewport_size({"width": 390, "height": 850})
+    page.set_viewport_size({"width": 390, "height": 680})
     page.emulate_media(reduced_motion="reduce")
     page.goto(base + "?scene=wild-level&hour=11")
     expect(page.locator(".hero-title")).to_have_text("리자몽")
@@ -2378,6 +2445,7 @@ if __name__ == "__main__":
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_stats(field, url)
                 check_season(field, url)
                 check_explore_journal(field, url)
                 check_sidebar_layout(field, url)

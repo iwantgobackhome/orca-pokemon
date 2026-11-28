@@ -142,7 +142,7 @@ function maxWildLevel(reference: number) {
 }
 
 function specialLevel(species: Species, reference: number) {
-  return Math.min(100, Math.max(paradox.has(species.id) ? PARADOX_LEVEL : 40, Math.floor(reference) + 10))
+  return Math.min(100, Math.max(paradox.has(species.id) ? PARADOX_LEVEL : 40, Math.ceil(reference + 10)))
 }
 
 export function minimumWildLevel(species: Species, catalog: Species[], reference: number) {
