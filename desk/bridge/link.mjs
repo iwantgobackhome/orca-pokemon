@@ -23,7 +23,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   let scenarioStart=0
   let session=''
   let source, project, current, previous, scenario, lastFull=0
-  let resultArt=[], resultArtUntil=0
+  let turnArt=[], resultArt=[], resultArtUntil=0
   let portrait='', lastClock=0, searching=false, cursor=0, openedAt=0
   let port, transport=0, seq=0, version=0, ready=false, writing=Promise.resolve()
   let opening=Promise.resolve()
@@ -31,11 +31,11 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   const outstanding=new Map(), assets=new Map(), sentAt=new Map(), loading=new Set(), handled=new Set()
   function choose(name) {
     if (!scenarios.includes(name)) throw Error('알 수 없는 장면 '+name)
-    scenario=name;scenarioStart=Date.now();lastClock=0; source=mockGame(name); project=projection(); previous=null; current=null; resultArt=[]; epoch++
+    scenario=name;scenarioStart=Date.now();lastClock=0; source=mockGame(name); project=projection(); previous=null; current=null; turnArt=[]; resultArt=[]; epoch++
   }
   choose(initialScene)
   function closeLink() {
-    session=''; sentAt.clear(); ready=false; previous=null; current=null; resultArt=[]; transport++; writing=Promise.resolve()
+    session=''; sentAt.clear(); ready=false; previous=null; current=null; turnArt=[]; resultArt=[]; transport++; writing=Promise.resolve()
     for (const r of outstanding.values()) r.reject(Error('USB 연결 끊김'))
     outstanding.clear()
   }
@@ -72,7 +72,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
     try {
       if(!lastClock || (Date.now()-lastClock>=30000 && !(mock && scenario==='disconnected'))) await syncClock()
       if(backlightTest)return
-      const raw=mock?source.snapshot():await request('desk.snapshot')
+      const raw=mock?source.snapshot():await request('desk.snapshot',current?undefined:{latest:true})
       if (link!==transport || mode!==epoch || !raw) return
       const view=project(raw)
       view.visit=''
@@ -88,9 +88,12 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       if (full) lastFull=Date.now()
       // The board may still be painting the result after the host clears battle.
       if(!view.battle && ['won','lost'].includes(current?.battle?.phase)){
-        resultArt=[current.battle.ally.art,current.battle.foe.art]
-        resultArtUntil=Date.now()+3500
+        resultArt=[current.battle.ally.art,current.battle.foe.art,...turnArt]
+        resultArtUntil=Date.now()+7500
       }else if(view.battle)resultArt=[]
+      if(!view.battle || current?.battle?.id!==view.battle.id)turnArt=[]
+      else if(current.battle.seq!==view.battle.seq)turnArt=[current.battle.ally.art,current.battle.foe.art,
+        ...(view.battle.turn?.events||[]).flatMap(e=>e.incoming?[e.incoming.art]:[])]
       current=view; previous=view; version=next; lastError=''; lastTick=Date.now()
     } catch(e) {
       previous=null
@@ -111,7 +114,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   async function serve(key,row) {
     const token=key*16+row
     if (row>8 || ![current?.lead?.art,current?.wild?.art,current?.battle?.ally.art,current?.battle?.foe.art,
-      ...(Date.now()<resultArtUntil?resultArt:[]),
+      ...turnArt,...(Date.now()<resultArtUntil?resultArt:[]),
       ...(current?.workers||[]).map(a=>a.art),...(current?.party||[]).flatMap(a=>[a.art,a.clockArt]),current?.restArt].includes(key) || !key || loading.has(token) || Date.now()-(sentAt.get(token)||0)<1500) return
     loading.add(token)
     const owner=transport
@@ -168,7 +171,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       try { hello=JSON.parse(data) } catch {return}
       if(hello.protocol!==3 || hello.device!=='orca-desk')return
       if(!hello.session){
-        ready=false;current=null;previous=null;resultArt=[];session=randomUUID()
+        ready=false;current=null;previous=null;turnArt=[];resultArt=[];session=randomUUID()
         void identify().catch(()=>{})
         return
       }

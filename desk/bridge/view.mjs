@@ -13,13 +13,27 @@ function fighter(p) {
   return {art:spriteKey(p,2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
     hp:bounded(p.hp,0,maxHp), maxHp}
 }
+function battleEvent(e) {
+  const base={kind:displayLine(e.kind,24),line:displayLine(e.line,96)}
+  if(e.side!=='ally' && e.side!=='foe')return base
+  switch(e.kind){
+    case 'attack': case 'ultimate':
+      return {...base,side:e.side,moveType:displayLine(e.moveType,12),damage:bounded(e.damage,0,65535),
+        effectiveness:Number.isFinite(e.effectiveness)?e.effectiveness:1,critical:!!e.critical}
+    case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming)}:base
+    case 'guard': case 'endure': case 'faint': case 'won': case 'lost': return {...base,side:e.side}
+    default: return base
+  }
+}
 function battleView(b) {
   if (!b?.id || !b.ally || !b.foe) return null
   return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
     title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
-    gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96)}
+    gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
+    ...(b.turn?.seq===b.seq && Array.isArray(b.turn?.events) && b.turn.events.length<=16 &&
+      {turn:{seq:b.seq,events:b.turn.events.map(battleEvent)}})}
 }
 export function projection() {
   const seats = new Map()

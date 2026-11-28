@@ -8,8 +8,8 @@ import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuer
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
-import { toBattleView, type BattleView } from './engine/battle/index.ts'
-import { deskPanes, deskSnapshot } from './host/desk.ts'
+import type { BattleEvent } from './engine/battle/types.ts'
+import { deskBattleFeed, deskPanes } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
 
@@ -24,7 +24,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   let closed = false
   let hasBuddy = false
   let publishedState: GameState | undefined
-  const deskResults: BattleView[] = []
+  const desk = deskBattleFeed(catalog)
   let pulse: NodeJS.Timeout | undefined
   let backup: NodeJS.Timeout | undefined
   let backupDue = Infinity
@@ -107,13 +107,9 @@ export default async function activate(orca: OrcaWorkerApi) {
     })), Math.min(boundary - now, 2147483647)).unref()
   }
 
-  function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false) {
+  function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false, events?: BattleEvent[]) {
     if (closed) return
-    const battle = game.battle
-    if (battle && (battle.phase === 'won' || battle.phase === 'lost') &&
-        (previous?.battle?.id !== battle.id || previous.battle.phase !== battle.phase)) {
-      deskResults.push(toBattleView(battle, catalog))
-    }
+    desk.publish(game, previous, !event, events)
     publishedState = game
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
@@ -205,13 +201,9 @@ export default async function activate(orca: OrcaWorkerApi) {
     })
   }
   async function readDesk(input?: unknown) {
-    if (input != null && (typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length)) invalidRequest()
     if (!publishedState) throw new Error('로컬 도감 대기 중')
     const agents = await panes.list()
-    const view = deskSnapshot(publishedState, catalog, agents)
-    // Dismiss and subsequent matches may arrive between two device polls.
-    view.battle = deskResults.shift() ?? view.battle
-    return view
+    return desk.snapshot(publishedState, agents, input)
   }
   handle('desk.snapshot', readDesk)
   handle('game.get', async input => {
@@ -314,7 +306,7 @@ export default async function activate(orca: OrcaWorkerApi) {
       const { startLink } = await import('../desk/bridge/link.mjs')
       if (!closed) device = startLink({ managed: true, log: message => orca.log(message), async request(method, input) {
         if (closed) throw new Error('도감 종료 중')
-        if (method === 'desk.snapshot') return readDesk()
+        if (method === 'desk.snapshot') return readDesk(input)
         if (method === 'game.action') return gameAction(input, true)
         return invalidRequest()
       } })

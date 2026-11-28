@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { createGame, transition } from '../src/engine/index.ts'
-import { addPokemon } from '../src/engine/progression.ts'
+import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
+import { deskBattleFeed } from '../src/host/desk.ts'
+import { projection } from '../desk/bridge/view.mjs'
 
 // Orca refuses a worker reply that holds undefined-valued properties or non-finite numbers,
 // even though JSON.stringify would silently drop or null them.
@@ -23,6 +25,7 @@ const sync = { status: 'local', message: '', lastSyncedAt: null }
 function player() {
   const game = createGame(at)
   game.starterId = 4
+  game.dex[4] = 'caught'
   for (const [id, level] of [[6, 40], [871, 25], [1021, 25], [937, 20]]) addPokemon(game, id, level, at)
   game.party = Object.keys(game.box)
   game.buddy = game.party[0]
@@ -58,4 +61,63 @@ test('only the committed action reply carries ordered, JSON-safe presentation ev
   assert.equal(events.find(e => e.kind === 'switch').incoming.speciesId, view.battle.ally.speciesId)
   assert.deepEqual((await session.battleTurn(action)).events, [])
   assert.ok(!('battleEvents' in view))
+})
+
+test('desk plays the final allowed guard and an exhausted guard produces no new turn', async () => {
+  const started=beginChallenge(player(),'gym-spout',dex,at,7)
+  started.battle.ally.guardsLeft=1
+  const desk=deskBattleFeed(dex)
+  const session=gameSession({load:async()=>started,write:async()=>{}},dex,
+    (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
+  const guard={type:'battle.act',id:started.battle.id,seq:0,action:{type:'guard'}}
+  const {state}=await session.battleTurn(guard)
+  const view=desk.snapshot(state,[])
+  assert.equal(view.battle.guardsLeft,0)
+  const turn=projection()(view).battle.turn
+  assert.equal(turn.events.filter(e=>e.kind==='guard' && e.side==='ally').length,1)
+  const rejected=await session.battleTurn({...guard,seq:turn.seq})
+  assert.deepEqual(rejected.events,[])
+  assert.deepEqual(projection()(desk.snapshot(rejected.state,[])).battle.turn,turn)
+})
+
+test('a committed KO, max-level overflow, prize and loss all survive strict JSON without duplicate payouts', async () => {
+  for (const won of [true, false]) {
+    const game = player(), uid = game.party[0]
+    game.box[uid].level = 99
+    game.box[uid].exp = nextLevelExp(99) - 1
+    game.wallet = {balance:800,purchaseSeq:0,date:game.daily.date,dayTokens:0}
+    const started = beginChallenge(game,'gym-spout',dex,at,7)
+    const b = started.battle, team = won ? b.foe : b.ally
+    b.phase = 'turn'
+    for (const member of team.members) member.hp = 0
+    team.members[0].hp = 1
+    team.endured = true
+    const desk = deskBattleFeed(dex)
+    const session = gameSession({load: async () => started, write: async () => {}},dex,
+      (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
+    const action = {type:'battle.act',id:b.id,seq:0,action:won ? {type:'attack',moveType:'fire'} : {type:'guard'}}
+    const {state,events} = await session.battleTurn(action)
+    const view = snapshot(state,dex,sync,1,at)
+    assert.deepEqual(strictJsonProblems({...view,battleEvents:events}),[])
+    assert.equal(view.battle.phase, won ? 'won' : 'lost')
+    const raw = desk.snapshot(state,[])
+    assert.deepEqual(strictJsonProblems(raw),[])
+    const shown = projection()(raw).battle.turn
+    const captions = events.flatMap(e=>e.kind==='exp' && e.levelLine?[e.line,e.levelLine]:[e.line])
+    assert.deepEqual(shown.events.map(e=>e.line),captions)
+    for(const e of shown.events.filter(e=>e.kind==='exp' || e.kind==='coinsLost'))
+      assert.deepEqual(Object.keys(e).sort(),['kind','line'])
+    if (won) {
+      const gain = events.find(e => e.kind === 'exp' && e.uid === uid)
+      assert.deepEqual([gain.amount,gain.level,gain.exp,gain.nextLevelExp,gain.leveledUp],[1,100,0,null,true])
+      assert.equal(view.battle.reward.coins,40)
+      assert.equal(view.battle.members[0].nextLevelExp,null)
+    } else {
+      assert.equal(events.find(e => e.kind === 'coinsLost').amount,40)
+      assert.equal(view.battle.reward.coinsLost,40)
+    }
+    const repeat = await session.battleTurn(action)
+    assert.deepEqual(repeat.events,[])
+    assert.deepEqual(repeat.state,state)
+  }
 })

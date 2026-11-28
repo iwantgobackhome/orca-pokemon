@@ -55,9 +55,13 @@
 
 PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방에서 배틀 중계로 자동 전환합니다. 위쪽은 상대 포켓몬, 아래쪽은 내 포켓몬입니다. 두 HP 바와 팀별 남은 수, 필살기 게이지, 마지막 행동을 확인할 수 있습니다.
 
-배틀 중계는 **표시 전용**입니다. 기술·교체·자동 전투는 PC 패널에서 조작하세요. 장비의 터치는 꺼진 화면을 깨울 때만 동작합니다. 승리·패배 결과를 **3.5초** 보여 준 뒤에는 원래 보던 방으로 돌아갑니다. [PC 배틀 규칙](../README.md#배틀) · [장비 화면 전환과 터치 처리](firmware/src/ui.cpp)
+포켓몬이 볼에서 나온 뒤 공격자가 앞으로 뛰어듭니다. 불꽃·물방울·잎·번개·결정·링·베기·별을 18타입의 색으로 그립니다. 맞은 쪽이 하얗게 번쩍이면 데미지 숫자가 떠오르고 HP 바의 잔상이 따라 줄어듭니다. 급소와 상성은 게이지 아래에, 행동 자막은 맨 아래에 한 줄씩 나타납니다. 방어와 버티기에는 보호막이, 필살기에는 줄무늬 컷인이 뜹니다. 교체할 때는 볼로 회수하고, 기절한 포켓몬은 아래로 가라앉습니다.
 
-<p align="center"><img src="screenshots/preview-battle-turn.png" width="156" alt="이로치 이브이와 피카츄의 배틀, 남은 HP와 필살기 게이지"> <img src="screenshots/preview-battle-won.png" width="156" alt="자동 전투 승리"> <img src="screenshots/preview-battle-lost.png" width="156" alt="패배 결과"></p>
+배틀 중계는 **표시 전용**입니다. 기술·교체·자동 전투는 PC 패널에서 조작하세요. 한 턴은 2~3.75초이며 새 턴이 오면 직전 턴의 최종 HP에서 이어 갑니다. 승패 연출이 끝나면 결과를 **3.5초** 보여 준 뒤 원래 방으로 돌아갑니다. [PC 배틀 규칙](../README.md#배틀) · [배틀 연출 코드](firmware/src/battle_fx.cpp)
+
+<p align="center"><img src="media/battle-turn.gif" width="240" alt="PC용 LVGL로 렌더링한 공격, 교체, 필살기와 승리 연속 화면"></p>
+<p align="center"><img src="screenshots/preview-battle-attack.png" width="150" alt="피카츄의 전기 공격"> <img src="screenshots/preview-battle-super.png" width="150" alt="효과가 굉장한 물 공격과 HP 잔상"> <img src="screenshots/preview-battle-ultimate.png" width="150" alt="꼬부기의 필살기 컷인"></p>
+<p align="center"><img src="screenshots/preview-battle-faint.png" width="150" alt="가라앉는 파이리"> <img src="screenshots/preview-battle-won.png" width="150" alt="승리 색종이"> <img src="screenshots/preview-battle-lost.png" width="150" alt="패배 결과"></p>
 
 ### 시즌 장식
 

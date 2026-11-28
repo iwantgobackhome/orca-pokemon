@@ -2,7 +2,7 @@ import { speciesIndex } from '../evolution.ts'
 import { typeWeights } from '../odds.ts'
 import type { Species } from '../types.ts'
 import { randomStream } from './random.ts'
-import { BATTLE_LOG_LIMIT } from './types.ts'
+import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, damageFor, endureChance, firstMoveChance, maxHp, stageMult, typeEffectiveness } from './rules.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
@@ -27,7 +27,7 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number): Team 
     return { speciesId, level, friendship, name: species.name, types: [...species.types], multiplier, hp, maxHp: hp,
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
   })
-  return { members, active: 0, gauge, endured: false }
+  return { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE }
 }
 
 export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: string[] }
@@ -58,7 +58,8 @@ export function toBattleView(battle: BattleState, catalog: Species[]): BattleVie
   const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
   return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
     ally: fighter(ally), foe: fighter(foe), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
-    gauge: ally.gauge, lastLine, phase, auto, seq }
+    gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
+    lastLine, phase, auto, seq }
 }
 
 function other(side: Side): Side {
@@ -69,7 +70,7 @@ function other(side: Side): Side {
 export function aiMove(battle: BattleState, side: Side, roll: number): Move {
   const team = battle[side], actor = current(team), target = current(battle[other(side)])
   if (team.gauge === 100) return { type: 'ultimate' }
-  if (actor.hp < 0.3 * actor.maxHp && roll < 0.3) return { type: 'guard' }
+  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && actor.hp < 0.3 * actor.maxHp && roll < 0.3) return { type: 'guard' }
   const moveType = actor.types.reduce((best, type) =>
     typeEffectiveness(type, target.types) > typeEffectiveness(best, target.types) ? type : best)
   return { type: 'attack', moveType }
@@ -80,7 +81,8 @@ function allowed(team: Team, move: BattleAction): boolean {
     case 'attack': return current(team).types.includes(move.moveType)
     case 'ultimate': return team.gauge === 100
     case 'switch': return Number.isInteger(move.slot) && move.slot !== team.active && (team.members[move.slot]?.hp ?? 0) > 0
-    case 'auto': case 'guard': return true
+    case 'guard': return (team.guardsLeft ?? GUARDS_PER_BATTLE) > 0
+    case 'auto': return true
     case 'setAuto': return typeof move.enabled === 'boolean'
     default: return false
   }
@@ -135,6 +137,9 @@ export function applyAction(previous: BattleState, action: BattleAction): { stat
   const allyFirst = firstMoveChance(current(state.ally).level, current(state.foe).level)
   const first: Side = rng.next() < allyFirst ? 'ally' : 'foe'
   const second = other(first)
+  for (const side of ['ally', 'foe'] as const) {
+    if (moves[side].type === 'guard') state[side].guardsLeft = (state[side].guardsLeft ?? GUARDS_PER_BATTLE) - 1
+  }
   // Guard protects the entire turn. A slower switch takes place after the hit,
   // and a fainted battler's replacement never gets its queued move.
   performMove(state, first, moves[first], moves[second].type === 'guard', rng.next, events)
@@ -154,9 +159,14 @@ export function applyAction(previous: BattleState, action: BattleAction): { stat
     events.push({ kind: state.phase, side: won ? 'ally' : 'foe', line: (won ? '승리! ' : '패배. ') +
       state.opponent.name + ' “' + (won ? state.opponent.lines.defeat : state.opponent.lines.victory) + '”' })
   }
-  state.lastLine = events[events.length - 1].line
-  state.log = [...(previous.log ?? [previous.lastLine]), ...events.map(event => event.line)].slice(-BATTLE_LOG_LIMIT)
+  logBattleTurn(previous, state, events)
   state.rng = rng.cursor()
   state.seq++
   return { state, events }
+}
+
+export function logBattleTurn(previous: BattleState, state: BattleState, events: BattleEvent[]) {
+  const lines = events.flatMap(e => e.kind === 'exp' && e.levelLine ? [e.line, e.levelLine] : [e.line])
+  state.lastLine = lines[lines.length - 1]
+  state.log = [...(previous.log ?? [previous.lastLine]), ...lines].slice(-BATTLE_LOG_LIMIT)
 }

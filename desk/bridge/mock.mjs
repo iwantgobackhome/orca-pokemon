@@ -33,16 +33,35 @@ function mockBattle(outcome, id, elapsed) {
   const turns=[
     [0,66,0,70,65,'준비됐어? 오늘도 같이 힘내자!'],
     [0,42,0,25,70,'피카츄의 전기 공격!'],
-    [1,51,1,39,85,'이상해씨가 고라파덕의 공격을 막았어요.'],
-    [2,61,2,47,100,'꼬부기와 파이리가 마지막으로 나왔어요.'],
+    [0,42,2,70,85,'파이리, 출전!'],
+    [2,72,2,70,100,'꼬부기, 출전!'],
     [2,28,2,12,won?100:5,'마지막 한 번, 힘을 모아요!'],
     [2,won?28:0,2,won?0:12,won?0:10,won?'꼬부기의 필살기! 배틀에서 이겼어요.':'잘했어, 꼬부기! 다음에 다시 만나자.'],
   ]
   const [a,hp,f,enemyHp,gauge,lastLine]=turns[seq]
+  const attack=(side,moveType,damage,line,effectiveness=1,critical=false,kind='attack')=>
+    ({kind,side,moveType,damage,line,effectiveness,critical})
+  const replacement=(side,member)=>({kind:'switch',side,incoming:{...member,hp:member.maxHp},line:member.name+', 출전!'})
+  const loser=won?'foe':'ally'
+  const actions=[
+    [],
+    [attack('ally','electric',45,'피카츄의 전기 공격! 급소에 맞았다!',1,true),
+      attack('foe','normal',24,'이브이의 몸통박치기!')],
+    [{kind:'guard',side:'foe',line:'이브이의 방어!'},attack('ally','electric',25,'피카츄의 공격!'),
+      {kind:'faint',side:'foe',line:'이브이, 쓰러졌어요.'},replacement('foe',foes[2])],
+    [attack('foe','fire',42,'파이리의 불꽃 공격!'),{kind:'faint',side:'ally',line:'피카츄, 쓰러졌어요.'},
+      replacement('ally',allies[2])],
+    [attack('ally','water',58,'꼬부기의 물 공격!',2),attack('foe','fire',44,'파이리의 불꽃 공격!',.5)],
+    [won?attack('ally','water',12,'꼬부기의 필살기!',2,true,'ultimate'):
+      attack('foe','dragon',28,'파이리의 필살기!',1,false,'ultimate'),
+      {kind:'faint',side:loser,line:(won?'파이리':'꼬부기')+', 쓰러졌어요.'},
+      {kind:outcome,side:won?'ally':'foe',line:lastLine}],
+  ]
   return {id,mode:'trainer',title:'오늘의 트레이너',opponentName:'보리',opponentClass:'테스트 장인',
     phase:seq===0?'intro':seq===5?outcome:'turn',auto:seq>=2,seq,
     ally:{...allies[a],hp},foe:{...foes[f],hp:enemyHp},
-    allyRemaining:hp?3-a:0,foeRemaining:enemyHp?3-f:0,gauge,lastLine}
+    allyRemaining:hp?(a?1:2):0,foeRemaining:enemyHp?(f?1:2):0,gauge,lastLine,
+    ...(seq && {turn:{seq,events:actions[seq]}})}
 }
 export function mockGame(scenario) {
   const now=Date.now()

@@ -730,6 +730,30 @@ dialog[data-view="member"] #dialog-notice:not([hidden]) {margin-top:29px}
 .detail-level {font-size:.85rem;font-weight:700}
 .portrait .tags {margin-top:6px}
 .portrait .tier-badge {color:var(--friendship-fill)}
+.stat-detail {margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--plate);font-variant-numeric:tabular-nums}
+.stat-detail h3 {font-size:1rem}
+.stat-total,.iv-appraisal {font-size:.85rem;color:var(--secondary)}
+.stat-total b {margin-left:4px;color:var(--ink)}
+.stat-table {width:100%;margin:8px 0 0;table-layout:fixed;border-collapse:collapse;font-size:.85rem}
+.stat-table thead th:first-child {width:25%}
+dialog[data-view="member"] .stat-table thead th:nth-child(2) {width:18%}
+.stat-table th,.stat-table td {padding:3px 0 3px 9px;text-align:right}
+.stat-table th:first-child {padding-left:0;text-align:left;white-space:nowrap}
+.stat-table thead {color:var(--secondary);font-size:.75rem;border-bottom:1px solid var(--line)}
+.stat-table thead th {font-weight:600;padding-bottom:4px;white-space:nowrap}
+.stat-table tbody tr:first-child > * {padding-top:6px}
+.stat-table tbody th {font-weight:500}
+.stat-actual,.stat-total b {font-weight:750}
+.stat-bar {display:flex;align-items:center;gap:5px;justify-content:flex-end}
+.stat-bar b {min-width:2ch;font-weight:600}
+.stat-bar progress {appearance:none;flex:1;width:0;height:5px;overflow:hidden;border:none;border-radius:5px;background:var(--growth-track);color:var(--exp-fill)}
+.stat-bar progress::-webkit-progress-bar {background:var(--growth-track)}
+.stat-bar progress::-webkit-progress-value {background:currentColor;border-radius:5px}
+.stat-bar progress::-moz-progress-bar {background:currentColor;border-radius:5px}
+.stat-iv progress {color:var(--field-ink)}
+.iv-appraisal {display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.iv-stars {margin-left:auto;color:var(--shine);letter-spacing:.05em}
+.iv-appraisal strong {color:var(--ink)}
 .tier-next {font-size:.77rem;text-align:right;color:var(--secondary);margin:-8px 0 12px}
 #party-edit,#companion-guide {border:0;border-top:1px solid var(--line);border-radius:0;margin:12px 0 0;padding:10px 0 0;font-size:.86rem}
 #party-edit summary,#companion-guide summary {font-weight:650;color:var(--secondary);padding:4px 0}
