@@ -12,6 +12,10 @@ const python=process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python
 mkdirSync(out,{recursive:true})
 if(process.argv[2]==='prepare'){
   const keys=new Set()
+  const wild=mockGame('wild').snapshot(),projectWild=projection()
+  writeFileSync(path.join(out,'wild.json'),JSON.stringify(projectWild(wild)))
+  const caught=projectWild({...wild,wild:null,lastThrow:{id:'auto-1',encounterId:wild.wild.id,source:'auto',ball:'greatBall',result:'caught'}})
+  writeFileSync(path.join(out,'caught.json'),JSON.stringify(caught))
   for(const outcome of ['won','lost']){
     const mock=mockGame('battle-'+outcome),project=projection()
     for(let seq=0;seq<=5;seq++){
@@ -39,8 +43,11 @@ if(process.argv[2]==='prepare'){
   for(const stage of ['intro','attack','super','ultimate','faint','won','lost','trainer-win']){
     writeFileSync(path.join(desk,'screenshots','preview-battle-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
   }
-  for(const stage of ['settings','settings-life','settings-about']){
-    writeFileSync(path.join(desk,'screenshots','preview-'+stage+'.png'),screenshot(readFileSync(path.join(out,stage+'.rgb'))))
+  for(const stage of ['settings','settings-low','settings-life','settings-about']){
+    const png=screenshot(readFileSync(path.join(out,stage+'.rgb')))
+    const name=stage==='settings-about'?'settings-info':stage
+    writeFileSync(path.join(desk,'screenshots',name+'.png'),png)
+    if(stage==='settings-about')writeFileSync(path.join(desk,'screenshots','preview-settings-about.png'),png)
   }
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),intro,path.join(desk,'media','battle-intro.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})

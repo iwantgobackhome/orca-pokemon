@@ -862,7 +862,7 @@ void uiState(const JsonDocument &view){
   bool change=oldScene!=scene || oldTime!=(model["time"]|"") || oldWeather!=(model["weather"]|"") ||
     (scene=="wild" && wildId!=wild);
   if(change){chosen=0;confirmed=false;lastResult="";memberDetail=-1;}
-  build(change);
+  build(change || (battleChanged && battleIntro));
   if(scene=="battle" && battleChanged && finishedBattle==(battleView["id"]|""))
     battleResultUntil=uiNow()+battle::duration()+3500;
 }

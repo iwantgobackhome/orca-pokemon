@@ -32,7 +32,7 @@ uint32_t start,total,weight,weightPassed;
 int index,side,hpBefore,captionBytes;
 bool switched,settled;
 TrainerFrame trainers[3]; // Idle, throw and result share immutable, flash-backed pixel planes.
-bool hasTrainer,resultStarted;
+bool hasTrainer,resultStarted,resultEntered;
 uint32_t resultAt,stepTime;
 int trainerPose=-1,trainerX;
 Kind kind=Idle;
@@ -304,7 +304,7 @@ void reset(){
     if(frame.image.data)lv_image_cache_drop(&frame.image);
     frame=TrainerFrame{};
   }
-  hasTrainer=resultStarted=false;trainerPose=-1;
+  hasTrainer=resultStarted=resultEntered=false;trainerPose=-1;
   overlay=caption=callout=nullptr;queue=JsonArrayConst();snapshot=event=JsonObjectConst();
   kind=Idle;total=0;
 }
@@ -336,7 +336,7 @@ void step(uint32_t now){
   if(!overlay)return;
   uint32_t elapsed=now-start;
   stepTime=now;
-  if(settled && kind!=Won && !(hasTrainer && resultStarted && now-resultAt<650))return;
+  if(settled && kind!=Won && !(hasTrainer && resultStarted && !resultEntered))return;
   if(queue.size() && index<(int)queue.size()){
     uint32_t cursor=total?uint64_t(min(elapsed,total))*weight/total:weight;
     while(index<(int)queue.size() && cursor>=weightPassed+dwell(kind)){
@@ -367,6 +367,7 @@ void step(uint32_t now){
   else progress=(elapsed-total)%1800/1800.f;
   if(hasTrainer && resultStarted){
     float entry=portion(now-resultAt,0,550);
+    resultEntered=entry>=1;
     slidePlate(0,mix(0,-145,portion(entry,0,.48f)));slidePlate(1,mix(0,145,portion(entry,0,.48f)));
     trainerPose=2;trainerX=mix(-35,116,portion(entry,.25f,1));
   }

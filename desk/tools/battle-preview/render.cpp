@@ -4,6 +4,7 @@
 #include <vector>
 #include <iostream>
 #include <cassert>
+LV_FONT_DECLARE(desk_small);
 // Host only. The firmware UI and decoded ART rows render through the same RGB565 path.
 bool simulated=true,off=false;
 String linkSession="mock",linkMode="mock",linkPort="preview";
@@ -67,6 +68,10 @@ int main(int argc,char**argv){
   lv_tick_set_cb(millis);auto*d=lv_display_create(240,240);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(d,buf,nullptr,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
   uiInit();uiClock(1798118640);int frame=0;
+  for(char32_t glyph:std::u32string(U"포케데스크")){
+    lv_font_glyph_dsc_t d{};
+    assert(lv_font_get_glyph_dsc(&desk_small,&d,glyph,0) && !d.is_placeholder);
+  }
   for(int seq=0;seq<=5;seq++){
     auto v=view("won"+std::to_string(seq));uiState(v);scene("battle");
     int ms=stats()["turnMs"];if(seq>0)assert(ms>=2000 && ms<=4000);
@@ -110,17 +115,32 @@ int main(int argc,char**argv){
   advance(900);assert(hasLabel(lv_screen_active(),"경험치 획득!"));
   advance(650);assert(hasLabel(lv_screen_active(),"10코인을 떨어뜨렸다…"));
   advance(250);assert(stats()["allyHp"]==28);
+  // A committed PC throw can finish, or yield immediately to a trainer challenge.
+  auto wild=view("wild"),caught=view("caught");
+  for(bool interrupt:{false,true}){
+    uiSleep();uiState(wild);advance(1350);scene("wild");
+    uiState(caught);advance(300);assert(hasLabel(lv_screen_active(),"볼이 흔들려요"));
+    if(!interrupt){
+      advance(850);assert(stats()["result"]=="caught");
+      advance(1550);scene("desk");
+    }
+    uiState(view("won0"));advance(900);scene("battle");
+    assert(hasLabel(lv_screen_active(),"관장 샘주가 승부를 걸어왔다!"));
+  }
   // Re-enter, interrupt and clear successive battles; the LVGL pool remains bounded.
   uint32_t low=0,high=0;
   for(int i=0;i<20;i++){
-    uiSleep();uiState(view("won0"));advance(50);uiState(view("won1"));advance(150);uiState(view("won3"));advance(100);
+    uiSleep();uiState(view("won0"));advance(1250);uiState(view("won1"));advance(150);
+    uiState(view("won5"));advance(600);
     uiSleep();lv_refr_now(nullptr);uint32_t n=stats()["lvFree"];
     if(!i)low=high=n;low=std::min(low,n);high=std::max(high,n);
   }
-  std::cout<<"PASS ordered playback, duplicate, interrupt, gap, reconnect, result hold, future lines and cleanup. "
+  std::cout<<"PASS trainer poses, auto catch, battle interruption, reconnect, result hold, future lines and cleanup. "
     <<"Minimum sampled LVGL free: "<<minimumFree<<" bytes. Idle free spread: "<<high-low<<" bytes."<<std::endl;
   assert(high-low<512);
   uiSleep();empty["visit"]="settings";uiState(empty);advance(400);scene("settings");shot("settings");
+  uiPointer(true,22,85,true);uiPointer(false,22,85,true);advance(50);
+  assert(stats()["level"]==10);shot("settings-low");
   uiTap(110,47,true);advance(100);assert(stats()["settingsTab"]==1);shot("settings-life");
   uiTap(194,47,true);advance(100);assert(stats()["settingsTab"]==2);shot("settings-about");
   std::ofstream(dir+"/frames.txt")<<frame;
