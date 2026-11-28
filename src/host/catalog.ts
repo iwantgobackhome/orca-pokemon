@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
+import { ivRating, legacyIvs, statsFor } from '../engine/stats.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
@@ -24,6 +25,7 @@ export async function readCatalog(): Promise<Species[]> {
   const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
   if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
     row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Array.isArray(row.stats) || row.stats.length !== 6 || row.stats.some(n => !Number.isInteger(n) || n < 1 || n > 255) ||
     !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
     throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
   }
@@ -179,12 +181,16 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const wallet = walletView(state, now)
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
-  const pokemon = Object.fromEntries(Object.values(box).map(p => [p.uid, {
-    uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
-    friendshipTier: friendshipTier(p.friendship),
-    nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
-    caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
-  }]))
+  const pokemon = Object.fromEntries(Object.values(box).map(p => {
+    const ivs = p.ivs ?? legacyIvs(p)
+    return [p.uid, {
+      uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+      friendshipTier: friendshipTier(p.friendship),
+      nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
+      caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
+      ivs, stats: statsFor(catalog[p.speciesId - 1], p.level, ivs), ivRating: ivRating(ivs),
+    }]
+  }))
   const buddyView = buddy && buddySpecies ? {
     tier: pokemon[buddy].friendshipTier,
     reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment), active?.event),

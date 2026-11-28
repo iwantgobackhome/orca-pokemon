@@ -10,6 +10,7 @@ const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import
 const now = new Date(2026, 0, 5, 12).getTime()
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, actual + ' ≠ ' + expected)
 const sum = values => values.reduce((a, b) => a + b, 0)
+const ivRolls = [0, .2, .4, .6, .8, .99]
 function sequence(...rolls) {
   return () => {
     assert.ok(rolls.length > 0, 'unexpected RNG call')
@@ -38,7 +39,7 @@ function meet(s, id, form = 0, at = now, shinyRoll = .99) {
 function catchWild(s, id, form = 0) {
   const at = Math.max(now, s.cooldownUntil)
   const wild = meet(s, id, form, at)
-  return step(wild, toss(wild), at, sequence(0))
+  return step(wild, toss(wild), at, sequence(0, ...ivRolls))
 }
 // Token polls may roll for an encounter. These tests concern growth, so every roll misses.
 const quiet = () => 0.99
@@ -147,7 +148,7 @@ test('each encounter rolls shiny once at 1/512; retries, capture and evolution k
   assert.equal(normalCatch.dex[4], 'caught')
   assert.deepEqual(normalCatch.shinyDex, {4:'seen'})
   assert.ok(!normalCatch.box[normalCatch.party.at(-1)].shiny)
-  const caught = step(missed, toss(missed), now, sequence(0))
+  const caught = step(missed, toss(missed), now, sequence(0, ...ivRolls))
   const uid = caught.party.at(-1)
   assert.equal(caught.box[uid].shiny, true)
   assert.equal(caught.lastResult.shiny, true)
@@ -175,13 +176,15 @@ test('the hatch threshold rolls each egg separately with the same shiny odds', (
   const poll = total => ({type:'tokens', sessions:[{id:'session', total}]})
   const almost = step(baseline, poll(1)) // No RNG until an egg actually hatches.
   assert.equal(almost.eggs.length, 2)
-  const hatch = () => step(almost, poll(2), now, sequence(SHINY_ODDS, SHINY_ODDS - Number.EPSILON))
+  const hatch = () => step(almost, poll(2), now, sequence(SHINY_ODDS, ...ivRolls, SHINY_ODDS - Number.EPSILON, ...ivRolls))
   const hatched = hatch()
   assert.deepEqual(hatched, hatch())
   assert.equal(hatched.eggs.length, 0)
   const [first, second] = hatched.party.slice(1).map(uid => hatched.box[uid])
   assert.ok(!first.shiny)
   assert.equal(second.shiny, true)
+  assert.deepEqual(first.ivs, [0, 6, 12, 19, 25, 31])
+  assert.deepEqual(second.ivs, first.ivs)
   assert.deepEqual(hatched.shinyDex, {[second.speciesId]:'caught'})
   assert.equal(hatched.lastResult.kind, 'hatch')
   assert.ok(validateGame(hatched))
@@ -228,7 +231,7 @@ test('timers, spent inventory, form-specific roll, seen/caught and repeated thro
       ['missed', chance, 1.2])
     assert.equal(missed.items.ball, 4)
     assert.equal(missed.encounter.id, s.encounter.id)
-    const caught = step(missed, toss(s), now, sequence(0))
+    const caught = step(missed, toss(s), now, sequence(0, ...ivRolls))
     assert.equal(caught.items.ball, 3)
     assert.equal(caught.dex[774], 'caught')
     assert.equal(caught.box[caught.party[1]].form, name)
@@ -266,7 +269,7 @@ test('success rewards are idempotent, every fifth gives a usable Great Ball, fri
   assert.equal(s.box[s.buddy].friendship, 80)
   assert.equal(s.box[s.buddy].exp, 25)
   const wild = meet(s, 129)
-  const caught = step(wild, toss(wild, 'greatBall', 1.5), now, sequence(.94999))
+  const caught = step(wild, toss(wild, 'greatBall', 1.5), now, sequence(.94999, ...ivRolls))
   assert.equal(caught.items.greatBall, 0)
   assert.equal(caught.lastResult.chance, .95)
   assert.equal(caught.lastResult.timing, 1.5)
@@ -333,7 +336,7 @@ test('only a valid throw spends the first-toss bonus, regardless of which ball m
 
 test('per-session baselines, counter resets, duplicate rows, remainder, daily tiers and party EXP', () => {
   const wild = meet(start(), 4)
-  let s = step(wild, toss(wild), now, sequence(0))
+  let s = step(wild, toss(wild), now, sequence(0, ...ivRolls))
   const [buddy, ally] = s.party
   const startExp = expSinceOne(s.box[buddy])
   s = tokens(s, 10_000_000)
@@ -445,7 +448,7 @@ test('the encounter gauge rolls once per 100k tokens only while tool hooks are s
   assert.deepEqual(s.gauge, { tokens: 0, toolMark: 0, rolls: 0 })
   s = poll(s, 99_999)
   assert.equal(s.gauge.tokens, 99_999)
-  s = poll(s, 250_000, sequence(0.99, 0.99, 0.99)) // One hatch and two encounter rolls.
+  s = poll(s, 250_000, sequence(0.99, ...ivRolls, 0.99, 0.99)) // One hatch and two encounter rolls.
   assert.deepEqual([s.gauge.tokens, s.gauge.rolls, s.counters.tools, s.encounter], [50_000, 2, 0, null])
   assert.ok(validateGame(s))
   // A hooked tool call in the same period already rolled for this work.
@@ -528,7 +531,7 @@ test('Master Ball catches every species and form on any valid first or repeat th
       }
       const expired = step(wild, toss(wild, 'masterBall'), wild.encounter.expiresAt)
       assert.equal(expired.items.masterBall, 1)
-      const caught = step(wild, toss(wild, 'masterBall', timing))
+      const caught = step(wild, toss(wild, 'masterBall', timing), now, sequence(...ivRolls))
       assertCaught(wild, caught)
       assert.equal(caught.lastResult.chance, 1)
       assert.equal(caught.lastResult.timing, timing)
@@ -562,7 +565,7 @@ test('signed wallet fields and compact session checkpoints require canonical ran
 
 test('party membership, buddy switch and confirmation-only branched evolution retain identity and old dex', () => {
   const wild = meet(start(), 133)
-  let s = step(wild, toss(wild), now, sequence(0))
+  let s = step(wild, toss(wild), now, sequence(0, ...ivRolls))
   const [old, uid] = s.party
   assert.deepEqual(step(s, { type: 'party', uids: [uid, uid] }).party, [old, uid])
   s = step(s, { type: 'party', uids: [uid] })
@@ -643,7 +646,7 @@ test('only a successful repeat catch of the same species awards family candy, in
   const wild = meet(first, 1, 0, first.cooldownUntil)
   const missed = step(wild, toss(wild), first.cooldownUntil, sequence(.99, .99))
   assert.equal(Object.hasOwn(missed, 'candies'), false)
-  const duplicate = step(missed, toss(wild), first.cooldownUntil, sequence(0))
+  const duplicate = step(missed, toss(wild), first.cooldownUntil, sequence(0, ...ivRolls))
   assert.deepEqual(duplicate.candies, { 1: 1 })
   assert.deepEqual(Object.values(duplicate.box).map(m => m.speciesId), [1, 2, 1])
   assert.equal(duplicate.lastResult.kind, 'caught')
@@ -709,7 +712,7 @@ test('friendship from a completed task or elapsed time evolves the buddy and ret
   buddy.buddySince = at - 1_800_000 + 1
   const wild = meet(buddy, 1, 0, at)
   assert.equal(wild.box[uid].speciesId, 172)
-  const caught = step(wild, toss(wild, 'ball', 1.2), at + 1, sequence(0))
+  const caught = step(wild, toss(wild, 'ball', 1.2), at + 1, sequence(0, ...ivRolls))
   assert.deepEqual(caught.box[uid], { ...buddy.box[uid], speciesId: 25, friendship: 220 })
   const { message, ...roll } = caught.lastResult
   assert.deepEqual(roll, { kind: 'friendship', chance: captureChance(45, 'ball', 1.2), timing: 1.2, ball: 'ball', at: at + 1 })

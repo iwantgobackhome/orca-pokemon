@@ -34,6 +34,50 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_stats(page, base):
+    page.set_viewport_size({"width":360, "height":760})
+    page.goto(base+"?scene=stats")
+    tabs = page.get_by_role("navigation")
+    tabs.get_by_role("button", name="파티").click()
+    dialog = page.get_by_role("dialog")
+
+    def check_bars(selector, values, maximum):
+        bars = dialog.locator(selector)
+        assert bars.evaluate_all("els=>els.map(e=>[e.value,e.max])") == [[v, maximum] for v in values]
+
+    def themes(name):
+        for theme in ("light", "dark"):
+            page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+            check_width(page)
+            assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth")
+            screenshot(page, "stats-"+name+"-"+theme)
+
+    base_stats = [45,49,49,65,65,45]
+    page.locator('.party-grid .member').filter(has_text="이상해씨").click()
+    table = dialog.get_by_role("table", name="능력치", exact=True)
+    expect(table.locator("tbody th")).to_have_text(["HP","공격","방어","특수공격","특수방어","스피드"])
+    expect(table.locator(".stat-actual")).to_have_text(["120","66","63","85","84","63"])
+    check_bars("td:not(.stat-iv) progress", base_stats, 255)
+    check_bars(".stat-iv progress", [31,24,18,30,29,26], 31)
+    expect(dialog.get_by_role("img", name="별 3개 중 3개")).to_be_visible()
+    expect(dialog.locator(".iv-appraisal")).to_contain_text("최고 · 85%")
+    themes("party")
+    page.keyboard.press("Escape")
+    page.locator('.box-grid .member').filter(has_text="이브이").click()
+    expect(table.locator("tbody tr")).to_have_count(6)
+    check_bars(".stat-iv progress", [0,1,7,12,17,22], 31)
+    expect(dialog.locator(".iv-appraisal")).to_contain_text("평범 · 32%")
+    page.keyboard.press("Escape")
+    tabs.get_by_role("button", name="도감").click()
+    page.locator('.dex-item[data-id="1"]').click()
+    expect(dialog.get_by_role("table", name="종족치")).to_be_visible()
+    expect(dialog.locator(".stat-total")).to_have_text("합계 318")
+    check_bars(".stat-table progress", base_stats, 255)
+    themes("dex")
+    page.keyboard.press("Escape")
+    print("PASS: Actual stats, species bases and appraisal bars on party, box and Pokédex details at 360px in both themes.")
+
+
 def check_battle_presentation(page, base):
     # Stop the JS clock between real engine events to inspect short-lived frames.
     from datetime import datetime, timedelta, timezone
@@ -2363,6 +2407,7 @@ if __name__ == "__main__":
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_stats(field, url)
                 check_season(field, url)
                 check_explore_journal(field, url)
                 check_sidebar_layout(field, url)

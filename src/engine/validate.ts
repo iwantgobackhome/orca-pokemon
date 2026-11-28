@@ -2,7 +2,7 @@ import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progre
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
-import type { GameState, WeeklyStats } from './types.ts'
+import type { GameState, Species, WeeklyStats } from './types.ts'
 import { journalKinds } from './types.ts'
 import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
@@ -13,9 +13,10 @@ import { maxHp, stageMult } from './battle/rules.ts'
 import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
-import pokedex from '../../data/pokedex.json' with { type: 'json' }
+import bundledDex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
 
+const pokedex = bundledDex as Species[]
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
 const caughtTypes = new Set(pokedex.flatMap(species => species.types))
 const weeklyFields = new Set<string>(['week', 'tools', ...weeklyCounters, 'activeDays', 'topTypes', 'bestCatch'])
@@ -54,6 +55,8 @@ function validDex(value: unknown): value is GameState['dex'] {
 
 function validMember(value: unknown, uid: string) {
   return record(value) && value.uid === uid && speciesId(value.speciesId) && validForm(value) && validShiny(value) &&
+    (!Object.hasOwn(value, 'ivs') || (Array.isArray(value.ivs) && value.ivs.length === 6 &&
+      [...value.ivs].every(iv => integer(iv, 0, 31)))) &&
     integer(value.level, 1, MAX_LEVEL) && integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1) &&
     integer(value.friendship, 0, 255) && integer(value.partyExpRemainder, 0, 9) && integer(value.caughtAt)
 }

@@ -15,8 +15,10 @@ import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
+import { migrateIvs } from './stats.ts'
 
-export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species } from './types.ts'
+export type { Ball, Egg, Encounter, GameEvent, GameResult, GameState, Pokemon, ResearchTask, Species, StatSpread } from './types.ts'
+export { attackCategory, ivRating, statsFor } from './stats.ts'
 export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
@@ -121,7 +123,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny)
+    addPokemon(state, wild.speciesId, 1, now, wild.form, wild.shiny, rng)
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
@@ -194,6 +196,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
 }
 
 export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
+  previous = migrateIvs(previous)
   let events: BattleEvent[] = []
   const today = localDay(now)
   const week = isoWeek(today)
@@ -270,7 +273,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         break
       }
       state.starterId = species.id
-      addPokemon(state, species.id, 5, now)
+      addPokemon(state, species.id, 5, now, undefined, undefined, rng)
       addEgg(state, catalog, now, rng)
       state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }

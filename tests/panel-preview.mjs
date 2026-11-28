@@ -196,6 +196,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.box[state.buddy].friendship=186
     state.candies={1:3}
   }
+  if (scene==='stats') {
+    Object.assign(state.box[state.buddy], { level:50, ivs:[31,24,18,30,29,26] })
+    state.box[Object.keys(state.box).find(uid => state.box[uid].speciesId === 133)].ivs = [0,1,7,12,17,22]
+  }
   if (scene==='battle' || scene==='battle-fire') {
     state.party=Object.keys(state.box)
     state.league={badges:2,eliteWins:0,clears:0}
