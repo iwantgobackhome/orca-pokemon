@@ -11,6 +11,80 @@ import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { assertCaught } from './capture-assertions.mjs'
 import { projection, spriteKey } from '../desk/bridge/view.mjs'
 import { defaultAutoCatch } from '../src/engine/auto-catch.ts'
+import { incidentTime, replayGame } from './session-fixture.mjs'
+
+test('worker replays incident-time auto and USB throws alongside battle, weather, and usage polls', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now:incidentTime})
+  let roll = 0
+  t.mock.method(Math, 'random', () => roll)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({current:{weather_code:61, wind_speed_10m:5}}))
+  const pc = device(fakeGoogle()), catalog = await readCatalog(), initial = await replayGame(catalog)
+  if (process.env.POKEMON_REPLAY_BACKUP) t.diagnostic('Replayed backup with ' + Object.keys(initial.box).length + ' boxed Pokémon')
+  t.after(() => pc.save.dispose())
+  await pc.save.seed(initial)
+  const usage = {agent:'codex', hostId:'test', sessionId:'replay', totalTokens:0, title:'', workspaceId:null,
+    branch:null, createdAt:null, updatedAt:incidentTime, messageCount:1, running:true}
+  const host = mockHost({storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[usage], truncated:false}, 'workspace.list':{workspaces:[], truncated:false}}})
+  let usb: (method: string, input?: unknown) => Promise<any>
+  const worker = await mountWorker({deactivate:main.deactivate, default:orca => main.activateWorker(orca, async () => ({
+    startLink(options) {
+      usb = options.request
+      return {stop:async () => {}, status:async () => ({connected:true, protocol:3, firmwareVersion:'0.6.0'})}
+    },
+  }))}, {host})
+  t.after(() => worker.deactivate())
+  const read = () => worker.request('game.get')
+  const action = (event: unknown) => worker.request('game.action', event)
+  const start = await action({type:'battle.start', opponentId:'gym-spout'})
+  assert.equal(start.battle.phase, 'intro')
+  await worker.hooks.fire('agent.tool.after', {agent:'codex', tool:'read', workspaceId:null, input:{}})
+  const wild = (await usb!('desk.snapshot')).wild
+  assert.ok(wild)
+  roll = .999
+  t.mock.timers.tick(2750)
+  await t.waitFor(async () => assert.equal((await read()).lastThrow?.source, 'auto'))
+  const before = await read()
+  assert.equal(before.lastThrow.result, 'missed')
+  roll = 0
+  const [caught, turn, weather] = await Promise.all([
+    usb!('game.action', {type:'throw', encounterId:wild.id, expectedThrows:1, ball:'ball', timing:1}),
+    action({type:'battle.act', id:before.battle.id, seq:before.battle.seq, action:{type:'guard'}}),
+    worker.request('weather.set', {mode:'real', city:{name:'서울', lat:37.57, lon:126.98}}),
+  ])
+  assert.equal(caught.lastThrow.source, 'desk')
+  assert.equal(caught.lastThrow.result, 'caught')
+  assert.ok(turn.battleEvents.length)
+  assert.equal(weather.state.environment.weather, 'rain')
+  assert.equal((await usb!('desk.snapshot')).battle.turn.seq, turn.battle.seq)
+  host.respond('agent.listSessions', {sessions:[{...usage, totalTokens:100000}], truncated:false})
+  t.mock.timers.tick(60000)
+  await t.waitFor(async () => assert.ok((await read()).state.daily.rawExp > before.state.daily.rawExp))
+  assert.deepEqual(worker.logs, [])
+})
+
+test('worker logs the failing field and preserves a signed save after a repeated invalid timer throw', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now:incidentTime})
+  t.mock.method(Math, 'random', () => 0)
+  const pc = device(fakeGoogle()), catalog = await readCatalog()
+  t.after(() => pc.save.dispose())
+  const player = transition(createGame(incidentTime), {type:'starter', speciesId:4}, catalog, incidentTime, () => .5)
+  const wild = transition(player, {type:'tool', name:'read'}, catalog, incidentTime, () => 0)
+  wild.settings = {autoCatch:{...defaultAutoCatch, enabled:true}}
+  wild.nextId = Number.MAX_SAFE_INTEGER // A catch would issue an unrepresentable successor.
+  await pc.save.seed(wild)
+  const host = mockHost({storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[], truncated:false}}})
+  const worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const signed = host.data().storage['pokemon.save.v1']
+  t.mock.timers.tick(2750)
+  await t.waitFor(() => assert.ok(worker.logs.some(line => line.includes('자동 포획') && line.includes('(game.nextId)'))))
+  t.mock.timers.tick(10_000)
+  await worker.request('game.get')
+  assert.equal(worker.logs.filter(line => line.includes('(game.nextId)')).length, 1)
+  assert.equal(host.data().storage['pokemon.save.v1'], signed)
+})
 
 test('worker throws without panel reads, pauses at empty stock, resumes after purchase and restores its limit on restart', async t => {
   const now = new Date(2026, 10, 28, 12).getTime(), catalog = await readCatalog()

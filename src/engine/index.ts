@@ -25,7 +25,7 @@ export { researchTitle } from './research.ts'
 export { captureChance, eligibleEncounterOdds, encounterHasThrown, encounterOdds, SHINY_ODDS, speciesCaptureChance, validThrowTiming } from './odds.ts'
 export { candyFor, createGame, EGG_TOKENS, evolutionOptions, nextLevelExp, STARTERS } from './progression.ts'
 export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './shop.ts'
-export { validateGame } from './validate.ts'
+export { diagnoseGame, validateGame } from './validate.ts'
 export { weeklyReport } from './weekly.ts'
 export { journalText } from './journal.ts'
 

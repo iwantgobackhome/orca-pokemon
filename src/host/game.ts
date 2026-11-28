@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
+import { GameValidationError } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
 import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
@@ -21,11 +22,12 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   function serial<T>(job: () => Promise<T>) {
     const result = tail.then(job)
     tail = result.then(() => {}, () => {})
-    return result
+    // A panel, device or host callback can retain its reply across future actions.
+    return result.then(value => structuredClone(value))
   }
   function use(state: GameState, event?: GameEvent, events?: BattleEvent[]) {
-    if (!validateGame(state)) throw new Error('저장된 게임의 형식을 확인해 주세요.')
-    const previous = game ?? undefined
+    if (!validateGame(state)) throw new GameValidationError(state)
+    const previous = game && (event || validateGame(game)) ? game : undefined
     // A restored save can contain the same uid and a real evolution message.
     // Only a committed reducer event in this session can start a presentation.
     const changes: Evolution['changes'] = []
@@ -44,7 +46,9 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         result: state.encounter ? 'missed' : state.nextId > previous.nextId ? 'caught' : 'fled' }
     }
     game = state
-    changed(state, event, previous, changes.length > 0, events)
+    // Fast-path transitions can share nested objects with the previous revision.
+    const view = structuredClone({ state, previous, events })
+    changed(view.state, event, view.previous, changes.length > 0, view.events)
     return state
   }
   async function current() {
@@ -57,11 +61,26 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   }
   async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[], valid?: () => boolean) {
     let previous = await current()
-    // A fresh PC must remain eligible for automatic restore until a starter is chosen.
-    if (fromHost && !previous.buddy) return previous
     const now = clock()
     let lastWriteError: unknown
-    for (let attempt = 0; ; attempt++) {
+    let recovered = false
+    async function recover(invalid: GameState) {
+      if (recovered) throw new GameValidationError(invalid)
+      recovered = true
+      // Never seed, repair or replace a missing or unreadable signed record.
+      let latest: GameState | null
+      try { latest = await save.load() } catch (error) {
+        if (error instanceof GameValidationError) throw error
+        throw new GameValidationError(invalid, {cause:error})
+      }
+      if (!latest) throw new GameValidationError(invalid)
+      if (!validateGame(latest)) throw new GameValidationError(latest)
+      return isDeepStrictEqual(game, latest) ? latest : use(latest)
+    }
+    if (!validateGame(previous)) previous = await recover(previous)
+    for (let attempt = 0; ;) {
+      // A fresh PC must remain eligible for automatic restore until a starter is chosen.
+      if (fromHost && !previous.buddy) return previous
       if (valid && !valid()) return previous
       // A request can outlive a city change or a concurrent cloud restore.
       if (expectedCity) {
@@ -69,7 +88,12 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         if (settings?.mode !== 'real' || settings.city?.lat !== expectedCity.lat || settings.city?.lon !== expectedCity.lon) return previous
       }
       const { state: next, events } = transitionWithEvents(previous, event, catalog, now, rng)
-      if (previous === next || isDeepStrictEqual(previous, next)) return previous
+      if (previous === next) return previous
+      if (!validateGame(next)) {
+        previous = await recover(next)
+        continue
+      }
+      if (isDeepStrictEqual(previous, next)) return previous
       // Feedback for a rejected/repeated player action belongs to this response.
       // In particular, it must not turn a fresh PC into a nonempty cloud save.
       if (!fromHost && event.type !== 'tick' && isDeepStrictEqual(previous, { ...next, lastResult: previous.lastResult })) return next
@@ -91,6 +115,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         if ((attempt && event.type !== 'buy') || (fromHost && !latest.buddy)) throw error
         lastWriteError = error
         previous = latest
+        attempt++
         continue
       }
       committedEvents?.push(...events)

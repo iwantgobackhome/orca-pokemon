@@ -1771,6 +1771,28 @@ def check_explore_journal(page, base):
 
 def check_auto_catch(page, base):
     page.set_viewport_size({"width":360, "height":680})
+    for missing in ("settings", "autoCatch"):
+        def old_snapshot(route):
+            if route.request.post_data_json["name"] != "game.get":
+                return route.continue_()
+            response = route.fetch()
+            view = response.json()
+            if missing == "settings":
+                del view["state"]["settings"]
+            else:
+                del view["state"]["settings"]["autoCatch"]
+            route.fulfill(response=response, json=view)
+
+        page.route("**/fixture/*", old_snapshot)
+        page.goto(base+"?scene=field-rain-night")
+        switch = page.get_by_role("switch", name="자동 포획")
+        expect(switch).not_to_be_checked()
+        expect(switch).to_be_disabled()
+        expect(page.locator("#auto-rare")).to_be_checked()
+        expect(page.locator("#auto-limit")).to_have_value("5")
+        page.locator('.ball-option[data-ball="greatBall"]').click()
+        expect(page.get_by_role("button", name="볼 던지기")).to_be_enabled()
+        page.unroute("**/fixture/*", old_snapshot)
     for theme in ("light", "dark"):
         page.goto(base+"?scene=field-rain-night")
         page.emulate_media(reduced_motion="reduce" if theme=="dark" else "no-preference")

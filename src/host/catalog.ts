@@ -196,7 +196,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       friendshipTier: friendshipTier(p.friendship),
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
       caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
-      ivs, stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
+      ivs: [...ivs], stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
     }]
   }))
   const buddyView = buddy && buddySpecies ? {
@@ -226,9 +226,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   }
   return {
     state: {
-      version, starterId, party, buddy, dex, cooldownUntil, bugBoostUntil, buddySince, recentTools,
+      version, starterId, party: [...party], buddy, dex: { ...dex }, cooldownUntil, bugBoostUntil, buddySince, recentTools: [...recentTools],
       buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
-        autoCatch: state.settings?.autoCatch ?? defaultAutoCatch },
+        autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
       box: pokemon, encounter: wild, lastResult: result,

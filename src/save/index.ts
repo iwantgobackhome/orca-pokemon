@@ -1,4 +1,4 @@
-import { checkGame, digest, digestPattern, message, object, SaveError } from './format.ts'
+import { checkGame, digest, digestPattern, GameValidationError, message, object, SaveError } from './format.ts'
 import type { GameState, Validate } from './format.ts'
 import { createLocal } from './local.ts'
 import type { LocalData, RecordRead, SaveHost } from './local.ts'
@@ -65,6 +65,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: { fe
     try { return await action() } catch (error) {
       const text = message(error, signedError)
       update('error', text)
+      if (error instanceof GameValidationError) throw error
       throw new SaveError(text, { cause: error })
     }
   }

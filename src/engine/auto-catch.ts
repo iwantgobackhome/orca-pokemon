@@ -6,12 +6,17 @@ import type { AutoCatchSettings, Ball, GameState, Species } from './types.ts'
 
 export const defaultAutoCatch: Readonly<AutoCatchSettings> = { enabled: false, preferRare: true, maxThrows: 5 }
 
-export function validAutoCatch(value: unknown): value is AutoCatchSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+export function autoCatchIssue(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
   const s = value as Partial<AutoCatchSettings>
-  return Object.keys(s).every(k => ['enabled', 'preferRare', 'maxThrows'].includes(k)) &&
-    typeof s.enabled === 'boolean' && typeof s.preferRare === 'boolean' &&
-    typeof s.maxThrows === 'number' && Number.isInteger(s.maxThrows) && s.maxThrows >= 1 && s.maxThrows <= 5
+  if (typeof s.enabled !== 'boolean') return '.enabled'
+  if (typeof s.preferRare !== 'boolean') return '.preferRare'
+  if (typeof s.maxThrows !== 'number' || !Number.isInteger(s.maxThrows) || s.maxThrows < 1 || s.maxThrows > 5) return '.maxThrows'
+  return Object.keys(s).every(k => ['enabled', 'preferRare', 'maxThrows'].includes(k)) ? null : ''
+}
+
+export function validAutoCatch(value: unknown): value is AutoCatchSettings {
+  return autoCatchIssue(value) === null
 }
 
 export function throwCount(state: GameState) {

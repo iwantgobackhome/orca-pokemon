@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
 import { createSave, type SyncStatus } from './save/index.ts'
-import { SaveError } from './save/format.ts'
+import { GameValidationError, SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
 import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
@@ -17,7 +17,14 @@ import { autoCatchPlan, throwCount } from './engine/auto-catch.ts'
 let stop: (() => Promise<void>) | undefined
 const CLOUD_INTERVAL = 3 * 60_000
 
-export default async function activate(orca: OrcaWorkerApi) {
+type DeskLink = typeof import('../desk/bridge/link.mjs')
+
+export default function activate(orca: OrcaWorkerApi) {
+  // The host test runner must never claim the user's physical port.
+  return activateWorker(orca, process.env.NODE_TEST_CONTEXT ? undefined : () => import('../desk/bridge/link.mjs'))
+}
+
+export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promise<DeskLink>) {
   await deactivate()
   const catalog = await readCatalog()
   const save = createSave(orca, validateGame)
@@ -68,7 +75,8 @@ export default async function activate(orca: OrcaWorkerApi) {
     const code = cause instanceof Error && 'code' in cause ? cause.code : null
     const knownCode = ['rate_limited', 'timeout', 'unavailable', 'capability_denied', 'invalid_params',
       'EACCES', 'EBUSY', 'EIO', 'ENOENT', 'ENOSPC', 'EPERM', 'ETIMEDOUT']
-    const reason = error instanceof SaveError ? (knownSave.includes(error.message) ? error.message : '저장 작업 오류')
+    const reason = error instanceof GameValidationError ? error.message
+      : error instanceof SaveError ? (knownSave.includes(error.message) ? error.message : '저장 작업 오류')
       : cause instanceof TypeError ? 'TypeError' : cause instanceof RangeError ? 'RangeError' : '작업 오류'
     // Match only a frame from this plugin's source URL; omit the machine-specific prefix.
     const source = new URL('./', import.meta.url).href
@@ -130,7 +138,12 @@ export default async function activate(orca: OrcaWorkerApi) {
       const valid = () => !closed && generation === catchGeneration
       catchTimer = setTimeout(() => {
         background('자동 포획', session.autoThrow({ type: 'throw', source: 'auto', encounterId: wild.id,
-          expectedThrows: count, ball: plan.ball, timing: 1 }, valid).finally(() => {
+          expectedThrows: count, ball: plan.ball, timing: 1 }, valid).catch(error => {
+          // Validation already retried the signed revision. Wait for a new
+          // publication before scheduling this encounter again.
+          if (valid() && error instanceof GameValidationError) cancelAutoCatch()
+          throw error
+        }).finally(() => {
           // A failed write or an obsolete selection may leave the same attempt eligible.
           if (valid() && publishedState) { cancelAutoCatch(); scheduleAutoCatch(publishedState) }
         }))
@@ -229,7 +242,11 @@ export default async function activate(orca: OrcaWorkerApi) {
   function handle(name: string, handler: (input: unknown) => unknown) {
     orca.panels.handle(name, async input => {
       try { return await handler(input) } catch (error) {
-        if (error instanceof SaveError) { await updateStatus(); throw error }
+        if (error instanceof SaveError) {
+          if (error instanceof GameValidationError) orca.log(name + ' · ' + error.message)
+          await updateStatus()
+          throw error
+        }
         if (error instanceof Error && 'code' in error && error.code === 'invalid_params') throw error
         throw new Error('요청을 완료하지 못했습니다. 로컬 도감과 저장 상태를 확인해 주세요.')
       }
@@ -343,10 +360,9 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (syncState.status !== 'local') scheduleBackup(0)
     void pollHostUpdates()
   } catch { await updateStatus() }
-  // The host test runner mounts isolated saves. It must never claim the user's physical port.
-  if (!closed && !process.env.NODE_TEST_CONTEXT) {
+  if (!closed && loadLink) {
     try {
-      const { startLink } = await import('../desk/bridge/link.mjs')
+      const { startLink } = await loadLink()
       if (!closed) device = startLink({ managed: true, log: message => orca.log(message), async request(method, input) {
         if (closed) throw new Error('도감 종료 중')
         if (method === 'desk.snapshot') return readDesk(input)

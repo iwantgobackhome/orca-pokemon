@@ -424,13 +424,14 @@ function homeView() {
     '<p class="minor">미등록 종, 이로치, 특별 무리, 이벤트 주인공, 파티 기준보다 높은 레벨은 귀한 대상이에요.</p>'+
     '<p class="minor">자동 투구는 타이밍 1배예요. 퀵볼은 첫 투구에만 사용하고 마스터볼은 아껴 둬요. 볼을 직접 고르면 이번 조우는 수동으로 진행해요.</p></div></details></div>'+
     '<div id="auto-empty"></div><div id="home-hero"></div><div id="field-notes"></div></div>');
-  const settings=state.settings.autoCatch;
+  // A freshly loaded panel can still receive snapshots from a pre-auto-catch worker.
+  const settings=state.settings?.autoCatch;
   const toggle=document.querySelector('.auto-switch');
-  toggle.setAttribute('aria-checked', String(settings.enabled));
-  toggle.disabled=$('auto-rare').disabled=$('auto-limit').disabled=pendingAction;
+  toggle.setAttribute('aria-checked', String(settings?.enabled ?? false));
+  toggle.disabled=$('auto-rare').disabled=$('auto-limit').disabled=pendingAction || !settings;
   if (!pendingAction) {
-    $('auto-rare').checked=settings.preferRare;
-    $('auto-limit').value=String(settings.maxThrows);
+    $('auto-rare').checked=settings?.preferRare ?? true;
+    $('auto-limit').value=String(settings?.maxThrows ?? 5);
   }
   const status={ready:'자동 포획 중',waiting:'조우 대기 중',manual:'이번 조우는 수동 포획',limit:'최대 투구 수 도달',empty:'볼 부족'};
   const label=status[state.autoCatchStatus] ?? '';
@@ -1687,7 +1688,7 @@ document.addEventListener('keydown',event=>{
   if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy')) event.preventDefault();
 });
 document.addEventListener('change',event=>{
-  if (!game || pendingAction || !['auto-rare','auto-limit'].includes(event.target.id)) return;
+  if (!game?.state.settings?.autoCatch || pendingAction || !['auto-rare','auto-limit'].includes(event.target.id)) return;
   void act({type:'catch.settings',settings:{...game.state.settings.autoCatch,
     preferRare:$('auto-rare').checked,maxThrows:Number($('auto-limit').value)}});
 });
@@ -1700,7 +1701,7 @@ document.addEventListener('click',event => {
   const state=game?.state;
   switch (action) {
     case 'auto-toggle':
-      if (state && !pendingAction) void act({type:'catch.settings',settings:{...state.settings.autoCatch,enabled:!state.settings.autoCatch.enabled}});
+      if (state?.settings?.autoCatch && !pendingAction) void act({type:'catch.settings',settings:{...state.settings.autoCatch,enabled:!state.settings.autoCatch.enabled}});
       break;
     case 'weekly-open':
       closeModal();
@@ -1741,7 +1742,7 @@ document.addEventListener('click',event => {
     case 'ball':
       if (!pendingAction && state?.items[button.dataset.ball]>0) {
         ball=button.dataset.ball; lastPointerThrow=-Infinity;
-        if (state.settings.autoCatch.enabled && state.autoCatchStatus!=='manual')
+        if (state.settings?.autoCatch?.enabled && state.autoCatchStatus!=='manual')
           void act({type:'catch.manual',encounterId:state.encounter.id});
         else renderPage();
       }
