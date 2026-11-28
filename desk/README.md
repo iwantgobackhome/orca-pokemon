@@ -51,25 +51,35 @@
 <p align="center"><img src="media/wild-shiny.gif" width="240" alt="이로치 이브이가 풀숲에 뛰어드는 순간"> <img src="media/throw.gif" width="240" alt="모의 볼이 날아가 흔들린 뒤 포획 결과가 나타나는 모습"></p>
 <p align="center"><img src="screenshots/disconnected.png" width="240" alt="달빛이 드는 창가에서 PC 연결을 기다리는 잠만보"></p>
 
-### 배틀과 시즌 장식
+### PC 배틀 중계
 
-PC 패널에서 배틀이 시작되면 꺼진 화면이 켜지고, 보던 방 위에 배틀이 열립니다. 위쪽에 상대 포켓몬, 아래쪽에 내 포켓몬이 보입니다. 두 HP 바와 팀별 남은 수, 필살기 게이지, 마지막 행동을 확인할 수 있습니다. 전투 조작은 PC 패널에서 합니다. 승리·패배 결과는 3.5초 동안 표시한 뒤 원래 방으로 돌아갑니다.
+PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방에서 배틀 중계로 자동 전환합니다. 위쪽은 상대 포켓몬, 아래쪽은 내 포켓몬입니다. 두 HP 바와 팀별 남은 수, 필살기 게이지, 마지막 행동을 확인할 수 있습니다.
+
+배틀 중계는 **표시 전용**입니다. 기술·교체·자동 전투는 PC 패널에서 조작하세요. 장비의 터치는 꺼진 화면을 깨울 때만 동작합니다. 승리·패배 결과를 **3.5초** 보여 준 뒤에는 원래 보던 방으로 돌아갑니다. [PC 배틀 규칙](../README.md#배틀) · [장비 화면 전환과 터치 처리](firmware/src/ui.cpp)
 
 <p align="center"><img src="screenshots/preview-battle-turn.png" width="156" alt="이로치 이브이와 피카츄의 배틀, 남은 HP와 필살기 게이지"> <img src="screenshots/preview-battle-won.png" width="156" alt="자동 전투 승리"> <img src="screenshots/preview-battle-lost.png" width="156" alt="패배 결과"></p>
 
-창가와 시계 마루에는 봄꽃, 해바라기, 단풍잎, 눈송이가 계절에 맞춰 나타납니다. 크리스마스에는 창틀에 전구가 걸리고 작은 트리와 눈송이가 방을 꾸밉니다. 이 절의 그림은 PC에서 펌웨어의 LVGL 화면을 렌더링하고 브리지의 PNG 인코더로 저장한 미리보기입니다.
+### 시즌 장식
 
-<p align="center"><img src="screenshots/preview-idle-christmas.png" width="192" alt="전구와 눈송이로 장식한 창가의 크리스마스 트리"> <img src="screenshots/preview-clock-christmas.png" width="192" alt="시계 마루의 크리스마스 장식"></p>
+창가와 시계 마루에는 봄꽃, 해바라기, 단풍잎, 눈송이가 계절에 맞춰 나타납니다. 이벤트 기간에는 같은 방에 명절 장식이 더해집니다. 아래는 PC에서 펌웨어의 LVGL 화면을 렌더링한 미리보기입니다. [시즌 이벤트 달력](../README.md#시즌-이벤트)
 
-| 이벤트 · 창가 미리보기 | 창가와 시계 마루의 장식 |
-|---|---|
-| [새해맞이](screenshots/preview-idle-new-year.png) | 창밖의 불꽃놀이와 3·2·1 깃발 |
-| [설날](screenshots/preview-idle-seollal.png) | 방패연과 금빛 매듭을 단 복주머니 |
-| [벚꽃 산책](screenshots/preview-idle-cherry-blossom.png) | 창틀에 걸친 벚꽃 가지와 천천히 흩날리는 꽃잎 |
-| [여름 바다](screenshots/preview-idle-summer-sea.png) | 줄무늬 튜브와 조개껍데기, 불가사리 |
-| [칠월칠석](screenshots/preview-idle-chilseok.png) | 은하수의 두 별과 까치 다섯 마리가 잇는 오작교, 소원 쪽지를 매단 별 |
-| [할로윈](screenshots/preview-idle-halloween.png) | 웃는 호박등과 창밖의 박쥐 한 쌍 |
-| [추석](screenshots/preview-idle-chuseok.png) | 토끼 무늬 보름달과 솔잎 위 삼색 송편 |
+<table align="center">
+  <tr>
+    <td align="center"><img src="screenshots/preview-idle-christmas.png" width="156" alt="전구와 눈송이로 장식한 창가의 크리스마스 트리"><br>크리스마스</td>
+    <td align="center"><img src="screenshots/preview-idle-new-year.png" width="156" alt="새해 불꽃이 터지는 창문과 3·2·1 깃발"><br>새해맞이</td>
+    <td align="center"><img src="screenshots/preview-idle-seollal.png" width="156" alt="방패연과 금빛 매듭을 단 복주머니"><br>설날</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/preview-idle-cherry-blossom.png" width="156" alt="창틀에 걸친 벚꽃 가지와 흩날리는 꽃잎"><br>벚꽃 산책</td>
+    <td align="center"><img src="screenshots/preview-idle-summer-sea.png" width="156" alt="줄무늬 튜브와 조개껍데기, 불가사리"><br>여름 바다</td>
+    <td align="center"><img src="screenshots/preview-idle-chilseok.png" width="156" alt="은하수의 두 별 사이로 까치가 잇는 오작교와 별에 매단 소원 쪽지"><br>칠월칠석</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/preview-idle-chuseok.png" width="156" alt="토끼 무늬 보름달과 솔잎 위 삼색 송편"><br>추석</td>
+    <td align="center"><img src="screenshots/preview-idle-halloween.png" width="156" alt="웃는 호박등과 창밖의 박쥐 한 쌍"><br>할로윈</td>
+    <td align="center"><img src="screenshots/preview-clock-christmas.png" width="156" alt="시계 마루를 꾸민 트리와 창틀 전구"><br>크리스마스 · 시계 마루</td>
+  </tr>
+</table>
 
 ### 기기 설정
 
