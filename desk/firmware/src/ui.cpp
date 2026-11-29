@@ -349,7 +349,7 @@ static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,
   lv_obj_set_height(label,desk_small.line_height);
   return label;
 }
-struct FighterPlate { lv_obj_t *card,*name,*level,*count,*fill,*trail,*hp; int value,maximum,lag; };
+struct FighterPlate { lv_obj_t *card,*name,*level,*balls[3],*fill,*trail,*hp; int value,maximum,lag; };
 static FighterPlate plates[2];
 static lv_obj_t *battleBadge,*battlePhase,*gaugeFill,*gaugeNumber;
 static int battleOffset;
@@ -363,8 +363,8 @@ static void fighterCard(int slot,int x,int y){
   box(card,6,20,123,5,0xd2c6ac,2);
   p.trail=box(card,6,20,123,5,0xe5aa80,2);p.fill=box(card,6,20,123,5,moss,2);
   p.hp=text(card,6,29,"",ink);
-  p.count=oneLine(card,83,29,47,"",faded);
-  lv_obj_set_style_text_align(p.count,LV_TEXT_ALIGN_RIGHT,0);
+  // Remaining team members as three small balls, matching the PC panel.
+  for(int i=0;i<3;i++)p.balls[i]=ball(card,97+i*11,31,0,10);
   p.value=p.maximum=p.lag=-1;
 }
 void battle::slidePlate(int slot,int dx){
@@ -378,7 +378,7 @@ void battle::fighter(int slot,JsonObjectConst f,int remaining){
     hide(a.image,true);
   }
   lv_label_set_text(p.name,f["name"]|"");lv_label_set_text_fmt(p.level,"Lv.%d",f["lv"]|1);
-  lv_label_set_text_fmt(p.count,"남은 %d",remaining);
+  for(int i=0;i<3;i++)lv_obj_set_style_opa(p.balls[i],i<remaining?LV_OPA_COVER:LV_OPA_30,0);
 }
 void battle::health(int slot,int hp,int maximum,int lag){
   auto &p=plates[slot];
