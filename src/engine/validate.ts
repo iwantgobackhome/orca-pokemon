@@ -61,6 +61,7 @@ function memberIssue(value: Record<string, unknown>, uid: string) {
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value)) return 'form'
   if (!validShiny(value)) return 'shiny'
+  if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
   if (!integer(value.level, 1, MAX_LEVEL)) return 'level'
   if (!integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1)) return 'exp'

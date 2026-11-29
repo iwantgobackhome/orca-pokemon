@@ -111,12 +111,17 @@ test('expired, capped and cancelled automatic attempts spend no stock', async ()
 test('an automatic catch records the same collection, journal and weekly progress as the neutral manual roll', () => {
   const game=wild()
   game.settings={autoCatch:enabled}
-  game.items={ball:1,greatBall:0,quickBall:0,masterBall:2}
-  const event=autoEvent(game)
-  const automatic=transition(game,event,catalog,now,()=>0)
-  const manual=transition(game,{type:'throw',encounterId:event.encounterId,ball:event.ball,timing:1},catalog,now,()=>0)
-  assert.deepEqual(automatic,manual)
-  assert.ok(automatic.journal.some(entry=>entry.kind==='caught' && entry.speciesId===game.encounter.speciesId))
-  assert.equal(automatic.weekly.catches,1)
-  assert.equal(autoCatchPlan(automatic,catalog,now).status,'empty')
+  for (const ball of ['ball','greatBall','ultraBall','quickBall']) {
+    game.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:2,[ball]:1}
+    const event=autoEvent(game)
+    const automatic=transition(game,event,catalog,now,()=>0)
+    const manual=transition(game,{type:'throw',encounterId:event.encounterId,ball,timing:1},catalog,now,()=>0)
+    assert.deepEqual(automatic,manual)
+    const added=Object.values(automatic.box).filter(member=>!Object.hasOwn(game.box,member.uid))
+    assert.deepEqual(added.map(member=>member.ball),[ball])
+    assert.ok(validateGame(automatic))
+    assert.ok(automatic.journal.some(entry=>entry.kind==='caught' && entry.speciesId===game.encounter.speciesId))
+    assert.equal(automatic.weekly.catches,1)
+    assert.equal(autoCatchPlan(automatic,catalog,now).status,'empty')
+  }
 })

@@ -11,7 +11,8 @@ const typeNames = {
 const ballNames = { ball:'몬스터볼', greatBall:'슈퍼볼', ultraBall:'하이퍼볼', quickBall:'퀵볼', masterBall:'마스터볼' };
 const ballEffects = { ball:'기본 포획률', greatBall:'기본 포획률의 1.5배', ultraBall:'기본 포획률의 2배',
   quickBall:'첫 투구 3배 · 이후 1배', masterBall:'모든 야생 포켓몬 포획률 100%' };
-const ballIcon = key => '<i aria-hidden="true" class="pokeball '+key+'"></i>';
+const ballIcon = (key,label) => '<i class="pokeball '+escapeHtml(key)+'" '+
+  (label ? 'role="img" aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'"' : 'aria-hidden="true"')+'></i>';
 const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', error:'저장 확인' };
 const recordNames = { caught:'잡음', seen:'발견' };
 const starters = [1,4,7];
@@ -1129,6 +1130,7 @@ function memberDialog(uid) {
     toIds.map(id=>btn(sName(id)+' 진화 보기','evolve-preview',data+attr('id',id))).join('')+'</div>' :
     (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');
   const title=shinyName(sName(member.speciesId),member.shiny);
+  const caughtBall=member.ball ?? 'ball';
   const tier=member.friendshipTier ?? (buddy ? state.buddyView?.tier : null);
   const place=buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함';
   const index=state.party.indexOf(uid);
@@ -1137,7 +1139,7 @@ function memberDialog(uid) {
   const editing=modal?.kind==='member' && modal.uid===uid && $('party-edit')?.open;
   const editFocused=document.activeElement===$('party-edit')?.querySelector('summary');
   showModal(title,'<div class="portrait">'+art(member.speciesId,'',member.shiny)+'<div><span class="minor">'+place+' · '+numberTag(member.speciesId)+
-    '</span><strong class="member-title">'+escapeHtml(title)+'</strong><span class="detail-level">레벨 '+member.level+'</span> '+
+    '</span><strong class="member-title">'+ballIcon(caughtBall,ballNames[caughtBall])+escapeHtml(title)+'</strong><span class="detail-level">레벨 '+member.level+'</span> '+
     (tier ? '<span class="tier-badge">'+escapeHtml(tier.name)+'</span>' : '')+tagList(species.get(member.speciesId)?.types)+
     (member.form ? '<p class="minor">'+escapeHtml(member.form)+'</p>' : '')+'</div></div>'+memberMeters(member)+
     (tier ? '<p class="tier-next">'+(tier.next===null ? '최고 단계' : '다음 친밀도 단계까지 '+num(tier.next-member.friendship))+'</p>' : '')+

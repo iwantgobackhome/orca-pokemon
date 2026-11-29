@@ -26,6 +26,7 @@ export type Pokemon = {
   exp: number
   friendship: number
   caughtAt: number
+  ball?: Ball
   partyExpRemainder: number
   ivs?: StatSpread
   form?: string

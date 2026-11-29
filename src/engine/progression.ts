@@ -80,6 +80,7 @@ export function addPokemon(state: GameState, speciesId: number, level: number, n
     state.buddy = uid
     state.buddySince = now
   }
+  return state.box[uid]
 }
 
 export function addEgg(state: GameState, catalog: Species[], now: number, rng: () => number) {

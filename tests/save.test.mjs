@@ -32,6 +32,9 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   assert.ok(Object.values(expected.box).every(member => !Object.hasOwn(member, 'shiny')))
   const loaded = await a.save.load()
   assert.deepEqual(loaded, expected)
+  assert.ok(Object.values(loaded.box).every(member => !Object.hasOwn(member, 'ball')))
+  const panel = snapshot(loaded, catalog, await a.save.status(), 1, loaded.buddySince)
+  assert.ok(Object.values(panel.state.box).every(member => member.ball === 'ball'))
   for (const uid of Object.keys(loaded.box)) assert.equal(candyFor(loaded, uid, catalog).count, 0)
   await a.save.write(loaded, expected)
   assert.equal(a.host.data.get(primary), signed)
@@ -538,6 +541,7 @@ test('Drive refuses altered inventory or a malformed game with matching revision
     ['fractional Ultra Ball count', state => { state.items.ultraBall = .5 }, true],
     ['negative Quick Ball count', state => { state.items.quickBall = -1 }, true],
     ['negative Master Ball count', state => { state.items.masterBall = -1 }, true],
+    ['unknown ball on a caught Pokémon', state => { state.box[state.buddy].ball = 'unknownBall' }, true],
     ['unsafe purchase sequence', state => { state.wallet = { balance: 0, purchaseSeq: 2 ** 53, date: '2026-01-05', dayTokens: 0 } }, true],
     ['unknown game version', state => { state.version = 90 }, true],
     ['negative candy balance', state => { state.candies = { 1: -1 } }, true],

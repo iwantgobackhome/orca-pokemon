@@ -139,7 +139,8 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, rng)
+    const caught = addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, rng)
+    caught.ball = event.ball
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }

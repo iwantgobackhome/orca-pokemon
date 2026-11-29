@@ -195,7 +195,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
       friendshipTier: friendshipTier(p.friendship),
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
-      caughtAt: p.caughtAt, shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
+      caughtAt: p.caughtAt, ball: p.ball ?? 'ball', shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
       ivs: [...ivs], stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
     }]
   }))

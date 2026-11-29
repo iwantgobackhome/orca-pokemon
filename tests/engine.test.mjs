@@ -134,6 +134,7 @@ test('seeded encounters match expected 4% frequency and reproduce exactly', () =
 test('each encounter rolls shiny once at 1/512; retries, capture and evolution keep its color', () => {
   assert.equal(SHINY_ODDS, 1 / 512)
   const starter = start()
+  starter.items.greatBall = 1
   const ordinary = meet(starter, 4, 0, now, SHINY_ODDS)
   assert.ok(!ordinary.encounter.shiny && !ordinary.lastResult.shiny)
   assert.equal(ordinary.shinyDex, undefined)
@@ -150,7 +151,7 @@ test('each encounter rolls shiny once at 1/512; retries, capture and evolution k
   assert.equal(normalCatch.dex[4], 'caught')
   assert.deepEqual(normalCatch.shinyDex, {4:'seen'})
   assert.ok(!normalCatch.box[normalCatch.party.at(-1)].shiny)
-  const caught = step(missed, toss(missed), now, sequence(0, ...ivRolls))
+  const caught = step(missed, toss(missed, 'greatBall'), now, sequence(0, ...ivRolls))
   const uid = caught.party.at(-1)
   assert.equal(caught.box[uid].shiny, true)
   assert.equal(caught.lastResult.shiny, true)
@@ -161,10 +162,12 @@ test('each encounter rolls shiny once at 1/512; retries, capture and evolution k
 
   Object.assign(caught.box[uid], { level: 36, exp: 0 })
   const chosen = step(caught, {type:'evolve', uid, to:5})
+  assert.equal(chosen.box[uid].ball, 'greatBall')
   assert.equal(chosen.box[uid].shiny, true)
   const buddy = step(chosen, {type:'buddy', uid})
   const evolved = step(buddy, {type:'done', id:'grow', outcome:'success'})
   assert.deepEqual([evolved.box[uid].speciesId, evolved.box[uid].shiny], [6, true])
+  assert.equal(evolved.box[uid].ball, 'greatBall')
   assert.deepEqual(evolved.shinyDex, {4:'caught', 5:'caught', 6:'caught'})
   assert.ok(validateGame(evolved))
 })
@@ -537,6 +540,7 @@ test('Master Ball catches every species and form on any valid first or repeat th
       assert.equal(caught.lastResult.chance, 1)
       assert.equal(caught.lastResult.timing, timing)
       assert.equal(caught.lastResult.ball, 'masterBall')
+      assert.equal(caught.box[caught.party[1]].ball, 'masterBall')
       assert.equal(caught.items.masterBall, 0)
       assert.equal(caught.box[caught.party[1]].form, wild.encounter.form)
       assert.ok(validateGame(caught))

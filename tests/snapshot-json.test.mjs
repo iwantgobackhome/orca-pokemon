@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
-import { createGame, transition } from '../src/engine/index.ts'
+import { createGame, EGG_TOKENS, transition } from '../src/engine/index.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
@@ -53,6 +53,23 @@ test('new and legacy wild levels serialize as strict JSON in panel and desk snap
     assert.equal(panel.state.encounter.level, level ?? 1)
     assert.equal(desk.wild.level, level ?? 1)
   }
+})
+
+test('the panel resolves the ball for each catch, starter and hatchling without changing the save', () => {
+  const play = (state, event, rng = () => 0) => transition(state, event, dex, at, rng)
+  let game = play(createGame(at), {type:'starter', speciesId:4})
+  game = play(game, {type:'tool', name:'read'})
+  game = play(game, {type:'throw', source:'desk', encounterId:game.encounter.id, ball:'quickBall', timing:1})
+  const poll = total => ({type:'tokens', sessions:[{id:'session', total}]})
+  game = play(game, poll(0))
+  game = play(game, poll(EGG_TOKENS), () => .99)
+
+  const [starter, caught, hatched] = game.party
+  assert.equal(game.eggs.length, 0)
+  const panel = snapshot(game, dex, sync, 1, at)
+  assert.deepEqual([starter, caught, hatched].map(uid => panel.state.box[uid].ball), ['ball', 'quickBall', 'ball'])
+  assert.equal(game.box[caught].ball, 'quickBall')
+  assert.ok([starter, hatched].every(uid => !Object.hasOwn(game.box[uid], 'ball')))
 })
 
 test('automatic throw playback, policy and paused inventory cross both IPC boundaries as strict JSON', async () => {
