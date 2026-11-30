@@ -1,3 +1,4 @@
+// Legacy Drive client. Only the read path is used for migration. Remove next release.
 import { randomUUID } from 'node:crypto'
 import { checkGame, digest, digestPattern, maxBytes, object, SaveError } from './format.ts'
 import type { GameState, Validate } from './format.ts'

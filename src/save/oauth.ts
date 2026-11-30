@@ -1,3 +1,4 @@
+// Legacy desktop OAuth. Retained for the Drive migration release, then removed.
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { scope } from './google.ts'

@@ -333,7 +333,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.buddySince=now-28*60000
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
-    conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : {...local}
+    conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : scene==='drive-import' ? {status:'pending',message:'Drive 백업을 가져올지 선택해 주세요.',driveImport:'offer',lastSyncedAt:null} : {...local}
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
   if (scene==='branch') model.alternateSave=structuredClone(state)
@@ -377,7 +377,7 @@ function bridge(session,clockOffset) {
             if (!response.ok) throw new Error('Fixture request failed');
             if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
-            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.disconnect','sync.connect'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -520,15 +520,16 @@ async function run(model,name,input) {
       return name==='buddy.sprite' ? buddySprite(state,id) : buddyBattle(state,id)
     }
     case 'sync.status': return model.sync
-    case 'sync.connect':
-      model.sync={status:'connecting',message:'Google에서 인증을 기다리고 있어요.',lastSyncedAt:null}
-      return {url:'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'}
+    case 'sync.importDrive':
+    case 'sync.skipDrive':
+      if (input!==model.sync.driveImport) throw new Error('Stale offer')
+      model.sync={status:'synced',message:'클라우드 백업과 이 PC의 진행이 같습니다.',lastSyncedAt:Date.now()}
+      return model.sync
     case 'sync.resolve':
       if (input.token!==model.sync.conflict?.token) throw new Error('Stale choice')
       model.sync={status:'synced',message:'선택한 기록을 저장했습니다.',lastSyncedAt:now}
       return model.sync
     case 'sync.now': return model.sync
-    case 'sync.disconnect': model.sync={...local}; return model.sync
     default: throw new Error('Unregistered fixture handler')
   }
   const timing=name==='game.get' ? input?.timing : undefined

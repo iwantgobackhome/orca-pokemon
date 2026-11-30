@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { digest } from '../src/save/format.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createSave } from '../src/save/index.ts'
 
@@ -22,7 +22,9 @@ export function memory() {
 }
 
 export function device(env, backend = memory(), fetcher = env.fetch) {
-  return { host: backend, save: createSave(backend, validateGame, { fetch: fetcher }) }
+  const provider = { projectId: 'test-project', uid: () => backend.testAccount ?? null, idToken: async () => 'token-' + backend.testAccount }
+  const connection = { provider, deviceId: () => 'test-device', fetch: fetcher }
+  return { host: backend, connection, save: createSave(backend, validateGame, connection) }
 }
 
 // Captured from the pre-candy v1 reducer and save writer with a fixed test key.
@@ -52,24 +54,7 @@ export const config = { clientId: 'unit-desktop.apps.googleusercontent.com', cli
 export const appScope = 'https://www.googleapis.com/auth/drive.appdata'
 
 export async function connect(device, env, account = 'A') {
-  const { url } = await device.save.connect(config)
-  const authorize = new URL(url)
-  const params = authorize.searchParams
-  assert.equal(authorize.origin, 'https://accounts.google.com')
-  assert.equal(params.get('scope'), appScope)
-  assert.equal(params.get('code_challenge_method'), 'S256')
-  assert.equal(params.get('access_type'), 'offline')
-  assert.ok(!url.includes(config.clientSecret))
-  const callback = new URL(params.get('redirect_uri'))
-  assert.equal(callback.hostname, '127.0.0.1')
-  callback.search = new URLSearchParams({ state: params.get('state'), code: 'unit-code-' + account })
-  const before = env.grants.length
-  const res = await fetch(callback, { redirect: 'error' })
-  assert.equal(res.status, 200, await res.text())
-  assert.equal(env.grants.length, before + 1)
-  const grant = env.grants.at(-1)
-  assert.equal(grant.redirect_uri, params.get('redirect_uri'))
-  assert.equal(createHash('sha256').update(grant.code_verifier).digest('base64url'), params.get('code_challenge'))
+  device.host.testAccount = account
   return device
 }
 
@@ -81,10 +66,15 @@ export function fakeGoogle() {
     if (!accounts.has(id)) accounts.set(id, { files: [], changes: [] })
     return accounts.get(id)
   }
-  function mutate(id, file, fn) {
-    fn(file)
-    file.version = String(Number(file.version) + 1)
-    drive(id).changes.push(file)
+  function backup(state, parents = []) {
+    const header = { version: 1, parents, gameHash: digest(state), tools: state.counters.tools, caught: Object.keys(state.box).length }
+    const id = digest(header)
+    const target = drive('A')
+    const file = { name: 'orca-pokemon-v1-' + id, description: JSON.stringify(header), content: { header, game: state },
+      id: 'unit-file-' + (target.files.length + 1), version: '1' }
+    target.files.push(file)
+    target.changes.push(file)
+    return id
   }
   async function fetcher(raw, init) {
     const url = new URL(raw)
@@ -119,19 +109,6 @@ export function fakeGoogle() {
       return Response.json({newStartPageToken:String(target.changes.length),
         changes:target.changes.slice(start).map(f => ({fileId:f.id,file:fields(f)}))})
     }
-    if (path.startsWith('/upload/')) {
-      assert.equal(init.method, 'POST')
-      const boundary = init.headers['Content-Type'].split('boundary=')[1]
-      const parts = init.body.split('--' + boundary)
-      assert.equal(parts.length, 4)
-      const jsonPart = part => JSON.parse(part.split('\r\n\r\n')[1].trim())
-      const metadata = jsonPart(parts[1])
-      assert.deepEqual(metadata.parents, ['appDataFolder'])
-      const file = { ...metadata, content: jsonPart(parts[2]), id: 'unit-file-' + (target.files.length + 1), version:'1' }
-      target.files.push(file)
-      target.changes.push(file)
-      return Response.json({id:file.id,version:file.version})
-    }
     if (path.endsWith('/files')) {
       assert.equal(url.searchParams.get('spaces'), 'appDataFolder')
       return Response.json({files:target.files.map(fields)})
@@ -141,7 +118,7 @@ export function fakeGoogle() {
     }
     assert.fail('예상하지 않은 테스트 요청')
   }
-  return { drive, mutate, calls, grants, fetch: fetcher }
+  return { drive, backup, calls, grants, fetch: fetcher }
 }
 
 export function gate() {

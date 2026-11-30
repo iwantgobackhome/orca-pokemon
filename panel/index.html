@@ -86,31 +86,6 @@
       <section id="sync" aria-label="저장 및 계정" hidden>
         <div class="section-head"><h2>저장 및 계정</h2></div>
         <div id="sync-state"></div>
-        <div class="card stack" id="account-form">
-          <h3>Google 계정 연결</h3>
-          <p class="muted">같은 계정과 앱 설정으로 다른 PC에서도 모험을 이어갈 수 있어요.</p>
-          <details class="explainer"><summary>데스크톱 앱 설정 방법</summary>
-            <ol><li>Google Cloud 프로젝트에서 <strong>Google Drive API</strong>를 사용 설정하세요. 클라이언트를 만들 프로젝트와 같은 프로젝트여야 해요.</li><li>Google Auth Platform에서 동의 화면(Branding)을 설정하고, <strong>Data Access</strong>에 <code>drive.appdata</code> 범위를 추가하세요.</li><li>앱이 테스트 상태라면 <strong>Audience → Test users</strong>에 로그인할 Gmail 주소를 추가하세요. 등록하지 않으면 "개발자가 승인한 테스터만 액세스할 수 있습니다" 화면이 떠요.</li><li>OAuth 클라이언트를 만들 때 애플리케이션 유형을 <strong>데스크톱 앱</strong>으로 선택하세요.</li><li>내 데스크톱 클라이언트의 ID와 발급된 보안 비밀번호를 입력하세요. 다른 PC에서도 같은 클라이언트를 사용하세요.</li></ol>
-            <button type="button" data-action="cloud-console">Google Cloud 콘솔 열기 ↗</button>
-          </details>
-          <details class="explainer"><summary>7일마다 다시 로그인해야 하나요? (프로덕션 게시)</summary>
-            <p>테스트 상태의 앱은 로그인이 7일 뒤 만료돼요. <strong>Audience → Publish app</strong>으로 프로덕션에 게시하면 만료되지 않고, 테스트 사용자 등록 없이 어떤 계정으로든 로그인할 수 있어요. <code>drive.appdata</code>만 쓰므로 Google 검증 심사는 필요 없어요.</p>
-            <p>게시한 뒤에는 이 화면에서 연결을 해제하고 다시 연결해야 만료되지 않는 로그인을 받아요. "확인되지 않은 앱" 경고가 보이면 <strong>고급 → 앱으로 이동</strong>을 눌러 진행하세요.</p>
-          </details>
-          <details class="explainer"><summary>연결이 안 될 때</summary>
-            <p><strong>"조직 내 사용자만 사용할 수 있습니다"</strong>: 회사 계정으로 만든 앱이 내부(Internal)용이라 조직 밖 계정은 막혀요. 조직 계정으로 로그인하거나, <strong>Audience → Make external</strong>로 외부 앱으로 바꾼 뒤 내 계정을 테스트 사용자로 추가하세요.</p>
-            <p><strong>"Google 요청을 완료하지 못했습니다"</strong>: 클라이언트를 만든 프로젝트에서 Google Drive API가 꺼져 있는 경우가 가장 흔해요. 콘솔 상단의 프로젝트를 확인하고 Drive API를 사용 설정한 뒤 몇 분 뒤 다시 동기화하세요. 네트워크 차단이나 Google 저장 공간 부족일 수도 있어요.</p>
-            <p><strong>"인증이 만료되었거나 앱 정보가 일치하지 않습니다"</strong>: 테스트 앱의 7일 만료, 권한 회수, 시크릿 재발급이 원인일 수 있어요. 연결을 해제하고 다시 연결하세요.</p>
-            <p><strong>"앱 데이터 권한을 승인해 주세요"</strong>: 동의 화면에서 권한을 모두 허용하고, Data Access에 <code>drive.appdata</code> 범위가 있는지 확인하세요.</p>
-          </details>
-          <label>클라이언트 ID<input id="client-id" type="text" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
-          <label>데스크톱 클라이언트 보안 비밀번호<input id="client-secret" type="password" autocomplete="off" spellcheck="false"></label>
-          <button type="button" class="primary" data-action="connect">계정 연결 준비</button>
-        </div>
-        <div id="sign-in" class="card stack" hidden>
-          <h3>계정 인증</h3><p class="muted">기본 브라우저에서 Google 계정을 선택한 뒤 이 패널로 돌아오세요.</p>
-          <button type="button" class="primary" data-action="open-auth">Google 로그인 열기 ↗</button>
-        </div>
       </section>
       </section>
     </main>

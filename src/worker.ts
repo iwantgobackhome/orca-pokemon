@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
-import { createSave, type SyncStatus } from './save/index.ts'
+import { createSave, type SaveOptions, type SyncStatus } from './save/index.ts'
+import { uploadPolicy } from './save/policy.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
-import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
+import { conflictChoice, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
@@ -15,7 +16,11 @@ import { searchCities, weatherPoller } from './host/weather.ts'
 import { autoCatchPlan, throwCount } from './engine/auto-catch.ts'
 
 let stop: (() => Promise<void>) | undefined
-const CLOUD_INTERVAL = 3 * 60_000
+let saveTriggers: { accountChanged(): Promise<SyncStatus>, priority(): Promise<SyncStatus> } | undefined
+
+// Call after Firebase sign-in/sign-out and after the signed trade result is durable.
+export function refreshSaveAccount() { return saveTriggers?.accountChanged() }
+export function prioritySave() { return saveTriggers?.priority() }
 
 type DeskLink = typeof import('../desk/bridge/link.mjs')
 
@@ -24,25 +29,21 @@ export default function activate(orca: OrcaWorkerApi) {
   return activateWorker(orca, process.env.NODE_TEST_CONTEXT ? undefined : () => import('../desk/bridge/link.mjs'))
 }
 
-export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promise<DeskLink>) {
+export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promise<DeskLink>, connection?: SaveOptions) {
   await deactivate()
   const catalog = await readCatalog()
-  const save = createSave(orca, validateGame)
+  const save = createSave(orca, validateGame, connection)
   let syncState: SyncStatus = await save.status()
   let closed = false
   let hasBuddy = false
   let publishedState: GameState | undefined
   const desk = deskBattleFeed(catalog)
   let pulse: NodeJS.Timeout | undefined
-  let backup: NodeJS.Timeout | undefined
-  let backupDue = Infinity
   let expiry: NodeJS.Timeout | undefined
   let catchTimer: NodeJS.Timeout | undefined
   let catchAttempt = ''
   let catchGeneration = 0
-  let loginWatch: NodeJS.Timeout | undefined
-  let syncJob: Promise<SyncStatus> | null = null
-  let syncAgain = false
+  const policy = uploadPolicy(() => background('클라우드 동기화', runSync(save.uploadChanged)))
   let pollingTokens = false
   let barText = ''
   const pollWeather = await weatherPoller(fetch, orca.storage)
@@ -61,6 +62,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
       syncState = next
       notify()
     }
+    if (!closed) policy.refresh(save.needsUpload(), next.lastSyncedAt)
     return next
   }
 
@@ -88,20 +90,6 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   }
   function background(phase: string, work: Promise<unknown>) {
     void work.catch(error => backgroundError(phase, error))
-  }
-
-  function scheduleBackup(delay = CLOUD_INTERVAL) {
-    if (closed || syncState.status === 'local' || syncState.status === 'connecting' || syncState.status === 'conflict') return
-    const due = Date.now() + delay
-    if (backup && backupDue <= due) return
-    clearTimeout(backup)
-    backupDue = due
-    backup = setTimeout(() => {
-      backup = undefined
-      backupDue = Infinity
-      if (syncJob) syncAgain = true
-      else background('클라우드 동기화', syncNow())
-    }, delay).unref()
   }
 
   function scheduleBoundary(game: GameState) {
@@ -152,7 +140,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return plan.status
   }
 
-  function published(game: GameState, event?: GameEvent, previous?: GameState, evolved = false, events?: BattleEvent[]) {
+  function published(game: GameState, event?: GameEvent, previous?: GameState, _evolved = false, events?: BattleEvent[]) {
     if (closed) return
     desk.publish(game, previous, !event, events)
     publishedState = game
@@ -174,13 +162,8 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }
     scheduleBoundary(game)
     if (event) {
-      if (syncState.status === 'synced') {
-        syncState = { ...syncState, status: 'pending', message: '이 PC에 저장했습니다. 다음 Google 백업을 기다립니다.' }
-      }
-      // A successful throw can also complete research and use the research toast.
-      const caught = event.type === 'throw' && previous && game.nextId > previous.nextId
-      const priority = evolved || event.type === 'starter' || caught
-      scheduleBackup(priority ? 2500 : CLOUD_INTERVAL)
+      syncState = save.currentStatus
+      policy.refresh(save.needsUpload(), syncState.lastSyncedAt)
     }
     notify()
   }
@@ -193,31 +176,11 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (!closed && event && city) await session.weather(event, city)
   }
 
-  function syncNow(): Promise<SyncStatus> {
-    if (syncJob) return syncJob
-    clearTimeout(backup)
-    backup = undefined
-    backupDue = Infinity
-    syncJob = (async () => {
-      try {
-        if (await save.syncNow()) await session.reload()
-        return await updateStatus()
-      } finally {
-        syncJob = null
-        scheduleBackup(syncAgain ? 2500 : CLOUD_INTERVAL)
-        syncAgain = false
-      }
-    })()
-    return syncJob
-  }
-
-  async function watchLogin() {
-    clearTimeout(loginWatch)
-    if (closed) return
-    const state = await updateStatus()
-    if (closed) return
-    if (state.status === 'connecting') loginWatch = setTimeout(() => background('로그인 확인', watchLogin()), 1000).unref()
-    else if (state.status === 'pending') scheduleBackup(0)
+  async function runSync(operation: () => Promise<GameState | null>) {
+    try {
+      if (await operation() && !closed) await session.reload()
+    } finally { await updateStatus() }
+    return syncState
   }
 
   async function pollHostUpdates() {
@@ -309,25 +272,17 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return buddyBattle(await session.get(), id)
   })
   handle('sync.status', updateStatus)
-  handle('sync.connect', async input => {
-    const result = await save.connect(connectParams(input))
-    await watchLogin()
-    return {url: result.url}
+  handle('sync.now', () => runSync(save.syncNow))
+  handle('sync.resolve', input => runSync(() => save.resolveConflict(conflictChoice(input))))
+  handle('sync.importDrive', input => {
+    if (typeof input !== 'string') return invalidRequest()
+    return runSync(() => save.importDrive(input))
   })
-  handle('sync.now', syncNow)
-  handle('sync.resolve', async input => {
-    try {
-      if (await save.resolveConflict(conflictChoice(input))) await session.reload()
-    } finally { await updateStatus(); scheduleBackup() }
-    return syncState
+  handle('sync.skipDrive', input => {
+    if (typeof input !== 'string') return invalidRequest()
+    return runSync(() => save.skipDrive(input))
   })
-  handle('sync.disconnect', async () => {
-    clearTimeout(loginWatch)
-    clearTimeout(backup)
-    backup = undefined
-    await save.disconnect()
-    return updateStatus()
-  })
+  saveTriggers = { accountChanged: () => runSync(save.startup), priority: () => runSync(save.uploadChanged) }
 
   function observe(event: GameEvent | null) {
     if (event && !closed) return session.action(event, true).then(() => {}, async error => {
@@ -347,19 +302,26 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   handle('desk.device', () => device?.status() ?? { connected: false })
   stop = async () => {
     closed = true
+    saveTriggers = undefined
+    policy.clear()
     cancelAutoCatch()
     completions.dispose()
     clearInterval(timer)
-    for (const timeout of [pulse, expiry, loginWatch, backup]) clearTimeout(timeout)
-    await device?.stop()
-    save.dispose()
-    await Promise.allSettled([session.settled(), syncJob])
+    for (const timeout of [pulse, expiry]) clearTimeout(timeout)
+    try {
+      await device?.stop()
+    } finally {
+      await session.settled()
+      try { await save.uploadChanged() } finally { save.dispose() }
+    }
   }
   // A corrupt save remains available for inspection; the handlers still show its error.
   try {
-    await session.get()
-    if (syncState.status !== 'local') scheduleBackup(0)
-    void pollHostUpdates()
+    // Publish the signed save immediately. A startup tick can change yesterday's
+    // clean save, so reconcile it before polling time, weather or usage.
+    await session.open()
+    if (syncState.status === 'local') void pollHostUpdates()
+    else background('클라우드 저장 확인', runSync(save.startup).then(pollHostUpdates))
   } catch { await updateStatus() }
   if (!closed && loadLink) {
     try {
