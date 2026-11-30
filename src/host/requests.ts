@@ -30,7 +30,7 @@ export function battleMove(input: unknown): BattleAction {
   const { type } = fields(input, ['type','moveType','slot','enabled'])
   switch (type) {
     case 'attack': return { type, moveType: identifier(fields(input, ['type','moveType']).moveType) }
-    case 'switch': return { type, slot: boundedInt(fields(input, ['type','slot']).slot, 0, 2) }
+    case 'switch': case 'replace': return { type, slot: boundedInt(fields(input, ['type','slot']).slot, 0, 2) }
     case 'setAuto': {
       const { enabled } = fields(input, ['type','enabled'])
       if (typeof enabled !== 'boolean') invalidRequest()

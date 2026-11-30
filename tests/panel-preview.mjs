@@ -35,7 +35,7 @@ const fields={
 }
 function sceneTime(scene,params,wallTime) {
   if (scene==='battle-legend') return new Date(2026,0,3,12).getTime()
-  if (['battle','battle-fire','anonymous'].includes(scene)) return new Date(2026,10,21,14,0).getTime()
+  if (['battle','battle-fire','battle-replacement','anonymous'].includes(scene)) return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
     return date ? previewDate(new Date(wallTime).setHours(18,0,0,0),date) : wallTime
@@ -239,6 +239,14 @@ async function fixture(scene,params=new URLSearchParams()) {
       state.box[state.buddy].exp=nextLevelExp(15)-10
       for (const uid of state.party.slice(1)) state.box[uid].level=50
     }
+  }
+  if (scene==='battle-replacement') {
+    const reserves=[154,91].map(id=>addPokemon(state,id,100,now,undefined,id===154,()=>.5))
+    state.party=[state.buddy,...reserves.map(p=>p.uid)]
+    state=transition(state,{type:'battle.start',opponentId:leagueOpponents()[0].id,seed:7},catalog,now,()=>.5)
+    state.battle.ally.members[0].hp=1
+    state.battle.foe.gauge=100
+    state.battle.phase='turn'
   }
   if (scene==='battle-arceus') {
     const ally=[493,802,6].map(id=>addPokemon(state,id,42,now,undefined,false,()=>.9))

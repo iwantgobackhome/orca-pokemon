@@ -66,9 +66,14 @@ function remaining(team: Team): number {
   return team.members.filter(member => member.hp > 0).length
 }
 
-function displayFighter(team: Team, hostage: boolean, catalog?: Species[]): Fighter {
-  const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = current(team)
-  const pool = typePoolFor(team)
+function awaitingPlayerReplacement(state: BattleState) {
+  return state.opponent.mode !== 'friend' && state.phase === 'turn' && !state.auto &&
+    current(state.ally).hp === 0 && remaining(state.ally) > 1
+}
+
+function displayFighter(team: Team, hostage: boolean, catalog?: Species[], slot = team.active): Fighter {
+  const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = team.members[slot]
+  const pool = typePoolFor(team, slot)
   return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,
     types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
     ...(form && { form }), ...(hostage && { hostage: true }) }
@@ -84,6 +89,8 @@ export function toBattleView(battle: BattleState, catalog: Species[]): BattleVie
     return { ...view, bestAttack: { moveType, effectiveness } }
   }
   return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
+    ...(awaitingPlayerReplacement(battle) && { replacementChoices: ally.members.flatMap((member, slot) =>
+      member.hp > 0 ? [{ slot, ...displayFighter(ally, false, catalog, slot) }] : []) }),
     ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
     moveHints: Object.fromEntries(options.map(({ moveType, effectiveness }) => [moveType, effectiveness])),
     gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
@@ -167,7 +174,7 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
 
 export type BattleTurnResult = { state: BattleState; events: BattleEvent[] }
 type TurnMoves = Record<Side, Move>
-type ReplacementPolicy = 'firstAlly' | 'ai' | 'external'
+type ReplacementPolicy = 'manual' | 'ai' | 'external'
 
 function readyForTurn(state: BattleState) {
   return (state.phase === 'intro' || state.phase === 'turn') && current(state.ally).hp > 0 && current(state.foe).hp > 0
@@ -175,14 +182,24 @@ function readyForTurn(state: BattleState) {
 
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
     tiers?: Record<Side, Tier>): BattleTurnResult {
-  if (!readyForTurn(previous)) return { state: previous, events: [] }
+  if (awaitingPlayerReplacement(previous)) {
+    if (action.type === 'replace') return applyReplacement(previous, 'ally', action.slot)
+    if (action.type === 'setAuto' && action.enabled === true) {
+      const slot = replacementSlot(previous, 'ally', true, catalog, tiers?.ally)
+      const result = applyReplacement(previous, 'ally', slot)
+      if (result.state !== previous) result.state.auto = true
+      return result
+    }
+    return { state: previous, events: [] }
+  }
+  if (action.type === 'replace' || !readyForTurn(previous)) return { state: previous, events: [] }
   if (action.type === 'setAuto') return { state: typeof action.enabled !== 'boolean' || previous.auto === action.enabled ? previous :
     { ...previous, auto: action.enabled, seq: previous.seq + 1 }, events: [] }
   if (action.type !== 'auto' && !allowed(previous.ally, action)) return { state: previous, events: [] }
   const turn = prepareTurn(previous, catalog, box)
   const moves = { ally: action.type === 'auto' ? aiMove(turn.state, 'ally', turn.rng.next(), catalog, tiers?.ally) : action,
     foe: aiMove(turn.state, 'foe', turn.rng.next(), catalog, tiers?.foe) }
-  return resolveTurn(turn, moves, catalog, tiers, action.type === 'auto' ? 'ai' : 'firstAlly')
+  return resolveTurn(turn, moves, catalog, tiers, action.type === 'auto' || previous.auto ? 'ai' : 'manual')
 }
 
 /** With external replacements, a fainted active with multiple reserves waits for applyReplacement. */
@@ -191,7 +208,7 @@ export function applyTurn(previous: BattleState, moves: TurnMoves, catalog = bat
   if (!readyForTurn(previous) || !allowed(previous.ally, moves.ally) || !allowed(previous.foe, moves.foe)) {
     return { state: previous, events: [] }
   }
-  return resolveTurn(prepareTurn(previous, catalog), moves, catalog, tiers, options.externalReplacements ? 'external' : 'firstAlly')
+  return resolveTurn(prepareTurn(previous, catalog), moves, catalog, tiers, options.externalReplacements ? 'external' : previous.auto ? 'ai' : 'manual')
 }
 
 function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState['box']) {
@@ -230,7 +247,9 @@ function resolveTurn({ previous, state, rng }: ReturnType<typeof prepareTurn>, m
     if (team.gauge === 100) team.heldTurns = Math.min(2, (team.heldTurns ?? 0) + 1)
     else delete team.heldTurns
     team.gauge = Math.min(100, team.gauge + 5 + (moves[side].type === 'guard' ? 10 : 0))
-    if (current(team).hp > 0 || (replacements === 'external' && remaining(team) > 1)) continue
+    if (current(team).hp > 0) continue
+    const defer = replacements === 'external' || (replacements === 'manual' && side === 'ally' && state.opponent.mode !== 'friend')
+    if (defer && remaining(team) > 1) continue
     const next = replacementSlot(state, side, replacements === 'ai', catalog, tiers?.[side])
     if (next !== -1) {
       events.push(sendOut(state, next, side, ', 출전!'))

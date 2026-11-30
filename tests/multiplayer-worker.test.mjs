@@ -350,6 +350,7 @@ test('mounted panel commands authenticate without returning tokens and consume l
   await f.req('battle.team', { ...room, uids: [f.started.buddy, f.outgoing.uid, f.twin.uid] })
   assert.equal(battle.sent.at(-1).team.length, 3)
   assert.ok(battle.sent.at(-1).team.every(m => !('uid' in m) && m.ivs.length === 6))
+  await assert.rejects(f.req('battle.move', { ...room, seq: 3, move: { type: 'replace', slot: 1 } }))
   await f.req('battle.move', { ...room, seq: 3, move: { type: 'attack', moveType: 'grass' } })
   await f.req('battle.replace', { ...room, slot: 1 })
   await f.req('battle.auto', { ...room, enabled: true })

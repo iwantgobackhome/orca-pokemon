@@ -13,6 +13,9 @@ const scenarios = [
 ]
 
 function actionFor(state, manual) {
+  if (!state.ally.members[state.ally.active].hp) {
+    return { type: 'replace', slot: state.ally.members.findLastIndex(member => member.hp > 0) }
+  }
   if (!manual || state.turns % 3 === 2) return { type: 'auto' }
   if (state.ally.gauge === 100) return { type: 'ultimate' }
   if (state.turns % 5 === 0 && state.ally.guardsLeft) return { type: 'guard' }
@@ -23,12 +26,12 @@ function actionFor(state, manual) {
 
 test('256 seeded single-player battles replay byte-for-byte', () => {
   // SHA-256 of the initial state and every serialized {state, events} through the final KO.
-  // Each baseline was captured from d65f4b2 before extracting the two-player resolver.
+  // Odd seeds mix manual and auto moves and choose the last eligible replacement after a manual KO.
   const expected = {
     trainer: 'c68c0abf0cdd82d42f1c78722dbe8c4a691c780df6a79c26ef57301834510a33',
-    gym: 'c469cbc3cc4190cdac572f24a79a1a6a2707139030bb431319c143706de98fb9',
-    legend: '03574fb1fe49b58aaa13f7eba4c39a1bf86ae797466412e7725017af23165705',
-    anonymous: 'ed92e09289fce38bf3e18d5b0ecc4ca3fc54ad904fd63adf26de657cfb4e6356',
+    gym: 'b0a7db22e33a48683250a0ecb4529bcde173b5cf34660fff730e0c8b921b4c49',
+    legend: '1ec5b71cdf85856e678862b2f58457f4b629fc0e8b7b5ad8238858c68ccaace2',
+    anonymous: '00c82f0d3661c0ce9b9654646b37b088adf466db7d9d8456be05d0efc5270ab8',
   }
   const actual = {}
   for (const { mode, ally, party } of scenarios) {

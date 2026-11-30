@@ -219,9 +219,10 @@ test('Arceus pools follow teammate order, deduplicate both sides and survive a t
   assert.equal(b.foe.members[0].activeType,'normal')
   assert.deepEqual(match([mon(493)]).ally.members[0].typePool,['normal'])
   b.ally.members[0].hp = 1
-  const {state,events} = applyAction(b,{type:'attack',moveType:'fire'})
+  const {state:pending,events} = applyAction(b,{type:'attack',moveType:'fire'})
   assert.ok(events.some(e=>e.kind==='faint' && e.side==='ally'))
-  const incoming = events.find(e=>e.kind==='switch').incoming
+  assert.deepEqual(toBattleView(pending,dex).replacementChoices[0].typePool,allyPool)
+  const {state,events:[{incoming}]} = applyAction(pending,{type:'replace',slot:1})
   assert.deepEqual(incoming.typePool,allyPool)
   assert.equal(incoming.activeType,'normal')
   const view = toBattleView(state,dex)

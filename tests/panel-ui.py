@@ -351,7 +351,7 @@ def check_battle_presentation(page, base):
     for _ in range(40):
         if board.locator(".battle-result").count():
             break
-        action("attack")
+        action("replace" if board.locator('[data-action="battle-replace"]').count() else "attack")
         page.clock.run_for(1800)
     expect(board.locator(".battle-result.won")).to_be_visible()
     defeat=board.locator(".battle-quote .trainer-portrait img")
@@ -359,6 +359,62 @@ def check_battle_presentation(page, base):
     expect(defeat).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     frame("battle-gym-won")
     print("PASS: Trainer idle, throw and league defeat portraits, skippable intro, ordered combat, reduced motion and snapshot recovery.")
+
+
+def check_replacement_picker(page, base):
+    board = page.locator("#battle")
+    group = board.get_by_role("group", name="다음에 내보낼 포켓몬을 골라 주세요.")
+    buttons = group.get_by_role("button")
+    toggle = board.locator('[data-action="battle-toggle"]')
+    page.emulate_media(reduced_motion="reduce")
+    for width in (320, 420):
+        page.set_viewport_size({"width":width, "height":800})
+        page.goto(base+"?scene=battle-replacement")
+        page.locator('.tabs [data-nav="battle"]').click()
+        controls_height = board.locator(".battle-controls").bounding_box()["height"]
+        board.locator('[data-action="battle-attack"]').first.click()
+        expect(buttons).to_have_count(2)
+        before = game_snapshot(page)["battle"]
+        choices = before["replacementChoices"]
+        assert [p["name"] for p in choices] == ["메가니움", "파르셀"]
+        page.reload()
+        page.locator('.tabs [data-nav="battle"]').click()
+        expect(buttons).to_have_count(2)
+        expect(board.locator(".battle-moves, .battle-support")).to_have_count(0)
+        expect(toggle).to_be_enabled()
+        for i, choice in enumerate(choices):
+            expect(buttons.nth(i)).to_have_accessible_name(re.compile(choice["name"]))
+            expect(buttons.nth(i)).to_contain_text(f'Lv.{choice["level"]} · HP {choice["hp"]}/{choice["maxHp"]}')
+            expect(buttons.nth(i).locator(".type")).to_have_count(len(choice["types"]))
+        for theme in ("light", "dark"):
+            page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+            buttons.first.focus()
+            page.keyboard.press("Tab")
+            expect(buttons.last).to_be_focused()
+            check_width(page)
+            assert buttons.evaluate_all("els=>els.every(b=>b.scrollWidth<=b.clientWidth)")
+            assert board.locator(".battle-controls").bounding_box()["height"] == controls_height
+            screenshot(page, f"battle-replacement-{width}-{theme}")
+        page.evaluate("""() => {
+            const request = orca.plugin.request;
+            orca.plugin.request = async (name,input) => {
+                if (name === 'game.action') await new Promise(resolve => window.releaseChoice = resolve);
+                return request(name,input);
+            };
+        }""")
+        auto = width == 420
+        (toggle if auto else buttons.last).press("Enter")
+        expect(buttons.first).to_be_disabled()
+        expect(buttons.last).to_be_disabled()
+        expect(toggle).to_be_disabled()
+        with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as response:
+            page.evaluate("window.releaseChoice()")
+        result = response.value.json()
+        after = result["battle"]
+        assert after["seq"] == before["seq"]+1 and after["auto"] == auto and not after.get("replacementChoices")
+        assert auto or after["active"] == choices[-1]["slot"]
+        assert [(e["kind"],e["line"]) for e in result["battleEvents"]] == [("switch",after["ally"]["name"]+", 출전!")]
+    print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/420px in both themes.")
 
 
 def check_arceus_battle(page, base):
@@ -603,9 +659,15 @@ def check_trainer_battle(page, base):
     assert [p["speciesId"] for p in lost["members"]] == [25,133,7]
     board.locator('[data-action="battle-switch"]').click()
     lost = click_action("slot", slot=2)["battle"]
+    picked_replacement = False
     for _ in range(70):
         if lost["phase"] in ("won", "lost"):
             break
+        if lost.get("replacementChoices"):
+            chosen = lost["replacementChoices"][0]
+            lost = click_action("replace", slot=chosen["slot"])["battle"]
+            picked_replacement = True
+            continue
         # Earn KO experience first, then yield turns to exercise the loss recap.
         reserve = next((i for i, member in enumerate(lost["members"]) if member["hp"] and i != lost["active"]), None)
         if lost["guardsLeft"]:
@@ -623,6 +685,7 @@ def check_trainer_battle(page, base):
             turn = click_action("attack", move=move)
         lost = turn["battle"]
     assert lost["phase"] == "lost", (lost["phase"], lost["seq"])
+    assert picked_replacement
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
@@ -3142,6 +3205,7 @@ if __name__ == "__main__":
                 battle = browser.new_page(locale="ko-KR")
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_trainer_battle(battle, url)
+                check_replacement_picker(battle, url)
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)
                 check_anonymous(battle, url)

@@ -63,6 +63,12 @@ test('only player commands and bounded numeric sprite IDs cross the frame bridge
   assert.deepEqual(playerAction(candy), candy)
   const buy = {type:'buy', ball:'masterBall', expectedPurchaseSeq:0}
   assert.deepEqual(playerAction(buy), buy)
+  const replace = {type:'battle.act',id:'battle-1',seq:2,action:{type:'replace',slot:2}}
+  assert.deepEqual(playerAction(replace),replace)
+  for (const action of [{type:'replace'}, {...replace.action,enabled:true},
+    ...[-1,3,1.5,'1'].map(slot => ({type:'replace',slot}))]) {
+    assert.throws(() => playerAction({...replace,action}),{code:'invalid_params'})
+  }
   for (const payload of [null, {type:'tool', name:'Edit'}, {type:'workspace', id:'x'}, {type:'tokens',sessions:[]},
     {type:'tick'}, {type:'done',outcome:'success'}, {type:'throw',encounterId:'x',ball:'ball',timing:Infinity},
     {type:'party',uids:['x','x']}, {type:'starter',speciesId:4,items:{}}, {type:'buddy',uid:'__proto__'},

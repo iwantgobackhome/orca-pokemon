@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { aiMove, aiTier } from '../src/engine/battle/ai.ts'
-import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
+import { applyAction, startBattle, toBattleView } from '../src/engine/battle/combat.ts'
 import { randomStream } from '../src/engine/battle/random.ts'
 import { battleDex } from '../src/engine/battle/stats.ts'
 import { roundRobin } from '../scripts/battle-ai-benchmark.mjs'
@@ -43,7 +43,7 @@ test('easy picks a uniform own type on 20% of attacks, including attacks after t
 test('replacement is free, reveals the slot, and follows the controller of the fainted side', () => {
   for (const [side,mode,action,expected,tiers] of [
     ['foe','gym','attack',2], ['foe','trainer','attack',1], ['foe','legend','auto',1],
-    ['ally','legend','attack',1], ['ally','legend','auto',2],
+    ['ally','legend','auto',2],
     ['ally','gym','auto',1,{ally:'master',foe:'standard'}], ['foe','legend','auto',2,{ally:'master',foe:'standard'}]
   ]) {
     const roster = [4,31,3], opponents = [3,6]
@@ -59,6 +59,35 @@ test('replacement is free, reveals the slot, and follows the controller of the f
     assert.equal(r.state[side].active, expected)
     assert.equal(r.state[side].members[expected].hp, b[side].members[expected].hp)
     assert.deepEqual(r.state[side === 'ally' ? 'foe' : 'ally'].seen, [0,expected])
+  }
+})
+
+test('manual solo KOs wait for a choice in every mode; enabling auto picks the standard AI reserve', () => {
+  for (const mode of ['trainer','gym','elite','champion','legend','anonymous']) {
+    const b = match([4,31,3],[3,6],mode)
+    b.turns = b.seq = 50
+    b.ally.members[0].hp = 1
+    b.ally.guardsLeft = 0
+    b.ally.members[1].shiny = true
+    const attack = {type:'attack',moveType:'fire'}
+    const {state:pending, events} = applyAction(b,attack)
+    assert.deepEqual(events.slice(-1).map(e => [e.kind,e.side]), [['faint','ally']], mode)
+    assert.equal(pending.ally.active, 0)
+    const choices = toBattleView(pending,battleDex).replacementChoices
+    assert.deepEqual(choices.map(p => p.slot),[1,2])
+    for (const {slot,...preview} of choices) {
+      const entry = applyAction(pending,{type:'replace',slot})
+      assert.deepEqual(preview,entry.events[0].incoming)
+      assert.equal(toBattleView(entry.state,battleDex).replacementChoices,undefined)
+    }
+    const toggled = applyAction(pending,{type:'setAuto',enabled:true})
+    assert.deepEqual(toggled.events.map(e => [e.kind,e.side]), [['switch','ally']])
+    assert.deepEqual([toggled.state.auto,toggled.state.ally.active,toggled.state.turns,toggled.state.rng,toggled.state.seq],
+      [true,2,pending.turns,pending.rng,pending.seq+1])
+    assert.equal(pending.auto,false)
+    const enabled = applyAction({...b,auto:true},attack)
+    assert.equal(enabled.state.ally.active,2)
+    assert.deepEqual(enabled.events,[...events,...toggled.events])
   }
 })
 

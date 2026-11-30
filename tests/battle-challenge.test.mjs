@@ -15,6 +15,8 @@ import { isoWeek } from '../src/engine/weekly.ts'
 import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
   leagueOpponents, leagueRunIds, listChallenges, playBattleAction, startBattle } from '../src/engine/battle/index.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
+import { deskBattleFeed } from '../src/host/desk.ts'
+import { projection, spriteKey } from '../desk/bridge/view.mjs'
 
 const at = new Date(2026, 10, 28, 12).getTime(), day = localDay(at)
 const nextDay = new Date(2026, 10, 29, 12).getTime(), nextWeek = new Date(2026, 10, 30, 0).getTime()
@@ -43,7 +45,8 @@ function lastTurn(game, win, now = at) {
   while (result.state.battle.phase === 'turn') {
     const team = result.state.battle.ally
     // A guard would block the finishing hit, so the losing side attacks from 1 HP too.
-    result = act(result.state, { type: 'attack', moveType: team.members[team.active].types[0] }, now)
+    result = act(result.state, team.members[team.active].hp ? { type: 'attack', moveType: team.members[team.active].types[0] } :
+      { type: 'replace', slot: team.members.findIndex(member => member.hp > 0) }, now)
     assert.ok(result.state.battle.seq < b.seq + 20)
   }
   assert.equal(result.state.battle.phase, win ? 'won' : 'lost')
@@ -599,6 +602,54 @@ test('gym order and repeats, five-fight progression saved between opponents, cha
   assert.equal(g.league.clears, 2)
   assert.ok(leagueOpponents(2).every((o, i) => o.party[2].level === roster[i].party[2].level + 10))
   assert.ok(leagueOpponents(50).every(o => o.party.every(member => member.level === 100)))
+})
+
+test('a manual replacement survives signed save and restart, and reaches the desk once without another turn', async t => {
+  const game = beginChallenge(player(5),gymIds[0],dex,at,7)
+  const attack = {type:'attack',moveType:'grass'}, replace = {type:'replace',slot:2}
+  game.battle.ally.members[0].hp = 1
+  game.battle.foe.gauge = 100
+  assert.equal(act(game,replace).state,game)
+  const {state:pending,events} = act(game,attack)
+  assert.equal(events.at(-1).kind,'faint')
+  assert.ok(validateGame(pending))
+  assert.equal(pending.battle.ally.members[pending.battle.ally.active].hp,0)
+  assert.equal(validateGame({...pending,battle:{...pending.battle,auto:true}}),false)
+  const soleReserve = structuredClone(pending)
+  soleReserve.battle.ally.members[1].hp = 0
+  soleReserve.battle.foe.seen.push(1)
+  assert.equal(validateGame(soleReserve),false)
+  const env = fakeGoogle(), pc = device(env), restarted = device(env,pc.host)
+  t.after(() => { pc.save.dispose(); restarted.save.dispose() })
+  await pc.save.write(pending)
+  const loaded = await restarted.save.load()
+  assert.deepEqual(loaded,pending)
+  const before = loaded.battle
+  for (const action of [attack,{type:'switch',slot:2},{type:'guard'},{type:'ultimate'},{type:'auto'},
+    {type:'setAuto',enabled:false},{type:'replace',slot:0},{type:'replace',slot:3}]) {
+    const ignored = act(loaded,action)
+    assert.equal(ignored.state,loaded)
+    assert.deepEqual(ignored.events,[])
+  }
+  assert.equal(playBattleAction(loaded,before.id,before.seq-1,replace,dex,at).state,loaded)
+  const {state,events:entry} = act(loaded,replace), next = state.battle
+  assert.deepEqual([next.seq,next.turns,next.rng,next.ally.gauge,next.ally.guardsLeft,next.foe],
+    [before.seq+1,before.turns,before.rng,before.ally.gauge,before.ally.guardsLeft,{...before.foe,seen:[0,2]}])
+  assert.deepEqual(next.ally.members,before.ally.members)
+  assert.equal(next.ally.active,2)
+  assert.equal(next.ally.switchedOutOn[0],before.turns)
+  assert.deepEqual(next.log,[...before.log,entry[0].line])
+  assert.equal(playBattleAction(state,before.id,before.seq,replace,dex,at).state,state)
+  assert.equal(act(state,replace).state,state)
+  await restarted.save.write(state,loaded)
+  assert.deepEqual(await restarted.save.load(),state)
+
+  const desk = deskBattleFeed(dex)
+  desk.publish(state,loaded,false,entry)
+  const wire = projection()(desk.snapshot(state,[]),at).battle
+  const p = next.ally.members[2]
+  assert.deepEqual(wire.turn,{seq:next.seq,events:[{kind:'switch',side:'ally',line:p.name+', 출전!',
+    incoming:{art:spriteKey(p,2),name:p.name,lv:p.level,hp:p.hp,maxHp:p.maxHp}}]})
 })
 
 test('legacy signed saves recover only active or damaged slots; invalid strategy memory is rejected', async t => {

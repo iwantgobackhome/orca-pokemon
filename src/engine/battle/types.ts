@@ -33,6 +33,7 @@ export type BattleView = {
   ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
+  replacementChoices?: (Fighter & { slot: number })[]
 }
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
   multiplier?: number; legacyHpLevel?: number; earnedExp?: number; levelsGained?: number }
@@ -57,7 +58,7 @@ export type BattleState = {
 }
 export type Move = { type: 'attack'; moveType: string } | { type: 'guard' } | { type: 'ultimate' }
   | { type: 'switch'; slot: number }
-export type BattleAction = Move | { type: 'auto' } | { type: 'setAuto'; enabled: boolean }
+export type BattleAction = Move | { type: 'replace'; slot: number } | { type: 'auto' } | { type: 'setAuto'; enabled: boolean }
 export type ExpEvent = { kind: 'exp'; side: 'ally'; uid: string; name: string; amount: number; leveledUp: boolean
   level: number; exp: number; nextLevelExp: number | null; hp: number; maxHp: number; line: string; levelLine?: string }
 export type BattleEvent = {

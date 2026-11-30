@@ -218,9 +218,15 @@ function battleResult(b) {
     ${won && b.mode==='anonymous' ? '<p>상금 없음 · 탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
-function activeBattle(b,friend) {
-  const locked=!!battlePlayback || pendingAction || !!friend?.locked, manual=locked || b.auto || !!friend?.waiting;
-  const scene=fieldScene(game.state.environment,game.state.settings?.weather);
+function battleControls(b,friend,locked) {
+  if (!friend && b.replacementChoices?.length) {
+    return '<p class="battle-help" id="replacement-prompt" role="status">다음에 내보낼 포켓몬을 골라 주세요.</p>'+
+      '<div class="switch-team replacement-team" role="group" aria-labelledby="replacement-prompt">'+b.replacementChoices.map(p=>
+        `<button type="button" data-action="battle-replace"${attr('slot',p.slot)}${disabled(locked)}>
+          ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong>${tagList(p.types)}
+          <small>Lv.${p.level} · HP ${p.hp}/${p.maxHp}</small></button>`).join('')+'</div>';
+  }
+  const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
   const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
     const factor=chosen?.effectiveness ?? b.moveHints?.[type] ?? 1;
@@ -231,15 +237,20 @@ function activeBattle(b,friend) {
   }).join('');
   const reserve=switching && !b.auto && !friend?.waiting ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
     ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';
-  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}>${battleSprite(b[side])}</div>
-    ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   const guards=b.guardsLeft, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
+  return `<div class="battle-moves">${moves}</div>
+    <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}
+      <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <span aria-hidden="true" class="guard-shields">${[1,2].map(i=>'<i class="'+(i>guards ? 'spent' : '')+'">🛡</i>').join('')}</span></button>${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}`;
+}
+function activeBattle(b,friend) {
+  const locked=!!battlePlayback || pendingAction || !!friend?.locked;
+  const scene=fieldScene(game.state.environment,game.state.settings?.weather);
+  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side])}</div>
+    ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
-    ${charge(b.gauge)}<div class="battle-moves">${moves}</div>
-    <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}
-      <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <span aria-hidden="true" class="guard-shields">${[1,2].map(i=>'<i class="'+(i>guards ? 'spent' : '')+'">🛡</i>').join('')}</span></button>${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}
+    ${charge(b.gauge)}<div class="battle-controls">${battleControls(b,friend,locked)}</div>
     <div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
     <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}`;
 }
@@ -282,6 +293,7 @@ function handleBattleButton(button) {
     case 'battle-ultimate': sendMove({type:'ultimate'}); break;
     case 'battle-switch': switching=!switching; renderBattle(); break;
     case 'battle-slot': switching=false; sendMove({type:'switch',slot:Number(slot)}); break;
+    case 'battle-replace': switching=false; sendMove({type:'replace',slot:Number(slot)}); break;
     case 'battle-toggle': switching=false; sendMove({type:'setAuto',enabled:!game.battle.auto}); break;
     case 'battle-speed':
       battleFast=!battleFast;

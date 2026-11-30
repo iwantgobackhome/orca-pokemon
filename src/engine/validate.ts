@@ -346,7 +346,9 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (pool.length !== expected.length || !expected.every((type, index) => pool[index] === type)) return p + '.typePool'
     if (typeof member.activeType !== 'string' || !pool.includes(member.activeType)) return p + '.activeType'
   }
-  return members[value.active].hp > 0 || members.every(member => member.hp === 0) ? null : path + '.active'
+  if (members[value.active].hp > 0 || members.every(member => member.hp === 0)) return null
+  if (side === 'ally' && battle.phase === 'turn' && battle.auto === false && members.filter(member => member.hp > 0).length > 1) return null
+  return path + '.active'
 }
 
 function shortText(value: unknown): value is string {

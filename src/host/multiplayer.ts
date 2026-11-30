@@ -54,7 +54,7 @@ function roster(input: unknown) {
 function move(input: unknown): { roomId: string; seq: number; move: Move } {
   const data = fields(input, ['roomId', 'seq', 'move'])
   const action = battleMove(data.move)
-  if (action.type === 'auto' || action.type === 'setAuto') invalidRequest()
+  if (action.type === 'auto' || action.type === 'setAuto' || action.type === 'replace') invalidRequest()
   return { roomId: identifier(data.roomId), seq: boundedInt(data.seq, 0, Number.MAX_SAFE_INTEGER), move: action }
 }
 

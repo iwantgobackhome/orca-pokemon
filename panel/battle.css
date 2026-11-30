@@ -174,6 +174,8 @@
 .caption-text {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .intro-skip {flex:none;margin-left:auto;background:transparent;color:var(--battle-gold);border-color:#748774;min-height:24px;padding:1px 4px;font-size:.69rem}
 .battle-moves,.battle-support,.switch-team {display:flex;gap:6px}
+.battle-controls {min-height:7rem;display:flow-root}
+.battle-controls>.battle-help {margin:0 0 6px}
 .battle-moves button {flex:1;min-width:0}
 #battle .typed-move {display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid color-mix(in srgb,var(--tone) 70%,var(--line));border-bottom:3px solid var(--tone);background:linear-gradient(115deg,color-mix(in srgb,var(--tone) 23%,var(--surface)),var(--surface));padding:8px 5px;text-align:left}
 .typed-move svg {width:29px;height:29px;padding:6px;border-radius:50%;color:#fff;background:color-mix(in srgb,var(--tone) 67%,#213337)}
@@ -187,6 +189,10 @@
 .switch-team .art {width:36px;height:32px}
 .switch-team strong {font-size:.81rem}
 #battle .switch-team small {font-size:.66rem}
+.replacement-team {margin-top:0}
+.replacement-team button {grid-template-columns:32px auto;align-items:center;justify-content:center;gap:2px 5px;padding:6px 3px}
+.replacement-team .art {grid-row:span 2}
+#battle .replacement-team small {grid-column:1/-1;font-size:.78rem}
 .battle-settings {margin:7px 0}
 .battle-settings button {border:0;background:transparent;padding:3px 4px;color:var(--secondary);font-size:.78rem;min-height:30px}
 .battle-settings i {display:inline-block;position:relative;width:24px;height:14px;margin-right:5px;border-radius:10px;vertical-align:-3px;background:var(--edge)}
