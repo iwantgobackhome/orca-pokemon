@@ -1,0 +1,64 @@
+MIT License
+
+Copyright (c) 2026 dwkim
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Scope and exclusions / 적용 범위와 제외 대상
+
+The MIT License above covers the project's own code, documentation and original
+trainer artwork in sprites/trainers/. Pokémon names, sprites, species data and
+other Pokémon material belong to their respective rights holders, including
+Nintendo, Creatures, GAME FREAK and The Pokémon Company, and are excluded from
+this grant. This unofficial fan project is neither affiliated with nor endorsed
+by those companies. Separately licensed material remains under its own terms.
+
+위 MIT 라이선스는 프로젝트 자체 코드와 문서, sprites/trainers/의 자체 제작 트레이너
+그림에 적용됩니다. 포켓몬 이름·스프라이트·종 데이터 등 포켓몬 관련 요소는 Nintendo,
+Creatures, GAME FREAK, The Pokémon Company 등 각 권리자에게 귀속되며 이 허락의 대상에서
+제외됩니다. 이 비공식 팬 프로젝트는 이들 회사와 제휴하거나 승인을 받은 바 없습니다.
+별도 라이선스가 있는 자료에는 해당 자료의 이용 조건이 적용됩니다.
+
+Licenses, sources and credits / 별도 라이선스·출처·작가 표기
+
+- 3MF models / 3MF 모델 (CC BY-NC 4.0)
+  desk/hardware/models/LICENSE.md
+- Companion, battle and shiny artwork / 동행·전투·이로치 그림
+  (PMDCollab/SpriteCollab, codex-pokepets, Pokémon Showdown, Smogon, PokéAPI)
+  data/companion-credits/README.md
+  data/companion-credits/LICENSE.CC_BY-NC_4.md
+  data/companion-credits/LICENSE.PMDCollab_1.md
+  data/companion-credits/LICENSE.PMDCollab_2.md
+  data/companion-credits/codex-pokepets-LICENSE.txt
+  data/companion-credits/credit_names.txt
+  data/companion-credits/pmd-history.tsv
+  data/companion-credits/pmd-shiny-history.tsv
+  data/companion-sources.json
+  data/battle-sources.json
+  data/shiny-sources.json
+- Pokédex data and images / 도감 데이터·그림 출처 (data/pokedex.json, sprites/dex/)
+  data/README.md
+- PokéAPI source CSVs / PokéAPI 원본 CSV (data/source/, BSD-3-Clause)
+  data/source/LICENSE.md
+- Galmuri font subsets / Galmuri 글꼴 (SIL Open Font License 1.1)
+  desk/firmware/assets/Galmuri-LICENSE.txt
+- Bundled USB bridge dependencies / USB 브리지에 포함된 패키지의 라이선스·저작권 표기
+  desk/bridge/runtime/LICENSES.txt
