@@ -33,7 +33,7 @@
 | `line` | 패널에 나오는 동행의 한국어 대사. 표시할 대사가 없으면 빈 문자열이다. |
 | `agents` | 상태를 관측한 에이전트 창 배열. `id`는 창을 구별하는 익명 식별자(16진수 24자리)이며 배열은 이 값의 오름차순이다. `kind`는 `claude`, `codex`, `gemini`, `opencode`, `omp`, `antigravity`, `aider`, `cursor`, `copilot` 중 하나이며 알 수 없으면 `null`이다. `state`는 `working`, `waiting-input`, `idle`, `done`, `failed` 중 하나다. `changedAt`은 해당 상태가 시작된 절대 시각이다. |
 | `wild` | 현재 만난 야생 포켓몬. `id`는 조우 식별자, `speciesId`는 전국도감 번호, `name`은 한국어 종 이름, `shiny`는 이로치 여부다. `level`은 야생 레벨(이전 조우는 1), `throws`는 이번 조우의 누적 투구 수다. `expiresAt`은 조우 만료 시각, `leftMs`는 조회 시점의 남은 시간이다. 유효한 조우가 없으면 `null`이다. |
-| `battle` | 선택 필드. 진행 중이거나 막 끝난 `BattleView`를 넣고 평소에는 생략하거나 `null`을 준다. 같은 배틀의 상태가 바뀔 때마다 `seq`를 증가시킨다. 장비가 결과를 받을 수 있도록 적어도 한 번의 조회에 `won` 또는 `lost`를 포함한다. |
+| `battle` | 선택 필드. 진행 중이거나 막 끝난 `BattleView`를 넣고 평소에는 생략하거나 `null`을 준다. 새 턴과 결과에서 `seq`가 증가한다. 장비가 결과를 받을 수 있도록 적어도 한 번의 조회에 `won`, `lost` 또는 `draw`를 포함한다. |
 | `season` | 선택 필드. `seasonState(now)`의 반환값이며 예시는 `{"season":"winter","eventId":"christmas"}`다. 이벤트가 없는 계절에는 `eventId`가 `null`이다. 필드를 생략하거나 `null`을 주면 장식을 치운다. |
 | `lastThrow` | 저장에 성공한 최근 투구의 세션 내 재생 정보 또는 `null`. `id`는 재생 식별자, `encounterId`는 조우 ID, `ball`은 볼 종류, `timing`은 배율, `source`는 `auto`·`panel`·`desk`, `result`는 `caught`·`missed`·`fled`다. 새 조우나 복원 시 비운다. |
 | `balls` | 종류별 보유 개수. `ball`(몬스터볼), `greatBall`(슈퍼볼), `ultraBall`(하이퍼볼), `quickBall`(퀵볼), `masterBall`(마스터볼) 다섯 정수 필드를 모두 제공한다. |
@@ -54,10 +54,11 @@ type Fighter = {
   bestAttack?: { moveType: string, effectiveness: number }
 }
 type BattleView = {
-  id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous',
+  id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend',
   title: string, opponentName: string, opponentClass?: string,
   ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
-  gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
+  gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost' | 'draw',
+  selection?: 'turn' | 'replace', deadline?: number, // 친구 배틀의 선택 단계와 서버 마감(Unix ms)
   auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number, moveHints: Record<string, number>,
   trainer?: { id: string, variant?: number, pose: 'idle' | 'lose',
               challengeLine: string, resultLine: string } | null,
@@ -71,9 +72,11 @@ type DeskEvent = {
 }
 ```
 
-`trainer.id`는 직업, 리그 또는 전설의 트레이너 트레이너의 아트 ID다. 직업은 이름으로 정한 `variant`(0–2)를 함께 보낸다. 도전 문구에는 직업·칭호와 이름이, 승패 대사에는 상대의 게임 대사가 들어간다. 리그 상대와 전설의 트레이너가 졌을 때의 포즈는 `lose`다. 아트가 없는 상대나 이전 스냅샷은 볼 등장 연출을 쓴다.
+`trainer.id`는 직업, 리그 또는 전설의 트레이너 아트 ID다. 오늘의 트레이너는 이름으로 정한 `variant`(0–2)를 함께 보낸다. 친구 배틀(`friend`)에서는 상대가 고른 `look.job`과 `look.variant`를 그대로 쓴다. 도전 문구는 “직업명 이름이/가 승부를 걸어왔다!”이며 첫 인사와 승패 대사는 친구의 프로필에서 가져온다. 리그 상대와 전설의 트레이너가 졌을 때의 포즈는 `lose`다. 아트가 없는 상대나 이전 스냅샷은 볼 등장 연출을 쓴다.
 
-`turn`에는 서명된 저장에 성공한 마지막 턴의 이벤트가 발생 순서대로 들어간다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 아르세우스의 현재 타입은 `activeType`이며, 타입이 바뀔 때마다 해당 공격 직전에 `shift` 자막이 온다. 장비는 `shift`와 경험치·상금 자막을 `kind`와 `line`으로 재생한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
+친구 배틀에서 `selection`이 `turn`이면 행동 선택(30초), `replace`이면 교체 선택(15초)이다. 두 단계 모두 서버가 보낸 `deadline`을 그대로 담는다. 브리지는 전송 시점의 PC 시각으로 남은 초를 구한다. 장비는 10초 이하에서 막대를 경고색으로 바꾼다. `timeout` 이벤트는 발생 순서대로 일반 배틀 자막에 표시하며, 무승부의 `phase`는 `draw`다.
+
+`turn`에는 마지막 턴의 이벤트가 발생 순서대로 들어간다. 싱글 배틀은 서명된 저장에 성공한 턴을, 친구 배틀은 서버가 판정한 내 시점의 턴을 쓴다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 아르세우스의 현재 타입은 `activeType`이며, 타입이 바뀔 때마다 해당 공격 직전에 `shift` 자막이 온다. 장비는 `shift`와 경험치·상금 자막을 `kind`와 `line`으로 재생한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
 
 USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 이후에는 빈 요청으로 조회하며, 플레이어가 두 조회 사이에 닫은 승패 화면도 받을 수 있다.
 

@@ -96,7 +96,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       if (link!==transport || mode!==epoch) return
       if (full) lastFull=Date.now()
       // The board may still be painting the result after the host clears battle.
-      if(!view.battle && ['won','lost'].includes(current?.battle?.phase)){
+      if(!view.battle && ['won','lost','draw'].includes(current?.battle?.phase)){
         resultArt=[current.battle.ally.art,current.battle.foe.art,...turnArt]
         resultArtUntil=Date.now()+7500
       }else if(view.battle)resultArt=[]

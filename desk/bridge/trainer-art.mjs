@@ -1,4 +1,5 @@
 import manifest from '../../data/trainer-art.json' with { type: 'json' }
+import { subject } from '../../src/engine/battle/anonymous.ts'
 
 const jobs = new Map()
 for (const [id, job] of Object.entries(manifest.jobs)) {
@@ -9,18 +10,19 @@ const frames = new Map(Object.entries(manifest.desk.frames)
 const named = new Map([...Object.entries(manifest.league), ...Object.entries(manifest.legends)])
 
 export function trainerSnapshot(opponent, phase) {
-  const fixed = named.has(opponent.id)
+  const friend = opponent.mode === 'friend'
+  const fixed = !friend && named.has(opponent.id)
   const anonymous = opponent.mode === 'anonymous'
-  const id = fixed ? opponent.id : anonymous ? 'anonymous' : jobs.get(opponent.className)
+  const id = friend ? opponent.look?.job : fixed ? opponent.id : anonymous ? 'anonymous' : jobs.get(opponent.className)
   if (!id) return null
+  if (friend && !(Object.hasOwn(manifest.jobs,id) && manifest.jobs[id].variants.includes(opponent.look.variant))) return null
   const name = opponent.name
-  const last = Array.from(name).at(-1)?.codePointAt(0) ?? 0
-  const particle = last>=0xac00 && last<=0xd7a3 && (last-0xac00)%28 ? '이' : '가'
-  const title = ({gym:'관장',elite:'사천왕',champion:'챔피언'})[opponent.mode] || opponent.className
+  const title = friend ? manifest.jobs[id].className : ({gym:'관장',elite:'사천왕',champion:'챔피언'})[opponent.mode] || opponent.className
   const result = phase==='won' ? opponent.lines.defeat : phase==='lost' ? opponent.lines.victory : ''
   const trainer = {id,pose:(fixed || anonymous) && phase==='won'?'lose':'idle',
-    challengeLine:anonymous?'어나니머스 요원 '+name+' 등장!':title+' '+name+particle+' 승부를 걸어왔다!',resultLine:result}
-  if (!fixed) {
+    challengeLine:anonymous?'어나니머스 요원 '+name+' 등장!':title+' '+name+subject(name)+' 승부를 걸어왔다!',resultLine:result}
+  if (friend) trainer.variant=opponent.look.variant
+  else if (!fixed) {
     // Panel and desk use the same FNV-1a over Unicode code points for rematches.
     let hash = 2166136261
     for (const c of name || opponent.id || id) hash=Math.imul(hash^c.codePointAt(0),16777619)

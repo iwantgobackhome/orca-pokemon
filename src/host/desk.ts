@@ -7,6 +7,7 @@ import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
 import { anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
 import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
+import type { BattleFrame } from '../multiplayer/protocol.ts'
 import { seasonState } from '../engine/season.ts'
 import { journalText } from '../engine/journal.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
@@ -105,7 +106,13 @@ function deskTurn(battle: BattleState, events: BattleEvent[]) {
   }) }
 }
 type DeskTurn = ReturnType<typeof deskTurn>
-type DeskBattle = BattleView & { trainer: ReturnType<typeof trainerSnapshot>; turn?: Omit<DeskTurn, 'id'> }
+type DeskBattle = Omit<BattleView, 'phase'> & {
+  phase: BattleView['phase'] | 'draw'
+  trainer: ReturnType<typeof trainerSnapshot>
+  turn?: { seq: number; events: { kind: string; line: string }[] }
+  selection?: 'turn' | 'replace'
+  deadline?: number
+}
 function deskBattle(game: GameState, catalog: Species[], latest?: DeskTurn): DeskBattle {
   const battle = game.battle!
   const view = { ...toBattleView(battle, catalog), trainer: trainerSnapshot(battle.opponent,battle.phase),
@@ -116,11 +123,51 @@ function deskBattle(game: GameState, catalog: Species[], latest?: DeskTurn): Des
 
 // Owned by one activated host. A restore or an idle USB session releases old results.
 export function deskBattleFeed(catalog: Species[]) {
-  const results: DeskBattle[] = []
+  let results: DeskBattle[] = []
+  let friend: DeskBattle | undefined
   let latest: DeskTurn | undefined
   let lastRead = 0
   const idle = () => Date.now() - lastRead > 6500
   return {
+    clearFriends() {
+      friend = undefined
+      results = results.filter(b => b.mode !== 'friend')
+    },
+    friendBattle(roomId: string, frame: BattleFrame) {
+      if (frame.type === 'team.state') return
+      const prior = friend?.id === roomId ? friend : undefined
+      if (frame.type === 'battle.end') {
+        if (!prior) return
+        friend = undefined
+        if (idle()) return
+        if (prior.phase === 'won' || prior.phase === 'lost') {
+          results.push(prior) // The KO turn already contains the attacks and result.
+          return
+        }
+        const phase = frame.result === 'win' ? 'won' : frame.result === 'lose' ? 'lost' : 'draw'
+        const seq = prior.seq + 1
+        const reason = { timeout: '시간 초과', disconnect: '연결 끊김', time: '제한 시간 종료', forfeit: '기권', ko: '배틀 종료' }[frame.reason]
+        const lastLine = reason + ' · ' + { won: '승리', lost: '패배', draw: '무승부' }[phase]
+        const events = frame.reason === 'timeout' ? prior.turn?.events.filter(e => e.kind === 'timeout') ?? [] : []
+        const { deadline, selection, ...battle } = prior
+        results.push({ ...battle, seq, phase, lastLine, trainer: trainerSnapshot(frame.opponent, phase),
+          turn: { seq, events: [...events, { kind: phase, line: lastLine }] } })
+        return
+      }
+      const { view, opponent, seq } = frame
+      if (view?.mode !== 'friend' || view.id !== roomId || (prior && prior.seq > seq)) return
+      const events = frame.events.flatMap(e => {
+        if (e.kind === 'intro') return [] // The trainer introduction supplies its own caption.
+        if (typeof e.line === 'string') return [{ ...e, line: e.line }]
+        if (e.kind !== 'timeout') return []
+        return [{ kind: e.kind, line: (e.side === 'ally' ? '나' : view.opponentName) + ' · 시간 초과' }]
+      })
+      const turn = events.length ? { seq, events } : prior?.seq === seq ? prior.turn : undefined
+      friend = { ...view, trainer: opponent ? trainerSnapshot(opponent, view.phase) : null,
+        ...((view.phase === 'intro' || view.phase === 'turn') && (frame.phase === 'turn' || frame.phase === 'replace') &&
+          { selection: frame.phase, deadline: frame.deadline }),
+        ...(turn && { turn }) }
+    },
     publish(game: GameState, previous: GameState | undefined, restored: boolean, events?: BattleEvent[]) {
       const b = game.battle
       if (restored || idle()) results.length = 0
@@ -137,7 +184,7 @@ export function deskBattleFeed(catalog: Species[]) {
       if ((input && typeof input === 'object' && 'latest' in input) || idle()) results.length = 0
       lastRead = Date.now()
       const view = deskSnapshot(game, catalog, agents, lastRead, latest)
-      view.battle = results.shift() ?? view.battle
+      view.battle = results.shift() ?? friend ?? view.battle
       return view
     },
   }
