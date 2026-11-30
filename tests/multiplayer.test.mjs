@@ -89,7 +89,7 @@ test('auth errors use Korean messages and a failed mail send preserves a new acc
   await assert.rejects(f.client.refreshIdToken(), { code: 'NETWORK' })
   f.replies.push({ id_token: 'incomplete' })
   await assert.rejects(f.client.refreshIdToken(), { code: 'BAD_RESPONSE' })
-  const offline = createMultiplayer(f.host, { fetch: assert.fail })
+  const offline = createMultiplayer(f.host, { config: { apiKey: '', projectId: '' }, fetch: assert.fail })
   await assert.rejects(offline.signIn('a', 'b'), { code: 'CONFIG' })
   f.done()
 })

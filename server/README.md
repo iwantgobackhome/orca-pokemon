@@ -2,7 +2,7 @@
 
 Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22. The locked dependencies are the only download needed for the tests. Vitest runs the Worker, SQLite Durable Objects, HTTP, WebSockets, and alarms in local workerd. The test configuration blocks external fetches.
 
-`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":1}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The checked-in value is a demo project ID. The test Worker supplies a local directory and runs the production battle engine. Isolated deadline tests inject a deterministic engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
+`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":1}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The relay uses project `orca-pokemon-e2277`. The test environment overrides it with `demo-orca-pokemon` and blocks external requests. The test Worker supplies a local directory and runs the production battle engine. Isolated deadline tests inject a deterministic engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
 
 ## Client contract
 
@@ -44,7 +44,7 @@ The design leaves simultaneous forfeits and team registration expiry unspecified
 
 The relay, authentication and battle-deadline suites run locally. They cover every timer, rejection of invalid snapshots and credentials, both battle perspectives, trainer appearance, single-device takeover and stale epochs, idempotent history, cancellation, commitment, claim, and per-side application. The local build on Windows can print a missing generated Orca base-tsconfig warning and Miniflare temporary-directory cleanup warnings after passing.
 
-The relay imports the engine and trade-evolution functions directly. Socket tests play a battle to knockout through a manual replacement, read its records, and check the evolved species predicted by a committed trade. Before a forked trade evolution commits, `trade.state.evolutionOptions` lists the possible species and `evolvesTo` is null. Commitment chooses the target by trade ID. Configure the plugin's Firebase placeholders and relay origin before using a deployed service. The panel request inventory and recovery behavior are documented in [the worker API](../docs/multiplayer-api.md).
+The relay imports the engine and trade-evolution functions directly. Socket tests play a battle to knockout through a manual replacement, read its records, and check the evolved species predicted by a committed trade. Before a forked trade evolution commits, `trade.state.evolutionOptions` lists the possible species and `evolvesTo` is null. Commitment chooses the target by trade ID. Once the relay is deployed, set the plugin's relay origin to its HTTPS workers.dev URL. The panel request inventory and recovery behavior are documented in [the worker API](../docs/multiplayer-api.md).
 
 ```text
 server/

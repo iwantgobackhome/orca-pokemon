@@ -74,6 +74,7 @@ async function http(path: string, deviceId: string, uid = 'alice', body?: unknow
     headers: { Authorization: 'Bearer ' + trainer(uid), 'X-Device-Id': deviceId }, body: JSON.stringify(body) })
 }
 it('requires hello, token, correct lobby, device, protocol, text size, and applies the socket rate limit', async () => {
+  expect(env.FIREBASE_PROJECT_ID).toBe('demo-orca-pokemon')
   for (const [msg, code] of [
     [{ type: 'invite' }, 'hello_required'],
     [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 1 }, 'unauthorized'],

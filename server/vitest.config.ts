@@ -7,7 +7,10 @@ export default defineWorkersConfig({
       workers: {
         main: './test/worker.ts',
         wrangler: { configPath: './wrangler.toml' },
-        miniflare: { outboundService: () => { throw new Error('Tests cannot use external services') } },
+        miniflare: {
+          bindings: { FIREBASE_PROJECT_ID: 'demo-orca-pokemon' },
+          outboundService: () => { throw new Error('Tests cannot use external services') },
+        },
         singleWorker: true,
         isolatedStorage: false,
       },

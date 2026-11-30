@@ -1,11 +1,11 @@
 name = "orca-pokemon-relay"
 main = "src/index.ts"
 compatibility_date = "2026-01-28"
-workers_dev = false
+workers_dev = true
 preview_urls = false
 
 [vars]
-FIREBASE_PROJECT_ID = "demo-orca-pokemon"
+FIREBASE_PROJECT_ID = "orca-pokemon-e2277"
 
 [[durable_objects.bindings]]
 name = "LOBBY"
