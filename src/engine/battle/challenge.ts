@@ -87,6 +87,7 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (!previous || previous.id !== id || previous.seq !== seq) return { state: game, events: [] }
   const { state: battle, events } = applyAction(previous, action, catalog, game.box)
   if (battle === previous) return { state: game, events }
+  if (battle.opponent.mode === 'friend') return { state: { ...game, battle }, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
   const state = { ...(finished || faint >= 0 ? structuredClone(game) : game), battle, battleGauge: battle.ally.gauge }
