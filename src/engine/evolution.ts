@@ -94,7 +94,8 @@ export function evolve(state: GameState, uid: string, to: number, catalog: Speci
   state.lastResult = { kind: 'evolved', message: '진화했어요! ' + target.name }
 }
 
-export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[], now: number): string[] {
+export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[], now: number,
+    onStage?: (target: Species) => void): string[] {
   const { byId } = speciesIndex(catalog)
   let species = byId.get(member.speciesId)
   const path: string[] = []
@@ -107,6 +108,7 @@ export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[]
         !rules.some(rule => eligible(member, rule))) break
     if (!path.length) path.push(species.name)
     changeSpecies(state, member, target, now)
+    onStage?.(target)
     path.push(target.name)
     species = target
   }

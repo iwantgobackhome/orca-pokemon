@@ -71,7 +71,7 @@ function awaitingPlayerReplacement(state: BattleState) {
     current(state.ally).hp === 0 && remaining(state.ally) > 1
 }
 
-function displayFighter(team: Team, hostage: boolean, catalog?: Species[], slot = team.active): Fighter {
+export function displayFighter(team: Team, hostage: boolean, catalog?: Species[], slot = team.active): Fighter {
   const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = team.members[slot]
   const pool = typePoolFor(team, slot)
   return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,

@@ -36,7 +36,7 @@ export type BattleView = {
   replacementChoices?: (Fighter & { slot: number })[]
 }
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
-  multiplier?: number; legacyHpLevel?: number; earnedExp?: number; levelsGained?: number }
+  multiplier?: number; legacyHpLevel?: number; legacyHpSpeciesId?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
   seen?: number[]; switchedOutOn?: number[]; heldTurns?: number }
@@ -69,7 +69,8 @@ export type BattleEvent = {
   damage?: number
   critical?: boolean
   effectiveness?: number
-} & (ExpEvent | { kind: 'coinsLost'; side: 'ally'; amount: number } |
+} & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter } |
+  { kind: 'coinsLost'; side: 'ally'; amount: number } |
   { kind: 'shift'; type: string } |
   { kind: 'guard'; heal: number; hp: number } |
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })

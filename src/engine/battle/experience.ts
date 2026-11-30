@@ -1,4 +1,5 @@
 import { addExp, MAX_LEVEL, nextLevelExp } from '../progression.ts'
+import { finalConsonant } from '../journal.ts'
 import type { GameState, Pokemon, Species } from '../types.ts'
 import { statsFor } from '../stats.ts'
 import { allyIvs, resumeStats } from './stats.ts'
@@ -28,15 +29,19 @@ export function koExp(base: number, foeLevel: number, ownLevel: number, finisher
   return finisher ? full : Math.floor(full / 2)
 }
 
+export function syncBattleStats(fighter: Battler, species: Species, level: number) {
+  const stats = statsFor(species, level, fighter.ivs!)
+  const gained = stats[0] - fighter.stats![0]
+  if (fighter.hp > 0) fighter.hp = Math.max(1, fighter.hp + gained)
+  fighter.maxHp += gained
+  fighter.stats = stats
+  fighter.level = level
+}
+
 export function syncBattleLevel(fighter: Battler, member: Pokemon, species: Species) {
   if (fighter.level === member.level) return
   if (!fighter.stats) resumeStats(fighter, species, allyIvs(member))
-  const stats = statsFor(species, member.level, fighter.ivs!)
-  const gained = stats[0] - fighter.stats![0]
-  if (fighter.hp > 0) fighter.hp += gained
-  fighter.maxHp += gained
-  fighter.stats = stats
-  fighter.level = member.level
+  syncBattleStats(fighter, species, member.level)
 }
 
 export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number, species: Species): ExpEvent | null {
@@ -52,8 +57,7 @@ export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number
   syncBattleLevel(fighter, member, species)
   fighter.earnedExp = (fighter.earnedExp ?? 0) + amount
   fighter.levelsGained = (fighter.levelsGained ?? 0) + level - from
-  const syllable = name.charCodeAt(name.length - 1) - 0xac00
-  const particle = syllable >= 0 && syllable <= 11171 && syllable % 28 ? '은' : '는'
+  const particle = finalConsonant(name) ? '은' : '는'
   return { kind: 'exp', side: 'ally', uid, name, amount, leveledUp: level > from, level, exp,
     nextLevelExp: level === MAX_LEVEL ? null : nextLevelExp(level), hp: fighter.hp, maxHp: fighter.maxHp,
     line: name + particle + ' 경험치 ' + amount + ([0,1,3,6,7,8].includes(amount % 10) ? '을' : '를') + ' 얻었다!',

@@ -16,8 +16,8 @@ export function typePoolFor(team: Team, slot = team.active): string[] | undefine
 export function initializeTypePools(team: Team) {
   for (const [slot, member] of team.members.entries()) {
     if (member.speciesId !== ARCEUS_ID) continue
-    member.typePool ??= arceusTypePool(team.members, slot)
-    member.activeType ??= 'normal'
+    member.typePool = arceusTypePool(team.members, slot)
+    if (!member.activeType || !member.typePool.includes(member.activeType)) member.activeType = 'normal'
   }
 }
 

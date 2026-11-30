@@ -340,6 +340,8 @@ def check_battle_presentation(page, base):
     expect(guard).to_be_disabled()
     expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
     page.emulate_media(reduced_motion="no-preference")
+    page.set_viewport_size({"width":320,"height":730})
+    board.locator('[data-action="battle-switch"]').evaluate("el=>el.click()")
     turn=action("attack")
     # The low-HP opponent can spend its remaining guards before the finishing hit.
     for _ in range(turn["battle"]["foeGuardsLeft"]+1):
@@ -359,7 +361,28 @@ def check_battle_presentation(page, base):
     expect(board.locator(".exp-gain")).to_have_text(f"+{gain['amount']} EXP")
     expect(board.locator(".caption-text")).to_have_text(gain["levelLine"])
     frame("battle-exp")
+    stages=[e for e in turn["battleEvents"] if e["kind"]=="evolve"]
+    assert [e["incoming"]["speciesId"] for e in stages]==[5,26]
+    for stage in stages:
+        p=stage["incoming"]
+        slot=next(i for i,m in enumerate(turn["battle"]["members"]) if m["uid"]==stage["uid"])
+        row=board.locator(f'[data-action="battle-slot"][data-slot="{slot}"]')
+        until(f'[data-action="battle-slot"][data-slot="{slot}"] img[src$="/{p["speciesId"]}.png"]')
+        expect(row).to_contain_text(p["name"])
+        expect(row).to_be_disabled()
+        expect(board.locator(".caption-text")).to_have_text(stage["line"])
+        expect(board.locator(".battle-caption [role=status]")).to_have_text(stage["line"])
+        expect(board.locator(".fighter-plate.ally .fighter-name")).to_have_text("리자드Lv.16")
+        expect(page.locator(".evolution-scene")).to_have_count(0)
+        if slot==turn["battle"]["active"]:
+            expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuenow",str(p["hp"]))
+            expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuemax",str(p["maxHp"]))
+            expect(track).to_have_attribute("aria-valuenow",str(gain["exp"]))
+        page.clock.run_for(380)
+        check_width(page)
+        frame("battle-evolve-"+("active" if slot==turn["battle"]["active"] else "reserve"))
     until('.battle-moves button:enabled')
+    board.locator('[data-action="battle-switch"]').evaluate("el=>el.click()")
     page.emulate_media(reduced_motion="reduce")
     for _ in range(40):
         if board.locator(".battle-result").count():
@@ -371,7 +394,26 @@ def check_battle_presentation(page, base):
     expect(defeat).to_have_attribute("src","../sprites/trainers/league/gym-spout/lose.png")
     expect(defeat).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     frame("battle-gym-won")
-    print("PASS: Trainer idle, throw and league defeat portraits, skippable intro, ordered combat, reduced motion and snapshot recovery.")
+
+    page.set_viewport_size({"width":420,"height":730})
+    page.goto(base+"?scene=battle-fire")
+    tab.click()
+    board.locator(".gym-card").first.click()
+    action("start")
+    until('.battle-moves button:enabled')
+    for move in ["attack","guard","ultimate","guard"]+["attack"]*6:
+        turn=action(move)
+        if any(e["kind"]=="evolve" for e in turn["battleEvents"]):
+            break
+        until('.battle-moves button:enabled')
+    until('.bench-evolution [data-sprite="26"]')
+    expect(board.locator(".switch-team")).to_have_count(0)
+    expect(board.locator(".fighter-plate.ally .fighter-name strong")).to_have_text("리자드")
+    assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length")==0
+    check_width(page)
+    frame("battle-evolve-bench-reduced")
+    until('.battle-moves button:enabled')
+    print("PASS: Trainer portraits, ordered combat, active and reserve evolution, reduced motion and snapshot recovery.")
 
 
 def check_replacement_picker(page, base):

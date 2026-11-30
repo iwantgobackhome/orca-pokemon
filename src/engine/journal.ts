@@ -17,11 +17,15 @@ export function recordJournal(state: GameState, at: number, kind: JournalEntry['
   }
 }
 
+export function finalConsonant(name: string) {
+  const spoken = name.replace(/[♀♂]$/, '').replace(/2$/, '투').replace(/Z$/, '제트')
+  return (spoken.charCodeAt(spoken.length - 1) - 0xac00) % 28
+}
+
 export function journalText(entry: JournalEntry, catalog: Species[]): string {
   const name = catalog.find(row => row.id === entry.speciesId)?.name ?? '포켓몬'
   const subject = (entry.shiny ? '✦ ' : '') + name
-  const spoken = name.replace(/[♀♂]$/, '').replace(/2$/, '투').replace(/Z$/, '제트')
-  const final = (spoken.charCodeAt(spoken.length - 1) - 0xac00) % 28
+  const final = finalConsonant(name)
   const who = subject + (final ? '이' : '가')
   switch (entry.kind) {
     case 'ambush.expired': return tollLine(entry.toll ?? 0)

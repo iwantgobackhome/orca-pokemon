@@ -14,6 +14,7 @@ import { ANONYMOUS, AMBUSH_TOLL_CAP, encryptedMembers } from './battle/anonymous
 import agents from '../../data/anonymous.json' with { type: 'json' }
 import { DAILY_KO_COUNT_CAP, MAX_KO_EXP, winBonusExp } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
+import { speciesIndex } from './evolution.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
@@ -249,7 +250,14 @@ function validLegend(value: unknown): value is LegendProgress {
 }
 
 function fighterStatsIssue(member: Record<string, unknown>, species: Species, level: number) {
-  const oldHp = (at: number) => Math.floor((30 + 2 * at) * oldHpMultiplier(species))
+  // A resumed pre-stat battle keeps its original HP offset through every evolution.
+  let origin = species
+  if (Object.hasOwn(member, 'legacyHpSpeciesId')) {
+    const stage = speciesIndex(pokedex).wildStages.get(species.id)?.find(s => s.species.id === member.legacyHpSpeciesId)
+    if (!stage || stage.species === species || !Object.hasOwn(member, 'legacyHpLevel')) return 'legacyHpSpeciesId'
+    origin = stage.species
+  }
+  const oldHp = (at: number) => Math.floor((30 + 2 * at) * oldHpMultiplier(origin))
   if (Object.hasOwn(member, 'multiplier')) {
     if (member.multiplier !== oldHpMultiplier(species)) return 'multiplier'
     if (member.maxHp !== oldHp(level)) return 'maxHp'
@@ -262,7 +270,7 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   if (!Object.hasOwn(member, 'legacyHpLevel')) return member.maxHp === stats[0] ? null : 'maxHp'
   const at = member.legacyHpLevel
   if (!integer(at, 1, level)) return 'legacyHpLevel'
-  return member.maxHp === oldHp(at) + stats[0] - statsFor(species, at, member.ivs)[0] ? null : 'maxHp'
+  return member.maxHp === oldHp(at) + stats[0] - statsFor(origin, at, member.ivs)[0] ? null : 'maxHp'
 }
 
 function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: number) {

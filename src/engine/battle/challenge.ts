@@ -1,12 +1,15 @@
 import { autoEvolve, speciesIndex } from '../evolution.ts'
+import { finalConsonant } from '../journal.ts'
+import { attackCategory } from '../stats.ts'
 import { settleAnonymous } from './anonymous.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
-import { applyAction, logBattleTurn, startBattle } from './combat.ts'
-import { grantBattleExp, koBase, koExp, winBonusExp } from './experience.ts'
+import { applyAction, displayFighter, logBattleTurn, startBattle } from './combat.ts'
+import { grantBattleExp, koBase, koExp, syncBattleStats, winBonusExp } from './experience.ts'
+import { initializeTypePools } from './matchup.ts'
 import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
-import type { BattleAction, BattleEvent, BattleReward, BattleState } from './types.ts'
+import type { BattleAction, BattleEvent, BattleReward, BattleState, Battler } from './types.ts'
 export type { BattleReward } from './types.ts'
 
 export function beginChallenge(game: GameState, opponentId: string, catalog: Species[], now: number, seed: number,
@@ -23,6 +26,32 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
     delete next.anonymous.ambush
   }
   return next
+}
+
+function evolveBattler(game: GameState, battle: BattleState, fighter: Battler, catalog: Species[], now: number, events?: BattleEvent[]) {
+  const member = game.box[fighter.uid!]
+  autoEvolve(game, member, catalog, now, target => {
+    const from = fighter.name
+    if (fighter.legacyHpLevel !== undefined) fighter.legacyHpSpeciesId ??= fighter.speciesId
+    syncBattleStats(fighter, target, member.level)
+    Object.assign(fighter, { speciesId: target.id, name: target.name, types: [...target.types], category: attackCategory(target) })
+    if (member.form) fighter.form = member.form
+    else delete fighter.form
+    initializeTypePools(battle.ally)
+    if (events) {
+      const incoming = displayFighter(battle.ally, false, catalog, battle.ally.members.indexOf(fighter))
+      const end = finalConsonant(target.name)
+      events.push({ kind: 'evolve', side: 'ally', uid: member.uid, from, incoming,
+        line: '오잉!? ' + from + (finalConsonant(from) ? '이 ' : '가 ') + target.name + (end && end !== 8 ? '으로' : '로') + ' 진화했다!' })
+    }
+  })
+}
+
+function awardBattleExp(game: GameState, battle: BattleState, fighter: Battler, amount: number, catalog: Species[], now: number, events: BattleEvent[]) {
+  const gain = grantBattleExp(fighter, game.box[fighter.uid!], amount, speciesIndex(catalog).byId.get(fighter.speciesId)!)
+  if (!gain) return
+  events.push(gain)
+  if (gain.leveledUp) evolveBattler(game, battle, fighter, catalog, now, events)
 }
 
 // Called only on the single transition into a terminal phase, on a private game copy.
@@ -71,12 +100,11 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   }
   for (const participant of battle.ally.members) {
     const member = game.box[participant.uid!]
-    const gain = grantBattleExp(participant, member, reward.expPerMember, speciesIndex(catalog).byId.get(participant.speciesId)!)
-    if (gain) events.push(gain)
+    awardBattleExp(game, battle, participant, reward.expPerMember, catalog, now, events)
     reward.totalExp += participant.earnedExp ?? 0
     reward.levelsGained += participant.levelsGained ?? 0
     member.friendship = Math.min(255, member.friendship + reward.friendshipPerMember)
-    autoEvolve(game, member, catalog, now)
+    evolveBattler(game, battle, participant, catalog, now)
   }
   if (opponent.mode === 'anonymous') settleAnonymous(game, battle, reward, catalog, now, events)
   return reward
@@ -101,9 +129,7 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     const gains: BattleEvent[] = []
     for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead)]) {
       const member = state.box[fighter.uid!]
-      const gain = grantBattleExp(fighter, member, koExp(base, foeLevel, member.level, fighter === lead),
-        speciesIndex(catalog).byId.get(fighter.speciesId)!)
-      if (gain) gains.push(gain)
+      awardBattleExp(state, battle, fighter, koExp(base, foeLevel, member.level, fighter === lead), catalog, now, gains)
     }
     events.splice(faint + 1, 0, ...gains)
   }

@@ -67,6 +67,7 @@ function scenePlayer(replay) {
     return el;
   }
   return {board,arena,layer,reduced,signal,animate,caption,pause,at,point,skip:()=>advance?.(),
+    party:replay.before.members.map(p=>({...p})),
     art:side=>arena.querySelector('.fighter-art.'+side)};
 }
 async function releaseFighter(s,side,thrower) {
@@ -228,10 +229,34 @@ async function experienceEffect(s,e,ally) {
   }
   gain?.remove();
 }
+async function evolutionEffect(s,e,ally,remaining) {
+  const slot=s.party.findIndex(p=>p.uid===e.uid), member=s.party[slot];
+  const active=ally.uid===e.uid, strip=s.board.querySelector('[data-action="battle-slot"][data-slot="'+slot+'"]');
+  const chip=active || strip ? null : fxNode(s.layer,'bench-evolution',art(member.speciesId,'',member.shiny));
+  const sprite=()=>active ? s.art('ally') : (strip ?? chip).querySelector('.art');
+  strip?.setAttribute('data-evolving','');
+  s.animate(sprite(),[{filter:'none',opacity:1},{filter:'brightness(3)',opacity:.2}],220);
+  await s.pause(220);
+  Object.assign(member,e.incoming);
+  if (strip) strip.innerHTML=switchMember(member,active);
+  if (chip) chip.innerHTML=art(member.speciesId,'',member.shiny);
+  if (active) {
+    // Keep the EXP bar at the preceding level-up, even on a turn with two grants.
+    Object.assign(ally,e.incoming);
+    if (!e.incoming.form) delete ally.form;
+    s.art('ally').innerHTML=battleSprite(ally);
+    s.arena.querySelector('.fighter-plate.ally').outerHTML=fighterPlate(ally,remaining.ally,'ally');
+  }
+  s.animate(sprite(),[{filter:'brightness(3)',opacity:.3},{filter:'none',opacity:1}],340);
+  await s.pause(1000);
+  strip?.removeAttribute('data-evolving');
+  chip?.remove();
+}
 async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
   const {side,kind}=e, unit=s.art(side);
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
+  if (kind==='evolve') return evolutionEffect(s,e,fighters.ally,remaining);
   if (kind==='rescued') { s.animate(s.art('foe'),[{filter:'contrast(2) invert(.7)'},{filter:'none'}],480); return s.pause(650); }
   if (['coinsLost','hesitate','coin','stolen','coordinates'].includes(kind)) return s.pause(800);
   if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);

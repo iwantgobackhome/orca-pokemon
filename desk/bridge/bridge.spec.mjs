@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
 import { frame, decoder, screenshot, T } from './protocol.mjs'
 import { mockGame,scenarios } from './mock.mjs'
-import { projection } from './view.mjs'
+import { projection,spriteKey } from './view.mjs'
 import { trainerSnapshot,trainerFrames } from './trainer-art.mjs'
 import manifest from '../../data/trainer-art.json' with {type:'json'}
 import { EventEmitter } from 'node:events'
@@ -184,6 +184,18 @@ test('only a matching turn travels, with ordered events, bounded text and incomi
   assert.ok(frame(T.FULL,1,{session:'x'.repeat(36),v:1,view:project(game)}).readUInt32LE(7)<16000)
   b.turn.events.push({kind:'exp',line:'경험치'})
   assert.ok(!('turn' in project(game).battle))
+})
+
+test('active evolution plays its switch caption and sprite while a reserve evolution only captions',()=>{
+  const raw=mockGame('battle-won').snapshot(0), b=raw.battle
+  const incoming={speciesId:5,name:'리자드',level:16,hp:35,maxHp:46,shiny:true}
+  const line='오잉!? 파이리가 리자드로 진화했다!'
+  const bench={kind:'evolve',line:'오잉!? 피카츄가 라이츄로 진화했다!'}
+  b.ally=incoming
+  b.turn={seq:b.seq,events:[{kind:'switch',side:'ally',incoming,line},bench]}
+  const wire=projection()(raw).battle
+  assert.deepEqual(wire.turn.events,[{kind:'switch',side:'ally',incoming:wire.ally,line},bench])
+  assert.equal(wire.ally.art,spriteKey(incoming,2))
 })
 
 test('a guard carries the healed fighter HP and an older relay can omit it',()=>{

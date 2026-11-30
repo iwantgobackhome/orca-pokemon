@@ -356,7 +356,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
     case 'evolve':
       if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
-        state.lastResult = { kind: 'invalid', message: '출전 중인 포켓몬은 배틀이 끝나면 진화할 수 있어요.' }
+        state.lastResult = { kind: 'invalid', message: '출전 멤버의 진화 경로는 배틀이 끝나면 선택할 수 있어요.' }
       } else evolve(state, event.uid, event.to, catalog, now)
       break
     case 'tick': break
@@ -383,8 +383,10 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     }
   }
   const evolution = evolutions.length ? { kind: 'evolved', message: '진화했어요! ' + evolutions.join(', ') } : null
+  const battleEvolution = event.type === 'battle.act' && state.battle?.ally.members.some(({ uid }) =>
+    state.box[uid!].speciesId !== previous.box[uid!].speciesId)
   const research = state.research?.date === today
-    ? trackResearch(previous, state, event, catalog, actionResult, !!evolution || actionResult?.kind === 'evolved', now) : null
+    ? trackResearch(previous, state, event, catalog, actionResult, !!battleEvolution || !!evolution || actionResult?.kind === 'evolved', now) : null
   const archivedWeek = trackWeekly(previous, state, event, catalog, today, week, actionResult)
   const weekly = archivedWeek ? { kind: 'weekly', message: archivedWeek + ' 주간 리포트가 도착했어요.' } : null
   const success = state.buddy && state.counters.successes > previous.counters.successes

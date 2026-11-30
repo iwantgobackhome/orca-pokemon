@@ -1318,6 +1318,7 @@ function presentEvolution(previous,result) {
   if (!previous || document.hidden) return;
   const changes=cue.changes.filter(change=>{
     const {uid,from,to}=change, member=previous.state.box[uid];
+    if (battlePlayback?.events.some(e=>e.kind==='evolve' && e.uid===uid && e.incoming.speciesId===to)) return false;
     if (cue.trade) return !member && from!==to && stillKnown(change);
     return from!==to && stillKnown(change) && member?.speciesId===from && member.caughtAt===state.box[uid].caughtAt &&
       previous.state.dex[from]==='caught';

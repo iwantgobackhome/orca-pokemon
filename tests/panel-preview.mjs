@@ -238,6 +238,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     if (scene==='battle-fire') {
       state.box[state.buddy].exp=nextLevelExp(15)-10
       for (const uid of state.party.slice(1)) state.box[uid].level=50
+      Object.assign(state.box[state.party[1]],{exp:nextLevelExp(50)-1,friendship:80})
     }
   }
   if (scene==='battle-replacement') {

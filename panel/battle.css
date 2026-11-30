@@ -186,6 +186,7 @@
 .battle-support .ready {background:var(--bonus-wash);border:1px solid var(--bonus-edge);color:var(--bonus-ink)}
 .switch-team {margin-top:7px}
 .switch-team button {flex:1;min-width:0;display:grid;justify-items:center;padding:4px 2px}
+.switch-team button[data-evolving] {opacity:1;background:var(--bonus-wash);border-color:var(--bonus-edge)}
 .switch-team .art {width:36px;height:32px}
 .switch-team strong {font-size:.81rem}
 #battle .switch-team small {font-size:.66rem}
@@ -217,6 +218,8 @@
 .battle-rewards dd {margin:2px 0 0;font-size:1.2rem;font-weight:800}
 .dismiss-battle {width:100%;margin-bottom:10px}
 .fx-layer,.result-confetti {position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+.bench-evolution {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:3px;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.bench-evolution .art {display:block;width:48px;height:48px}
 .fx-ball,.fx-burst,.fx-shot,.fx-damage,.fx-message,.fx-shield,.fx-endure {position:absolute}
 .fx-ball {margin:-10px}.fx-ball .pokeball {width:20px;height:20px}
 .fx-burst {width:45px;height:45px;border:4px solid #fff4b6;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 12px #ffe692}

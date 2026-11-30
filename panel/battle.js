@@ -218,6 +218,9 @@ function battleResult(b) {
     ${won && b.mode==='anonymous' ? '<p>상금 없음 · 탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
+function switchMember(p,active) {
+  return art(p.speciesId,'',p.shiny)+'<strong>'+escapeHtml(p.name)+'</strong><small>'+(active ? '출전 중 · ' : '')+'HP '+p.hp+'/'+p.maxHp+'</small>';
+}
 function battleControls(b,friend,locked) {
   if (!friend && b.replacementChoices?.length) {
     return '<p class="battle-help" id="replacement-prompt" role="status">다음에 내보낼 포켓몬을 골라 주세요.</p>'+
@@ -235,8 +238,7 @@ function battleControls(b,friend,locked) {
       ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}${hint} ×${Number(factor.toFixed(3))}</small></span>
       ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
-  const reserve=switching && !b.auto && !friend?.waiting ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
-    ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';
+  const reserve=switching && !b.auto && !friend?.waiting ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>${switchMember(p,i===b.active)}</button>`).join('')}</div>` : '';
   const guards=b.guardsLeft, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
   return `<div class="battle-moves">${moves}</div>
     <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}

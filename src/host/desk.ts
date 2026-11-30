@@ -83,16 +83,16 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
   } }
 }
 
-function deskEvent(e: BattleEvent) {
+function deskEvent(e: BattleEvent, activeUid?: string) {
   const base = { kind: e.kind, line: e.line }
   switch (e.kind) {
     case 'attack': case 'ultimate':
       return { ...base, side: e.side, moveType: e.moveType ?? 'normal', damage: e.damage ?? 0,
         effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
-    case 'switch': {
-      if (!e.incoming) return base
+    case 'switch': case 'evolve': {
+      if (!e.incoming || (e.kind === 'evolve' && e.uid !== activeUid)) return base
       const { speciesId, name, level, hp, maxHp, shiny, hostage } = e.incoming
-      return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(hostage && { hostage }) } }
+      return { ...base, kind: 'switch', side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(hostage && { hostage }) } }
     }
     case 'guard': return { ...base, side: e.side, hp: e.hp }
     case 'endure': case 'faint': case 'won': case 'lost':
@@ -101,8 +101,19 @@ function deskEvent(e: BattleEvent) {
   }
 }
 function deskTurn(battle: BattleState, events: BattleEvent[]) {
-  return { id: battle.id, seq: battle.seq, events: events.flatMap(e => {
-    const entry = deskEvent(e)
+  const active = battle.ally.members[battle.ally.active].uid
+  const rows = events.map(e => deskEvent(e, active))
+  const limit = battle.opponent.mode === 'anonymous' ? 24 : 16
+  const compact = events.some(e => e.kind === 'evolve') &&
+    rows.length + events.filter(e => e.kind === 'exp' && e.levelLine).length > limit
+  // Keep every evolution animation on firmware with a fixed turn buffer.
+  let expSlots = limit - rows.filter(e => e.kind !== 'exp').length
+  return { id: battle.id, seq: battle.seq, events: events.flatMap((e, i) => {
+    const entry = rows[i]
+    if (compact && e.kind === 'exp') {
+      if (expSlots-- <= 0) return []
+      return [{ ...entry, line: e.levelLine ? e.line + ' ' + e.levelLine : e.line }]
+    }
     return e.kind === 'exp' && e.levelLine ? [entry, { kind: e.kind, line: e.levelLine }] : [entry]
   }) }
 }
