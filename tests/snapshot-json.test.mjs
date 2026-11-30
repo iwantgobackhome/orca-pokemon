@@ -136,8 +136,10 @@ test('desk plays the final allowed guard and an exhausted guard produces no new 
 test('a committed KO, max-level overflow, prize and loss all survive strict JSON without duplicate payouts', async () => {
   for (const won of [true, false]) {
     const game = player(), uid = game.party[0]
-    game.box[uid].level = 99
-    game.box[uid].exp = nextLevelExp(99) - 1
+    // The win checks max-level overflow. The losing lead is kept weak so its
+    // attack cannot KO the foe before the finishing hit (guards now block fully).
+    game.box[uid].level = won ? 99 : 5
+    game.box[uid].exp = won ? nextLevelExp(99) - 1 : 0
     game.wallet = {balance:800,purchaseSeq:0,date:game.daily.date,dayTokens:0}
     const started = beginChallenge(game,'gym-spout',dex,at,7)
     const b = started.battle, team = won ? b.foe : b.ally
@@ -145,10 +147,11 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
     for (const member of team.members) member.hp = 0
     team.members[0].hp = 1
     team.endured = true
+    b.foe.guardsLeft = 0 // Guards now block fully; keep the finishing hit deterministic.
     const desk = deskBattleFeed(dex)
     const session = gameSession({load: async () => started, write: async () => {}},dex,
       (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
-    const action = {type:'battle.act',id:b.id,seq:0,action:won ? {type:'attack',moveType:'fire'} : {type:'guard'}}
+    const action = {type:'battle.act',id:b.id,seq:0,action:{type:'attack',moveType:'fire'}}
     const {state,events} = await session.battleTurn(action)
     const view = snapshot(state,dex,sync,1,at)
     assert.deepEqual(strictJsonProblems({...view,battleEvents:events}),[])

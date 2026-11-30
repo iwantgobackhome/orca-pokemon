@@ -31,10 +31,10 @@ export function typeEffectiveness(attack: string, defending: readonly string[]):
 export const MOVE_POWER = 50
 export function damageFor(level: number, attack: number, defense: number, effectiveness: number,
   variance: number, critical = false, guarded = false, ultimate = false): number {
+  if (guarded) return 0
   const scaled = Math.floor(Math.floor(2 * level / 5 + 2) * MOVE_POWER * attack / defense)
   const base = Math.floor(scaled / 50) + 2
-  return Math.max(1, Math.floor(base * 1.5 * effectiveness * variance * (critical ? 1.5 : 1) *
-    (guarded ? 0.5 : 1) * (ultimate ? 1.7 : 1)))
+  return Math.max(1, Math.floor(base * 1.5 * effectiveness * variance * (critical ? 1.5 : 1) * (ultimate ? 1.7 : 1)))
 }
 
 export function criticalChance(friendship: number): number {

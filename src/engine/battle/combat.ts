@@ -93,6 +93,8 @@ function allowed(team: Team, move: BattleAction): boolean {
   }
 }
 
+const PRIORITY: Partial<Record<Move['type'], number>> = { switch: 2, guard: 1 }
+
 function sendOut(team: Team, slot: number, side: Side, suffix: string): BattleEvent {
   team.active = slot
   const { speciesId, name, level, hp, maxHp, types, shiny } = current(team)
@@ -123,7 +125,8 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
   target.hp = hp
-  const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + target.name + ' HP −' + dealt + (critical ? ' · 급소!' : '')
+  const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + (guarded ? target.name + ', 방어로 막아냈어요!' :
+    target.name + ' HP −' + dealt + (critical ? ' · 급소!' : ''))
   events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
   if (endure) {
     targetTeam.endured = true
@@ -147,14 +150,17 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   }
   const rng = randomStream(state.rng)
   const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next()) : action, foe: aiMove(state, 'foe', rng.next()) }
+  // Switches resolve before guards, and guards before attacks; speed only breaks ties.
+  const allyPriority = PRIORITY[moves.ally.type] ?? 0, foePriority = PRIORITY[moves.foe.type] ?? 0
   const allySpeed = current(state.ally).stats![5], foeSpeed = current(state.foe).stats![5]
-  const first: Side = (allySpeed === foeSpeed ? rng.next() < 0.5 : allySpeed > foeSpeed) ? 'ally' : 'foe'
+  const first: Side = allyPriority !== foePriority ? (allyPriority > foePriority ? 'ally' : 'foe') :
+    (allySpeed === foeSpeed ? rng.next() < 0.5 : allySpeed > foeSpeed) ? 'ally' : 'foe'
   const second = other(first)
   for (const side of ['ally', 'foe'] as const) {
     if (moves[side].type === 'guard') state[side].guardsLeft = (state[side].guardsLeft ?? GUARDS_PER_BATTLE) - 1
   }
-  // Guard protects the entire turn. A slower switch takes place after the hit,
-  // and a fainted battler's replacement never gets its queued move.
+  // Guard blocks every hit for the entire turn, and a fainted battler's
+  // replacement never gets its queued move.
   performMove(state, first, moves[first], moves[second].type === 'guard', rng.next, events)
   if (current(state[second]).hp > 0) performMove(state, second, moves[second], moves[first].type === 'guard', rng.next, events)
   for (const side of ['ally', 'foe'] as const) {

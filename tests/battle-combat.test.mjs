@@ -31,8 +31,9 @@ test('18 offensive rows, including double resistances and softened immunities', 
 test('damage floors, STAB, variance, critical, guard, ultimate and friendship endpoints', () => {
   // Lv. 32, A=67, D=81, Power=50: floor(14*50*67/81)=579, floor(579/50)+2=13.
   assert.equal(damageFor(32, 67, 81, 1, 1), 19)
-  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 33)
-  assert.equal(damageFor(1, 1, 100, .244140625, .85, false, true), 1)
+  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, false, true), 67)
+  assert.equal(damageFor(1, 1, 100, .244140625, .85), 1)
+  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 0)
   assert.equal(criticalChance(0), 0.1)
   assert.equal(criticalChance(255), 0.2)
   assert.equal(endureChance(70), 0)
@@ -106,20 +107,26 @@ test('each side has two shared guards across switches, including legacy battles 
   }
 })
 
-test('speed, full-turn guard, switches, knockouts and automatic replacement', () => {
+test('switch and guard beat speed, guard blocks fully, knockouts and automatic replacement', () => {
   const b = match([mon(52, 20), mon(52, 31)], [mon(52, 30)], { seed: 5 })
   const open = applyAction(b, attack), guard = applyAction(b, { type: 'guard' })
   assert.equal(open.events[0].side, 'foe')
-  assert.equal(guard.events[0].damage, Math.floor(open.events[0].damage / 2))
+  // The slower ally guards before the faster foe's hit, which is fully blocked.
+  assert.deepEqual(guard.events.map(e => [e.kind, e.side]), [['guard', 'ally'], ['attack', 'foe']])
+  assert.equal(guard.events[1].damage, 0)
+  assert.equal(guard.state.ally.members[0].hp, b.ally.members[0].hp)
   assert.equal(guard.state.ally.gauge, 15)
   assert.equal(guard.state.foe.gauge, 5)
+  // A slower switch still goes first, so the incoming battler takes the hit.
   const slow = applyAction(b, { type: 'switch', slot: 1 })
+  assert.equal(slow.events[0].kind, 'switch')
   assert.equal(slow.state.ally.active, 1)
-  assert.ok(slow.state.ally.members[0].hp < b.ally.members[0].hp)
-  assert.equal(slow.state.ally.members[1].hp, b.ally.members[1].hp)
-  const fast = applyAction({ ...slow.state, rng: 0 }, { type: 'switch', slot: 0 })
-  assert.equal(fast.events[0].kind, 'switch')
-  assert.ok(fast.state.ally.members[0].hp < slow.state.ally.members[0].hp)
+  assert.equal(slow.state.ally.members[0].hp, b.ally.members[0].hp)
+  assert.ok(slow.state.ally.members[1].hp < b.ally.members[1].hp)
+  const back = applyAction({ ...slow.state, rng: 0 }, { type: 'switch', slot: 0 })
+  assert.equal(back.events[0].kind, 'switch')
+  assert.equal(back.state.ally.members[1].hp, slow.state.ally.members[1].hp)
+  assert.ok(back.state.ally.members[0].hp < slow.state.ally.members[0].hp)
   b.ally.members[0].hp = 1
   const ko = applyAction(b, attack)
   assert.deepEqual(ko.events.map(e => e.kind), ['attack', 'faint', 'switch'])
@@ -137,12 +144,15 @@ test('critical hits, one endurance per side, and AI guard probability at low HP'
   assert.equal(aiMove(notLow, 'ally', 0).type, 'attack')
   let critical = 0, endured = 0
   for (let rng = 0; rng < 2000; rng++) {
-    const result = applyAction({ ...b, rng }, { type: 'guard' })
+    const guarded = applyAction({ ...b, rng }, { type: 'guard' })
+    assert.equal(guarded.state.ally.members[0].hp, 1)
+    assert.ok(!guarded.events.some(e => e.kind === 'endure' || e.kind === 'faint'))
+    const result = applyAction({ ...b, rng }, attack)
     if (result.events.find(e => e.side === 'foe' && e.kind === 'attack').critical) critical++
     if (!result.events.some(e => e.kind === 'endure')) continue
     endured++
     assert.equal(result.state.ally.members[0].hp, 1)
-    assert.equal(applyAction(result.state, { type: 'guard' }).state.phase, 'lost')
+    assert.equal(applyAction(result.state, attack).state.phase, 'lost')
   }
   assert.ok(critical > 160 && critical < 240, String(critical))
   assert.ok(endured > 340 && endured < 460, String(endured))

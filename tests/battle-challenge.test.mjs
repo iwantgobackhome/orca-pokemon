@@ -39,7 +39,8 @@ function lastTurn(game, win, now = at) {
   let result = { state: { ...game, battle: b } }
   while (result.state.battle.phase === 'turn') {
     const team = result.state.battle.ally
-    result = act(result.state, win ? { type: 'attack', moveType: team.members[team.active].types[0] } : { type: 'guard' }, now)
+    // A guard would block the finishing hit, so the losing side attacks from 1 HP too.
+    result = act(result.state, { type: 'attack', moveType: team.members[team.active].types[0] }, now)
     assert.ok(result.state.battle.seq < b.seq + 20)
   }
   assert.equal(result.state.battle.phase, win ? 'won' : 'lost')
@@ -186,6 +187,7 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   b.ally.active = 1
   b.ally.members[2].hp = 0
   b.foe.members[0].hp = 1
+  b.foe.guardsLeft = 0 // A low-HP AI guard would now block the finishing hit.
   const original = structuredClone(started)
   const action = {type:'battle.act', id:b.id, seq:b.seq, action:{type:'attack', moveType:'grass'}}
   const result = transitionWithEvents(started, action, dex, at, () => 0.9)
