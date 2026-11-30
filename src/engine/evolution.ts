@@ -1,5 +1,6 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { recordJournal } from './journal.ts'
+import { registerCaught } from './dex.ts'
 
 type WildStage = { species: Species; minLevel: number }
 type SpeciesIndex = {
@@ -59,11 +60,21 @@ export function evolutionOptions(state: GameState, uid: string, catalog: Species
   return [...new Set(rules.filter(rule => byId.has(rule.to) && eligible(member, rule)).map(rule => rule.to))]
 }
 
-function changeSpecies(state: GameState, member: Pokemon, target: Species, now: number) {
+/** The lowest eligible national number wins a fork, including Clamperl's two trade evolutions. */
+export function tradeEvolution(speciesId: number, partnerSpeciesId: number, catalog: Species[]): number | null {
+  const { byId } = speciesIndex(catalog)
+  let target: number | null = null
+  for (const rule of byId.get(speciesId)?.evolvesTo ?? []) {
+    if (rule.trade && (rule.tradeWith === undefined || rule.tradeWith === partnerSpeciesId) &&
+        byId.has(rule.to) && (target === null || rule.to < target)) target = rule.to
+  }
+  return target
+}
+
+export function changeSpecies(state: GameState, member: Pokemon, target: Species, now: number) {
   member.speciesId = target.id
-  delete member.form
-  state.dex[target.id] = 'caught'
-  if (member.shiny) (state.shinyDex ??= {})[target.id] = 'caught'
+  if (!target.forms?.some(form => form.name === member.form)) delete member.form
+  registerCaught(state, member)
   recordJournal(state, now, 'evolved', member)
 }
 

@@ -87,6 +87,26 @@ test('all species-level evolution edges match pinned canonical parents, includin
   }
 })
 
+test('trade evolution flags and required partners match every trade method in the pinned CSV', async () => {
+  const csv = await readFile(new URL('../data/source/pokemon_evolution.csv', import.meta.url), 'utf8')
+  const [header, ...rows] = csv.trim().split(/\r?\n/).map(line => line.split(','))
+  const targets = new Map()
+  for (const row of rows) {
+    if (row[header.indexOf('evolution_trigger_id')] !== '2') continue
+    const partner = row[header.indexOf('trade_species_id')]
+    targets.set(Number(row[header.indexOf('evolved_species_id')]), partner ? Number(partner) : undefined)
+  }
+  const tradeEdges = catalog.flatMap(s => s.evolvesTo.filter(rule => rule.trade))
+  assert.equal(tradeEdges.length, 26)
+  assert.deepEqual(new Set(tradeEdges.map(rule => rule.to)), new Set(targets.keys()))
+  for (const { evolvesTo } of catalog) {
+    for (const rule of evolvesTo) {
+      assert.equal(rule.trade, targets.has(rule.to) ? true : undefined)
+      assert.equal(rule.tradeWith, targets.get(rule.to))
+    }
+  }
+})
+
 test('all six base stats match the default Pokémon for every species in the pinned CSVs', async () => {
   const csv = async name => (await readFile(new URL('../data/source/' + name + '.csv', import.meta.url), 'utf8'))
     .trim().split(/\r?\n/).slice(1).map(line => line.split(','))

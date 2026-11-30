@@ -4,7 +4,7 @@ import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { isBall, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
-import { journalKinds } from './types.ts'
+import { APPLIED_TRADE_LIMIT, journalKinds } from './types.ts'
 import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
@@ -28,6 +28,7 @@ const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(s
 const caughtTypes = new Set(pokedex.flatMap(species => species.types))
 const legendIds = new Set(legends.map(row => row.id))
 const weeklyFields = new Set<string>(['week', 'tools', ...weeklyCounters, 'activeDays', 'topTypes', 'bestCatch'])
+const MAX_DATE_MS = 8_640_000_000_000_000
 
 function record(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -49,13 +50,18 @@ function issuedId(key: unknown, prefix: string, nextId: number): key is string {
   return integer(index, 1, nextId - 1) && key === prefix + index
 }
 
-function ids(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(validId) && new Set(value).size === value.length
+function ids(value: unknown, limit = Infinity): value is string[] {
+  if (!Array.isArray(value) || value.length > limit) return false
+  const seen = new Set<string>()
+  for (const id of value) {
+    if (!validId(id) || seen.has(id)) return false
+    seen.add(id)
+  }
+  return true
 }
 
-function validForm(value: Record<string, unknown>): boolean {
-  if (value.speciesId === 774) return value.form === '유성의 모습' || value.form === '코어의 모습'
-  return value.form === undefined
+function validForm(value: Record<string, unknown>, species = pokedex[Number(value.speciesId) - 1]): boolean {
+  return species?.forms?.length ? species.forms.some(form => form.name === value.form) : value.form === undefined
 }
 
 function validShiny(value: Record<string, unknown>): boolean {
@@ -67,10 +73,10 @@ function validDex(value: unknown): value is GameState['dex'] {
     key === String(Number(key)) && (mark === 'seen' || mark === 'caught'))
 }
 
-function memberIssue(value: Record<string, unknown>, uid: string) {
+export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species) {
   if (value.uid !== uid) return 'uid'
   if (!speciesId(value.speciesId)) return 'speciesId'
-  if (!validForm(value)) return 'form'
+  if (!validForm(value, species)) return 'form'
   if (!validShiny(value)) return 'shiny'
   if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
@@ -79,6 +85,12 @@ function memberIssue(value: Record<string, unknown>, uid: string) {
   if (!integer(value.friendship, 0, 255)) return 'friendship'
   if (!integer(value.partyExpRemainder, 0, 9)) return 'partyExpRemainder'
   if ('encrypted' in value && (!record(value.encrypted) || !integer(value.encrypted.takenAt) || Object.keys(value.encrypted).length !== 1)) return 'encrypted'
+  if (Object.hasOwn(value, 'origin')) {
+    const origin = value.origin
+    if (!record(origin)) return 'origin'
+    if (!shortText(origin.trainer) || !origin.trainer.trim()) return 'origin.trainer'
+    if (!integer(origin.tradedAt, 0, MAX_DATE_MS)) return 'origin.tradedAt'
+  }
   if (!integer(value.caughtAt)) return 'caughtAt'
   return null
 }
@@ -135,7 +147,7 @@ function validDate(value: unknown): value is string {
 function validJournal(value: unknown) {
   if (!Array.isArray(value) || value.length > JOURNAL_LIMIT) return false
   for (const entry of value) {
-    if (!record(entry) || !integer(entry.at, 0, 8_640_000_000_000_000) ||
+    if (!record(entry) || !integer(entry.at, 0, MAX_DATE_MS) ||
         !journalKinds.some(kind => kind === entry.kind) || !validShiny(entry) ||
         (Object.hasOwn(entry, 'speciesId') && !speciesId(entry.speciesId)) ||
         ((entry.kind === 'encrypted' || entry.kind === 'decrypted') && !speciesId(entry.speciesId)) ||
@@ -464,6 +476,12 @@ function gameFieldIssue(value: unknown): string | null {
   if (!record(value)) return ''
   if (value.version !== 1) return 'version'
   if (!integer(value.nextId, 1)) return 'nextId'
+  if (Object.hasOwn(value, 'multiplayer')) {
+    const mp = value.multiplayer
+    if (!record(mp)) return 'multiplayer'
+    if (mp.levelRule !== 'free' && mp.levelRule !== 'fifty') return 'multiplayer.levelRule'
+    if (!ids(mp.appliedTrades, APPLIED_TRADE_LIMIT)) return 'multiplayer.appliedTrades'
+  }
   const weekly = weeklyIssue(value)
   if (weekly) return weekly
   for (const key of ['buddySince', 'cooldownUntil', 'bugBoostUntil']) if (!integer(value[key])) return key
@@ -549,7 +567,7 @@ function gameFieldIssue(value: unknown): string | null {
   for (const [uid, member] of Object.entries(box)) {
     if (!issuedId(uid, 'p-', nextId)) return 'box'
     if (!record(member)) return 'box.' + uid
-    const issue = memberIssue(member, uid)
+    const issue = pokemonFieldIssue(member, uid)
     if (issue) return 'box.' + uid + '.' + issue
     if (dex[String(member.speciesId)] !== 'caught') return 'dex.' + member.speciesId
   }
