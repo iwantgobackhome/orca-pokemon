@@ -4,7 +4,7 @@ export interface FirebaseConfig {
 }
 
 // HTTPS origin of the deployed relay (HTTP on loopback during development).
-export const relayBaseUrl = ''
+export const relayBaseUrl = 'https://orca-pokemon-relay.orca-pokemon.workers.dev'
 
 // Public web-app settings for the same Firebase project as the relay.
 export const firebaseConfig: FirebaseConfig = {
