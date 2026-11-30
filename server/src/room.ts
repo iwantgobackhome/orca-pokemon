@@ -1,7 +1,7 @@
 import { engine, type Engine } from './engine-adapter'
 import { firebase, type Identity } from './firebase'
 import { GRACE, MatchController, newMatch, result, type Match } from './match'
-import { other, pair, sides, requireValue, RelayError, type Kind, type LevelRule, type Pair, type Player, type Side, type Wire } from './protocol'
+import { other, pair, sides, requireValue, RelayError, type Invite, type Kind, type LevelRule, type Pair, type Player, type Side, type Wire } from './protocol'
 import { SocketObject, emit, failure, internal, stub, type Env, type Session } from './socket'
 import { TradeLedger } from './trade'
 
@@ -38,7 +38,7 @@ export class Room extends SocketObject {
   }
   private invite(r: RoomData) {
     for (const side of sides) this.notify(r, side, 'invite', { type: 'invite', roomId: r.id, status: r.status,
-      from: r.players.ally.uid, to: r.players.foe.uid, kind: r.kind, rules: { levelRule: r.rule }, deadline: r.deadline })
+      from: r.players.ally.uid, to: r.players.foe.uid, kind: r.kind, rules: { levelRule: r.rule }, deadline: r.deadline } satisfies Invite)
   }
   private match(r: RoomData, send: (s: Side, m: Wire) => void = () => {}) {
     return new MatchController(r.match!, this.battleEngine, r.id, r.players, r.rule, send)
@@ -160,7 +160,6 @@ export class Room extends SocketObject {
       const now = this.now()
       if (path === '/create') {
         const data = await request.json<{ id: string; kind: Kind; rule: LevelRule; from: Player; to: string; session: Session }>()
-        requireValue(data.kind !== 'battle' || this.battleEngine.available, 'engine_unavailable')
         await this.register(data.from.uid, data.session, data.id, () => {
           const r: RoomData = { id: data.id, kind: data.kind, rule: data.rule, players: pair(data.from, { uid: data.to, name: '' }),
             status: 'invited', deadline: this.now() + GRACE, sessions: pair(data.session, null) }

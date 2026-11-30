@@ -1,0 +1,56 @@
+import { isDeepStrictEqual } from 'node:util'
+import { allyIvs } from '../engine/battle/stats.ts'
+import { speciesIndex } from '../engine/evolution.ts'
+import { receiveTradedPokemon, sendTradedPokemon } from '../engine/trade.ts'
+import type { GameState, Pokemon, Species } from '../engine/types.ts'
+import type { Member, Offer, TradeState } from './protocol.ts'
+import { MultiplayerError } from './rest.ts'
+
+const unavailable = () => new MultiplayerError('POKEMON_UNAVAILABLE', '교환하거나 출전할 포켓몬을 확인해 주세요.')
+
+export function teamMember(game: GameState, uid: string): Member {
+  const p = game.box[uid]
+  if (!Object.hasOwn(game.box, uid) || p.encrypted) throw unavailable()
+  return { speciesId: p.speciesId, level: p.level, ivs: allyIvs(p), friendship: p.friendship,
+    ...(p.form !== undefined && { form: p.form }), ...(p.shiny !== undefined && { shiny: p.shiny }) }
+}
+
+export function tradeOffer(game: GameState, uid: string): Offer {
+  if (!sendTradedPokemon(game, uid)) throw unavailable()
+  const p = game.box[uid]
+  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp: p.exp, ...(p.ball && { ball: p.ball }) }
+}
+
+export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]): string {
+  // Levels and friendship can grow while the Room is open. Match the stable
+  // identity, including capture time, before removing anything on a claimed PC.
+  function matches(p: Pokemon) {
+    const sameForm = p.speciesId === offer.speciesId && p.form === offer.form
+    // Coding progress can evolve this exact member after confirmation. The
+    // peer still receives the snapshot that both sides actually confirmed.
+    const evolved = catalog && offer.sourceUid === p.uid && p.speciesId !== offer.speciesId &&
+      speciesIndex(catalog).wildStages.get(p.speciesId)?.some(stage => stage.species.id === offer.speciesId)
+    return (sameForm || evolved) && p.caughtAt === offer.caughtAt && p.ball === offer.ball &&
+      !!p.shiny === !!offer.shiny && isDeepStrictEqual(allyIvs({ ...p, speciesId: offer.speciesId }), offer.ivs)
+  }
+  if (offer.sourceUid) {
+    if (!Object.hasOwn(game.box, offer.sourceUid) || !matches(game.box[offer.sourceUid])) throw unavailable()
+    return offer.sourceUid
+  }
+  // Older ledger entries carried only the snapshot. Never guess between twins.
+  const candidates = Object.values(game.box).filter(matches)
+  if (candidates.length !== 1) throw unavailable()
+  return candidates[0].uid
+}
+
+export function applyCommittedTrade(game: GameState, trade: TradeState, catalog: Species[]): GameState {
+  const { tradeId, received, offers } = trade
+  if (trade.status !== 'committed' || !tradeId || !received?.origin || !offers.ally) throw unavailable()
+  if (game.multiplayer?.appliedTrades.includes(tradeId)) return game
+  const sent = sendTradedPokemon(game, outgoingUid(game, offers.ally, catalog))
+  const next = sent && receiveTradedPokemon(sent, received, {
+    trainer: received.origin.trainer, speciesId: offers.ally.speciesId,
+  }, tradeId, received.origin.tradedAt, catalog)
+  if (!next) throw unavailable()
+  return next
+}

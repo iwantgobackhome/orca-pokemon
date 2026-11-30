@@ -1,14 +1,14 @@
 import { hpWinner, perspective, type BattleState, type Engine, type Event } from './engine-adapter'
 import { opponent } from './trainer'
-import { other, pair, sides, type LevelRule, type Member, type Pair, type Player, type Side, type Wire,
+import { other, pair, sides, type BattleFrame, type EndReason, type LevelRule, type Member, type Pair, type Player, type Side, type Wire,
   requireValue, type Move, integer } from './protocol'
 import { move, team } from './validation'
 
 export const SECOND = 1000
 export const TURN = 30 * SECOND, REPLACE = 15 * SECOND, GRACE = 60 * SECOND, MATCH = 15 * 60 * SECOND
-export type Reason = 'ko' | 'forfeit' | 'timeout' | 'disconnect' | 'time'
+export type Reason = EndReason
 export type End = { winner: Side | null; reason: Reason; at: number }
-export type Send = (side: Side, message: Wire) => void
+export type Send = (side: Side, message: BattleFrame) => void
 export type Match = {
   teams: Pair<Member[] | null>; battle: BattleState | null; auto: Pair<boolean>; moves: Pair<Move | null>
   timeouts: Pair<number>; grace: Pair<number | null>; deadline: number; limit: number | null
@@ -30,7 +30,7 @@ export class MatchController {
     if (team.members[team.active].hp > 0) return []
     return team.members.flatMap((member, i) => member.hp > 0 ? [i] : [])
   }
-  snapshot(side: Side, type = 'battle.turn', events: Event[] = []) {
+  snapshot(side: Side, type: 'battle.start' | 'battle.turn' = 'battle.turn', events: Event[] = []) {
     const m = this.m
     const trainer = opponent(this.players[other(side)])
     const reconnectDeadline = pair(m.grace[side], m.grace[other(side)])
@@ -44,7 +44,7 @@ export class MatchController {
       ...(type === 'battle.start' && { opponent: { ...trainer, party: m.teams[enemy] } }),
       events: perspective(events, side, trainer) })
   }
-  private broadcast(type?: string, events?: Event[]) {
+  private broadcast(type?: 'battle.start' | 'battle.turn', events?: Event[]) {
     for (const side of sides) this.snapshot(side, type, events)
   }
   private finish(winner: Side | null, reason: Reason, at: number) {

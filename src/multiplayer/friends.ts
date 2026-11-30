@@ -127,7 +127,17 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
       if (previous.from !== from || previous.to !== to || previous.status !== status) throw error
     }
   }
+  async function lookup(db: Db, code: string) {
+    const doc = await db.find('friendCodes/' + code)
+    if (doc === null) throw new MultiplayerError('UNKNOWN_CODE', '해당 친구 코드를 찾을 수 없습니다.')
+    const { uid } = fields(doc)
+    if (typeof uid !== 'string') badResponse()
+    return userId(uid)
+  }
   return {
+    async lookupFriendCode(input: string) {
+      return lookup(database(await getSession()), normalizeCode(input))
+    },
     async getProfile() {
       const auth = await getSession()
       return profile(database(auth), userId(auth.uid))
@@ -168,11 +178,7 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     },
     async sendFriendRequest(input: string) {
       const code = normalizeCode(input), auth = await getSession(), from = userId(auth.uid), db = database(auth)
-      const doc = await db.find('friendCodes/' + code)
-      if (doc === null) throw new MultiplayerError('UNKNOWN_CODE', '해당 친구 코드를 찾을 수 없습니다.')
-      const { uid } = fields(doc)
-      if (typeof uid !== 'string') badResponse()
-      const to = userId(uid)
+      const to = await lookup(db, code)
       if (to === from) throw new MultiplayerError('SELF_REQUEST', '자신에게는 친구 요청을 보낼 수 없습니다.')
       const path = 'friendRequests/' + from + '_' + to
       try {

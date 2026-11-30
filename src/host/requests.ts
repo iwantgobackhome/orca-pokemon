@@ -7,18 +7,18 @@ export function invalidRequest(): never {
   throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
 }
 
-function fields(value: unknown, allowed: string[]): Record<string, unknown> {
+export function fields(value: unknown, allowed: string[]): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value) ||
       Object.keys(value).some(key => !allowed.includes(key))) invalidRequest()
   return value as Record<string, unknown>
 }
 
-function boundedInt(value: unknown, min: number, max: number): number {
+export function boundedInt(value: unknown, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) invalidRequest()
   return value
 }
 
-function identifier(value: unknown): string {
+export function identifier(value: unknown): string {
   if (typeof value !== 'string' || !value.length || value.length > 160 ||
       Object.hasOwn(Object.prototype, value) || /[\u0000-\u001f\u007f]/u.test(value)) invalidRequest()
   return value
@@ -26,7 +26,7 @@ function identifier(value: unknown): string {
 
 export const speciesId = (value: unknown) => boundedInt(value, 1, 1025)
 
-function battleMove(input: unknown): BattleAction {
+export function battleMove(input: unknown): BattleAction {
   const { type } = fields(input, ['type','moveType','slot','enabled'])
   switch (type) {
     case 'attack': return { type, moveType: identifier(fields(input, ['type','moveType']).moveType) }

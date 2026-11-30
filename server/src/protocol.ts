@@ -1,19 +1,11 @@
-import type { Ball, StatSpread } from '../../src/engine/types'
-import type { Move, Side } from '../../src/engine/battle/types'
+import { maxBytes, type Side, type Pair } from '../../src/multiplayer/protocol'
+export * from '../../src/multiplayer/protocol'
 import type { Appearance } from './trainer'
 
-export type { Move, Side }
-export const protocol = 1
-export const maxBytes = 16 * 1024
 export const sides = ['ally', 'foe'] as const
-export type Pair<T> = Record<Side, T>
 export const pair = <T>(ally: T, foe: T): Pair<T> => ({ ally, foe })
 export const other = (side: Side): Side => side === 'ally' ? 'foe' : 'ally'
-export type Kind = 'battle' | 'trade'
-export type LevelRule = 'free' | 'fifty'
 export type Player = { uid: string; name: string } & Partial<Appearance>
-export type Member = { speciesId: number; level: number; ivs: StatSpread; friendship: number; form?: string; shiny?: boolean }
-export type Offer = Member & { exp: number; ball?: Ball; caughtAt: number }
 export type Wire = { type: string; [key: string]: unknown }
 
 export class RelayError extends Error {

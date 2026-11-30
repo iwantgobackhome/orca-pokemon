@@ -55,7 +55,7 @@ export class Lobby extends SocketObject {
     }
   }
   private peers() { return this.sql.exec<{ uid: string }>('SELECT uid FROM friends').toArray().map(r => r.uid) }
-  protected async authorize(ws: WebSocket, who: Identity, token: string, deviceId: string) {
+  protected async authorize(ws: WebSocket, who: Identity, token: string, deviceId: string, msg: Wire) {
     requireValue(who.uid === this.session(ws).target, 'unauthorized')
     const project = this.env.FIREBASE_PROJECT_ID
     const [friends, { name }] = await Promise.all([this.services.directory.friends(project, who.uid, token),
@@ -68,6 +68,7 @@ export class Lobby extends SocketObject {
     const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(token))
     const previous = this.profile()
     requireValue(ws.readyState === 1, 'session_replaced')
+    if (msg.sessionEpoch !== undefined) this.active({ deviceId, sessionEpoch: msg.sessionEpoch as number })
     const takeover = !!previous && previous.deviceId !== deviceId
     const sessionEpoch = previous ? previous.sessionEpoch + Number(takeover) : 1
     this.ctx.storage.transactionSync(() => {
@@ -94,7 +95,10 @@ export class Lobby extends SocketObject {
     emit(ws, { type: 'session.ready', deviceId, sessionEpoch })
     const now = Date.now()
     this.sql.exec('DELETE FROM inbox WHERE deadline<=?', now)
-    for (const r of this.sql.exec<{ msg: string }>('SELECT msg FROM inbox')) emit(ws, JSON.parse(r.msg))
+    for (const row of this.sql.exec<{ msg: string }>(
+      "SELECT msg FROM inbox LEFT JOIN rooms USING(room) WHERE json_extract(msg,'$.status')='invited' OR rooms.epoch=?", sessionEpoch)) {
+      emit(ws, JSON.parse(row.msg))
+    }
     await this.announce(who.uid, true, this.peers())
     this.presence()
   }
@@ -136,7 +140,7 @@ export class Lobby extends SocketObject {
     } else if (msg.type === 'invite.answer') {
       requireValue(roomId(msg.roomId) && typeof msg.accept === 'boolean')
       const invite = this.sql.exec<{ msg: string }>('SELECT msg FROM inbox WHERE room=? AND deadline>?', msg.roomId, Date.now()).toArray()[0]
-      requireValue(invite && JSON.parse(invite.msg).to === id, 'invite_unavailable')
+      requireValue(invite && JSON.parse(invite.msg).status === 'invited' && JSON.parse(invite.msg).to === id, 'invite_unavailable')
       await internal(stub(this.env.ROOM, msg.roomId), 'answer', { player: { uid: id, name: profile.name }, accept: msg.accept, session })
     } else requireValue(false, 'unknown_message')
   }
@@ -147,8 +151,8 @@ export class Lobby extends SocketObject {
       if (last && last.n >= n) return false
       this.sql.exec('INSERT OR REPLACE INTO receipts VALUES(?,?)', roomId, n)
       if (type === 'invite') {
-        if (payload.status === 'invited') this.sql.exec('INSERT OR REPLACE INTO inbox VALUES(?,?,?)',
-          roomId, JSON.stringify(payload), Number(payload.deadline))
+        if (payload.status === 'invited' || payload.status === 'accepted') this.sql.exec('INSERT OR REPLACE INTO inbox VALUES(?,?,?)',
+          roomId, JSON.stringify(payload), payload.status === 'accepted' ? Number.MAX_SAFE_INTEGER : Number(payload.deadline))
         else this.sql.exec('DELETE FROM inbox WHERE room=?', roomId)
       }
       if (type === 'pending') this.sql.exec('INSERT OR REPLACE INTO pending VALUES(?,?,?,?)',
@@ -162,7 +166,10 @@ export class Lobby extends SocketObject {
           (SELECT room FROM recent WHERE friend=? ORDER BY at DESC,room DESC LIMIT 10)`, friend, friend)
       }
       if (type === 'closed' || type === 'record' || type === 'applied' ||
-        type === 'invite' && ['declined', 'expired'].includes(String(payload.status))) this.sql.exec('DELETE FROM rooms WHERE room=?', roomId)
+        type === 'invite' && ['declined', 'expired'].includes(String(payload.status))) {
+        this.sql.exec('DELETE FROM rooms WHERE room=?', roomId)
+        this.sql.exec('DELETE FROM inbox WHERE room=?', roomId)
+      }
       return true
     })
     if (fresh && type === 'invite') this.broadcast(payload)
@@ -174,7 +181,12 @@ export class Lobby extends SocketObject {
       const data = await request.json<Record<string, unknown>>()
       if (path === '/notice') this.notice(Number(data.n), data.notice as Notice)
       else if (path === '/presence') {
-        if (uid(data.uid)) this.sql.exec('UPDATE friends SET online=? WHERE uid=?', Number(data.online === true), data.uid)
+        // The announcing Lobby just read the accepted friendship with its owner's token.
+        // A newly accepted peer may be online with a roster from before acceptance.
+        if (uid(data.uid)) {
+          if (data.online === true) this.sql.exec('INSERT OR REPLACE INTO friends(uid,online) VALUES(?,1)', data.uid)
+          else this.sql.exec('UPDATE friends SET online=0 WHERE uid=?', data.uid)
+        }
         this.presence()
         return Response.json({ online: this.sockets().length > 0 })
       } else if (path === '/session') {

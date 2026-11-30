@@ -47,15 +47,15 @@ async function lobby(uid: string, deviceId?: string) {
   await c.wait('session.ready')
   return c
 }
-async function invited(kind: string) {
+async function invited(kind: string, levelRule = 'fifty') {
   const a = await lobby('alice'), b = await lobby('bob')
-  a.send({ type: 'invite', to: 'bob', kind, rules: { levelRule: 'fifty' } })
+  a.send({ type: 'invite', to: 'bob', kind, rules: { levelRule } })
   const invite = await b.wait('invite', { status: 'invited' })
   const room = String(invite.roomId)
   return { a, b, invite, room, stub: env.ROOM.get(env.ROOM.idFromName(room)) }
 }
-async function accepted(kind: string) {
-  const r = await invited(kind)
+async function accepted(kind: string, levelRule = 'fifty') {
+  const r = await invited(kind, levelRule)
   r.b.send({ type: 'invite.answer', roomId: r.room, accept: true })
   await r.b.wait('invite', { status: 'accepted' })
   const left = await join('alice', '/room/' + r.room), right = await join('bob', '/room/' + r.room)
@@ -169,12 +169,14 @@ it('resets both confirmations, commits once, binds pending to device, claims wit
   await r.left.wait('trade.state', { status: 'offered' })
   r.left.send({ type: 'trade.confirm', revision: 2 })
   await r.left.wait('trade.state', { revision: 2 })
-  r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 4 } })
+  r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 64, sourceUid: 'p-10' } })
   expect(await r.left.wait('trade.state', { revision: 3 })).toMatchObject({ confirmed: { ally: false, foe: false } })
   r.left.send({ type: 'trade.confirm', revision: 2 }); await r.left.wait('error', { code: 'stale_offer' })
   r.left.send({ type: 'trade.confirm', revision: 3 }); r.right.send({ type: 'trade.confirm', revision: 3 })
   const committed = await r.left.wait('trade.state', { status: 'committed' })
-  expect(committed.received).toMatchObject({ speciesId: 4, friendship: 70, origin: { trainer: 'bob' } })
+  expect(committed.evolvesTo).toBe(65)
+  expect(committed.received).not.toHaveProperty('sourceUid')
+  expect(committed.received).toMatchObject({ speciesId: 64, friendship: 70, origin: { trainer: 'bob' } })
   const pending = async (device: string, uid = 'alice') => (await (await http('/trades/pending', device, uid)).json<{ trades: Wire[] }>()).trades
   expect((await pending('alice-pc'))[0].tradeId).toBe(committed.tradeId)
   await lobby('alice', 'new-device')
@@ -192,6 +194,42 @@ it('resets both confirmations, commits once, binds pending to device, claims wit
   }
   expect(await pending('new-device')).toEqual([])
   expect((await pending('bob-pc', 'bob'))[0].tradeId).toBe(committed.tradeId)
+})
+it('plays a real friend battle through a chosen replacement, knockout and W/L records', async () => {
+  const r = await accepted('battle', 'free')
+  const strong = team.map(member => ({ ...member, speciesId: 150, level: 100 }))
+  const weak = team.map(member => ({ ...member, speciesId: 13, level: 1, friendship: 0 }))
+  r.left.send({ type: 'team', team: strong })
+  r.right.send({ type: 'team', team: weak })
+  const start = await r.left.wait('battle.start')
+  expect(start.view).toMatchObject({ mode: 'friend', ally: { level: 100 }, foe: { level: 1 }, gauge: 0 })
+  let seq = Number(start.seq)
+  for (let round = 0; round < 3; round++) {
+    r.left.send({ type: 'battle.move', seq, move: { type: 'attack', moveType: 'psychic' } })
+    r.right.send({ type: 'battle.move', seq, move: { type: 'attack', moveType: 'poison' } })
+    const turn = await r.right.wait('battle.turn', { seq: ++seq })
+    expect(turn.events).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'faint', side: 'ally' })]))
+    if (round === 0) {
+      expect(turn.replacementSlots).toEqual([1, 2])
+      r.right.send({ type: 'battle.replace', slot: 2 })
+      await r.right.wait('battle.turn', { seq: ++seq, phase: 'turn' })
+    }
+  }
+  expect(await r.left.wait('battle.end')).toMatchObject({ result: 'win', reason: 'ko' })
+  expect(await r.right.wait('battle.end')).toMatchObject({ result: 'lose', reason: 'ko' })
+  expect(await (await http('/records/bob', 'alice-pc')).json()).toMatchObject({ totals: { free: { win: 1 } } })
+})
+it('replays an accepted Room only to its current epoch and rejects a displaced lobby reconnect', async () => {
+  const r = await accepted('battle')
+  const reconnect = await join('alice', undefined, 'alice-pc', 1)
+  await reconnect.wait('session.ready', { sessionEpoch: 1 })
+  expect(await reconnect.wait('invite', { status: 'accepted' })).toMatchObject({ roomId: r.room })
+  const newDevice = await lobby('alice', 'laptop')
+  await reconnect.wait('session.replaced')
+  const old = await join('alice', undefined, 'alice-pc', 1)
+  await old.wait('error', { code: 'session_replaced' })
+  newDevice.send({ type: 'hello', token: 'alice', protocol: 1, deviceId: 'laptop', sessionEpoch: 2 })
+  await newDevice.wait('session.ready', { sessionEpoch: 2 })
 })
 it('falls back to permitted trainer art and bounded dialogue', () => {
   const invalid = appearance({ job: 'champion', variant: 1 }, { victory: 'x'.repeat(31), greeting: '' })

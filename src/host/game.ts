@@ -5,6 +5,8 @@ import type { createSave } from '../save/index.ts'
 import { migrateLegacyHostages } from '../engine/validate.ts'
 import { GameValidationError } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
+import { applyCommittedTrade } from '../multiplayer/trades.ts'
+import type { LevelRule, TradeState } from '../multiplayer/protocol.ts'
 import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest } from './requests.ts'
@@ -135,7 +137,28 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       return use(next, event, events)
     }
   }
+  // Trade delivery and normal play share the same publication queue. Re-read the
+  // signed basis so a cloud restore or a lost write response can safely replay.
+  function multiplayerWrite(account: string, signal: AbortSignal, change: (state: GameState) => GameState, trade?: TradeState) {
+    return serial(async () => {
+      const previous = await loadGame()
+      signal.throwIfAborted()
+      if (!previous) throw new Error('게임 저장을 확인해 주세요.')
+      const next = change(previous)
+      await save.write(next, previous, account)
+      if (!isDeepStrictEqual(game, next)) use(next)
+      if (next !== previous && trade?.received) {
+        const uid = 'p-' + previous.nextId
+        const from = trade.received.speciesId, to = next.box[uid].speciesId
+        if (from !== to) evolution = { id: trade.tradeId!, changes: [{ uid, from, to }] }
+      }
+    })
+  }
   return {
+    applyTrade: (trade: TradeState, account: string, signal: AbortSignal) =>
+      multiplayerWrite(account, signal, game => applyCommittedTrade(game, trade, catalog), trade),
+    rememberRule: (levelRule: LevelRule, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>
+      game.multiplayer?.levelRule === levelRule ? game : { ...game, multiplayer: { appliedTrades: [], ...game.multiplayer, levelRule } }),
     get evolution() { return evolution },
     get lastThrow() { return lastThrow },
     autoThrow: (event: Extract<GameEvent, {type:'throw'}>, valid: () => boolean) =>

@@ -4,7 +4,6 @@ import { Lobby as RelayLobby } from '../src/lobby'
 import { requireValue } from '../src/protocol'
 import type { Env } from '../src/socket'
 import { appearance } from '../src/trainer'
-import { fake } from './fixtures'
 
 const services = {
   async verify(token: string) {
@@ -28,7 +27,7 @@ const services = {
 export class Room extends RelayRoom {
   time?: number
   protected now() { return this.time ?? Date.now() }
-  constructor(ctx: DurableObjectState, env: Env) { super(ctx, env, fake, services) }
+  constructor(ctx: DurableObjectState, env: Env) { super(ctx, env, undefined, services) }
 }
 export class Lobby extends RelayLobby {
   constructor(ctx: DurableObjectState, env: Env) { super(ctx, env, services) }

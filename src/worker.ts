@@ -13,6 +13,9 @@ import type { BattleEvent } from './engine/battle/types.ts'
 import { deskBattleFeed, deskPanes } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
+import { multiplayerPanel } from './host/multiplayer.ts'
+import { createMultiplayer, MultiplayerError } from './multiplayer/index.ts'
+import type { TransportOptions } from './multiplayer/relay.ts'
 import { autoCatchPlan, throwCount } from './engine/auto-catch.ts'
 
 let stop: (() => Promise<void>) | undefined
@@ -29,10 +32,15 @@ export default function activate(orca: OrcaWorkerApi) {
   return activateWorker(orca, process.env.NODE_TEST_CONTEXT ? undefined : () => import('../desk/bridge/link.mjs'))
 }
 
-export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promise<DeskLink>, connection?: SaveOptions) {
+export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promise<DeskLink>, connection?: SaveOptions,
+    multiplayerOptions: { client?: ReturnType<typeof createMultiplayer>; transport?: TransportOptions } = {}) {
   await deactivate()
   const catalog = await readCatalog()
-  const save = createSave(orca, validateGame, connection)
+  const client = multiplayerOptions.client ?? createMultiplayer(orca)
+  // A network or keyring failure must leave the signed offline game playable.
+  let restoreError: unknown
+  try { await client.restoreSession() } catch (error) { restoreError = error }
+  const save = createSave(orca, validateGame, connection ?? { provider: client.provider, deviceId: client.deviceId })
   let syncState: SyncStatus = await save.status()
   let closed = false
   let hasBuddy = false
@@ -210,6 +218,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
           await updateStatus()
           throw error
         }
+        if (error instanceof MultiplayerError) throw error
         if (error instanceof Error && 'code' in error && error.code === 'invalid_params') throw error
         throw new Error('요청을 완료하지 못했습니다. 로컬 도감과 저장 상태를 확인해 주세요.')
       }
@@ -284,6 +293,12 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   })
   saveTriggers = { accountChanged: () => runSync(save.startup), priority: () => runSync(save.uploadChanged) }
 
+  const multiplayer = multiplayerPanel(client, session, {
+    accountChanged: async () => refreshSaveAccount(), prioritySave: async () => prioritySave(), changed: notify,
+  }, multiplayerOptions.transport)
+  for (const [name, handler] of Object.entries(multiplayer.handlers)) handle(name, handler.handle)
+  if (restoreError) multiplayer.problem(restoreError)
+
   function observe(event: GameEvent | null) {
     if (event && !closed) return session.action(event, true).then(() => {}, async error => {
       await updateStatus()
@@ -302,13 +317,14 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   handle('desk.device', () => device?.status() ?? { connected: false })
   stop = async () => {
     closed = true
-    saveTriggers = undefined
     policy.clear()
     cancelAutoCatch()
     completions.dispose()
     clearInterval(timer)
     for (const timeout of [pulse, expiry]) clearTimeout(timeout)
     try {
+      await multiplayer.close()
+      saveTriggers = undefined
       await device?.stop()
     } finally {
       await session.settled()
@@ -321,7 +337,10 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     // clean save, so reconcile it before polling time, weather or usage.
     await session.open()
     if (syncState.status === 'local') void pollHostUpdates()
-    else background('클라우드 저장 확인', runSync(save.startup).then(pollHostUpdates))
+    else background('클라우드 저장 확인', runSync(save.startup).then(() => {
+      if (!closed) multiplayer.start()
+      return pollHostUpdates()
+    }))
   } catch { await updateStatus() }
   if (!closed && loadLink) {
     try {

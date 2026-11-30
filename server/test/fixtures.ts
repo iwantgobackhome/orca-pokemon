@@ -7,7 +7,6 @@ export const offer = { ...member, ball: 'ball', exp: 12, caughtAt: 123 }
 export const players = pair({ uid: 'alice', name: 'Alice' }, { uid: 'bob', name: 'Bob' })
 export const fake: Engine = {
   ...engine,
-  available: true,
   autoMove: () => ({ type: 'guard' }),
   applyTurn(previous, moves) {
     return { state: { ...previous, seq: previous.seq + 1, phase: 'turn' },

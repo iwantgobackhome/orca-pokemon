@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mockHost, mountWorker } from 'orca/testing'
+import { activateWorker, deactivate } from '../src/worker.ts'
+import { createMultiplayer } from '../src/multiplayer/index.ts'
+import { connectRelay } from '../src/multiplayer/relay.ts'
+import { applyCommittedTrade, tradeOffer } from '../src/multiplayer/trades.ts'
+import { createGame, transition } from '../src/engine/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import { readCatalog } from '../src/host/catalog.ts'
+import { device, memory } from './save-fixtures.mjs'
+import { fakeFirestore } from './firestore-fixture.mjs'
+
+function sockets(onSend = () => {}) {
+  const opened = []
+  return { opened, socket(url) {
+    const ws = { url: new URL(url), sent: [], readyState: 0,
+      send(raw) {
+        const msg = JSON.parse(raw)
+        ws.sent.push(msg)
+        onSend(ws, msg)
+      },
+      emit(msg) { ws.onmessage?.({ data: JSON.stringify(msg) }) },
+      close(code = 1000) {
+        if (ws.readyState === 3) return
+        ws.readyState = 3
+        ws.onclose?.({ code })
+      },
+    }
+    opened.push(ws)
+    queueMicrotask(() => { if (ws.readyState !== 3) { ws.readyState = 1; ws.onopen?.() } })
+    return ws
+  } }
+}
+const config = { apiKey: 'unit', projectId: 'test-project' }
+const roomId = 'b24b7726-ef26-4412-a0de-c02ecb8deb69'
+const battleId = '939128b8-ab41-4f49-b113-47c13ee894fe'
+const now = Date.now()
+const signed = { localId: 'A', idToken: 'token-A', refreshToken: 'refresh', expiresIn: '3600' }
+const restored = { user_id: 'A', id_token: 'token-A', refresh_token: 'rotated', expires_in: '3600' }
+const turn = { type: 'battle.turn', deadline: now + 30_000, seq: 3, view: { id: battleId } }
+async function fixture(t, withPending) {
+  const db = fakeFirestore(), pc = device(db), catalog = await readCatalog()
+  const started = transition(createGame(now), { type: 'starter', speciesId: 1 }, catalog, now, () => .5)
+  const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
+  const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
+  const own = tradeOffer(started, outgoing.uid)
+  const received = { speciesId: 64, level: 8, exp: 6, caughtAt: now - 50, ivs: [1,2,3,4,5,6], friendship: 70,
+    origin: { trainer: 'Bob', tradedAt: now } }
+  const trade = { type: 'trade.state', status: 'committed', roomId, tradeId: 'trade-1', applied: false, revision: 2,
+    confirmed: { ally: true, foe: true }, offers: { ally: own, foe: received }, received, evolvesTo: 65, deadline: null }
+  const openTrade = { ...trade, status: 'open', tradeId: null, offers: { ally: null, foe: null }, received: null, revision: 0 }
+  await pc.save.write(started)
+  pc.save.dispose()
+  if (withPending) pc.host.secret.set('pokemon.multiplayer.refresh.v1', 'saved')
+  const host = mockHost({ storage: Object.fromEntries(pc.host.data), secrets: Object.fromEntries(pc.host.secret),
+    results: { 'agent.listSessions': { sessions: [], truncated: false } } })
+  const httpCalls = [], authCalls = [], acks = []
+  let pending = withPending, failWrite = false
+  const wire = sockets((ws, msg) => {
+    if (msg.type === 'hello') {
+      const path = ws.url.pathname
+      queueMicrotask(() => ws.emit(path.startsWith('/lobby') ?
+        { type: 'session.ready', deviceId: msg.deviceId, sessionEpoch: 7 } :
+        path.endsWith(battleId) ? turn : pending ? trade : openTrade))
+    }
+    if (msg.type === 'trade.applied') {
+      // Inspect both durable stores at send time, before the relay records the acknowledgement.
+      const local = JSON.parse(host.data().storage['pokemon.save.v1']).data.game
+      acks.push({ local, cloud: db.game(), msg })
+    }
+  })
+  const transport = { baseUrl: 'https://relay.test', socket: wire.socket, async fetch(url, init) {
+    httpCalls.push({ url, init })
+    if (url.includes('/records/')) return Response.json({ totals: {}, recent: [] })
+    return Response.json({ trades: pending ? [trade] : [] })
+  } }
+  const worker = await mountWorker({ deactivate, default: orca => {
+    const client = createMultiplayer(orca, { config, async fetch(url) {
+      authCalls.push(url)
+      if (url.includes('securetoken.')) return Response.json(restored)
+      if (url.includes('signInWithPassword') || url.includes('signUp')) return Response.json(signed)
+      if (url.includes('friendCodes')) return Response.json({ fields: { uid: { stringValue: 'B' } } })
+      return Response.json({})
+    } })
+    const storage = { ...orca.storage, async set(key, value) {
+      if (failWrite && key === 'pokemon.save.v1') throw new Error('disk unavailable')
+      return orca.storage.set(key, value)
+    } }
+    return activateWorker({ ...orca, storage }, undefined, { provider: client.provider, deviceId: client.deviceId, fetch: db.fetch }, { client, transport })
+  } }, { host })
+  t.after(() => worker.deactivate())
+  const find = async path => {
+    await t.waitFor(() => assert.ok(wire.opened.some(ws => ws.url.pathname === path && ws.sent.length)))
+    return wire.opened.find(ws => ws.url.pathname === path)
+  }
+  const req = (name, payload) => worker.request(name, payload)
+  return { wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
+    markPending() { pending = true }, failWrites(value) { failWrite = value } }
+}
+
+test('restored account consumes a pending exchange, persists both halves before ack, and safely replays a lost ack', async t => {
+  const f = await fixture(t, true)
+  await t.waitFor(() => assert.equal(f.acks.length, 1))
+  const [ack] = f.acks
+  for (const state of [ack.local, ack.cloud]) {
+    assert.equal(state.box[f.outgoing.uid], undefined)
+    assert.equal(state.box[f.twin.uid].speciesId, 4)
+    assert.deepEqual(state.multiplayer.appliedTrades, ['trade-1'])
+    const received = state.box['p-' + f.started.nextId]
+    assert.equal(received.speciesId, 65)
+    assert.equal(received.friendship, 70)
+    assert.deepEqual(received.origin, f.trade.received.origin)
+    assert.ok(!state.party.includes(received.uid))
+  }
+  assert.equal(f.authCalls[0].includes('securetoken.'), true)
+  const lobby = await f.find('/lobby/A'), room = await f.find('/room/' + roomId)
+  assert.deepEqual(room.sent[0], { ...lobby.sent[0], sessionEpoch: 7 })
+  assert.equal(f.httpCalls[0].init.headers['X-Device-Id'], lobby.sent[0].deviceId)
+  assert.equal(f.httpCalls[0].init.headers.Authorization, 'Bearer token-A')
+  const commits = f.db.commits.length
+  room.emit(f.trade)
+  await t.waitFor(() => assert.equal(f.acks.length, 2))
+  assert.equal(f.db.commits.length, commits)
+  assert.equal(f.acks[1].local.nextId, ack.local.nextId)
+  room.emit({ ...f.trade, applied: true })
+  assert.equal(room.readyState, 3)
+  await assert.rejects(f.req('trade.claim', { confirm: false }))
+  await f.req('trade.claim', { confirm: true })
+  assert.ok(f.httpCalls.some(c => c.init.method === 'POST' && c.url.endsWith('/trades/claim') && JSON.parse(c.init.body).confirm))
+})
+
+test('mounted panel commands authenticate without returning tokens and consume lobby, battle and live trade messages', async t => {
+  const f = await fixture(t, false)
+  assert.equal((await f.req('account.status')).uid, null)
+  assert.equal(await f.req('account.signIn', { email: 'e@example.test', password: 'password' }), 'A')
+  const lobby = await f.find('/lobby/A')
+  assert.equal((await f.req('account.status')).online, true)
+  await f.req('account.verify')
+  assert.equal(await f.req('friends.lookup', { code: 'ABCD-EFGH' }), 'B')
+  await assert.rejects(f.req('profile.update', { look: { job: 'gym', variant: 42 }, lines: {} }))
+  await f.req('battle.invite', { to: 'B', levelRule: 'fifty' })
+  assert.deepEqual(lobby.sent.at(-1), { type: 'invite', kind: 'battle', to: 'B', rules: { levelRule: 'fifty' } })
+  assert.equal((await f.req('account.status')).levelRule, 'fifty')
+  await f.req('trade.invite', { to: 'B' })
+  lobby.emit({ type: 'presence', friends: ['B'], page: 0, pages: 2 })
+  lobby.emit({ type: 'presence', friends: ['C'], page: 1, pages: 2 })
+  assert.deepEqual(await f.req('friends.presence'), ['B', 'C'])
+  const invite = { type: 'invite', kind: 'battle', from: 'B', to: 'A', rules: { levelRule: 'fifty' }, roomId: battleId,
+    status: 'invited', deadline: Date.now() + 60_000 }
+  lobby.emit(invite)
+  assert.deepEqual(await f.req('multiplayer.invites'), [invite])
+  await f.req('battle.answer', { roomId: battleId, accept: true })
+  assert.deepEqual(lobby.sent.at(-1), { type: 'invite.answer', roomId: battleId, accept: true })
+  lobby.emit({ ...invite, status: 'accepted' })
+  const battle = await f.find('/room/' + battleId)
+  const room = { roomId: battleId }
+  assert.deepEqual(await f.req('battle.current', room), turn)
+  await f.req('battle.team', { ...room, uids: [f.started.buddy, f.outgoing.uid, f.twin.uid] })
+  assert.equal(battle.sent.at(-1).team.length, 3)
+  assert.ok(battle.sent.at(-1).team.every(m => !('uid' in m) && m.ivs.length === 6))
+  await f.req('battle.move', { ...room, seq: 3, move: { type: 'attack', moveType: 'grass' } })
+  await f.req('battle.replace', { ...room, slot: 1 })
+  await f.req('battle.auto', { ...room, enabled: true })
+  await f.req('battle.forfeit', room)
+  assert.deepEqual(battle.sent.slice(-4).map(m => m.type), ['battle.move', 'battle.replace', 'battle.auto', 'battle.forfeit'])
+  assert.deepEqual(await f.req('records.get', { friendUid: 'B' }), { totals: {}, recent: [] })
+  lobby.emit({ ...invite, kind: 'trade', status: 'accepted', roomId })
+  const swap = await f.find('/room/' + roomId)
+  await assert.rejects(f.req('trade.offer', { roomId, uid: f.started.buddy }))
+  await f.req('trade.offer', { roomId, uid: f.outgoing.uid })
+  assert.deepEqual(swap.sent.at(-1).offer, f.trade.offers.ally)
+  swap.emit({ ...f.trade, status: 'offered', tradeId: null, received: null })
+  await assert.rejects(f.req('trade.confirm', { roomId, revision: 1 }))
+  await f.req('trade.confirm', { roomId, revision: 2 })
+  assert.deepEqual(swap.sent.at(-1), { type: 'trade.confirm', revision: 2 })
+  swap.emit(f.trade)
+  await t.waitFor(() => assert.equal(f.acks.length, 1))
+  await f.req('account.signOut')
+  assert.equal(lobby.readyState, 3)
+  assert.equal((await f.req('sync.status')).status, 'local')
+  assert.deepEqual(await f.req('multiplayer.rooms'), { battle: [], trade: [] })
+})
+
+test('a failed or ambiguous local exchange stays pending without removing either twin', async t => {
+  const f = await fixture(t, false)
+  await f.req('account.signIn', { email: 'e@example.test', password: 'password' })
+  const lobby = await f.find('/lobby/A')
+  lobby.emit({ type: 'invite', status: 'accepted', kind: 'trade', roomId })
+  const swap = await f.find('/room/' + roomId)
+  const own = { ...f.trade.offers.ally }
+  delete own.sourceUid
+  swap.emit({ ...f.trade, offers: { ...f.trade.offers, ally: own } })
+  await t.waitFor(async () => assert.equal((await f.req('account.status')).error?.code, 'POKEMON_UNAVAILABLE'))
+  assert.equal(f.acks.length, 0)
+  const game = JSON.parse(f.host.data().storage['pokemon.save.v1']).data.game
+  assert.ok(game.box[f.outgoing.uid] && game.box[f.twin.uid])
+  assert.equal(game.nextId, f.started.nextId)
+})
+
+test('a committed exchange follows the original boxed member through local evolution', async () => {
+  const catalog = await readCatalog()
+  const game = transition(createGame(now), { type: 'starter', speciesId: 1 }, catalog, now, () => .5)
+  const original = addPokemon(game, 4, 15, now), own = tradeOffer(game, original.uid)
+  const received = { ...own, speciesId: 7, origin: { trainer: 'Bob', tradedAt: now } }
+  const trade = { status: 'committed', tradeId: 'evolved-locally', offers: { ally: own }, received }
+  original.speciesId = 5
+  const next = applyCommittedTrade(game, trade, catalog)
+  assert.equal(next.box[original.uid], undefined)
+  assert.equal(next.box['p-' + game.nextId].speciesId, 7)
+  original.speciesId = 25
+  assert.throws(() => applyCommittedTrade(game, trade, catalog), { code: 'POKEMON_UNAVAILABLE' })
+})
+
+test('a failed signed write leaves the ledger unacknowledged and a pending retry repairs it', async t => {
+  const f = await fixture(t, false)
+  await f.req('account.signIn', { email: 'e@example.test', password: 'password' })
+  const lobby = await f.find('/lobby/A')
+  lobby.emit({ type: 'invite', status: 'accepted', kind: 'trade', roomId })
+  const room = await f.find('/room/' + roomId)
+  f.failWrites(true)
+  room.emit(f.trade)
+  await t.waitFor(async () => assert.equal((await f.req('account.status')).error?.roomId, roomId))
+  assert.equal(f.acks.length, 0)
+  const before = JSON.parse(f.host.data().storage['pokemon.save.v1']).data.game
+  assert.ok(before.box[f.outgoing.uid])
+  assert.equal(before.nextId, f.started.nextId)
+  f.failWrites(false)
+  f.markPending()
+  await f.req('trade.pending')
+  await t.waitFor(() => assert.equal(f.acks.length, 1))
+  assert.deepEqual(f.acks[0].cloud.multiplayer.appliedTrades, ['trade-1'])
+})
+
+test('relay repeats hello with rotated tokens, reconnects with the epoch, and stops after displacement', async t => {
+  const time = Date.now()
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: time })
+  const jwt = exp => 'x.' + Buffer.from(JSON.stringify({ exp })).toString('base64url') + '.x'
+  const client = createMultiplayer(memory(), { config, fetch: async url => Response.json(url.includes('securetoken.') ?
+    { ...restored, id_token: jwt(time / 1000 + 3605) } : { ...signed, expiresIn: '65', idToken: jwt(time / 1000 + 65) }) })
+  await client.signIn('a@b.test', 'password')
+  const socketsSeen = sockets(), seen = []
+  const relay = connectRelay(client, (_room, msg) => seen.push(msg), { baseUrl: 'http://localhost:8787', socket: socketsSeen.socket })
+  t.after(() => relay.close())
+  const flush = () => new Promise(resolve => setImmediate(resolve))
+  await flush()
+  const first = socketsSeen.opened[0]
+  first.emit({ type: 'session.ready', sessionEpoch: 8, deviceId: first.sent[0].deviceId })
+  relay.joinRoom(roomId)
+  await flush()
+  const room = socketsSeen.opened[1]
+  room.emit(turn)
+  t.mock.timers.tick(35_000)
+  await flush()
+  assert.equal(first.sent.length, 2)
+  assert.equal(room.sent.length, 2)
+  assert.notEqual(first.sent[0].token, first.sent[1].token)
+  room.close(1006)
+  t.mock.timers.tick(500)
+  await flush()
+  assert.equal(socketsSeen.opened[2].sent[0].sessionEpoch, 8)
+  first.close(1006)
+  t.mock.timers.tick(500)
+  await flush()
+  const next = socketsSeen.opened.at(-1)
+  assert.deepEqual(next.sent[0], { ...first.sent[1], sessionEpoch: 8 })
+  next.emit({ type: 'session.replaced' })
+  t.mock.timers.tick(120_000)
+  await flush()
+  assert.equal(socketsSeen.opened.length, 4)
+  assert.ok(relay.signal.aborted)
+  assert.equal(seen.at(-1).type, 'session.replaced')
+})

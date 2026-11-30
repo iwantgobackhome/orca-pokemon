@@ -241,12 +241,14 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
     })
   }
 
-  function persist(game: GameState, seed: boolean, previous?: GameState | null) {
+  function persist(game: GameState, seed: boolean, previous?: GameState | null, account?: string) {
     const generation = restoredGeneration
     const copy = structuredClone(game)
     const expected = previous === undefined ? undefined : previous === null ? null : digest(previous)
     return localQueue(() => localAction(async () => {
       const record = await local.read()
+      if (account !== undefined && (provider.uid() !== account || record?.data.owner !== ownerFor(account) ||
+          status.conflict || status.driveImport)) throw new SaveError('교환하기 전에 계정과 저장본을 확인해 주세요.')
       if ((seed && record) || generation !== restoredGeneration || (expected !== undefined && expected !== (record ? digest(record.data.game) : null))) {
         throw new SaveError('로컬 진행이 이미 바뀌었습니다. 현재 진행을 새로 읽어 주세요.')
       }
@@ -269,7 +271,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
   return {
     load: () => localQueue(() => localAction(async () => (await local.read())?.data.game ?? null)),
     seed: (state: GameState) => persist(state, true, null),
-    write: (state: GameState, previous?: GameState | null) => persist(state, false, previous),
+    write: (state: GameState, previous?: GameState | null, account?: string) => persist(state, false, previous, account),
     status: () => localQueue(async () => {
       if (!initializedStatus) {
         try {

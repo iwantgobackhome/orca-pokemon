@@ -2,13 +2,13 @@
 
 Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22. The locked dependencies are the only download needed for the tests. Vitest runs the Worker, SQLite Durable Objects, HTTP, WebSockets, and alarms in local workerd. The test configuration blocks external fetches.
 
-`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":1}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The checked-in value is a demo project ID. The test Worker supplies a local directory and fake battle engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
+`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":1}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The checked-in value is a demo project ID. The test Worker supplies a local directory and runs the production battle engine. Isolated deadline tests inject a deterministic engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
 
 ## Client contract
 
 | Transport | Operation |
 | --- | --- |
-| WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 1, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Refresh an expiring token with another hello. |
+| WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 1, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Repeat hello with the assigned epoch on refresh and automatic reconnect. A stale epoch cannot take the Lobby back. |
 | WebSocket `/room/{roomId}` | Open after `invite.status === "accepted"`. Send the same hello, optionally including the epoch received from the Lobby. The Room checks the Lobby epoch on join and every application message. |
 | `GET /trades/pending` | Supply `Authorization: Bearer <idToken>` and `X-Device-Id` for the active device. The response is `{trades: [...]}` with recipient-oriented committed snapshots. |
 | `POST /trades/claim` | Same headers and JSON body `{"confirm":true}`. Transfers outstanding claims to this active device and returns its pending trades. |
@@ -26,7 +26,7 @@ Messages use a top-level `type` field. The limit is 16,384 UTF-8 bytes per messa
 
 `presence.friends` contains online trainer UIDs. Large rosters have zero-based `page` and total `pages`. Both participants get the invite's `roomId`, `from`, `to`, `kind`, `rules`, `status`, and absolute millisecond `deadline`. A new-device takeover closes the old Lobby socket with code 4001. A client receiving `session.replaced` should stop reconnecting automatically.
 
-Team members carry `speciesId`, `level`, six `ivs`, and `friendship`, with optional `form` and `shiny`. Each trade offer also includes `exp` and `caughtAt`. The original ball is optional for older saves. The relay accepts source species and valid save ranges. The plugin checks ownership, encryption, buddy status, and last-party-member eligibility against its local save.
+Team members carry `speciesId`, `level`, six `ivs`, and `friendship`, with optional `form` and `shiny`. Each trade offer also includes `exp` and `caughtAt`. New clients include the local save key as `sourceUid` on trade offers. Only the owner receives it back, including on pending or claimed trades. The original ball is optional for older saves. The relay accepts source species and valid save ranges. The plugin checks ownership, encryption, buddy status, and last-party-member eligibility against its local save.
 
 The battle view, events, timeout counts, opponent profile, and replacement choices use each recipient's perspective. Move `seq` is the current view sequence. The two-player engine owns move priority, guard limits, damage, and replacements. A turn warning arrives as `battle.turn {warning:true}` ten seconds before the deadline. A missed action adds a `timeout` event. Explicit auto mode and disconnected auto turns do not increase the streak. Both autos resolve at the turn deadline. A user can reconnect on the original session during grace.
 
@@ -42,9 +42,9 @@ The design leaves simultaneous forfeits and team registration expiry unspecified
 
 ## Verification and dependencies
 
-The three test suites contain 34 tests. They cover every timer, rejection of invalid snapshots and credentials, both battle perspectives, trainer appearance, single-device takeover and stale epochs, idempotent history, cancellation, commitment, claim, and per-side application. The local build on Windows can print a missing generated Orca base-tsconfig warning and Miniflare temporary-directory cleanup warnings after passing.
+The relay, authentication and battle-deadline suites run locally. They cover every timer, rejection of invalid snapshots and credentials, both battle perspectives, trainer appearance, single-device takeover and stale epochs, idempotent history, cancellation, commitment, claim, and per-side application. The local build on Windows can print a missing generated Orca base-tsconfig warning and Miniflare temporary-directory cleanup warnings after passing.
 
-The standalone server branch returns `engine_unavailable` for battle creation until the parallel friend-engine change is present. The adapter picks up the new exports when bundled. Trade evolution previews require the parallel evolution function and catalog data. A local bundle using the Git objects from commits `9da16bc` and `2ac7793` exercised both player moves, manual replacement, ordinary trade evolution, and pair-specific evolution. Transport is WebSocket as requested. The production plugin's WebSocket capability and real Firebase credentials require client-side integration testing.
+The relay imports the engine and trade-evolution functions directly. Socket tests play a battle to knockout through a manual replacement, read its records, and check the evolved species predicted by a committed trade. Configure the plugin's Firebase placeholders and relay origin before using a deployed service. The panel request inventory and recovery behavior are documented in [the worker API](../docs/multiplayer-api.md).
 
 ```text
 server/
@@ -68,10 +68,10 @@ server/
     trainer.ts
     validation.ts
   test/
-    auth.test.ts
-    battle.test.ts
+    auth.spec.ts
+    battle.spec.ts
     fixtures.ts
-    relay.test.ts
+    relay.spec.ts
     worker.ts
 ```
 

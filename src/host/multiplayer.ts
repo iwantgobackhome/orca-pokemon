@@ -1,0 +1,306 @@
+import type { createMultiplayer, TrainerLook, TrainerLines } from '../multiplayer/index.ts'
+import { validLook, validLines } from '../multiplayer/appearance.ts'
+import { relayBaseUrl } from '../multiplayer/config.ts'
+import { connectRelay, tokenClaims, type TransportOptions, type RelayListener } from '../multiplayer/relay.ts'
+import { MultiplayerError } from '../multiplayer/rest.ts'
+import { outgoingUid, teamMember, tradeOffer } from '../multiplayer/trades.ts'
+import type { BattleFrame, Invite, LevelRule, Move, TradeState } from '../multiplayer/protocol.ts'
+import type { gameSession } from './game.ts'
+import { fields, identifier, boundedInt, battleMove, invalidRequest } from './requests.ts'
+
+type Client = ReturnType<typeof createMultiplayer>
+type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
+type Hooks = { accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
+type Problem = { code: string; roomId: string | null }
+const offline = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
+
+function request<P, F extends (input: unknown) => P, R>(parse: F & ((input: unknown) => P), run: (params: P) => R) {
+  return { parse, run, handle: async (input: unknown) => (await run(parse(input))) ?? null }
+}
+function empty(input: unknown): void { fields(input ?? {}, []) }
+function key<K extends string>(k: K) {
+  return Object.assign((input: unknown) => identifier(fields(input, [k])[k]), { field: k })
+}
+function credentials(input: unknown) {
+  const { email, password } = fields(input, ['email', 'password'])
+  if (typeof email !== 'string' || !email.trim() || email.length > 320 ||
+      typeof password !== 'string' || !password.length || password.length > 4096) invalidRequest()
+  return { email: email.trim(), password }
+}
+function appearance(input: unknown): { look: TrainerLook; lines: TrainerLines } {
+  const { look, lines } = fields(input, ['look', 'lines'])
+  if (!validLook(look) || !validLines(lines)) invalidRequest()
+  return { look, lines }
+}
+function answer(input: unknown) {
+  const { roomId, accept } = fields(input, ['roomId', 'accept'])
+  if (typeof accept !== 'boolean') invalidRequest()
+  return { roomId: identifier(roomId), accept }
+}
+function battleInvite(input: unknown): { to: string; levelRule?: LevelRule } {
+  const { to, levelRule } = fields(input, ['to', 'levelRule'])
+  if (levelRule !== undefined && levelRule !== 'free' && levelRule !== 'fifty') invalidRequest()
+  return { to: identifier(to), levelRule }
+}
+function roster(input: unknown) {
+  const { roomId, uids } = fields(input, ['roomId', 'uids'])
+  if (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3) invalidRequest()
+  return { roomId: identifier(roomId), uids: uids.map(identifier) }
+}
+function move(input: unknown): { roomId: string; seq: number; move: Move } {
+  const data = fields(input, ['roomId', 'seq', 'move'])
+  const action = battleMove(data.move)
+  if (action.type === 'auto' || action.type === 'setAuto') invalidRequest()
+  return { roomId: identifier(data.roomId), seq: boundedInt(data.seq, 0, Number.MAX_SAFE_INTEGER), move: action }
+}
+
+export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, options: TransportOptions = {}) {
+  let relay: ReturnType<typeof connectRelay> | undefined
+  let replaced = false, closed = false
+  let lastError: Problem | null = null
+  let presence: string[] = [], pages: string[][] = []
+  const invites = new Map<string, Invite>()
+  const battles = new Map<string, BattleFrame>()
+  const trades = new Map<string, TradeState>()
+  const reserved = new Map<string, string>()
+  const applying = new Map<string, Promise<void>>()
+  let accounts = Promise.resolve()
+  const active = () => {
+    if (!relay || relay.signal.aborted) throw offline()
+    return relay
+  }
+  function problem(error: unknown, roomId: string | null = null) {
+    lastError = { code: error instanceof MultiplayerError ? error.code : 'MULTIPLAYER_ERROR', roomId }
+    hooks.changed()
+  }
+  function reset() {
+    relay?.close()
+    relay = undefined
+    presence = []
+    pages = []
+    invites.clear()
+    battles.clear()
+    trades.clear()
+    reserved.clear()
+    replaced = false
+    lastError = null
+  }
+  function deliver(trade: TradeState, signal: AbortSignal) {
+    const tradeId = trade.tradeId, account = client.provider.uid()
+    if (trade.status !== 'committed' || trade.applied || !tradeId || !account || applying.has(tradeId)) return
+    const task = (async () => {
+      await game.applyTrade(trade, account, signal)
+      signal.throwIfAborted()
+      await hooks.prioritySave()
+      signal.throwIfAborted()
+      active().room(trade.roomId, { type: 'trade.applied', tradeId })
+    })().catch(error => { if (!signal.aborted) problem(error, trade.roomId) }).finally(() => applying.delete(tradeId))
+    applying.set(tradeId, task)
+  }
+  const onMessage: RelayListener = (roomId, msg, signal) => {
+    if (signal.aborted) return
+    switch (msg.type) {
+      case 'session.ready':
+        void recover().catch(error => { if (!signal.aborted) problem(error) })
+        break
+      case 'session.replaced':
+        replaced = true
+        presence = []
+        break
+      case 'presence':
+        if (msg.page === 0) pages = []
+        pages[msg.page] = msg.friends
+        if (msg.page + 1 === msg.pages) presence = pages.flat()
+        break
+      case 'invite':
+        if (msg.status === 'invited') invites.set(msg.roomId, msg)
+        else {
+          invites.delete(msg.roomId)
+          if (msg.status === 'accepted') active().joinRoom(msg.roomId)
+        }
+        break
+      case 'team.state': case 'battle.start': case 'battle.turn': case 'battle.end':
+        if (roomId) {
+          const previous = battles.get(roomId)
+          if (msg.type === 'battle.turn' && previous && 'opponent' in previous && previous.opponent && 'party' in previous.opponent) {
+            msg.opponent ??= previous.opponent
+          }
+          battles.set(roomId, msg)
+          if (msg.type === 'battle.end') relay?.leaveRoom(roomId)
+        }
+        break
+      case 'trade.state':
+        if (roomId !== msg.roomId) return
+        trades.set(roomId, msg)
+        deliver(msg, signal)
+        if (msg.applied || msg.status === 'cancelled') {
+          if (lastError?.roomId === roomId) lastError = null
+          reserved.delete(roomId)
+          relay?.leaveRoom(roomId)
+        } else if (!reserved.has(roomId) && msg.offers.ally?.sourceUid) {
+          reserved.set(roomId, msg.offers.ally.sourceUid)
+        }
+        break
+      case 'error':
+        if (roomId && msg.code === 'invalid_offer') {
+          const prior = trades.get(roomId)?.offers.ally?.sourceUid
+          if (prior) reserved.set(roomId, prior)
+          else reserved.delete(roomId)
+        }
+        lastError = { roomId, code: msg.code }
+        break
+    }
+    hooks.changed()
+  }
+  async function recover(claim = false) {
+    const current = active()
+    const pending = await current.pending(claim)
+    for (const trade of pending) {
+      // A previously opened room may have a failed local write or a lost acknowledgement.
+      const cached = trades.get(trade.roomId)
+      if (cached && cached.tradeId === trade.tradeId) deliver(cached, current.signal)
+    }
+    return pending.map(t => ({ roomId: t.roomId, tradeId: t.tradeId }))
+  }
+  function start(explicit = false) {
+    if (closed || !client.provider.uid()) return
+    if (!(options.baseUrl ?? relayBaseUrl)) {
+      if (explicit) throw new MultiplayerError('RELAY_CONFIG', '멀티플레이 중계 서버 주소를 입력해 주세요.')
+      return
+    }
+    if (relay && !relay.signal.aborted && (relay.online || !explicit)) return
+    reset()
+    relay = connectRelay(client, onMessage, options)
+  }
+  function accountChange<T>(operation: () => Promise<T>): Promise<T> {
+    const job = accounts.then(async () => {
+      reset()
+      await Promise.all(applying.values())
+      try { return await operation() }
+      finally {
+        if (!closed) {
+          await hooks.accountChanged()
+          start()
+          hooks.changed()
+        }
+      }
+    })
+    accounts = job.then(() => {}, () => {})
+    return job
+  }
+  const roomId = key('roomId')
+  const answerRequest = request(answer, data => active().lobby({ type: 'invite.answer', ...data }))
+  const handlers = {
+    'account.status': request(empty, async () => {
+      const uid = client.provider.uid()
+      const verified = !!uid && tokenClaims((await client.getSession()).idToken)?.email_verified === true
+      return { uid, verified, online: !!relay?.online, replaced, error: lastError,
+        levelRule: (await game.open()).multiplayer?.levelRule ?? 'free' }
+    }),
+    'account.signUp': request(credentials, p => accountChange(() => client.signUp(p.email, p.password))),
+    'account.signIn': request(credentials, p => accountChange(() => client.signIn(p.email, p.password))),
+    'account.signOut': request(empty, () => accountChange(client.signOut)),
+    'account.verify': request(empty, () => client.sendVerificationEmail()),
+    'account.refresh': request(empty, async () => {
+      const { uid } = await client.refreshIdToken()
+      await hooks.accountChanged()
+      if (!replaced && (options.baseUrl ?? relayBaseUrl)) {
+        if (relay?.online) await relay.refreshLobby()
+        else start(true)
+      }
+      return uid
+    }),
+    'multiplayer.connect': request(empty, () => start(true)),
+    'profile.get': request(empty, client.getProfile),
+    'profile.create': request(key('name'), async name => {
+      const profile = await client.createProfile(name)
+      if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)
+      return profile
+    }),
+    'profile.update': request(appearance, p => client.updateAppearance(p.look, p.lines)),
+    'friends.lookup': request(key('code'), client.lookupFriendCode),
+    'friends.request': request(key('code'), client.sendFriendRequest),
+    'friends.incoming': request(empty, client.listIncomingRequests),
+    'friends.accept': request(key('from'), async from => {
+      await client.acceptFriendRequest(from)
+      await relay?.refreshLobby()
+    }),
+    'friends.decline': request(key('from'), client.declineFriendRequest),
+    'friends.list': request(empty, client.listFriends),
+    'friends.presence': request(empty, () => relay?.online ? [...presence] : []),
+    'multiplayer.rooms': request(empty, () => ({ battle: [...battles.keys()], trade: [...trades.keys()] })),
+    'multiplayer.invites': request(empty, () => [...invites.values()].filter(i => i.deadline > Date.now())),
+    'battle.invite': request(battleInvite, async p => {
+      const current = active()
+      const levelRule = p.levelRule ?? (await game.open()).multiplayer?.levelRule ?? 'free'
+      if (!current.online) throw offline()
+      await game.rememberRule(levelRule, client.provider.uid()!, current.signal)
+      current.lobby({ type: 'invite', kind: 'battle', to: p.to, rules: { levelRule } })
+    }),
+    'battle.answer': answerRequest,
+    'battle.team': request(roster, async p => {
+      const current = active(), state = await game.open()
+      current.room(p.roomId, { type: 'team', team: p.uids.map(uid => teamMember(state, uid)) })
+    }),
+    'battle.move': request(move, ({ roomId, seq, move }) => active().room(roomId, { type: 'battle.move', seq, move })),
+    'battle.replace': request(input => {
+      const p = fields(input, ['roomId', 'slot'])
+      return { roomId: identifier(p.roomId), slot: boundedInt(p.slot, 0, 2) }
+    }, p => active().room(p.roomId, { type: 'battle.replace', slot: p.slot })),
+    'battle.auto': request(input => {
+      const { roomId, enabled } = fields(input, ['roomId', 'enabled'])
+      if (typeof enabled !== 'boolean') invalidRequest()
+      return { roomId: identifier(roomId), enabled }
+    }, p => active().room(p.roomId, { type: 'battle.auto', enabled: p.enabled })),
+    'battle.forfeit': request(roomId, id => active().room(id, { type: 'battle.forfeit' })),
+    'battle.current': request(roomId, id => battles.get(id) ?? null),
+    'trade.invite': request(key('to'), to => active().lobby({ type: 'invite', kind: 'trade', to })),
+    'trade.answer': answerRequest,
+    'trade.offer': request(input => {
+      const { roomId, uid } = fields(input, ['roomId', 'uid'])
+      return { roomId: identifier(roomId), uid: identifier(uid) }
+    }, async p => {
+      const current = active(), offer = tradeOffer(await game.open(), p.uid)
+      for (const [room, uid] of reserved) {
+        if (uid === p.uid && room !== p.roomId) throw new MultiplayerError('ALREADY_OFFERED', '다른 교환에서 제시한 포켓몬입니다.')
+      }
+      current.room(p.roomId, { type: 'trade.offer', offer })
+      reserved.set(p.roomId, p.uid)
+    }),
+    'trade.confirm': request(input => {
+      const p = fields(input, ['roomId', 'revision'])
+      return { roomId: identifier(p.roomId), revision: boundedInt(p.revision, 0, Number.MAX_SAFE_INTEGER) }
+    }, async p => {
+      const current = active(), state = await game.open(), displayed = trades.get(p.roomId)
+      if (!displayed?.offers.ally || displayed.status !== 'offered' || displayed.revision !== p.revision) invalidRequest()
+      tradeOffer(state, outgoingUid(state, displayed.offers.ally))
+      current.room(p.roomId, { type: 'trade.confirm', revision: p.revision })
+    }),
+    'trade.cancel': request(roomId, id => active().room(id, { type: 'trade.cancel' })),
+    'trade.current': request(roomId, id => trades.get(id) ?? null),
+    'trade.pending': request(empty, () => recover()),
+    'trade.claim': request(input => {
+      if (fields(input, ['confirm']).confirm !== true) invalidRequest()
+      return { confirm: true } as const
+    }, () => recover(true)),
+    'records.get': request(key('friendUid'), uid => active().records(uid)),
+  }
+  return { handlers, start, problem,
+    async close() { closed = true; reset(); await accounts; await Promise.all(applying.values()) },
+  }
+}
+
+type Handlers = ReturnType<typeof multiplayerPanel>['handlers']
+type Reply<T> = T extends void ? null : T
+type Payload<F extends (input: unknown) => unknown> = F extends { field: infer K extends string } ? Record<K, string> :
+  ReturnType<F> extends void ? null | undefined : ReturnType<F>
+
+/** Public Orca panel IPC contract. Void commands reply with JSON null. */
+export type MultiplayerRequests = { [K in keyof Handlers]: {
+  input: Payload<Handlers[K]['parse']>
+  output: Reply<Awaited<ReturnType<Handlers[K]['run']>>>
+} }
+
+declare module 'orca' {
+  interface PluginRequests extends MultiplayerRequests {}
+}

@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { after, before, beforeEach, test } from 'node:test'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import { createMockUserToken } from '@firebase/util'
+import { firestore as saveStore } from '../src/save/firestore.ts'
+import { createGame, validateGame } from '../src/engine/index.ts'
 import { createMultiplayer } from '../src/multiplayer/index.ts'
 import {
   collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp,
@@ -186,25 +188,30 @@ test('decline is recipient-only and final, and grants no friendship', async () =
   await assertFails(setDoc(doc(bob, 'trainers/bob/friends/alice'), { since: serverTimestamp() }))
 })
 
+function emulatorFetch(input, init) {
+  const url = new URL(input)
+  assert.equal(url.hostname, 'firestore.googleapis.com')
+  const port = process.env.FIRESTORE_EMULATOR_HOST?.split(':').at(-1) ?? '8080'
+  return fetch('http://127.0.0.1:' + port + url.pathname + url.search, init)
+}
+const projectId = 'demo-orca-pokemon'
+async function clientFor(uid) {
+  const store = new Map()
+  const local = { get: async k => store.get(k) ?? null, set: async (k, v) => { store.set(k, v) }, delete: async k => { store.delete(k) } }
+  const client = createMultiplayer({ storage: local, secrets: local }, { config: { projectId, apiKey: 'emulated' },
+    fetch: async (input, init) => {
+      const url = new URL(input)
+      if (url.hostname === 'identitytoolkit.googleapis.com') {
+        return Response.json({ localId: uid, refreshToken: 'local-secret', expiresIn: '3600',
+          idToken: createMockUserToken({ sub: uid, email_verified: true }, projectId) })
+      }
+      return emulatorFetch(input, init)
+    } })
+  await client.signIn(uid + '@example.test', 'local-password')
+  return client
+}
+
 test('production REST requests register profiles, deliver an inbox request, and list the accepted friendship on each side', async () => {
-  const projectId = 'demo-orca-pokemon'
-  async function clientFor(uid) {
-    const store = new Map()
-    const local = { get: async k => store.get(k) ?? null, set: async (k, v) => { store.set(k, v) }, delete: async k => { store.delete(k) } }
-    const client = createMultiplayer({ storage: local, secrets: local }, { config: { projectId, apiKey: 'emulated' },
-      fetch: async (input, init) => {
-        const url = new URL(input)
-        if (url.hostname === 'identitytoolkit.googleapis.com') {
-          return Response.json({ localId: uid, refreshToken: 'local-secret', expiresIn: '3600',
-            idToken: createMockUserToken({ sub: uid, email_verified: true }, projectId) })
-        }
-        assert.equal(url.hostname, 'firestore.googleapis.com')
-        const port = process.env.FIRESTORE_EMULATOR_HOST?.split(':').at(-1) ?? '8080'
-        return fetch('http://127.0.0.1:' + port + url.pathname + url.search, init)
-      } })
-    await client.signIn(uid + '@example.test', 'local-password')
-    return client
-  }
   const alice = await clientFor('rest-alice'), bob = await clientFor('rest-bob')
   const [a, b] = await Promise.all([alice.createProfile('봄날'), bob.createProfile('여름')])
   assert.equal(await alice.sendFriendRequest(b.friendCode), b.uid)
@@ -216,4 +223,16 @@ test('production REST requests register profiles, deliver an inbox request, and 
   assert.deepEqual(await bob.listIncomingRequests(), [])
   await alice.updateAppearance({ job: 'pm', variant: 2 }, lines)
   assert.deepEqual((await alice.getProfile()).look, { job: 'pm', variant: 2 })
+})
+
+test('the multiplayer provider and installation ID can round-trip a save under the checked-in rules', async () => {
+  const client = await clientFor('save-trainer')
+  const store = saveStore(client, client.provider.uid(), emulatorFetch, new AbortController().signal, validateGame)
+  const game = createGame(Date.now())
+  assert.equal(await store.read(), null)
+  const written = await store.write(game, null)
+  assert.deepEqual((await store.read()).game, game)
+  const saved = await getDoc(doc(dbFor('save-trainer'), 'saves/save-trainer'))
+  assert.equal(saved.data().deviceId, await client.deviceId())
+  assert.equal(saved.data().digest, written.digest)
 })

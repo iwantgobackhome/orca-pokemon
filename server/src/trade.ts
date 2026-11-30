@@ -1,5 +1,5 @@
 import { GRACE } from './match'
-import { pair, other, requireValue, type Offer, type Pair, type Player, type Side, type Wire } from './protocol'
+import { pair, other, requireValue, type Offer, type TradeState, type Pair, type Player, type Side, type Wire } from './protocol'
 import { offer } from './validation'
 import { tradeEvolution } from './engine-adapter'
 
@@ -52,15 +52,18 @@ export class TradeLedger {
       this.sql.exec("UPDATE trade SET status='committed',trade_id=?,committed_at=? WHERE status='confirmed'", crypto.randomUUID(), now)
     }
   }
-  view(side: Side, players: Pair<Player>, roomId: string): Wire {
+  view(side: Side, players: Pair<Player>, roomId: string): TradeState {
     const row = this.row, enemy = other(side)
     const read = (s: Side): Offer | null => row[s] ? JSON.parse(row[s]!) : null
-    const own = read(side), theirs = read(enemy)
+    const own = read(side), peer = read(enemy)
+    // Only the owner needs its save key for recovery and explicit device claims.
+    if (peer) delete peer.sourceUid
+    const theirs = peer
     const evolvesTo = theirs ? tradeEvolution(theirs.speciesId, own?.speciesId) : null
     return { type: 'trade.state', roomId, status: row.status, tradeId: row.trade_id, revision: row.revision,
       offers: pair(own, theirs), confirmed: pair(!!row[`${side}_confirmed`], !!row[`${enemy}_confirmed`]),
       applied: !!row[`${side}_applied`], deadline: this.next(), evolvesTo,
       received: row.status === 'committed' && theirs ? { ...theirs,
-        friendship: 70, origin: { trainer: players[enemy].name, tradedAt: row.committed_at } } : null }
+        friendship: 70, origin: { trainer: players[enemy].name, tradedAt: row.committed_at! } } : null }
   }
 }

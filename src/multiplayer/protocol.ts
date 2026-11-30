@@ -1,0 +1,47 @@
+import type { Ball, StatSpread } from '../engine/types.ts'
+import type { BattleView, Move, Side, Dialogue } from '../engine/battle/types.ts'
+
+export const protocol = 1
+export const maxBytes = 16 * 1024
+export type { Move, Side }
+export type Kind = 'battle' | 'trade'
+export type LevelRule = 'free' | 'fifty'
+export type Pair<T> = Record<Side, T>
+export type Member = { speciesId: number; level: number; ivs: StatSpread; friendship: number; form?: string; shiny?: boolean }
+export type Offer = Member & { exp: number; ball?: Ball; caughtAt: number; sourceUid?: string }
+export type Hello = { type: 'hello'; token: string; protocol: number; deviceId: string; sessionEpoch?: number }
+export type LobbyCommand =
+  | { type: 'invite'; kind: 'battle'; to: string; rules: { levelRule: LevelRule } }
+  | { type: 'invite'; kind: 'trade'; to: string }
+  | { type: 'invite.answer'; roomId: string; accept: boolean }
+export type RoomCommand =
+  | { type: 'team'; team: Member[] }
+  | { type: 'battle.move'; seq: number; move: Move }
+  | { type: 'battle.replace'; slot: number }
+  | { type: 'battle.auto'; enabled: boolean }
+  | { type: 'battle.forfeit' | 'trade.cancel' }
+  | { type: 'trade.offer'; offer: Offer }
+  | { type: 'trade.confirm'; revision?: number }
+  | { type: 'trade.applied'; tradeId: string }
+export type Invite = { type: 'invite'; roomId: string; from: string; to: string; kind: Kind; rules: { levelRule: LevelRule };
+  status: 'invited' | 'accepted' | 'declined' | 'expired'; deadline: number }
+export type Trainer = { id: string; name: string; className: string; mode: 'friend'; look: { job: string; variant: number }; lines: Dialogue }
+export type BattleFrame =
+  | { type: 'team.state'; submitted: boolean; deadline: number; reconnectDeadline: Pair<number | null> }
+  | { type: 'battle.start' | 'battle.turn'; seq: number; phase: 'team' | 'turn' | 'replace' | 'end'; deadline: number;
+      matchDeadline: number | null; reconnectDeadline: Pair<number | null>; warnAt: number | null; warning: boolean;
+      timeouts: Pair<number>; auto: boolean; submitted: boolean; replacementSlots: number[]; view: BattleView;
+      opponent?: Trainer & { party: Member[] | null }; events: { kind: string; side?: Side; [key: string]: unknown }[] }
+  | { type: 'battle.end'; result: Result; reason: EndReason; opponent: Trainer }
+export type TradeState = { type: 'trade.state'; roomId: string; status: 'open' | 'offered' | 'confirmed' | 'committed' | 'cancelled';
+  tradeId: string | null; revision: number; offers: Pair<Offer | null>; confirmed: Pair<boolean>; applied: boolean;
+  deadline: number | null; evolvesTo: number | null; received: (Offer & { origin: { trainer: string; tradedAt: number } }) | null }
+export type RelayMessage = Invite | TradeState | BattleFrame
+  | { type: 'presence'; friends: string[]; page: number; pages: number }
+  | { type: 'session.ready'; deviceId: string; sessionEpoch: number }
+  | { type: 'session.replaced'; message?: string }
+  | { type: 'error'; code: string; message: string }
+export type Result = 'win' | 'lose' | 'draw'
+export type EndReason = 'ko' | 'forfeit' | 'timeout' | 'disconnect' | 'time'
+export type Records = { totals: Record<LevelRule, Record<Result, number>>;
+  recent: { room: string; rule: LevelRule; result: Result; reason: EndReason; at: number }[] }
