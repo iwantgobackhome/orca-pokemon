@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { MatchController, newMatch, GRACE, MATCH, REPLACE, TURN } from '../src/match'
+import { hpWinner } from '../src/engine-adapter'
+import type { Side, Wire } from '../src/protocol'
+import { team, players, fake } from './fixtures'
+
+function setup(start = true, adapter = fake) {
+  const m = newMatch(0), messages: [Side, Wire][] = []
+  const c = new MatchController(m, adapter, 'r', players, 'fifty', (s, w) => messages.push([s, w]))
+  if (start) for (const side of ['ally', 'foe'] as const) c.action(side, { type: 'team', team }, 0)
+  const act = (side: Side, t: number) => c.action(side, { type: 'battle.move', seq: m.battle!.seq, move: { type: 'guard' } }, t)
+  return { m, c, messages, act }
+}
+describe('battle deadlines on the server clock', () => {
+  it('gives both trainers 60 seconds to register, ending before a late team can play', () => {
+    const { m, c } = setup(false)
+    c.action('ally', { type: 'team', team }, 100)
+    c.advance(GRACE - 1)
+    expect(m.end).toBeNull()
+    c.advance(GRACE)
+    expect(m.end).toEqual({ winner: 'ally', reason: 'timeout', at: GRACE })
+    expect(() => c.action('foe', { type: 'team', team }, GRACE)).toThrow()
+  })
+  it('sends both perspectives and the last-ten-seconds warning, then marks the missing move', () => {
+    const { m, c, messages, act } = setup()
+    expect(m.battle!.ally.members[0]).toMatchObject({ level: 50, ivs: team[0].ivs })
+    expect(m.battle!.foe.gauge).toBe(0)
+    expect(messages.at(-1)?.[1]).toMatchObject({ type: 'battle.start', view: { opponentName: 'Alice', guardsLeft: 2 } })
+    act('ally', 10)
+    c.advance(19_999)
+    expect(m.warned).toBe(false)
+    c.advance(20_000)
+    expect(messages.at(-1)?.[1]).toMatchObject({ warning: true, deadline: TURN })
+    c.advance(TURN)
+    expect(m.timeouts).toEqual({ ally: 0, foe: 1 })
+    expect(messages.at(-2)?.[1].events).toContainEqual({ kind: 'timeout', side: 'foe' })
+    expect(messages.at(-1)?.[1].events).toContainEqual({ kind: 'timeout', side: 'ally' })
+    expect(m.deadline).toBe(2 * TURN)
+    expect(() => c.action('ally', { type: 'battle.move', seq: 0, move: { type: 'guard' } }, TURN)).toThrow('invalid_seq')
+  })
+  it('resets the streak on manual action, and forfeits on the third consecutive missed turn', () => {
+    const { m, c, act } = setup()
+    for (let i = 0; i < 2; i++) { act('ally', i * TURN); c.advance((i + 1) * TURN) }
+    act('foe', 2 * TURN)
+    act('ally', 2 * TURN)
+    expect(m.timeouts.foe).toBe(0)
+    for (let i = 2; i < 5; i++) { act('ally', i * TURN); c.advance((i + 1) * TURN) }
+    expect(m.end).toMatchObject({ winner: 'ally', reason: 'timeout' })
+  })
+  it('auto battles during grace and permits same-session reconnect up to the deadline', () => {
+    const { m, c, act } = setup()
+    m.grace.foe = GRACE + 5
+    act('ally', 10); c.advance(TURN)
+    expect(m.timeouts.foe).toBe(0)
+    expect(m.battle!.seq).toBe(1)
+    m.grace.foe = null
+    act('foe', TURN + 1); act('ally', TURN + 1)
+    c.advance(GRACE + 5)
+    expect(m.end).toBeNull()
+    c.action('ally', { type: 'battle.auto', enabled: true }, GRACE + 5)
+    m.grace.foe = 2 * GRACE + 5
+    c.advance(2 * GRACE + 5)
+    expect(m.end).toMatchObject({ winner: 'ally', reason: 'disconnect' })
+  })
+  it.each(['ally', null] as const)('judges total remaining HP at 15 minutes, winner %s', winner => {
+    const { m, c } = setup()
+    for (const side of ['ally', 'foe'] as const) c.action(side, { type: 'battle.auto', enabled: true }, 0)
+    if (winner) m.battle!.foe.members[1].hp--
+    c.advance(MATCH - 1)
+    expect(m.end).toBeNull()
+    expect(m.timeouts).toEqual({ ally: 0, foe: 0 })
+    c.advance(MATCH)
+    expect(m.end).toEqual({ winner, reason: 'time', at: MATCH })
+  })
+  it('compares exact fractions even for different max HP and member order', () => {
+    const { m } = setup()
+    const b = m.battle!
+    for (const s of ['ally', 'foe'] as const) {
+      const values = s === 'ally' ? [[1, 2], [1, 3], [1, 6]] : [[2, 12], [1, 2], [2, 6]]
+      b[s].members.forEach((mon, i) => { [mon.hp, mon.maxHp] = values[i] })
+    }
+    expect(hpWinner(b)).toBeNull()
+  })
+  it.each(['manual', 'timeout', 'only reserve'])('handles replacement by %s', mode => {
+    const { m, c, act, messages } = setup(true, { ...fake, applyTurn(...args) {
+      const step = fake.applyTurn(...args)
+      step.state.foe.members[0].hp = 0
+      if (mode === 'only reserve') step.state.foe.members[1].hp = 0
+      return step
+    } })
+    act('ally', 1); act('foe', 2)
+    if (mode === 'only reserve') {
+      expect(m.phase).toBe('turn')
+      expect(m.battle!.foe.active).toBe(2)
+      return
+    }
+    c.advance(2 + REPLACE - 1)
+    expect(m.phase).toBe('replace')
+    expect(messages.at(-1)?.[1].replacementSlots).toEqual([1, 2])
+    if (mode === 'manual') c.action('foe', { type: 'battle.replace', slot: 1 }, REPLACE)
+    else c.advance(2 + REPLACE)
+    expect(m.battle!.foe.active).toBe(mode === 'manual' ? 1 : 2)
+    expect(m.phase).toBe('turn')
+  })
+})

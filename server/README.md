@@ -1,0 +1,85 @@
+# Multiplayer relay
+
+Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22. The locked dependencies are the only download needed for the tests. Vitest runs the Worker, SQLite Durable Objects, HTTP, WebSockets, and alarms in local workerd. The test configuration blocks external fetches.
+
+`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":1}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The checked-in value is a demo project ID. The test Worker supplies a local directory and fake battle engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
+
+## Client contract
+
+| Transport | Operation |
+| --- | --- |
+| WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 1, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Refresh an expiring token with another hello. |
+| WebSocket `/room/{roomId}` | Open after `invite.status === "accepted"`. Send the same hello, optionally including the epoch received from the Lobby. The Room checks the Lobby epoch on join and every application message. |
+| `GET /trades/pending` | Supply `Authorization: Bearer <idToken>` and `X-Device-Id` for the active device. The response is `{trades: [...]}` with recipient-oriented committed snapshots. |
+| `POST /trades/claim` | Same headers and JSON body `{"confirm":true}`. Transfers outstanding claims to this active device and returns its pending trades. |
+| `GET /records/{friendUid}` | Supply a bearer token. Returns the caller's `totals.free` and `totals.fifty` with `win/lose/draw` counts, and `recent` in descending order across both rules. |
+
+Messages use a top-level `type` field. The limit is 16,384 UTF-8 bytes per message and ten incoming messages per rolling second per socket.
+
+| Direction | Message types and fields |
+| --- | --- |
+| Client → either socket | `hello` |
+| Client → Lobby | `invite {to, kind, rules: {levelRule}}`, `invite.answer {roomId, accept}`. Battle rules are `free` or `fifty`. A trade can omit `rules`. |
+| Client → battle Room | `team {team: [member, member, member]}`, `battle.move {seq, move}`, `battle.replace {slot}`, `battle.auto {enabled}`, `battle.forfeit` |
+| Client → trade Room | `trade.offer {offer}`, `trade.confirm {revision?}`, `trade.cancel`, `trade.applied {tradeId}`. Echo the displayed revision to reject confirmations submitted from an older offer screen. |
+| Server → client | `session.ready`, `session.replaced`, `presence`, `invite`, `team.state`, `battle.start`, `battle.turn`, `battle.end`, `trade.state`, `error` |
+
+`presence.friends` contains online trainer UIDs. Large rosters have zero-based `page` and total `pages`. Both participants get the invite's `roomId`, `from`, `to`, `kind`, `rules`, `status`, and absolute millisecond `deadline`. A new-device takeover closes the old Lobby socket with code 4001. A client receiving `session.replaced` should stop reconnecting automatically.
+
+Team members carry `speciesId`, `level`, six `ivs`, and `friendship`, with optional `form` and `shiny`. Each trade offer also includes `exp` and `caughtAt`. The original ball is optional for older saves. The relay accepts source species and valid save ranges. The plugin checks ownership, encryption, buddy status, and last-party-member eligibility against its local save.
+
+The battle view, events, timeout counts, opponent profile, and replacement choices use each recipient's perspective. Move `seq` is the current view sequence. The two-player engine owns move priority, guard limits, damage, and replacements. A turn warning arrives as `battle.turn {warning:true}` ten seconds before the deadline. A missed action adds a `timeout` event. Explicit auto mode and disconnected auto turns do not increase the streak. Both autos resolve at the turn deadline. A user can reconnect on the original session during grace.
+
+On a committed trade, `offers.ally` is the outgoing snapshot and `received` contains the original incoming species, friendship 70, and `origin {trainer, tradedAt}`. The preview `evolvesTo` comes from the shared trade-evolution rules. The plugin applies the trade and evolution atomically in its save, then acknowledges `tradeId` on that Room.
+
+## Persistence and timing
+
+The Room holds the authoritative state. One alarm chooses the earliest invitation, registration, turn warning, turn, replacement, reconnect, match, trade, or delivery retry deadline. Incoming actions first resolve all overdue deadlines. W/L/D and pending trade notifications use a transactional SQLite outbox and idempotent per-user receipts. Pending reads consult the Room's applied flag and device ownership. Each side can acknowledge independently and repeat an acknowledgement.
+
+The Lobby lists the caller's friends through Firestore REST and checks the exact friendship document on each invite. It keeps a sealed copy of the current ID token for that lookup across hibernation. Its decryption key lives in the socket attachment. The Lobby replaces the ciphertext on a new session and deletes it when the last socket disconnects. Battle Rooms read each trainer's profile using that trainer's token during team registration. Invalid appearance fields use the normal frontend job's first variant and the catalog's job dialogue.
+
+The design leaves simultaneous forfeits and team registration expiry unspecified. This implementation draws simultaneous forfeits, awards a registration timeout to the only trainer who submitted, and draws if neither submitted. Only started battles count toward records. On a tied deadline, the 15-minute HP ruling precedes reconnect expiry, which precedes the turn action. The trade's two-minute budget starts at acceptance and continues across offer changes.
+
+## Verification and dependencies
+
+The three test suites contain 34 tests. They cover every timer, rejection of invalid snapshots and credentials, both battle perspectives, trainer appearance, single-device takeover and stale epochs, idempotent history, cancellation, commitment, claim, and per-side application. The local build on Windows can print a missing generated Orca base-tsconfig warning and Miniflare temporary-directory cleanup warnings after passing.
+
+The standalone server branch returns `engine_unavailable` for battle creation until the parallel friend-engine change is present. The adapter picks up the new exports when bundled. Trade evolution previews require the parallel evolution function and catalog data. A local bundle using the Git objects from commits `9da16bc` and `2ac7793` exercised both player moves, manual replacement, ordinary trade evolution, and pair-specific evolution. Transport is WebSocket as requested. The production plugin's WebSocket capability and real Firebase credentials require client-side integration testing.
+
+```text
+server/
+  .gitignore
+  README.md
+  package.json
+  package-lock.json
+  tsconfig.json
+  vitest.config.ts
+  wrangler.toml
+  src/
+    engine-adapter.ts
+    firebase.ts
+    index.ts
+    lobby.ts
+    match.ts
+    protocol.ts
+    room.ts
+    socket.ts
+    trade.ts
+    trainer.ts
+    validation.ts
+  test/
+    auth.test.ts
+    battle.test.ts
+    fixtures.ts
+    relay.test.ts
+    worker.ts
+```
+
+## Free-tier usage
+
+Checked 2026-11-30. Local workerd tests use local storage.
+
+- Workers Free includes 100,000 incoming requests per day and 10 ms of CPU per invocation. Presence probes scale with friend count. Large rosters and large batches of unclaimed trades can reach the per-invocation subrequest limit. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+- SQLite Durable Objects on Free include 100,000 requests and 13,000 GB-s per day. Incoming WebSocket messages count at 20 per billed request. Alarms and internal HTTP calls also count. This relay performs a session check per Room message, so that extra call can outweigh the WebSocket discount. Idle connections eligible for hibernation avoid duration charges. [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+- The SQLite allowance is 5 million rows read and 100,000 rows written per day with 5 GB of total storage. Each alarm scheduling write counts. Turn warnings, rescheduling, ledger transitions, pending delivery, and deduplication receipts all consume quota. Completed ledger rows and receipt identifiers accumulate over time. [Durable Objects storage pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/#sqlite-storage-backend)
+- Firestore's free database includes 50,000 document reads and 20,000 writes per day, with 1 GiB stored. Each login reads the friend list and trainer profile, each invite rechecks one friendship, and battle registration reads the participating trainer's profile. [Firestore pricing](https://firebase.google.com/docs/firestore/pricing)
