@@ -144,7 +144,7 @@ node desk/bridge/flash.mjs --upload-port COMx
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
-v0.6.0 빌드의 `firmware.bin`은 4,554,496바이트입니다. 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나가 6,553,600바이트(6.25MiB)이므로 그 슬롯의 **약 69.5%**를 씁니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
+v0.7.0 빌드의 `firmware.bin`은 4,829,344바이트입니다(v0.6.0은 4,554,496바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나가 6,553,600바이트(6.25MiB)이므로 그 슬롯의 **약 73.7%**를 씁니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
 직업 36종의 외형 세 가지, 리그 상대 13명, 전설의 개발자 10명의 포즈는 2,784,896바이트의 RGB565A8 아틀라스에 담겨 있습니다. 펌웨어가 플래시에서 현재 포즈를 직접 읽고, 장면이 바뀌면 LVGL의 이미지 캐시 참조를 해제합니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md)
 

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pokemon",
   "name": "포켓몬 도감",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Orca에서 일하며 만나는 포켓몬을 기록하는 개인용 도감입니다.",
   "engines": { "orca": ">=1.4.274" },
   "execution": "trusted-worker",
