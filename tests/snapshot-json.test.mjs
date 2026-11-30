@@ -167,6 +167,7 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
     const b = started.battle, team = won ? b.foe : b.ally
     b.phase = 'turn'
     for (const member of team.members) member.hp = 0
+    b[won ? 'ally' : 'foe'].seen = [0,1,2]
     team.members[0].hp = 1
     team.endured = true
     b.foe.guardsLeft = 0 // Guards now block fully; keep the finishing hit deterministic.

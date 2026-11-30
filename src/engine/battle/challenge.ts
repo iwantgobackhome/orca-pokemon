@@ -84,7 +84,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
   const state = { ...(finished || faint >= 0 ? structuredClone(game) : game), battle, battleGauge: battle.ally.gauge }
   if (faint >= 0) {
-    const foeLevel = previous.foe.members[previous.foe.active].level
+    // A voluntary switch resolves before the KO and may change the victim's level.
+    const foeLevel = battle.foe.members.find((member, i) => !member.hp && previous.foe.members[i].hp > 0)!.level
     const base = koBase(state, foeLevel, battle.startedDay ?? localDay(now))
     const lead = battle.ally.members[battle.ally.active]
     const gains: BattleEvent[] = []

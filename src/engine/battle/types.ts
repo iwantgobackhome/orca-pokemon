@@ -36,7 +36,8 @@ export type BattleView = {
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
   multiplier?: number; legacyHpLevel?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
-export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number }
+export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
+  seen?: number[]; switchedOutOn?: number[]; heldTurns?: number }
 export type BattleState = {
   id: string
   startedDay?: string
@@ -46,6 +47,7 @@ export type BattleState = {
   toolType: string | null
   rng: number
   seq: number
+  turns?: number
   phase: BattlePhase
   auto: boolean
   lastLine: string

@@ -328,6 +328,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!validOpponent(battle.opponent, battle.startedDay)) return 'battle.opponent'
   if (!integer(battle.rng, 0, 0xffffffff)) return 'battle.rng'
   if (!integer(battle.seq)) return 'battle.seq'
+  if (Object.hasOwn(battle, 'turns') && !integer(battle.turns, 0, battle.seq)) return 'battle.turns'
   if (typeof battle.auto !== 'boolean') return 'battle.auto'
   if (!shortText(battle.lastLine)) return 'battle.lastLine'
   if (battle.toolType !== null && (typeof battle.toolType !== 'string' || !caughtTypes.has(battle.toolType))) return 'battle.toolType'
@@ -336,6 +337,21 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  for (const side of ['ally', 'foe'] as const) {
+    const team = side === 'ally' ? ally : foe, opposing = side === 'ally' ? foe : ally
+    const path = 'battle.' + side
+    if (Object.hasOwn(team, 'seen')) {
+      const seen = team.seen
+      if (!Array.isArray(seen) || seen.length > opposing.members.length || (battle.phase === 'intro' && seen.length !== 1) ||
+          !seen.includes(opposing.active) || new Set(seen).size !== seen.length ||
+          ![...seen].every(slot => integer(slot, 0, opposing.members.length - 1)) ||
+          opposing.members.some((member, i) => member.hp < member.maxHp && !seen.includes(i))) return path + '.seen'
+    }
+    if (Object.hasOwn(team, 'switchedOutOn') && (!Array.isArray(team.switchedOutOn) ||
+        team.switchedOutOn.length !== team.members.length ||
+        ![...team.switchedOutOn].every(turn => integer(turn, 0, (battle.turns ?? battle.seq) as number)))) return path + '.switchedOutOn'
+    if (Object.hasOwn(team, 'heldTurns') && (team.gauge !== 100 || !integer(team.heldTurns, 0, 2))) return path + '.heldTurns'
+  }
   if (battle.opponent.mode === 'legend') {
     const id = battle.opponent.id
     const opponent = legendOpponents(battle.startedDay).find(row => row.id === id)!

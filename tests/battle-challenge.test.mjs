@@ -13,7 +13,7 @@ import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { isoWeek } from '../src/engine/weekly.ts'
 import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
-  leagueOpponents, leagueRunIds, listChallenges, playBattleAction } from '../src/engine/battle/index.ts'
+  leagueOpponents, leagueRunIds, listChallenges, playBattleAction, startBattle } from '../src/engine/battle/index.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 
 const at = new Date(2026, 10, 28, 12).getTime(), day = localDay(at)
@@ -35,6 +35,7 @@ function lastTurn(game, win, now = at) {
   const side = win ? b.foe : b.ally
   for (const member of side.members) member.hp = 0
   side.active = 2
+  b[win ? 'ally' : 'foe'].seen = [0,1,2]
   side.members[2].hp = 1
   side.endured = true
   b.phase = 'turn'
@@ -285,9 +286,11 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   const b = started.battle
   b.phase = 'turn'
   b.ally.active = 1
+  b.foe.seen = [0,1,2]
   b.ally.members[2].hp = 0
   b.foe.members[0].hp = 1
   b.foe.guardsLeft = 0 // A low-HP AI guard would now block the finishing hit.
+  b.turns = b.seq = 50 // Keep the finisher in this controlled KO fixture.
   const original = structuredClone(started)
   const action = {type:'battle.act', id:b.id, seq:b.seq, action:{type:'attack', moveType:'grass'}}
   const result = transitionWithEvents(started, action, dex, at, () => 0.9)
@@ -318,6 +321,24 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   assert.equal(lost.reward.levelsGained,1)
   assert.equal(lost.state.box[lead].speciesId,2)
   assert.equal(lost.state.box[lead].exp,99)
+})
+
+test('a KO on a voluntary switch awards experience for the incoming battler level', () => {
+  const g = beginChallenge(player(30),gymIds[0],dex,at,4)
+  const ally = [g.party[2],g.party[0],g.party[1]].map(uid => ({...g.box[uid],ivs:Array(6).fill(15)}))
+  const party = [[4,20],[3,35],[4,20]].map(([speciesId,level])=>({speciesId,level,ivs:Array(6).fill(15)}))
+  const b = startBattle({id:g.battle.id,seed:4,gauge:100,ally,opponent:{...g.battle.opponent,party}},dex)
+  Object.assign(b,{phase:'turn',startedDay:day,toolType:'fire'})
+  b.foe.members[1].hp = 13
+  b.ally.seen = [0,1]
+  g.battle = b
+  g.battleGauge = 100
+  const {state,events} = act(g,{type:'ultimate'})
+  assert.deepEqual(events.slice(0,3).map(e=>e.kind), ['switch','ultimate','faint'])
+  assert.equal(events[0].incoming.level,35)
+  const expected = koExp(koBase(structuredClone(g),35,day),35,30,true)
+  assert.equal(events.find(e=>e.kind==='exp').amount,expected)
+  assert.ok(validateGame(state))
 })
 
 test('KO training scales with coding, foe level and finite daily practice shares', () => {
@@ -399,6 +420,11 @@ test('a signed pre-stat battle keeps its HP, applies new damage and speed, and g
   game.box[uid].exp = nextLevelExp(15)-1
   const old = beginChallenge(game,gymIds[0],dex,at,4)
   old.battle.phase = 'turn'
+  delete old.battle.turns
+  delete old.battle.ally.seen
+  delete old.battle.foe.seen
+  old.battle.seq = 50
+  old.battle.foe.guardsLeft = 0
   for (const side of ['ally','foe']) for (const p of old.battle[side].members) {
     delete p.ivs
     delete p.stats
@@ -417,6 +443,9 @@ test('a signed pre-stat battle keeps its HP, applies new damage and speed, and g
   const expected = act(old,{type:'attack',moveType:'grass'})
   assert.deepEqual(act(loaded,{type:'attack',moveType:'grass'}), expected)
   const battle = expected.state.battle, fighter = battle.ally.members[0]
+  assert.deepEqual(battle.ally.seen, [0,1,2])
+  assert.deepEqual(battle.foe.seen, [0,1,2])
+  assert.equal(battle.turns, 51)
   const beforeStats = statsFor(dex[0],15,game.box[uid].ivs)
   const grownStats = statsFor(dex[0],16,game.box[uid].ivs)
   assert.deepEqual(fighter.stats,grownStats)
@@ -570,6 +599,43 @@ test('gym order and repeats, five-fight progression saved between opponents, cha
   assert.equal(g.league.clears, 2)
   assert.ok(leagueOpponents(2).every((o, i) => o.party[2].level === roster[i].party[2].level + 10))
   assert.ok(leagueOpponents(50).every(o => o.party.every(member => member.level === 100)))
+})
+
+test('legacy signed saves recover only active or damaged slots; invalid strategy memory is rejected', async t => {
+  const game = beginChallenge(player(),trainer('easy'),dex,at,6)
+  const {battle} = game
+  delete battle.turns
+  delete battle.ally.seen
+  delete battle.foe.seen
+  battle.phase = 'turn'
+  battle.seq = 9
+  battle.ally.active = 1
+  battle.ally.members[0].hp--
+  battle.foe.members[2].hp--
+  assert.ok(validateGame(game))
+  const pc = device(fakeGoogle())
+  t.after(() => pc.save.dispose())
+  await pc.save.write(game)
+  const loaded = await pc.save.load()
+  const resumed = act(loaded,{type:'guard'}).state
+  assert.deepEqual(resumed.battle.ally.seen, [0,2])
+  assert.deepEqual(resumed.battle.foe.seen, [0,1])
+  assert.equal(resumed.battle.turns,10)
+  assert.ok(validateGame(resumed))
+  await pc.save.write(resumed,loaded)
+  assert.deepEqual(await pc.save.load(),resumed)
+  for (const seen of [null, '0', [], [0], [2], [0,0,2], [0,1,2,3], [0,2,3], [0,2,-1], [0,2,0.5], [0,2,'1']]) {
+    const invalid = structuredClone(resumed)
+    invalid.battle.ally.seen = seen
+    assert.equal(validateGame(invalid),false,JSON.stringify(seen))
+  }
+  for (const update of [{switchedOutOn:[11,0,0]},{switchedOutOn:[0,0]},{heldTurns:3}]) {
+    const invalid = structuredClone(resumed)
+    Object.assign(invalid.battle.ally,update)
+    assert.equal(validateGame(invalid),false)
+  }
+  resumed.battle.turns = resumed.battle.seq + 1
+  assert.equal(validateGame(resumed),false)
 })
 
 test('old and active signed saves round-trip, resume exact outcomes and reject inconsistent battle payloads', async () => {

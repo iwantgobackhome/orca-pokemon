@@ -7,13 +7,13 @@
   },
   {
     "id": "legend-hopper", "pair": 0, "name": "그레이스 호퍼", "className": "전설의 개발자", "title": "컴파일러의 제독", "theme": "bug",
-    "ace": 649, "pool": [795, 794, 637, 145, 291, 212, 596],
+    "ace": 649, "pool": [795, 794, 637, 145, 988, 994, 596],
     "lines": {"greeting": "기록장을 펼쳤어요. 오늘은 어떤 버그를 만날까요?", "victory": "나방 한 마리도 놓치지 않는 팀이죠.", "defeat": "멋진 수예요. 코볼로 옮겨 적어 볼까요?"},
     "design": "Grace Hopper, a short elderly US Navy officer with swept white hair, round spectacles and an alert kind face. Navy blue uniform jacket and skirt, cream shirt and black shoes. Carry a large open tan logbook showing one taped brown moth and a tiny loop of copper nanosecond wire clipped to its spine."
   },
   {
     "id": "legend-turing", "pair": 1, "name": "앨런 튜링", "className": "전설의 개발자", "title": "테이프 위의 수학자", "theme": "psychic",
-    "ace": 493, "pool": [150, 800, 151, 386, 376, 201, 474],
+    "ace": 493, "pool": [150, 800, 151, 386, 376, 380, 786],
     "lines": {"greeting": "빈 테이프의 첫 칸에 어떤 수를 적으시겠어요?", "victory": "마지막 기호 덕분에 암호가 풀렸군요.", "defeat": "아름다운 풀이예요. 첫 칸부터 다시 따라가 볼게요."},
     "design": "Alan Turing, a young British mathematician with dark side-parted wavy hair, strong brows and a thoughtful long face. A warm brown 1940s tweed suit, cream shirt and muted burgundy tie. Hold one compact brass rotor machine with a curling loop of perforated paper tape."
   },
@@ -31,7 +31,7 @@
   },
   {
     "id": "legend-lovelace", "pair": 2, "name": "에이다 러브레이스", "className": "전설의 개발자", "title": "해석기관의 작곡가", "theme": "fairy",
-    "ace": 716, "pool": [488, 648, 719, 481, 482, 858, 905],
+    "ace": 716, "pool": [488, 648, 719, 785, 787, 1006, 905],
     "lines": {"greeting": "천공 카드에 적은 순서대로 톱니가 춤출 거예요.", "victory": "주석 속의 계산이 한 곡처럼 맞아떨어졌어요.", "defeat": "그 카드 한 장이 전혀 다른 선율을 만들었군요."},
     "design": "Ada Lovelace, Victorian British mathematician with dark center-parted ringlets swept up and a small ribbon. Plum and ivory Victorian gown with shaped sleeves and a compact bell skirt, toes visible. Cradle one miniature brass analytical engine, visibly geared, threaded with a short fan of punched cards."
   },
@@ -49,7 +49,7 @@
   },
   {
     "id": "legend-gates", "pair": 4, "name": "빌 게이츠", "className": "전설의 개발자", "title": "책상 위의 개척자", "theme": "steel",
-    "ace": 801, "pool": [894, 385, 479, 649, 807, 483, 796],
+    "ace": 801, "pool": [894, 385, 809, 243, 807, 483, 642],
     "lines": {"greeting": "책상마다 컴퓨터가 있다면 어디서든 대전할 수 있겠죠?", "victory": "작은 책상에서도 제법 큰 승부가 열리네요.", "defeat": "새 창을 연 기분이에요. 다음 판이 기대돼요."},
     "design": "Bill Gates in his early PC era, slim man with side-swept sandy hair, large square glasses and a shy grin. Teal crewneck sweater over a cream collared shirt, tan trousers. Carry a single small boxy beige retro CRT computer with four simple window panes on its dark blue screen, no brand logo."
   },

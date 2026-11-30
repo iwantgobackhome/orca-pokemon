@@ -4,10 +4,11 @@ import { typeWeights } from '../odds.ts'
 import type { GameState, Species, StatSpread } from '../types.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
+import { aiMove, completedTurns, replacementSlot, seenSlots } from './ai.ts'
 import { randomStream } from './random.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, damageFor, endureChance } from './rules.ts'
-import { attackMatchup, attackOptions, bestAttack, initializeTypePools, typePoolFor } from './matchup.ts'
+import { attackOptions, bestAttack, initializeTypePools, resolveAttack, typePoolFor } from './matchup.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: string[]): string | null {
@@ -34,7 +35,7 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, defaul
       stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
   })
-  const team = { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE }
+  const team = { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE, seen: [0] }
   initializeTypePools(team)
   return team
 }
@@ -47,7 +48,7 @@ export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
   return { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, slot => allyIvs(setup.ally[slot])),
     foe: makeTeam(party, catalog, 0, slot => opponentIvs(opponent, slot)), toolType: dominantToolType(setup.recentTools ?? []),
-    rng: setup.seed >>> 0, seq: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
+    rng: setup.seed >>> 0, seq: 0, turns: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
 }
 
 function current(team: Team): Battler {
@@ -85,14 +86,7 @@ function other(side: Side): Side {
   return side === 'ally' ? 'foe' : 'ally'
 }
 
-// The caller supplies the decision roll so previewing a move cannot advance the saved cursor.
-export function aiMove(battle: BattleState, side: Side, roll: number): Move {
-  const team = battle[side], actor = current(team)
-  if (team.gauge === 100) return { type: 'ultimate' }
-  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && actor.hp < 0.3 * actor.maxHp && roll < 0.3) return { type: 'guard' }
-  const { moveType } = bestAttack(attackOptions(team, battle[other(side)]))
-  return { type: 'attack', moveType }
-}
+export { aiMove } from './ai.ts'
 
 function allowed(team: Team, move: BattleAction): boolean {
   switch (move.type) {
@@ -108,7 +102,11 @@ function allowed(team: Team, move: BattleAction): boolean {
 
 const PRIORITY: Partial<Record<Move['type'], number>> = { switch: 2, guard: 1 }
 
-function sendOut(team: Team, slot: number, side: Side, suffix: string): BattleEvent {
+function sendOut(battle: BattleState, slot: number, side: Side, suffix: string): BattleEvent {
+  const team = battle[side], seen = battle[other(side)].seen!
+  if (!seen.includes(slot)) seen.push(slot)
+  team.switchedOutOn ??= team.members.map(() => 0)
+  team.switchedOutOn[team.active] = completedTurns(battle) + 1
   team.active = slot
   const incoming = displayFighter(team)
   return { kind: 'switch', side, line: incoming.name + suffix, incoming }
@@ -124,7 +122,7 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   const team = battle[side], targetTeam = battle[other(side)]
   const actor = current(team), target = current(targetTeam)
   if (move.type === 'switch') {
-    events.push(sendOut(team, move.slot, side, ' 교대!'))
+    events.push(sendOut(battle, move.slot, side, ' 교대!'))
     return
   }
   if (move.type === 'guard') {
@@ -133,8 +131,7 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   }
   const ultimate = move.type === 'ultimate'
   const requestedType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
-  const { moveType, effectiveness, defenseType } = actor.typePool ? bestAttack(attackOptions(team, targetTeam, ultimate)) :
-    attackMatchup(requestedType, targetTeam, ultimate)
+  const { moveType, effectiveness, defenseType } = resolveAttack(actor, target, requestedType, ultimate)
   if (actor.typePool) shift(actor, side, moveType, events)
   if (defenseType) shift(target, other(side), defenseType, events)
   if (ultimate) team.gauge = 0
@@ -165,6 +162,7 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
 
   const state = structuredClone(previous)
   for (const side of ['ally','foe'] as const) {
+    state[side].seen ??= seenSlots(state[side], state[other(side)])
     initializeTypePools(state[side])
     for (const [slot, fighter] of state[side].members.entries()) {
       if (!fighter.stats) resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!,
@@ -172,7 +170,8 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
     }
   }
   const rng = randomStream(state.rng)
-  const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next()) : action, foe: aiMove(state, 'foe', rng.next()) }
+  const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next(), catalog) : action,
+    foe: aiMove(state, 'foe', rng.next(), catalog) }
   // Switches resolve before guards, and guards before attacks; speed only breaks ties.
   const allyPriority = PRIORITY[moves.ally.type] ?? 0, foePriority = PRIORITY[moves.foe.type] ?? 0
   const allySpeed = current(state.ally).stats![5], foeSpeed = current(state.foe).stats![5]
@@ -188,13 +187,16 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   if (current(state[second]).hp > 0) performMove(state, second, moves[second], moves[first].type === 'guard', rng.next, events)
   for (const side of ['ally', 'foe'] as const) {
     const team = state[side]
+    if (team.gauge === 100) team.heldTurns = Math.min(2, (team.heldTurns ?? 0) + 1)
+    else delete team.heldTurns
     team.gauge = Math.min(100, team.gauge + 5 + (moves[side].type === 'guard' ? 10 : 0))
     if (current(team).hp > 0) continue
-    const next = team.members.findIndex(member => member.hp > 0)
+    const next = replacementSlot(state, side, action.type === 'auto', catalog)
     if (next !== -1) {
-      events.push(sendOut(team, next, side, ', 출전!'))
+      events.push(sendOut(state, next, side, ', 출전!'))
     }
   }
+  state.turns = completedTurns(previous) + 1
   state.phase = !remaining(state.foe) ? 'won' : !remaining(state.ally) ? 'lost' : 'turn'
   if (state.phase !== 'turn') {
     const won = state.phase === 'won'

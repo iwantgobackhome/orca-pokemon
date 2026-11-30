@@ -484,17 +484,26 @@ def check_trainer_battle(page, base):
     assert click_action("dismiss")["battle"] is None
     expect(board.locator(".opponent-row").first).to_be_disabled()
     board.locator(".opponent-row").last.click()
+    # Use three Lv.8 reserves for this loss. Squirtle can weaken the rock lead
+    # while the two guards charge a finishing ultimate for the last reserve.
+    choices.nth(0).click()
+    choices.nth(3).click()
     lost = click_action("start")["battle"]
+    assert [p["speciesId"] for p in lost["members"]] == [25,133,7]
+    board.locator('[data-action="battle-switch"]').click()
+    lost = click_action("slot", slot=2)["battle"]
     for _ in range(70):
         if lost["phase"] in ("won", "lost"):
             break
         # Earn KO experience first, then yield turns to exercise the loss recap.
         reserve = next((i for i, member in enumerate(lost["members"]) if member["hp"] and i != lost["active"]), None)
-        if lost["foeRemaining"] == 3:
+        if lost["guardsLeft"]:
+            turn = click_action("guard")
+        elif lost["foeRemaining"] == 3 and lost["gauge"] == 100:
+            turn = click_action("ultimate")
+        elif lost["foeRemaining"] == 3:
             move = max(lost["ally"]["types"], key=lambda t: lost["moveHints"].get(t, 1))
             turn = click_action("attack", move=move)
-        elif lost["guardsLeft"]:
-            turn = click_action("guard")
         elif reserve is not None:
             board.locator('[data-action="battle-switch"]').click()
             turn = click_action("slot", slot=reserve)
