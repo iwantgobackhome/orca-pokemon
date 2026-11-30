@@ -11,7 +11,7 @@ import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
-import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
@@ -209,7 +209,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     Object.assign(state.box[state.buddy], { level:50, ivs:[31,24,18,30,29,26] })
     state.box[Object.keys(state.box).find(uid => state.box[uid].speciesId === 133)].ivs = [0,1,7,12,17,22]
   }
-  if (scene==='battle' || scene==='battle-fire' || scene==='battle-legend') {
+  if (scene==='anonymous' || scene==='battle' || scene==='battle-fire' || scene==='battle-legend') {
     state.party=Object.keys(state.box)
     for (const uid of state.party) state.box[uid].ivs=[16,16,16,16,16,16]
     state.league={badges:2,eliteWins:0,clears:0}
@@ -224,6 +224,15 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battleGauge=85
     state.box[state.buddy].friendship=186
     state.wallet={balance:190,purchaseSeq:0,date:state.daily.date,dayTokens:0}
+    if(scene==='anonymous'){
+      const pokemon=addPokemon(state,774,12,now,'코어의 모습',true,()=>.5)
+      state.buddy=pokemon.uid
+      if(!state.party.includes(pokemon.uid))state.party[state.party.length-1]=pokemon.uid
+      pokemon.encrypted={takenAt:now}
+      state.anonymous={wins:0,losses:1}
+      state.wallet.balance=params.has('poor')?0:600
+      state=transition(state,{type:'tool',name:'read'},catalog,now,()=>0)
+    }
     // The fire preview covers both the opening matchup and the gym leader's defeat portrait.
     if (scene==='battle-fire') {
       state.box[state.buddy].exp=nextLevelExp(15)-10
@@ -505,6 +514,7 @@ async function run(model,name,input) {
       const {id,shiny}=dexSpriteQuery(input)
       return sprite(id,shiny,shiny ? await model.session.get() : undefined)
     }
+    case 'buddy.encryptedAtlas': return encryptedPetAtlas(await model.session.get(),spriteQuery(input))
     case 'buddy.sprite': case 'buddy.battle': {
       const id=spriteQuery(input), state=await model.session.get()
       return name==='buddy.sprite' ? buddySprite(state,id) : buddyBattle(state,id)
@@ -553,9 +563,9 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      const panelAsset=/^panel\/(?:panel\.(?:css|js)|battle\.(?:css|js)|battle-fx\.js|trainer-art\.js)$/.test(file)
+      const panelAsset=/^panel\/(?:panel\.(?:css|js)|battle\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
       const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
-      const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
+      const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))

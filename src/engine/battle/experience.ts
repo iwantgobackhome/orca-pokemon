@@ -38,7 +38,7 @@ export function syncBattleLevel(fighter: Battler, member: Pokemon, species: Spec
 }
 
 export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number, species: Species): ExpEvent | null {
-  if (!amount || member.level === MAX_LEVEL) return null
+  if (!amount || member.encrypted || member.level === MAX_LEVEL) return null
   const from = member.level, before = member.exp
   addExp(member, amount)
   // At level 100 addExp discards overflow. Report exactly what was credited.

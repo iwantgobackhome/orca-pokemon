@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { GameState } from '../engine/index.ts'
-import { diagnoseGame } from '../engine/validate.ts'
+import { diagnoseGame, migrateLegacyHostages } from '../engine/validate.ts'
 
 export type { GameState }
 export type Validate = (value: unknown) => boolean
@@ -37,7 +37,10 @@ export function message(error: unknown, fallback: string): string {
 }
 
 export function checkGame(value: unknown, validate: Validate): asserts value is GameState {
-  if (!validate(value)) throw new GameValidationError(value)
+  if (!validate(value)) {
+    const migrated = migrateLegacyHostages(value)
+    if (migrated === value || !validate(migrated)) throw new GameValidationError(value)
+  }
   if (Buffer.byteLength(canonical(value)) > maxBytes - 65536) {
     throw new SaveError('저장 데이터가 한 번에 처리할 수 있는 크기를 넘었습니다.')
   }

@@ -18,6 +18,7 @@ DESK_SIZE = (64, 96)
 DESK_FLOOR = 88
 INK = (49, 35, 53)
 LANCZOS = Image.Resampling.LANCZOS
+GROUPS = ("jobs", "league", "legends", "anonymous")
 
 
 def read_json(path):
@@ -47,9 +48,11 @@ def roster():
             key = row["id"]
             named[group][key] = {"name": row["name"], "className": row["className"], "theme": row["theme"],
                                  "files": {p: f"{group}/{key}/{p}.png" for p in ("idle", "throw", "lose")}}
+    anonymous = {"anonymous": {"className": read_json(DATA / "anonymous.json")["className"], "variants": [0, 1, 2],
+                              "files": {p: f"anonymous/v{{variant}}-{p}.png" for p in ("idle", "throw", "lose")}}}
     return {"size": list(PANEL_SIZE), "base": "sprites/trainers/",
             "variantHash": {"algorithm": "fnv1a32-codepoints", "identity": ["name", "id", "jobId"], "modulus": 3},
-            "jobs": entries, **named}
+            "jobs": entries, **named, "anonymous": anonymous}
 
 
 def characters(manifest, group):
@@ -142,7 +145,7 @@ def write_atlas(manifest):
     frames = {}
     dest = ART / "desk/trainers.bin"
     with dest.open("wb") as stream:
-        for group in ("jobs", "league", "legends"):
+        for group in GROUPS:
             for _, paths in characters(manifest, group):
                 for path in paths.values():
                     with Image.open(ART / "desk" / path) as src:
@@ -179,14 +182,14 @@ def write_lookup(manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="optional directory of original green-screen PNGs")
-    parser.add_argument("--group", choices=("all", "league", "jobs", "legends"), default="all")
+    parser.add_argument("--group", choices=("all", *GROUPS), default="all")
     args = parser.parse_args()
     manifest = roster()
     retouches = read_json(SCRIPTS / "desk-retouch.json")
-    groups = ("league", "jobs", "legends") if args.group == "all" else (args.group,)
+    groups = GROUPS if args.group == "all" else (args.group,)
     for group in groups:
         build_group(manifest, group, args.source, retouches)
-    if args.group == "all":
+    if args.group in ("all", "anonymous"):
         write_atlas(manifest)
         (DATA / "trainer-art.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                                              encoding="utf-8", newline="\n")

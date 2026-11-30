@@ -13,6 +13,21 @@ import { SerialPortMock } from 'serialport'
 import { sweepBacklight } from './backlight.mjs'
 import { crc32 } from 'node:zlib'
 
+test('locked ownership changes the local renderer seed and hides stats without replacing species artwork',()=>{
+  const raw=mockGame('battle-won').snapshot(0), project=projection()
+  raw.lead=raw.party[0];raw.agents=[{id:'agent',kind:'codex',state:'working',changedAt:0}]
+  const original=project(raw,0), member={...raw.lead,encrypted:true,uid:'p-99',name:'?#@'}
+  raw.lead=member;raw.party=[member];raw.battle.foe.hostage=true
+  const locked=project(raw,0)
+  assert.equal(locked.lead.art,original.lead.art);assert.equal(locked.party[0].art,original.party[0].art)
+  assert.equal(locked.lead.lv,0);assert.equal(locked.party[0].love,0)
+  assert.ok(locked.lead.seed>0);assert.equal(locked.workers[0].seed,locked.lead.seed)
+  assert.deepEqual(projection()(raw,0).lead,locked.lead)
+  assert.equal(locked.battle.foe.hostage,true);assert.equal(locked.battle.foe.name,original.battle.foe.name)
+  raw.lead={...member,uid:'p-100'}
+  assert.notEqual(project(raw,0).lead.seed,locked.lead.seed)
+  assert.equal(original.lead.encrypted,undefined);assert.equal(original.lead.seed,undefined)
+})
 test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bounded display fields',()=>{
   const game=mockGame('battle-won').snapshot(0)
   game.season={season:'winter',eventId:'christmas'}
@@ -58,7 +73,7 @@ test('both mock battles replay turns, replacements and a terminal result before 
   assert.equal(view.battle,null);assert.equal(view.season,null)
 })
 
-test('285 flash frame indexes agree with resident atlas offsets, including old class names and weekly legends',()=>{
+test('294 flash frame indexes agree with resident atlas offsets, including masked agent variants',()=>{
   const paths=Object.entries(manifest.desk.frames).sort((a,b)=>a[1].offset-b[1].offset).map(([path])=>path)
   const all=new Set()
   for(const [id,job] of Object.entries(manifest.jobs)){
@@ -76,7 +91,14 @@ test('285 flash frame indexes agree with resident atlas offsets, including old c
       assert.equal(paths[f[key]],league.files[pose]);all.add(f[key])
     }
   }
-  assert.equal(all.size,285)
+  for(const variant of [0,1,2]){
+    const f=trainerFrames({id:'anonymous',variant,pose:'lose'})
+    for(const [key,pose] of [['idle','idle'],['throw','throw'],['result','lose']]){
+      assert.equal(paths[f[key]],'anonymous/v'+variant+'-'+pose+'.png')
+      assert.ok(f[key]>=285);all.add(f[key])
+    }
+  }
+  assert.equal(all.size,294)
   const raw=mockGame('battle-won').snapshot()
   const legend={...manifest.legends['legend-turing'],id:'legend-turing',mode:'legend',lines:{defeat:'축하해요.',victory:'다음에 만나요.'}}
   raw.battle.mode=legend.mode

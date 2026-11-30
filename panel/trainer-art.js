@@ -91,7 +91,8 @@ globalThis.trainerArtUrl = (() => {
       const frame = pose === 'lose' || pose === 'throw' ? pose : 'idle'
       return '../sprites/trainers/' + group + '/' + opponent.id + '/' + frame + '.png'
     }
-    const job = jobs.get(opponent?.className)
+    const anonymous = opponent?.className === '어나니머스'
+    const job = anonymous ? 'anonymous' : jobs.get(opponent?.className)
     if (!job) return ''
     // IDs contain the date and difficulty. A named coworker keeps their appearance on a rematch.
     const identity = opponent.name || opponent.id || job
@@ -100,6 +101,8 @@ globalThis.trainerArtUrl = (() => {
       hash = Math.imul(hash ^ character.codePointAt(0), 16777619)
     }
     const variant = (hash >>> 0) % 3
+    if (anonymous) return '../sprites/trainers/anonymous/v' + variant + '-' +
+      (pose === 'throw' || pose === 'lose' ? pose : 'idle') + '.png'
     const frame = pose === 'throw' ? 'throw' : 'idle'
     return '../sprites/trainers/jobs/' + job + '/v' + variant + '-' + frame + '.png'
   }

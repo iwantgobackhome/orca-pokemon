@@ -18,6 +18,9 @@ static JsonDocument battleFrom; // Two plates and their HP before a contiguous t
 static bool battleIntro=false;
 static String finishedBattle,beforeBattle;
 static uint32_t battleResultUntil;
+static String receiptId,receiptLine;
+static uint32_t receiptUntil=0;
+static lv_obj_t *receiptCard=nullptr;
 static String scene="sleep",wildId,pendingId,resultText,lastResult,shownThrow;
 static bool hostThrow=false;
 static uint32_t entered=0,throwAt=0,revealAt=0,lastAnim=0,lastAsk=0;
@@ -25,7 +28,7 @@ static uint16_t actionSeq=0;
 static int chosen=0,count=0,lightLevel=0,weatherKind=0;
 static bool confirmed=false;
 static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark[4],*wipe,*shine,*mote,*throwCaption,*throwDetail;
-struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt; String id,state; };
+struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt,lockSeed; lv_image_dsc_t distorted; uint8_t *pixels; size_t capacity; String id,state; };
 static Actor actors[6];
 static constexpr int holidayFlakes=24;
 static bool christmasRoom=false,christmasPeak=false;
@@ -47,6 +50,11 @@ static void wakeDisplay(){panelOff=false;touchedAt=millis();dimPanel(minuteOfDay
 static char displayedTime[32]="--:--";
 static int page=0,memberDetail=-1;
 static String preview,lastWaiting,dismissWild,noticedWild;
+static String noticedAmbush,hiddenAmbush;
+static TrainerFrame raidTrainer;
+static uint32_t raidDeadline;
+static lv_obj_t *raidClock;
+static int raidSeconds=-1;
 static uint32_t holdUntil=0,attentionAt=0,wildAt=0,returnUntil=0;
 static lv_obj_t *banner,*bookmark;
 static bool quiet=false,frozen=false,pressed=false,swiped=false,dragging=false,snapping=false,preparing=false;
@@ -228,8 +236,30 @@ static lv_obj_t *groundShadow(int x,int y) {
   lv_obj_set_style_bg_opa(shadow,58,0);
   return shadow;
 }
-static void actor(int i,uint16_t key,int x,int ground,const String &id,const String &state) {
-  auto &a=actors[i];a.key=key;a.id=id;a.state=state;a.x=x;a.y=ground;a.frame=-1;a.shown=-1;a.row=0;a.rowAt=uiNow();
+static const lv_image_dsc_t *lockedFrame(Actor &a,const lv_image_dsc_t &src){
+  if(!a.lockSeed)return &src;
+  const int w=src.header.w,h=src.header.h,n=w*h;
+  if(a.capacity<size_t(n)*3){
+    auto *next=(uint8_t*)ps_malloc(n*3);
+    if(!next)return &src;
+    lv_image_cache_drop(&a.distorted);free(a.pixels);a.pixels=next;a.capacity=n*3;
+  }
+  lv_image_cache_drop(&a.distorted);
+  auto *out=(uint16_t*)a.pixels;auto *in=(const uint16_t*)src.data;
+  for(int y=0;y<h;y++){
+    const int band=(a.lockSeed+(y/5)*13u)%7,dy=min(h-1,(y/3)*3+1);
+    for(int x=0;x<w;x++){
+      const int dx=(x/3)*3+1+(band==0?-3:band==2?3:0),at=y*w+x;
+      const int sample=dy*w+constrain(dx,0,w-1);
+      out[at]=in[sample]^(band==2?0xeff7:0);
+      a.pixels[2*n+at]=dx<0||dx>=w?0:src.data[2*n+sample];
+    }
+  }
+  a.distorted=src;a.distorted.data=a.pixels;return &a.distorted;
+}
+static uint32_t lockSeed(JsonVariantConst p){return (p["encrypted"]|false)?(p["seed"]|1u):0u;}
+static void actor(int i,uint16_t key,int x,int ground,const String &id,const String &state,uint32_t seed=0) {
+  auto &a=actors[i];a.lockSeed=seed;a.key=key;a.id=id;a.state=state;a.x=x;a.y=ground;a.frame=-1;a.shown=-1;a.row=0;a.rowAt=uiNow();
   a.shadow=groundShadow(x,ground);a.image=imageAt(x,ground);lv_image_set_antialias(a.image,false);
   if(scene=="battle")a.egg=ball(root,x-6,ground-15,0,14);
   else{
@@ -256,7 +286,7 @@ static void workshop(){
     int col=rows==1?i:i%3;
     int x=(2*col+1)*240/(2*cols),ground=rows==1?143:(row==0?89:177);
     auto v=list[i];String state=v["state"]|"idle";
-    actor(i,quiet?(model["restArt"]|0):(v["art"]|0),x,ground,v["id"]|"",state);
+    actor(i,quiet?(model["restArt"]|0):(v["art"]|0),x,ground,v["id"]|"",state,quiet?lockSeed(model["lead"]):lockSeed(v));
     auto &a=actors[i];
     const auto *table=tableArt(count==1,lightLevel);
     a.desk=imageAt(x-table->header.w/2,ground+13-table->header.h,table);
@@ -285,7 +315,7 @@ static void workshop(){
 static void idle(bool asleep){
   header(asleep?"달빛 쉼터":christmasRoom?"크리스마스 창가":"창가의 작은 방",asleep?"꿈꾸는 중":windowCaption());
   auto lead=model["lead"].as<JsonObjectConst>();
-  count=1;actor(0,asleep?0:(lead["art"]|0),120,160,"lead","");
+  count=1;actor(0,asleep?0:(lead["art"]|0),120,160,"lead","",lockSeed(lead));
   if(asleep){lv_image_set_src(actors[0].image,&sleeping);hide(actors[0].egg,true);}
   if(asleep){
     floatMark=text(root,151,97,"zzZ",paper,true);
@@ -301,15 +331,15 @@ static void idle(bool asleep){
     lv_label_set_long_mode(name,LV_LABEL_LONG_DOT);lv_obj_set_height(name,desk_title.line_height);
     calendar=text(root,124,181,"",panelAccent(),false,108);
     lv_obj_set_style_text_align(calendar,LV_TEXT_ALIGN_RIGHT,0);
-    String level=String("레벨 ")+(lead["lv"]|0);text(root,15,199,level,panelAccent());
+    String level=actors[0].lockSeed?String("Lv.??"):String("레벨 ")+(lead["lv"]|0);text(root,15,199,level,panelAccent());
     static const int levels[]={0,70,100,150,220};
-    int affection=lead["love"]|0;for(int i=0;i<5;i++)heart(73+i*9,204,affection>=levels[i]&&!lead.isNull());
+    int affection=lead["love"]|0;for(int i=0;i<5;i++)heart(73+i*9,204,!actors[0].lockSeed && affection>=levels[i]&&!lead.isNull());
     int n=model["research"][1]|0;
     String research="리서치 "+String(model["research"][0]|0)+"/"+String(n);
     auto *label=text(root,0,201,research,lightLevel==2?0xd7c2a8:faded);lv_obj_update_layout(label);lv_obj_set_x(label ,232-lv_obj_get_width(label));
     if(lead["shiny"]|false)spark[0]=mark(root,159,101,0xffe59d);
     petSpeech=box(root,56,47,128,23,paper,5);border(petSpeech,0xb58e78);
-    center(text(petSpeech,0,0,"네 손은 참 따뜻해!",ink),64,4);hide(petSpeech,true);
+    center(text(petSpeech,0,0,actors[0].lockSeed?"…01001…":"네 손은 참 따뜻해!",ink),64,4);hide(petSpeech,true);
     for(int i=0;i<3;i++){
       auto *h=box(root,112,98,8,8,0);lv_obj_set_style_bg_opa(h,0,0);
       const int c=i==1?0xf5ac9a:0xd97478;
@@ -343,13 +373,27 @@ static void wild(){
   for(int i=0;i<(rare?4:1);i++)spark[i]=mark(root,68+(i%2)*93,78+(i/2)*39,0xffefb0);
   ballTray();flight=ball(root,35,163,chosen,13);hide(flight,true);
 }
+static void ambushRoom(){
+  auto raid=model["ambush"].as<JsonObjectConst>();
+  box(root,0,0,240,30,0x46394f);
+  center(text(root,0,0,"어나니머스가 나타났다!",paper),120,7);
+  if(loadTrainerFrame(raid["idle"]|-1,raidTrainer))
+    imageAt(88+raidTrainer.x,42+raidTrainer.y,&raidTrainer.image);
+  auto card=box(root,8,134,224,78,paper,5);border(card,0x85667f);
+  center(text(card,0,0,String("요원 ")+(raid["agent"]|"")),112,5);
+  raidClock=text(card,0,22,"",moss,false,224);
+  lv_obj_set_style_text_align(raidClock,LV_TEXT_ALIGN_CENTER,0);
+  raidSeconds=-1;
+  center(text(card,0,0,"패널에서 출전 팀을 선택하세요",ink),112,39);
+  center(text(card,0,0,"만료 시 잔액 10% 손실 · 최대 150P",faded),112,56);
+}
 static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,int color){
   auto *label=text(parent,x,y,s,color,false,width);
   lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);
   lv_obj_set_height(label,desk_small.line_height);
   return label;
 }
-struct FighterPlate { lv_obj_t *card,*name,*level,*balls[3],*fill,*trail,*hp; int value,maximum,lag; };
+struct FighterPlate { lv_obj_t *card,*name,*level,*balls[3],*fill,*trail,*hp,*owner; int value,maximum,lag; };
 static FighterPlate plates[2];
 static lv_obj_t *battleBadge,*battlePhase,*gaugeFill,*gaugeNumber;
 static int battleOffset;
@@ -363,6 +407,7 @@ static void fighterCard(int slot,int x,int y){
   box(card,6,20,123,5,0xd2c6ac,2);
   p.trail=box(card,6,20,123,5,0xe5aa80,2);p.fill=box(card,6,20,123,5,moss,2);
   p.hp=text(card,6,29,"",ink);
+  p.owner=oneLine(card,6,46,124,"원래 트레이너: 나",moss);hide(p.owner,true);
   // Remaining team members as three small balls, matching the PC panel.
   for(int i=0;i<3;i++)p.balls[i]=ball(card,97+i*11,31,0,10);
   p.value=p.maximum=p.lag=-1;
@@ -378,6 +423,8 @@ void battle::fighter(int slot,JsonObjectConst f,int remaining){
     hide(a.image,true);
   }
   lv_label_set_text(p.name,f["name"]|"");lv_label_set_text_fmt(p.level,"Lv.%d",f["lv"]|1);
+  bool hostage=f["hostage"]|false;
+  lv_obj_set_height(p.card,hostage?64:49);hide(p.owner,!hostage);
   for(int i=0;i<3;i++)lv_obj_set_style_opa(p.balls[i],i<remaining?LV_OPA_COVER:LV_OPA_30,0);
 }
 void battle::health(int slot,int hp,int maximum,int lag){
@@ -543,21 +590,21 @@ static void partyRoom(){
   for(int i=0;i<count;i++){
     int x=40+80*(i%3), floor=(count<=3?126:90+86*(i/3));
     auto p=group[i];box(root,x-32,floor-5,64,11,lightLevel==2?0x776876:0xd5a68c,5);
-    actor(i,p["art"]|0,x,floor,p["name"]|"","party");
+    actor(i,p["art"]|0,x,floor,p["name"]|"","party",lockSeed(p));
     auto *card=box(root,x-36,floor+6,72,29,panelColor(),4);
     auto *name=text(card,2,0,p["name"]|"알",panelInk(),false,68);
     lv_label_set_long_mode(name,LV_LABEL_LONG_DOT);lv_obj_set_height(name,desk_small.line_height);
     lv_obj_set_style_text_align(name,LV_TEXT_ALIGN_CENTER,0);
-    text(card,6,14,String("Lv.")+String(p["lv"]|1),panelAccent());
+    text(card,6,14,lockSeed(p)?String("Lv.??"):String("Lv.")+String(p["lv"]|1),panelAccent());
     for(int h=0;h<3;h++)heart(x+4+h*8,floor+25,(p["love"]|0)>h*80);
   }
   if(memberDetail>=0 && memberDetail<count){
     auto p=group[memberDetail];auto *card=box(root,21,70,198,81,paper,7);border(card,0xaf886f,2);
     auto *title=text(card,11,8,p["name"]|"친구",ink,true,116);
     lv_label_set_long_mode(title,LV_LABEL_LONG_DOT);lv_obj_set_height(title,desk_title.line_height);
-    text(card,11,34,String("레벨 ")+String(p["lv"]|1)+(p["shiny"].as<bool>()?"   ✦ 이로치":"   우리 파티"),moss);
-    text(card,11,55,"친밀도",faded);
-    for(int h=0;h<5;h++)heart(85+h*10,132,(p["love"]|0)>=h*50);
+    text(card,11,34,lockSeed(p)?String("Lv.??"):String("레벨 ")+String(p["lv"]|1)+(p["shiny"].as<bool>()?"   ✦ 이로치":"   우리 파티"),moss);
+    text(card,11,55,lockSeed(p)?"친밀도 ??":"친밀도",faded);
+    if(!lockSeed(p))for(int h=0;h<5;h++)heart(85+h*10,132,(p["love"]|0)>=h*50);
     auto &friendArt=actors[memberDetail];friendArt.x=182;friendArt.y=134;
     lv_obj_move_foreground(friendArt.shadow);lv_obj_move_foreground(friendArt.image);lv_obj_move_foreground(friendArt.egg);
   }
@@ -570,6 +617,8 @@ static void journal(){
   for(int i=0;i<6;i++){box(sheet,3,12+i*29,5,4,0x9e8772,2);box(root,9,44+i*29,9,2,0xb1aaa2,1);}
   calendar=text(sheet,21,8,"",ink,true,140);
   text(sheet,22,30,"오늘의 리서치",moss);
+  int coordinates=model["coordinates"]|0;
+  if(coordinates)text(sheet,119,30,String("탈취한 좌표 ")+coordinates+"회",moss);
   auto tasks=model["tasks"].as<JsonArrayConst>();
   for(int i=0;i<3;i++){
     auto task=tasks[i];int y=52+i*23,n=task["n"]|0,maxN=task["max"]|0;
@@ -593,7 +642,7 @@ static void clockRoom(){
     auto p=group[i];
     int lane=i<3?(christmasRoom?111:77)+i:christmasRoom?205+(i-3)*2:192+(i-3)*8;
     puffs[i]=box(root,0,lane,4,2,night?0xb7a5ae:0xe4c1a0,1);
-    actor(i,p["clockArt"]|0,christmasRoom && i<3?43+i*45:41+i%3*78,lane,p["name"]|"","clock");
+    actor(i,p["clockArt"]|0,christmasRoom && i<3?43+i*45:41+i%3*78,lane,p["name"]|"","clock",lockSeed(p));
     if(night && i%2==0)actors[i].effect=text(root,24,lane-48,"z",paper);
   }
   // On the holiday mantel the dial sits below the snowy sill and beside the tree.
@@ -697,7 +746,10 @@ static void navigation(){
     lv_obj_set_pos(icon,x+14,4);
     if(p==1 && lastWaiting.length())box(rail,x+29,4,3,3,gold,1);
   }
-  if(scene!="wild" && (hasWild() || (scene!="work" && lastWaiting.length()))){
+  if(scene!="ambush" && noticedAmbush.length()){
+    banner=box(root,84,29,151,21,0x68506e,5);
+    center(text(banner,0,0,"어나니머스의 습격",paper),75,3);
+  }else if(scene!="ambush" && scene!="wild" && (hasWild() || (scene!="work" && lastWaiting.length()))){
     banner=box(root,84,29,151,21,hasWild()?0xa26548:0x5b776d,5);
     center(text(banner,0,0,hasWild()?"풀숲에 손님이 왔어!":"도움이 필요한 친구",paper),75,3);
   }
@@ -706,6 +758,8 @@ static void build(bool transition){
   String ids[6];int xx[6],yy[6],old=count;
   for(int i=0;i<old;i++){ids[i]=actors[i].id;xx[i]=actors[i].x;yy[i]=actors[i].y;}
   battle::reset();lv_obj_clean(root);bubble=bubbleTail=petNote=floatMark=flight=wipe=shine=mote=nullptr;
+  raidClock=nullptr;receiptCard=nullptr;
+  if(raidTrainer.image.data){lv_image_cache_drop(&raidTrainer.image);raidTrainer=TrainerFrame{};}
   memset(segments,0,sizeof(segments));memset(colon,0,sizeof(colon));memset(knob,0,sizeof(knob));memset(levels,0,sizeof(levels));
   clockFace=calendar=petSpeech=leaf=banner=bookmark=nullptr;memset(love,0,sizeof(love));memset(steam,0,sizeof(steam));
   lastMinute=-1;
@@ -713,9 +767,9 @@ static void build(bool transition){
   memset(spark,0,sizeof(spark));memset(particles,0,sizeof(particles));count=0;
   memset(cherryPetals,0,sizeof(cherryPetals));
   memset(treeBulbs,0,sizeof(treeBulbs));companionGift=nullptr;
-  for(auto &a:actors)a=Actor{};
+  for(auto &a:actors){if(a.pixels){lv_image_cache_drop(&a.distorted);free(a.pixels);}a=Actor{};}
   String t=model["time"]|"day",w=model["weather"]|"clear";
-  bool field=scene=="wild" || scene=="battle";
+  bool field=scene=="wild" || scene=="battle" || scene=="ambush";
   christmasRoom=(scene=="desk" || scene=="clock") && model["season"]["eventId"]=="christmas";
   lightLevel=field?0:scene=="sleep"||t=="night"?2:t=="dusk"||t=="dawn"?1:0;
   weatherKind=christmasRoom?3:scene=="sleep"?0:w=="rain"?2:w=="snow"?3:w=="fog"?4:w=="cloudy"||w=="partlyCloudy"?1:0;
@@ -728,8 +782,13 @@ static void build(bool transition){
     const int color=lightLevel==2?0xf9cb8c:0xffefc5;
     shine=mark(root,117,51,color);mote=box(root,100,60,2,2,color);
   }
-  if(scene=="battle")battleRoom();else if(scene=="work")workshop();else if(scene=="wild")wild();else if(scene=="party")partyRoom();else if(scene=="today")journal();else if(scene=="clock")clockRoom();else if(scene=="settings")settingsRoom();else idle(scene=="sleep");
+  if(scene=="ambush")ambushRoom();else if(scene=="battle")battleRoom();else if(scene=="work")workshop();else if(scene=="wild")wild();else if(scene=="party")partyRoom();else if(scene=="today")journal();else if(scene=="clock")clockRoom();else if(scene=="settings")settingsRoom();else idle(scene=="sleep");
   navigation();
+  if(scene!="battle" && scene!="sleep" && int32_t(receiptUntil-uiNow())>0){
+    receiptCard=box(root,8,150,224,51,paper,6);
+    border(receiptCard,moss,2);
+    text(receiptCard,6,4,receiptLine,ink,false,208);
+  }
   updateClock();
   for(int i=0;i<count;i++){
     auto &a=actors[i];a.fromX=a.x;a.fromY=a.y+(transition?10:6);
@@ -766,6 +825,7 @@ static String desiredPage(){
     if(beforeBattle!="wild")page=pageIndex(beforeBattle);
     return pages[page];
   }
+  if(noticedAmbush.length() && noticedAmbush!=hiddenAmbush && (options.automatic || scene=="ambush"))return "ambush";
   if((options.automatic || scene=="wild" || (simulated && preview.length())) && hasWild() && dismissWild!=noticedWild && !(linkMode=="read-only" && preview.length())){
     if(scene=="wild" || uiNow()-wildAt>=1250)return "wild";
     return pages[page];
@@ -803,7 +863,7 @@ static bool updateBattle(JsonObjectConst b){
   battleFrom.clear();
   uint64_t seq=b["seq"].as<uint64_t>();
   if(!fresh && seq==battleView["seq"].as<uint64_t>()+1 && b["turn"]["seq"]==seq &&
-     b["turn"]["events"].is<JsonArrayConst>() && b["turn"]["events"].size()<=16){
+     b["turn"]["events"].is<JsonArrayConst>() && b["turn"]["events"].size()<=(b["mode"]=="anonymous"?24U:16U)){
     for(const char *key:{"ally","foe","allyRemaining","foeRemaining","phase","gauge"})
       battleFrom[key].set(battleView[key]);
   }
@@ -842,6 +902,13 @@ void uiState(const JsonDocument &view){
   }
   String oldScene=scene,oldTime=model["time"]|"",oldWeather=model["weather"]|"";
   model.set(view);
+  String receipt=model["keyReceipt"]["id"]|"";
+  if(receipt.length() && receipt!=receiptId){
+    receiptId=receipt;receiptLine=model["keyReceipt"]["line"]|"복호화 완료!";receiptUntil=uiNow()+3500;
+  }
+  String raid=model["ambush"]["id"]|"";
+  if(raid!=noticedAmbush){noticedAmbush=raid;hiddenAmbush="";if(raid.length())wakeDisplay();}
+  raidDeadline=uiNow()+(model["ambush"]["leftMs"]|0U);
   String wait;bool newWait=false;
   for(auto w:model["workers"].as<JsonArrayConst>())if(w["state"]=="waiting-input"){
     String id=String("|")+String(w["id"]|"")+"|";newWait|=lastWaiting.indexOf(id)<0;wait+=id;
@@ -869,11 +936,13 @@ void uiState(const JsonDocument &view){
 void uiSleep(){
   settingsTab=0;slider=-1;pressed=swiped=dragging=snapping=false;holdUntil=attentionAt=returnUntil=0;memberDetail=-1;page=0;
   preview=lastWaiting=dismissWild=noticedWild=shownThrow="";
+  noticedAmbush=hiddenAmbush="";
   battleView.clear();battleFrom.clear();beforeBattle=finishedBattle="";battleIntro=false;
   throwAt=revealAt=0;deferred.clear();pendingId=lastResult="";model.clear();
   if(scene!="sleep"){scene="sleep";build(true);}
 }
 static void navigate(int next,bool manual){
+  if(manual)hiddenAmbush=noticedAmbush;
   if(manual){if(next==4 || next==0){options.homeClock=next==4;storeOptions();}holdUntil=uiNow()+120000;attentionAt=0;if(hasWild())dismissWild=noticedWild;}
   page=next;scene=pages[next];memberDetail=-1;build(true);
 }
@@ -952,7 +1021,8 @@ void uiTap(int x,int y,bool injected){
   if(scene=="sleep" || scene=="battle")return;
   if(y>=218){if(!hostConnected()){scene="sleep";build(true);}else navigate(tabs[constrain(x/40,0,5)],true);return;}
   if(banner && x>=84 && y>=29 && y<=52){
-    if(hasWild()){dismissWild="";scene="wild";build(true);}
+    if(noticedAmbush.length()){hiddenAmbush="";scene="ambush";build(true);}
+    else if(hasWild()){dismissWild="";scene="wild";build(true);}
     else navigate(1,true);
     return;
   }
@@ -1013,6 +1083,11 @@ void uiStep(){
   }
   if(now-lastAnim<(scene=="battle"?33U:22U))return;
   lastAnim=now;
+  if(receiptCard){
+    int32_t remaining=int32_t(receiptUntil-now);
+    hide(receiptCard,remaining<=0);
+    lv_obj_set_style_bg_color(receiptCard,lv_color_hex(remaining>3150 && (remaining/100)%2?0xdaeed0:paper),0);
+  }
   if(options.timeout && !panelOff && millis()-touchedAt>=offMinutes[options.timeout]*60000UL){panelOff=true;dimPanel(minuteOfDay,true);}
   if(dragging){
     if(snapping){
@@ -1028,6 +1103,10 @@ void uiStep(){
   }
   evaluatePage();
   updateClock();
+  if(raidClock){
+    int seconds=max(0,(int32_t)(raidDeadline-now)+999)/1000;
+    if(seconds!=raidSeconds){raidSeconds=seconds;lv_label_set_text_fmt(raidClock,"%d:%02d 남음",seconds/60,seconds%60);}
+  }
   if(banner){uint32_t t=now-(hasWild()?wildAt:attentionAt);
     lv_obj_set_x(banner,84+int(160*powf(1-min(t,320U)/320.f,2)));}
   if(bookmark){lv_obj_set_height(bookmark,17+roundf(2*sinf(now*.002f)));lv_obj_set_style_bg_opa(bookmark,177+roundf(65*sinf(now*.0031f)),0);}
@@ -1168,7 +1247,7 @@ void uiStep(){
     int period=0;for(int f=0;f<s->frames;f++)period+=s->delays[f];
     int phase=((now-a.rowAt)+i*180)%period,f=0;
     while(f+1<s->frames && phase>=s->delays[f])phase-=s->delays[f++];
-    if(f!=a.frame || a.shown!=s->row){lv_image_set_src(a.image,&s->images[f]);a.frame=f;a.shown=s->row;}
+    if(f!=a.frame || a.shown!=s->row){lv_image_set_src(a.image,lockedFrame(a,s->images[f]));lv_obj_invalidate(a.image);a.frame=f;a.shown=s->row;}
     hide(a.egg,true);hide(a.image,invisible || (throwAt && now-throwAt>440 && lastResult!="missed"));
     if(scene=="work"){px-=count==1?9:6;py+=count==1?2:3;}
     int left=px-s->images[f].header.w/2;

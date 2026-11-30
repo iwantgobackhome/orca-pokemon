@@ -117,6 +117,10 @@ void setCallout(const char *s){
   if(strcmp(lv_label_get_text(callout),s))lv_label_set_text(callout,s);
 }
 void motion(float p){
+  if(kind==Caption && event["kind"]=="rescued"){
+    poses[0].white=uint8_t(190*(1-p));poses[0].dx=p<.5f?int(sinf(p*36)*3):0;
+    setCallout("복호화 완료!");return;
+  }
   auto &actor=poses[side],&target=poses[1-side];
   int offset=0;
   if(kind==Intro){
@@ -354,9 +358,10 @@ void step(uint32_t now){
       const char *dialogue=snapshot["trainer"]["resultLine"]|"";
       if(*dialogue)line=dialogue;
     }
+    if(snapshot["mode"]=="anonymous" && snapshot["outcome"].is<const char *>())line=snapshot["outcome"];
     lv_label_set_text(caption,line);lv_label_set_long_mode(caption,LV_LABEL_LONG_SCROLL_CIRCULAR);
     slidePlate(0,0);slidePlate(1,0);trainerPose=-1;
-    setCallout(kind==Won?"배틀 승리!":kind==Lost?"배틀 종료":"");
+    setCallout(kind==Won && snapshot["mode"]=="anonymous"?"상금 없음 · 탈취한 좌표":kind==Won?"배틀 승리!":kind==Lost?"배틀 종료":"");
     shake(0);
   }
   for(int i=0;i<2;i++){poses[i]=Pose{};if(units[i].fallen)poses[i].opacity=0;}

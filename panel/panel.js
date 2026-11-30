@@ -178,7 +178,67 @@ function renderStatus() {
   $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
 }
 
+function encryptedArt(p, buddy = false) {
+  return '<span class="encrypted-art" data-glitch="'+escapeHtml(p.uid)+'"'+(buddy ? ' data-pet-sheet' : '')+
+    ' role="img" aria-label="암호화된 포켓몬">'+art(p.speciesId,'',p.shiny)+'<canvas width="26" height="26"></canvas></span>';
+}
+async function drawEncrypted(slot) {
+  if (slot.dataset.ready || slot.dataset.loading) return;
+  const image=slot.querySelector('img');
+  if (!image?.complete || !image.naturalWidth) return;
+  slot.dataset.loading='1';
+  let source=image, sw=image.naturalWidth, sh=image.naturalHeight;
+  if (slot.hasAttribute('data-pet-sheet')) {
+    const member=game?.state.box[slot.dataset.glitch];
+    const pet=member && await loadBuddyImage(member.speciesId,'buddy.sprite','').catch(()=>null);
+    if (pet) { source=pet; sw=pet.naturalWidth/8; sh=pet.naturalHeight; }
+  }
+  if (source===image && !image.src.startsWith('data:')) {
+    const id=Number(image.dataset.sprite);
+    const data=(image.hasAttribute('data-shiny') && await spriteData(id,true).catch(()=>null)) || await spriteData(id).catch(()=>null);
+    if (data) {
+      const decoded=new Image();decoded.src=data;
+      try { await decoded.decode();source=decoded;sw=decoded.naturalWidth;sh=decoded.naturalHeight; } catch {}
+    }
+  }
+  if (!slot.isConnected) return;
+  const canvas=slot.querySelector('canvas'), ctx=canvas.getContext('2d'), size=canvas.width;
+  ctx.clearRect(0,0,size,size);
+  ctx.drawImage(source,0,0,sw,sh,0,0,size,size);
+  if (!buddyMotion.matches) {
+    let pixels;
+    try { pixels=ctx.getImageData(0,0,size,size); }
+    catch { slot.dataset.ready='1';return; }
+    const original=new Uint8ClampedArray(pixels.data);
+    const seed=Array.from(slot.dataset.glitch).reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0)>>>0,0);
+    for (let y=0;y<size;y++) {
+      const band=(Math.floor(y/3)*13+seed)%7, shift=band===0?-2:band===2?3:0;
+      for(let x=0;x<size;x++){
+        const target=(y*size+x)*4, sx=x-shift;
+        if(sx<0 || sx>=size){pixels.data[target+3]=0;continue;}
+        const src=(y*size+sx)*4;
+        for(let c=0;c<4;c++)pixels.data[target+c]=band===2 && c<3?255-original[src+c]:original[src+c];
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+  }
+  slot.dataset.ready='1';
+}
+function paintEncrypted() {
+  for(const slot of document.querySelectorAll('.encrypted-art:not([data-ready])')) void drawEncrypted(slot);
+}
+document.addEventListener('load',e=>{
+  const slot=e.target.closest?.('.encrypted-art');if(slot)void drawEncrypted(slot);
+},true);
+function lockDetails(p) {
+  const e=p.encrypted;
+  return '<p>🔒 암호화됨 · 잠긴 지 '+e.days+'일'+(e.days?' · 몸값 인상 D+'+Math.min(e.days,8):'')+'</p>'+
+    btn('복호화 키 '+num(e.price)+'P','battle-ransom',attr('uid',p.uid),'primary',pendingAction || e.inBattle || game.shop.balance<e.price)+
+    (e.inBattle?' <small>상대 팀 출전 중</small>':game.shop.balance<e.price?' <small>잔액 부족</small>':'');
+}
 function buddyArt(id, thumbnail = false, shiny = false) {
+  const p=game.state.box[game.state.buddy];
+  if (p?.encrypted) return '<span id="'+(thumbnail?'buddy-idle-art':'buddy-art')+'">'+encryptedArt(p,true)+'</span>';
   const slot=thumbnail ? 'buddy-idle-art' : 'buddy-art';
   const label=shinyName(sName(id),shiny)+(thumbnail ? '의 대기 모습' : '의 전투 모습');
   return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id,shiny ? 'shiny-fallback' : '')+'</span>';
@@ -193,6 +253,8 @@ function friendshipHearts(member) {
 function memberCard(uid, boxed = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
+  if (member.encrypted) return '<button type="button" class="member encrypted-member" data-action="member"'+attr('uid',uid)+'>'+
+    (uid===state.buddy ? badge('동행') : '')+encryptedArt(member)+'<strong>'+escapeHtml(member.encrypted.name)+'</strong><small>Lv.?? · 암호화됨</small></button>';
   const name=escapeHtml(shinyName(game.boxSpecies[member.speciesId]?.name ?? sName(member.speciesId),member.shiny));
   const choice=evolutionOptions[uid]?.length && hasEvolutionChoice(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + ' title="'+name+' · 레벨 '+member.level+'">' +
@@ -224,6 +286,7 @@ function showReaction(id, reaction) {
 }
 
 function tierMeter(member,tier) {
+  if (member?.encrypted) return '친밀도 ??';
   if (!tier?.name || !Number.isFinite(tier.min) || !Number.isFinite(member?.friendship)) return '';
   const cap=tier.next===null, span=cap ? 1 : tier.next-tier.min;
   if (!(span>0)) return '';
@@ -424,7 +487,8 @@ function homeView() {
     '<label>조우당 최대 투구 <select id="auto-limit">'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'회</option>').join('')+'</select></label>'+
     '<p class="minor">미등록 종, 이로치, 특별 무리, 이벤트 주인공, 파티 기준보다 높은 레벨은 귀한 대상이에요.</p>'+
     '<p class="minor">자동 투구는 타이밍 1배예요. 퀵볼은 첫 투구에만 사용하고 마스터볼은 아껴 둬요. 볼을 직접 고르면 이번 조우는 수동으로 진행해요.</p></div></details></div>'+
-    '<div id="auto-empty"></div><div id="home-hero"></div><div id="field-notes"></div></div>');
+    '<div id="auto-empty"></div><div id="home-ambush"></div><div id="home-hero"></div><div id="field-notes"></div></div>');
+  replace('home-ambush',ambushCard()+(state.coordinates ? '<p class="coordinate-count">탈취한 좌표 · 남은 조우 '+state.coordinates+'회</p>' : ''));
   // A freshly loaded panel can still receive snapshots from a pre-auto-catch worker.
   const settings=state.settings?.autoCatch;
   const toggle=document.querySelector('.auto-switch');
@@ -439,12 +503,13 @@ function homeView() {
   if ($('auto-status').textContent!==label) $('auto-status').textContent=label;
   replace('auto-empty',state.autoCatchStatus==='empty' ? '<div class="auto-stock" role="status">볼이 없어 자동 포획을 멈췄어요.'+nav('상점','shop')+'</div>' : '');
   const scene=fieldScene(state.environment,state.settings?.weather);
+  const buddyName=member.encrypted?.name ?? shinyName(buddy.name,member.shiny);
   const mainHero=active ? catchView() : '<div class="hero wild buddy-hero"'+scene.attrs+'>'+scene.landscape+
     '<div class="field-heading">'+scene.label+'<div id="field-bonus"></div></div>'+
     reactionSlot('home-reaction')+buddyArt(id,false,member.shiny)+
     '<div class="field-caption"><div class="field-identity"><h2 class="hero-title"><button type="button" data-action="buddy-detail"'+attr('uid',state.buddy)+
-    ' aria-label="'+escapeHtml(shinyName(buddy.name,member.shiny))+' 파티 상세 보기">'+
-    escapeHtml(shinyName(buddy.name,member.shiny))+'</button></h2><small id="buddy-level"></small></div>'+
+    ' aria-label="'+escapeHtml(buddyName)+' 파티 상세 보기">'+
+    escapeHtml(buddyName)+'</button></h2><small id="buddy-level"></small></div>'+
     '<span id="field-hearts"></span></div></div>';
   const guideOpen=$('ball-guide')?.open;
   const guideFocused=document.activeElement===$('ball-guide')?.querySelector('summary');
@@ -452,8 +517,8 @@ function homeView() {
   if (guideOpen && $('ball-guide')) $('ball-guide').open=true;
   if (guideFocused) $('ball-guide')?.querySelector('summary').focus({preventScroll:true});
   if (!active) {
-    $('buddy-level').textContent='Lv. '+member.level;
-    replace('field-hearts',friendshipHearts(member));
+    $('buddy-level').textContent=member.encrypted?'Lv.?? · 암호화됨':'Lv. '+member.level;
+    replace('field-hearts',member.encrypted?'친밀도 ??':friendshipHearts(member));
     replace('field-bonus',fieldBoosts(state.environment));
   }
   if (active) {
@@ -462,7 +527,7 @@ function homeView() {
     replace('field-notes','');
   } else renderFieldNotes(state);
   showReaction(active ? 'party-reaction' : 'home-reaction',state.buddyView?.reaction);
-  if (id!==null) {
+  if (id!==null && !member.encrypted) {
     if (!buddyArtwork) buddyArtwork={id,shiny:!!member.shiny};
     if (active) void showBuddySheet(buddyArtwork);
     else void showBuddyBattle(buddyArtwork);
@@ -528,10 +593,10 @@ function observeJournal() {
 
 function walkingParty(state) {
   return state.party.filter(uid=>uid!==state.buddy).map(uid=>{
-    const member=state.box[uid], name=sName(member.speciesId);
+    const member=state.box[uid], name=member.encrypted?.name ?? sName(member.speciesId);
     return '<button type="button" data-action="member"'+attr('uid',uid)+' aria-label="'+
       escapeHtml((member.shiny ? '이로치 ' : '')+name+' 상세 보기')+'" title="'+escapeHtml(name)+'">'+
-      art(member.speciesId,'',member.shiny)+(member.shiny ? '<i aria-hidden="true">✦</i>' : '')+'</button>';
+      (member.encrypted ? encryptedArt(member) : art(member.speciesId,'',member.shiny))+(member.shiny ? '<i aria-hidden="true">✦</i>' : '')+'</button>';
   }).join('');
 }
 
@@ -703,8 +768,8 @@ function trainerView() {
   const metrics=[['도감 포획',num(caught)+' / 1,025'],['✦ 이로치 포획',num(state.shinyDex?.caught ?? 0)+'종'],
     ['도구 호출',num(state.counters.tools)],['작업 성공',num(state.counters.successes)],['게이지 기회',num(state.gauge?.rolls ?? 0)],['포켓머니',num(game.shop.balance)+'P']];
   replace('trainer-card','<div class="trainer-pass"><div class="trainer-identity">'+
-    (buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+
-    escapeHtml(buddy ? shinyName(sName(buddy.speciesId),buddy.shiny) : '첫 만남을 기다려요')+'</h3><small>첫 파트너 · '+starterName+'</small></div></div>'+
+    (buddy?.encrypted ? encryptedArt(buddy) : buddy ? art(buddy.speciesId,'',buddy.shiny) : ballIcon('ball'))+'<div><span>동행 포켓몬</span><h3>'+
+    escapeHtml(buddy?.encrypted?.name ?? (buddy ? shinyName(sName(buddy.speciesId),buddy.shiny) : '첫 만남을 기다려요'))+'</h3><small>첫 파트너 · '+starterName+'</small></div></div>'+
     '<div class="trainer-bond">'+reactionSlot('trainer-reaction')+'<div id="trainer-tier"></div></div><dl id="trainer-metrics"></dl></div>');
   showReaction('trainer-reaction',buddy && state.buddyView?.reaction);
   replace('trainer-tier',tierMeter(buddy,state.buddyView?.tier));
@@ -1022,7 +1087,7 @@ function dexDetails(row) {
     '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+statDetails(row.stats)+facts([
       ['등장 조건',lock],['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)],
     ])+'<details class="explainer"><summary>ⓘ 등장 확률</summary><p>조우 가능한 호출마다 4% 확률로 만나요. 최근 도구 20회의 유형에 따라 종별 등장 비율이 달라져요.</p>'+
-    '<p>500번째 기회부터 조우의 1%가 특별 무리에 배정돼요. 조우 중이거나 3분 대기 중이면 다음 호출의 등장 확률은 0%예요.</p></details>'+
+    '<p>500번째 기회부터 특별 무리의 비중은 야생 조우의 1%예요. 이벤트 주인공이 없는 날 탈취한 좌표를 쓰면 5%로 올라요. 야생 조우나 습격, 재등장 대기 중에는 새 야생 포켓몬이 나타나지 않아요.</p></details>'+
     '<hr class="divider"><h3>볼 한 개의 포획 확률</h3><p class="subline">Lv. '+num(row.captureLevel)+' · 타이밍 1.00배 기준'+(forms.length ? ' · 각 형태를 같은 비율로 평균해요.' : '')+'</p>'+
     facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList;
 }
@@ -1111,6 +1176,11 @@ function memberDialog(uid) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
   if (!member) { closeModal(); return; }
+  if (member.encrypted) {
+    showModal(member.encrypted.name,'<div class="portrait">'+encryptedArt(member)+'<div><strong>'+escapeHtml(member.encrypted.name)+'</strong><p>Lv.?? · 능력치 ?? · 친밀도 ??</p></div></div>'+lockDetails(member),{kind:'member',uid});
+    if (state.buddy===uid) offerEncryptedPet(member,$('dialog-content'));
+    paintEncrypted();return;
+  }
   const inside = state.party.includes(uid), full=state.party.length===6, buddy=state.buddy===uid;
   const eligible=evolutionOptions[uid] ?? [];
   const toIds=hasEvolutionChoice(member.speciesId) ? eligible : [];
@@ -1181,6 +1251,7 @@ function navigate(next) {
 function renderPage() {
   updateBattleBadge();
   if (page==='battle' && game) renderBattle();
+  queueMicrotask(paintEncrypted);
   scheduleAutoBattle();
   renderStatus();
   const encountered = game?.encounterSpecies;
@@ -1424,6 +1495,12 @@ function setSnapshot(result, fromAction = false) {
     result.state.bugBoostUntil,...(result.state.environment?.boosts ?? []).map(boost=>boost.until)].filter(time=>time>now);
   dueTimer=setTimeout(queueRefresh,Math.min(...next)-now+30);
   renderPage();
+  if(previous) for(const p of Object.values(result.state.box)) {
+    if(previous.state.box[p.uid]?.encrypted && !p.encrypted) {
+      for (const card of document.querySelectorAll('.member[data-uid="'+CSS.escape(p.uid)+'"]')) card.classList.add('file-restored');
+      if (result.state.buddy===p.uid) ($('buddy-art') ?? $('buddy-idle-art'))?.classList.add('file-restored');
+    }
+  }
   if (previous && page==='home' && !id && !document.hidden && !$('detail').open) {
     const latest=journalRows(previous.state.journal)[0], rows=journalRows(result.state.journal);
     const boundary=rows.findIndex(row=>row.key===latest?.key);
@@ -1435,7 +1512,8 @@ function setSnapshot(result, fromAction = false) {
   presentEvolution(previous,result);
   presentEvent(previous,result,fromAction);
   presentFieldEvents(previous?.state,result.state);
-  if (fromAction && (result.shop.purchaseSeq>previous?.shop.purchaseSeq || pendingClaim)) showNotice('');
+  if (fromAction && last?.kind==='ransom') showNotice(last.message);
+  else if (fromAction && (result.shop.purchaseSeq>previous?.shop.purchaseSeq || pendingClaim)) showNotice('');
   else if (fromAction || newSpecies || lostEntries) showNotice(last?.message ?? (fromAction ? '진행을 저장했어요.' : ''),page!=='home' || !last);
 }
 
@@ -1474,6 +1552,8 @@ function clockText(until) {
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 function updateClock() {
+  if (game?.state.ambush) for (const clock of document.querySelectorAll('[data-ambush-clock]'))
+    clock.textContent=clockText(game.state.ambush.expiresAt)+' 남음';
   if (page!=='home' || !game) return;
   const wild=game.state.encounter;
   if (wild && $('wild-countdown')) {
@@ -1822,7 +1902,9 @@ document.querySelector('.tabs').addEventListener('keydown',event=>{
   event.preventDefault(); tabs[next].focus(); navigate(tabs[next].dataset.nav);
 });
 buddyMotion.addEventListener('change',()=>{
-  if (buddyArtwork && $('buddy-art')) void showBuddyBattle(buddyArtwork);
+  for (const slot of document.querySelectorAll('.encrypted-art[data-ready]')) { delete slot.dataset.ready;delete slot.dataset.loading; }
+  paintEncrypted();
+  if (buddyArtwork && !game?.state.box[game.state.buddy]?.encrypted && $('buddy-art')) void showBuddyBattle(buddyArtwork);
   if (battlePlayback && battlePlayback.reduced!==buddyMotion.matches) { stopBattlePlayback(); renderPage(); }
 });
 document.addEventListener('visibilitychange',()=>{

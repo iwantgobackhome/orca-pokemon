@@ -5,6 +5,7 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
+import { anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
 import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
 import { seasonState } from '../engine/season.ts'
 import { journalText } from '../engine/journal.ts'
@@ -89,8 +90,8 @@ function deskEvent(e: BattleEvent) {
         effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
     case 'switch': {
       if (!e.incoming) return base
-      const { speciesId, name, level, hp, maxHp, shiny } = e.incoming
-      return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny } }
+      const { speciesId, name, level, hp, maxHp, shiny, hostage } = e.incoming
+      return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(hostage && { hostage }) } }
     }
     case 'guard': case 'endure': case 'faint': case 'won': case 'lost':
       return { ...base, side: e.side }
@@ -105,8 +106,10 @@ function deskTurn(battle: BattleState, events: BattleEvent[]) {
 }
 type DeskTurn = ReturnType<typeof deskTurn>
 type DeskBattle = BattleView & { trainer: ReturnType<typeof trainerSnapshot>; turn?: Omit<DeskTurn, 'id'> }
-function deskBattle(battle: BattleState, catalog: Species[], latest?: DeskTurn): DeskBattle {
-  const view = { ...toBattleView(battle, catalog), trainer: trainerSnapshot(battle.opponent,battle.phase) }
+function deskBattle(game: GameState, catalog: Species[], latest?: DeskTurn): DeskBattle {
+  const battle = game.battle!
+  const view = { ...toBattleView(battle, catalog), trainer: trainerSnapshot(battle.opponent,battle.phase),
+    ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(game,battle,catalog).map(e=>e.line) }) }
   if (latest?.id !== view.id || latest.seq !== view.seq) return view
   return { ...view, turn: { seq: latest.seq, events: latest.events } }
 }
@@ -125,7 +128,7 @@ export function deskBattleFeed(catalog: Species[]) {
       if (b && events?.length) latest = deskTurn(b, events)
       if (b && (b.phase === 'won' || b.phase === 'lost') &&
           (b.id !== previous?.battle?.id || b.phase !== previous.battle.phase)) {
-        results.push(deskBattle(b, catalog, latest))
+        results.push(deskBattle(game, catalog, latest))
       }
     },
     snapshot(game: GameState, agents: Pane[], input?: unknown) {
@@ -143,15 +146,20 @@ export function deskBattleFeed(catalog: Species[]) {
 export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[], now = Date.now(), latest?: DeskTurn) {
   const member = (uid: string) => {
     const p = game.box[uid]
-    return { speciesId: p.speciesId, name: catalog[p.speciesId - 1].name, level: p.level, affection: p.friendship, shiny: !!p.shiny }
+    const name = catalog[p.speciesId - 1].name
+    return { speciesId: p.speciesId, name: p.encrypted ? encryptedName(uid, name) : name, level: p.level, affection: p.friendship,
+      shiny: !!p.shiny, ...(p.encrypted && { encrypted: true, uid }) }
   }
   const lead = game.buddy ? member(game.buddy) : null
+  const receipt = game.journal?.slice().reverse().find(entry => entry.kind === 'decrypted' && entry.keyPrice && now >= entry.at && now - entry.at < 10_000)
   const environment = environmentView(game, now)
   const date = localDay(now)
   const research = researchSnapshot(game.research?.date === date ? game.research : undefined, date)
   const { balance, earnedToday } = walletView(game, now)
   const { catches, tokens, coinsCap: dailyCap, capReached } = journalToday(game, date, earnedToday)
   const wild = game.encounter && game.encounter.expiresAt > now ? game.encounter : null
+  const a = game.anonymous?.ambush
+  const opponent = a && anonymousOpponent(a)
   const gaugeTokens = game.gauge?.tokens ?? 0
   let nextEncounter: NextEncounter | null = null
   if (lead && !wild) {
@@ -159,7 +167,10 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     else if (gaugeTokens > 0) nextEncounter = { kind: 'tokens', current: gaugeTokens, target: TOKENS_PER_ROLL }
   }
   return {
-    battle: game.battle ? deskBattle(game.battle, catalog, latest) : null, season: seasonState(now),
+    battle: game.battle ? deskBattle(game, catalog, latest) : null, season: seasonState(now),
+    ambush: a && opponent && a.expiresAt > now ? { id: a.id, agent: opponent.name, expiresAt: a.expiresAt,
+      leftMs: a.expiresAt - now, trainer: trainerSnapshot(opponent, 'intro') } : null,
+    coordinates: game.anonymous?.coordinates ?? 0,
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],
       catches, tokens, coins: earnedToday, earnedToday, dailyCap, capReached,
@@ -169,6 +180,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
       news: (game.journal ?? []).slice(-3).reverse().map(entry => journalText(entry, catalog)),
     },
     lead, party: game.party.slice(0, 6).map(member), agents,
+    ...(receipt && { keyReceipt: { id: receipt.at + '/' + receipt.speciesId, line: journalText(receipt,catalog) } }),
     line: lead ? buddyReaction(reactionInput(game, catalog[lead.speciesId - 1], now, environment))?.text ?? '' : '',
     wild: wild ? { id: wild.id, speciesId: wild.speciesId, name: catalog[wild.speciesId - 1].name,
       level: wild.level ?? 1, throws: throwCount(game), shiny: !!wild.shiny, expiresAt: wild.expiresAt, leftMs: wild.expiresAt - now } : null,

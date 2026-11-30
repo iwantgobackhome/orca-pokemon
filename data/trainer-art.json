@@ -772,6 +772,21 @@
       }
     }
   },
+  "anonymous": {
+    "anonymous": {
+      "className": "어나니머스",
+      "variants": [
+        0,
+        1,
+        2
+      ],
+      "files": {
+        "idle": "anonymous/v{variant}-idle.png",
+        "throw": "anonymous/v{variant}-throw.png",
+        "lose": "anonymous/v{variant}-lose.png"
+      }
+    }
+  },
   "desk": {
     "base": "sprites/trainers/desk/",
     "size": [
@@ -782,7 +797,7 @@
     "baseline": 88,
     "atlas": "trainers.bin",
     "format": "ornament-rgb565le-a8",
-    "bytes": 2784896,
+    "bytes": 2871760,
     "frames": {
       "jobs/frontend/v0-idle.png": {
         "offset": 0,
@@ -2207,6 +2222,51 @@
       "legends/legend-ritchie/lose.png": {
         "offset": 2778340,
         "x": 18,
+        "y": 10
+      },
+      "anonymous/v0-idle.png": {
+        "offset": 2784896,
+        "x": 15,
+        "y": 10
+      },
+      "anonymous/v0-throw.png": {
+        "offset": 2792624,
+        "x": 6,
+        "y": 10
+      },
+      "anonymous/v0-lose.png": {
+        "offset": 2804564,
+        "x": 14,
+        "y": 10
+      },
+      "anonymous/v1-idle.png": {
+        "offset": 2812760,
+        "x": 15,
+        "y": 10
+      },
+      "anonymous/v1-throw.png": {
+        "offset": 2820720,
+        "x": 6,
+        "y": 10
+      },
+      "anonymous/v1-lose.png": {
+        "offset": 2832660,
+        "x": 13,
+        "y": 10
+      },
+      "anonymous/v2-idle.png": {
+        "offset": 2841556,
+        "x": 13,
+        "y": 10
+      },
+      "anonymous/v2-throw.png": {
+        "offset": 2850220,
+        "x": 4,
+        "y": 10
+      },
+      "anonymous/v2-lose.png": {
+        "offset": 2863096,
+        "x": 13,
         "y": 10
       }
     }

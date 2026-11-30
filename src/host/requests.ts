@@ -58,6 +58,10 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest {
       return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: battleMove(action) }
     }
     case 'battle.dismiss': return { type, id: identifier(fields(input, ['type','id']).id) }
+    case 'anonymous.ransom': {
+      const { uid, expectedPurchaseSeq } = fields(input, ['type','uid','expectedPurchaseSeq'])
+      return { type, uid: identifier(uid), expectedPurchaseSeq: boundedInt(expectedPurchaseSeq, 0, Number.MAX_SAFE_INTEGER) }
+    }
     case 'starter': {
       const { speciesId: id } = fields(input, ['type', 'speciesId'])
       return { type, speciesId: speciesId(id) }

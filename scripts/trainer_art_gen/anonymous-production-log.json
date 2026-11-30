@@ -1,0 +1,85 @@
+{
+  "tool": "Codex built-in image generation",
+  "summary": {
+    "calls": 9,
+    "acceptedFrames": 9,
+    "retakes": 0,
+    "startedUtc": "2026-11-30T10:30:05.438Z",
+    "finishedUtc": "2026-11-30T10:35:32.339Z",
+    "wallSeconds": 326.901,
+    "medianCallSeconds": 67.114,
+    "cumulativeCallSeconds": 631.76
+  },
+  "columns": [
+    "frame",
+    "startedUtc",
+    "secondsIncludingQueueAndFileSave",
+    "reference",
+    "prompt"
+  ],
+  "calls": [
+    [
+      "anonymous-v0-idle",
+      "2026-11-30T10:30:05.438Z",
+      78.531,
+      "sprites/trainers/league/gym-spout/idle.png",
+      "Re-create the reference illustration style, using this particular character design instead. Produce a single full-body four-heads-tall adult RPG rival on a perfectly flat solid pure #00ff00 chroma green background. Head-to-toe within frame, generous padding. Three-quarter front view facing slightly left, clean dark plum ink contours, inner lines half the weight, two flat cel-shade tones, upper-left light. Clean readable hand-drawn trainer character with deliberate large shapes. A fictional masked hoodie-wearing hacker. No existing mask, logo, facial hair, suits, real people, emblems, text, glow, gradients, shadows on the background or green on character. Design: a midnight-indigo short hooded jacket, pale ivory ceramic mask with one central amber diamond lens and a slanted seam, amber broad belt and a small rectangular pocket terminal. Ready idle pose, feet braced, a small deep teal data capsule with yellow end cap in throwing hand near waist. Match reference proportions and line weight, full body on green."
+    ],
+    [
+      "anonymous-v1-idle",
+      "2026-11-30T10:30:05.439Z",
+      57.377,
+      "sprites/trainers/league/gym-spout/idle.png",
+      "Re-create the reference illustration style, using this particular character design instead. Produce a single full-body four-heads-tall adult RPG rival on a perfectly flat solid pure #00ff00 chroma green background. Head-to-toe within frame, generous padding. Three-quarter front view facing slightly left, clean dark plum ink contours, inner lines half the weight, two flat cel-shade tones, upper-left light. Clean readable hand-drawn trainer character with deliberate large shapes. A fictional masked hoodie-wearing hacker. No existing mask, logo, facial hair, suits, real people, emblems, text, glow, gradients, shadows on the background or green on character. Design: a plum-purple long hooded coat with a split hem and copper lining, blue-grey oval mask with two square ice-blue lenses, one ivory cross-body strap and a wrist console. Ready idle pose, feet braced, a small deep teal data capsule with yellow end cap in throwing hand near waist. Match reference proportions and line weight, full body on green."
+    ],
+    [
+      "anonymous-v2-idle",
+      "2026-11-30T10:30:05.439Z",
+      38.364,
+      "sprites/trainers/league/gym-spout/idle.png",
+      "Re-create the reference illustration style, using this particular character design instead. Produce a single full-body four-heads-tall adult RPG rival on a perfectly flat solid pure #00ff00 chroma green background. Head-to-toe within frame, generous padding. Three-quarter front view facing slightly left, clean dark plum ink contours, inner lines half the weight, two flat cel-shade tones, upper-left light. Clean readable hand-drawn trainer character with deliberate large shapes. A fictional masked hoodie-wearing hacker. No existing mask, logo, facial hair, suits, real people, emblems, text, glow, gradients, shadows on the background or green on character. Design: a deep slate-blue asymmetric hooded poncho with magenta lining, dark faceted visor with one pale violet horizontal light bar, cream high-top boots and one clipped cable reel. Ready idle pose, feet braced, a small deep teal data capsule with yellow end cap in throwing hand near waist. Match reference proportions and line weight, full body on green."
+    ],
+    [
+      "anonymous-v0-throw",
+      "2026-11-30T10:33:23.613Z",
+      109.799,
+      "anonymous-v0-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Active throwing windup pose in 3/4 view to the left. One elbow high behind head holding the same small dark teal data capsule with yellow cap between fingers, other arm forward to aim, legs stride. Keep silhouette upright for a 64x96 desk sprite. Show only one capsule, in hand."
+    ],
+    [
+      "anonymous-v0-lose",
+      "2026-11-30T10:33:23.614Z",
+      128.725,
+      "anonymous-v0-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Distinct defeated pose: shoulders slump, head bowed into the hood, one hand against the mask, opposite arm dangling, knees bent slightly but standing, feet on the same baseline. Retain all props and capsule. No hat loss, no falling down."
+    ],
+    [
+      "anonymous-v1-throw",
+      "2026-11-30T10:33:23.614Z",
+      86.618,
+      "anonymous-v1-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Active throwing windup pose in 3/4 view to the left. One elbow high behind head holding the same small dark teal data capsule with yellow cap between fingers, other arm forward to aim, legs stride. Keep silhouette upright for a 64x96 desk sprite. Show only one capsule, in hand."
+    ],
+    [
+      "anonymous-v1-lose",
+      "2026-11-30T10:33:23.614Z",
+      20.164,
+      "anonymous-v1-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Distinct defeated pose: shoulders slump, head bowed into the hood, one hand against the mask, opposite arm dangling, knees bent slightly but standing, feet on the same baseline. Retain all props and capsule. No hat loss, no falling down."
+    ],
+    [
+      "anonymous-v2-throw",
+      "2026-11-30T10:33:23.614Z",
+      67.114,
+      "anonymous-v2-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Active throwing windup pose in 3/4 view to the left. One elbow high behind head holding the same small dark teal data capsule with yellow cap between fingers, other arm forward to aim, legs stride. Keep silhouette upright for a 64x96 desk sprite. Show only one capsule, in hand."
+    ],
+    [
+      "anonymous-v2-lose",
+      "2026-11-30T10:33:23.614Z",
+      45.068,
+      "anonymous-v2-idle.png",
+      "Make one alternate full-body gameplay pose of the exact masked character in this reference. Keep the complete mask motif, hood, hair, colors, belt, accessories and boots, proportions, heavy plum line and cel shading unchanged. Entire character fully within the canvas with margin above, beside BOTH hands, and below BOTH feet. Plain solid #00ff00 key green background with no scenery, floor, shadows, text or effects. Distinct defeated pose: shoulders slump, head bowed into the hood, one hand against the mask, opposite arm dangling, knees bent slightly but standing, feet on the same baseline. Retain all props and capsule. No hat loss, no falling down."
+    ]
+  ]
+}

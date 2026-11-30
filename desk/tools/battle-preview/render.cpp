@@ -68,6 +68,29 @@ int main(int argc,char**argv){
   lv_tick_set_cb(millis);auto*d=lv_display_create(240,240);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(d,buf,nullptr,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
   uiInit();uiClock(1798118640);int frame=0;
+  uiState(view("encrypted-buddy"));advance(1000);scene("desk");
+  for(int i=0;i<20 && stats()["missing"].as<int>();i++)advance(100);
+  assert(hasLabel(lv_screen_active(),"Lv.??"));shot("encrypted-buddy");
+  auto recovered=view("encrypted-buddy");
+  recovered["lead"].remove("encrypted");recovered["lead"]["name"]="피카츄";
+  recovered["keyReceipt"]["id"]="123/25";
+  recovered["keyReceipt"]["line"]="복호화 완료! 피카츄가 돌아왔다!";
+  uiState(recovered);advance(100);assert(hasLabel(lv_screen_active(),"복호화 완료! 피카츄가 돌아왔다!"));
+  uiSleep();
+  uiState(view("anonymous-alert"));advance(400);scene("ambush");
+  assert(hasLabel(lv_screen_active(),"어나니머스가 나타났다!"));shot("anonymous-alert");
+  uiState(view("anonymous-intro"));advance(950);scene("battle");shot("anonymous-intro");
+  advance(1600);assert(hasLabel(lv_screen_active(),"원래 트레이너: 나"));shot("anonymous-hostage");
+  for(bool won:{true,false}){
+    auto result=view(won?"won5":"lost5");auto battle=result["battle"];
+    battle["mode"]="anonymous";
+    const char *line=won?"복호화 완료! 이브이가 돌아왔다!":"꼬부기.pkmn 파일이 암호화됐다!";
+    battle["outcome"]=line;
+    uiSleep();uiState(result);advance(550);
+    assert(hasLabel(lv_screen_active(),line));
+    if(won)assert(hasLabel(lv_screen_active(),"상금 없음 · 탈취한 좌표"));
+  }
+  uiSleep();
   for(char32_t glyph:std::u32string(U"포케데스크")){
     lv_font_glyph_dsc_t d{};
     assert(lv_font_get_glyph_dsc(&desk_small,&d,glyph,0) && !d.is_placeholder);
@@ -139,6 +162,8 @@ int main(int argc,char**argv){
   std::cout<<"PASS trainer poses, auto catch, battle interruption, reconnect, result hold, future lines and cleanup. "
     <<"Minimum sampled LVGL free: "<<minimumFree<<" bytes. Idle free spread: "<<high-low<<" bytes."<<std::endl;
   assert(high-low<512);
+  uiSleep();empty["visit"]="today";empty["coordinates"]=5;uiState(empty);advance(400);scene("today");
+  assert(hasLabel(lv_screen_active(),"탈취한 좌표 5회"));
   uiSleep();empty["visit"]="settings";uiState(empty);advance(400);scene("settings");shot("settings");
   uiPointer(true,22,85,true);uiPointer(false,22,85,true);advance(50);
   assert(stats()["level"]==10);shot("settings-low");

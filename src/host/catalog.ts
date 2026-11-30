@@ -8,6 +8,8 @@ import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
+import { anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
+import { lossCapFor } from '../engine/battle/opponents.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
@@ -70,6 +72,13 @@ function caughtBuddy(game: GameState, id: number) {
   if (!Number.isSafeInteger(id) || id < 1 || id > 1025 || !game.buddy || game.dex[id] !== 'caught') return
   const buddy = game.box[game.buddy]
   return buddy?.speciesId === id ? buddy : undefined
+}
+
+/** The native preset uses the full 8 × 9 atlas; the panel idle strip has one row. */
+export async function encryptedPetAtlas(game: GameState, id: number) {
+  if (!caughtBuddy(game,id)?.encrypted) return { url: null }
+  const bytes = await readFile(new URL(`pets/${id}.codex-pet/spritesheet.webp`,root))
+  return { url: 'data:image/webp;base64,' + bytes.toString('base64') }
 }
 
 /** The panel accepts data URLs. Only return artwork for the player's current companion. */
@@ -181,6 +190,13 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const environment = environmentView(state, now, active)
   const today = localDay(now)
   const wallet = walletView(state, now)
+  const invitation = state.anonymous?.ambush
+  const ambush = invitation && invitation.expiresAt > now ? {
+    id: 'anonymous/' + invitation.id, agent: anonymousOpponent(invitation).name, className: anonymousOpponent(invitation).className,
+    expiresAt: invitation.expiresAt, remainingMs: invitation.expiresAt - now,
+    party: invitation.party.map(p => ({ name: catalog[p.speciesId - 1].name, speciesId: p.speciesId, level: p.level,
+      hostage: !!p.uid, shiny: !!p.shiny, ...(p.form && { form: p.form }) })),
+  } : null
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
   const shinyMarks = Object.values(state.shinyDex ?? {})
   const boxSpecies: Record<number, Pick<Species, 'name' | 'types' | 'generation'> & { baseTotal: number }> = {}
@@ -193,6 +209,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     }
     return [p.uid, {
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
+      ...(p.encrypted && { encrypted: { takenAt: p.encrypted.takenAt, days: lockedDays(p.encrypted.takenAt, now),
+        name: encryptedName(p.uid, row.name), price: ransomPrice({ ...p, encrypted: p.encrypted }, now), inBattle: hostageInBattle(state, p.uid) } }),
       friendshipTier: friendshipTier(p.friendship),
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
       caughtAt: p.caughtAt, ball: p.ball ?? 'ball', shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
@@ -231,7 +249,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,
       shinyDex: { seen: shinyMarks.length, caught: shinyMarks.filter(mark => mark === 'caught').length },
-      box: pokemon, encounter: wild, lastResult: result,
+      box: pokemon, encounter: wild, lastResult: result, ambush, coordinates: state.anonymous?.coordinates ?? 0,
       items: ballInventory(items),
       counters: { tools: counters.tools, successes: counters.successes, failures: counters.failures },
       gauge: { tokens: state.gauge?.tokens ?? 0, rolls: state.gauge?.rolls ?? 0, perRoll: TOKENS_PER_ROLL },
@@ -246,19 +264,24 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny }) => ({
-        uid, name, hp, maxHp, speciesId, shiny, exp: pokemon[uid!].exp, nextLevelExp: pokemon[uid!].nextLevelExp })),
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, level }) => {
+        const member = box[uid!]
+        const currentLevel = member?.level ?? level
+        return { uid, name, hp, maxHp, speciesId, shiny, exp: member?.exp ?? 0,
+          nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel) : null }
+      }),
       log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
+      ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(state,battle,catalog).map(e=>e.line) }),
     }) : null,
     battleBoard: buddy ? jsonValue({
       league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
       gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
-      opponents: state.battle ? [] : listChallenges(state, catalog, now).map(row => ({
+      opponents: state.battle && !(ambush && ['won','lost'].includes(state.battle.phase)) ? [] : listChallenges(state, catalog, now).map(row => ({
         id: row.id, mode: row.mode, title: row.title, className: row.className, name: row.name, theme: row.theme,
         badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
         levels: row.party.map(p => p.level), level: row.party.length ? Math.max(...row.party.map(p => p.level)) : null,
         ...(row.mode === 'legend' && {silhouette: row.silhouette, defeated: row.defeated}),
-        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: prizeFor(row),
+        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: lossCapFor(row),
         prize: row.mode === 'gym' && gymIds.indexOf(row.id) < (state.league?.badges ?? 0) ? 0 : prizeFor(row),
         available: row.available, reason: row.reason,
       })),

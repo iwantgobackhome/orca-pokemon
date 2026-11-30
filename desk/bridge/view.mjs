@@ -9,10 +9,16 @@ function displayLine(value, limit) {
   const letters = Array.from((value ?? '').replace(/\s+/gu, ' ').trim())
   return letters.length > limit ? letters.slice(0,limit-1).join('')+'…' : letters.join('')
 }
+function lockFields(p) {
+  if (!p?.encrypted) return {}
+  let seed=2166136261
+  for (const c of String(p.uid ?? p.speciesId)) seed=Math.imul(seed^c.codePointAt(0),16777619)
+  return {encrypted:true,seed:seed>>>0 || 1}
+}
 function fighter(p) {
   const maxHp = bounded(p.maxHp,1,65535)
   return {art:spriteKey(p,2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
-    hp:bounded(p.hp,0,maxHp), maxHp}
+    hp:bounded(p.hp,0,maxHp), maxHp,...(p.hostage && {hostage:true})}
 }
 function battleEvent(e) {
   const base={kind:displayLine(e.kind,24),line:displayLine(e.line,96)}
@@ -34,9 +40,10 @@ function battleView(b) {
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
+    ...(b.mode==='anonymous' && Array.isArray(b.outcome) && {outcome:displayLine(b.outcome.join(' '),96)}),
     ...(poses && {trainer:{...poses,challengeLine:displayLine(b.trainer.challengeLine,96),
       resultLine:displayLine(b.trainer.resultLine,96)}}),
-    ...(b.turn?.seq===b.seq && Array.isArray(b.turn?.events) && b.turn.events.length<=16 &&
+    ...(b.turn?.seq===b.seq && Array.isArray(b.turn?.events) && b.turn.events.length<=(b.mode==='anonymous'?24:16) &&
       {turn:{seq:b.seq,events:b.turn.events.map(battleEvent)}})}
 }
 export function projection() {
@@ -67,23 +74,28 @@ export function projection() {
     }
     const workers = rows.sort((a,b)=>seats.get(a.id)-seats.get(b.id)).map(a=>{
       const p = party[seats.get(a.id)%party.length]
-      return {id:a.id, art:spriteKey(p,rows.length===1?3:1), name:p?.name ?? '알', kind:a.kind, state:a.state}
+      return {...lockFields(p),id:a.id, art:spriteKey(p,rows.length===1?3:1), name:p?.name ?? '알', kind:a.kind, state:a.state}
     })
     const wild=s.wild && s.wild.expiresAt>now ? {id:s.wild.id,name:s.wild.name,art:spriteKey(s.wild,2),shiny:s.wild.shiny,throws:s.wild.throws??0} : null
     const roll=s.lastThrow
+    const raid=s.ambush && s.ambush.expiresAt>now ? s.ambush : null
     return {
       scene:wild?'wild':workers.length && (busy || farewellAge<farewellMs)?'work':'desk',
       weather:s.weather,time:s.timeOfDay,
-      lead:s.lead ? {name:s.lead.name,lv:s.lead.level,love:s.lead.affection,art:spriteKey(s.lead,0),shiny:s.lead.shiny}:null,
+      ...(s.keyReceipt && {keyReceipt:{id:s.keyReceipt.id,line:displayLine(s.keyReceipt.line,96)}}),
+      lead:s.lead ? {...lockFields(s.lead),name:s.lead.name,lv:s.lead.encrypted?0:s.lead.level,love:s.lead.encrypted?0:s.lead.affection,art:spriteKey(s.lead,0),shiny:s.lead.shiny}:null,
       line:(s.line||'').replace(/^.*?[“「]/,'').replace(/[”」]$/,''),
       workers:busy || farewellAge<farewellMs?workers:[], restArt:spriteKey(s.lead,3),
-      party:party.map((p,i)=>({name:p.name,lv:p.level,love:p.affection,shiny:p.shiny,art:spriteKey(p,6),clockArt:spriteKey(p,i<3?4:5)})),
+      party:party.map((p,i)=>({...lockFields(p),name:p.name,lv:p.encrypted?0:p.level,love:p.encrypted?0:p.affection,shiny:p.shiny,art:spriteKey(p,6),clockArt:spriteKey(p,i<3?4:5)})),
       tasks:s.research.slice(0,3).map(t=>({name:t.title,n:t.progress,max:t.target})),
       today:{catches:s.today?.catches??0,coins:s.today?.earnedToday??0,cap:s.today?.dailyCap??500,
         hint:s.today?.nextEncounter?.kind==='cooldown'?'풀숲이 쉬는 중 · '+Math.ceil(s.today.nextEncounter.remainingMs/60000)+'분':
           s.today?.nextEncounter?.kind==='tokens'?'다음 발자국까지 '+Math.ceil((s.today.nextEncounter.target-s.today.nextEncounter.current)/1000)+'천 토큰':'작업할 때 풀숲을 살펴봐요.',
         news:s.today?.news?.[0]??''},
       wild, battle:battleView(s.battle),
+      ambush:raid ? {id:raid.id,agent:raid.agent,leftMs:bounded(raid.expiresAt-now,0,600000),
+        idle:trainerFrames(raid.trainer)?.idle ?? -1} : null,
+      coordinates:bounded(s.coordinates,0,5),
       lastThrow:roll && roll.source!=='desk' ? {id:roll.id,wild:roll.encounterId,ball:balls.indexOf(roll.ball),result:roll.result} : null,
       season:s.season ? {season:s.season.season,eventId:s.season.eventId ?? null} : null,
       balls:balls.map(b=>s.balls[b]||0),

@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 import time
 from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
@@ -26,13 +27,100 @@ def screenshot(page, name, *, full_page=False):
 
 def check_width(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    for image in page.locator("main img:visible, dialog img:visible").all():
-        expect(image).to_have_js_property("complete", True)
-        expect(image).not_to_have_js_property("naturalWidth", 0)
+    # Walkers and battle effects can leave the scene while images are loading.
+    page.wait_for_function("""() => Array.from(document.querySelectorAll('main img, dialog img'))
+        .filter(img => img.getClientRects().length && getComputedStyle(img).visibility === 'visible')
+        .every(img => img.complete && img.naturalWidth > 0)""", timeout=5000)
 
 
 def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
+
+
+def check_anonymous(page, base):
+    page.set_viewport_size({"width":320,"height":780})
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(base+"?scene=anonymous&poor=1")
+    card=page.locator("#home .ambush-card")
+    expect(card).to_contain_text("어나니머스가 나타났다!")
+    expect(card.locator("img")).to_have_js_property("complete",True)
+    check_width(page)
+    screenshot(page,"anonymous-explore")
+    expect(page.locator("#buddy-art .encrypted-art")).to_have_attribute("data-ready","1")
+    expect(page.locator("#buddy-level")).to_contain_text("Lv.??")
+    canvas=page.locator("#buddy-art canvas")
+    assert canvas.evaluate("""c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3 && v>100)""")
+    screenshot(page,"encrypted-buddy")
+    page.locator('[data-nav="party"]').first.click()
+    locked=page.locator("#party-roster .encrypted-member")
+    expect(locked).to_contain_text("Lv.??")
+    expect(locked.locator(".encrypted-art")).to_have_attribute("data-ready","1")
+    screenshot(page,"encrypted-party")
+    locked.click()
+    expect(page.locator("#detail")).to_contain_text("능력치 ??")
+    page.locator("#detail summary",has_text="Orca 동행 펫으로 가져오기").click()
+    save_pet=page.get_by_role("button",name="암호화된 동행 펫 저장")
+    expect(save_pet).to_be_enabled()
+    page.evaluate("""() => window.orca.files={saveAs:async ({data})=>{
+      const bytes=new Uint8Array(data);let text='';
+      for(const byte of bytes)text+=String.fromCharCode(byte);
+      window.savedPet=btoa(text);return {status:'saved'}
+    }}""")
+    save_pet.click()
+    with zipfile.ZipFile(BytesIO(b64decode(page.evaluate("window.savedPet")))) as bundle:
+        assert bundle.testzip() is None
+        manifest=json.loads(bundle.read(next(n for n in bundle.namelist() if n.endswith("/pet.json"))))
+        sheet=Image.open(BytesIO(bundle.read(next(n for n in bundle.namelist() if n.endswith("/spritesheet.webp")))))
+        assert manifest["displayName"]==locked.locator("strong").inner_text()
+        assert sheet.size==(1536,1872) and sheet.mode=="RGBA"
+        normal=Image.open(ROOT / "pets/774.codex-pet/spritesheet.webp").convert("RGBA")
+        assert ImageChops.difference(sheet,normal).getbbox() is not None
+    page.emulate_media(reduced_motion="reduce")
+    expect(page.locator('#detail [data-action="battle-ransom"]')).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.locator('[data-nav="home"]').first.click()
+    card.get_by_role("button",name="맞서기").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#battle .ambush-roster li")).to_have_count(3)
+    expect(page.locator(".team-choice",has_text="암호화됨")).to_be_disabled()
+    expect(page.locator(".ambush-roster li").first).to_contain_text("(원래 트레이너: 나)")
+    assert game_snapshot(page)["battle"] is None
+    page.get_by_role("button",name="목록으로").click()
+    expect(page.locator(".hostage-list button")).to_be_disabled()
+    page.locator("#battle .ambush-card button").click()
+    page.get_by_role("button",name="배틀 시작",exact=True).click()
+    expect(page.locator(".fighter-plate.foe")).to_contain_text("(원래 트레이너: 나)")
+    assert not game_snapshot(page)["battle"]["auto"]
+    screenshot(page,"anonymous-hostage")
+    check_width(page)
+    page.goto(base+"?scene=anonymous")
+    page.locator('[data-nav="battle"]').first.click()
+    expect(page.locator(".hostage-list button")).to_be_enabled()
+    page.locator(".hostage-list button").click()
+    expect(page.locator(".hostage-list")).to_have_count(0)
+    state=game_snapshot(page)
+    assert not state["state"]["box"][state["state"]["buddy"]].get("encrypted")
+    assert "복호화 완료" in state["state"]["lastResult"]["message"]
+    assert state["shop"]["balance"]==280 and state["shop"]["purchaseSeq"]==1
+    assert all(not p["hostage"] for p in state["state"]["ambush"]["party"])
+    assert state["battle"] is None
+    page.goto(base+"?scene=anonymous")
+    initial=game_snapshot(page)["state"]
+    locked_uid=initial["buddy"]
+    healthy=[uid for uid in initial["party"] if uid!=locked_uid]
+    page.evaluate("""async ([uids]) => {
+        await orca.plugin.request('game.action',{type:'buddy',uid:uids[0]});
+        await orca.plugin.request('game.action',{type:'party',uids});
+    }""",[healthy])
+    page.reload()
+    page.locator('[data-nav="party"]').first.click()
+    boxed=page.locator("#box-results .encrypted-member")
+    expect(boxed).to_contain_text("Lv.??")
+    boxed.click()
+    page.locator('#detail [data-action="battle-ransom"]').click()
+    expect(page.locator("#box-results .encrypted-member")).to_have_count(0)
+    assert not game_snapshot(page)["state"]["box"][locked_uid].get("encrypted")
+    page.emulate_media(reduced_motion="no-preference")
 
 
 def check_stats(page, base):
@@ -2806,6 +2894,7 @@ if __name__ == "__main__":
                 check_trainer_battle(battle, url)
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)
+                check_anonymous(battle, url)
                 battle.close()
                 motion = browser.new_page(locale="ko-KR")
                 motion.on("pageerror", lambda exc: errors.append(str(exc)))

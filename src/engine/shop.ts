@@ -88,25 +88,33 @@ export function buyEventProduct(state: GameState, id: string, expectedPurchaseSe
 
 function purchase(state: GameState, expectedPurchaseSeq: number, product: { name: string; price: number; balls: Partial<Record<Ball, number>> }) {
   const { name, price } = product
+  const inventory = ballInventory(state.items)
+  const balls = Object.entries(product.balls) as [Ball, number][]
+  if (balls.some(([ball, count]) => !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
+    state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
+    return
+  }
+  if (!spendCoins(state, expectedPurchaseSeq, price)) return
+  for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
+  state.lastResult = { kind: 'buy', message: name + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
+}
+
+export function spendCoins(state: GameState, expectedPurchaseSeq: number, price: number) {
   const wallet = state.wallet
   if (state.starterId === null || !Number.isSafeInteger(expectedPurchaseSeq) ||
       expectedPurchaseSeq < 0 || expectedPurchaseSeq !== (wallet?.purchaseSeq ?? 0)) {
     state.lastResult = { kind: 'invalid', message: '상점 정보를 확인하고 다시 선택해 주세요.' }
-    return
+    return false
   }
   if (!wallet || !Number.isSafeInteger(wallet.balance) || wallet.balance < price) {
     state.lastResult = { kind: 'invalid', message: '포켓머니가 부족해요. 필요한 금액은 ' + price.toLocaleString('ko-KR') + 'P예요.' }
-    return
+    return false
   }
-  const inventory = ballInventory(state.items)
-  const balls = Object.entries(product.balls) as [Ball, number][]
-  if (wallet.purchaseSeq >= Number.MAX_SAFE_INTEGER || balls.some(([ball, count]) =>
-    !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
+  if (wallet.purchaseSeq >= Number.MAX_SAFE_INTEGER) {
     state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
-    return
+    return false
   }
   wallet.balance -= price
   wallet.purchaseSeq++
-  for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
-  state.lastResult = { kind: 'buy', message: name + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
+  return true
 }

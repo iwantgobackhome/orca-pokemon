@@ -27,6 +27,7 @@ export function nextLevelExp(level: number): number {
 }
 
 export function addExp(pokemon: Pokemon, amount: number) {
+  if (pokemon.encrypted) return
   pokemon.exp += amount
   while (pokemon.level < MAX_LEVEL && pokemon.exp >= nextLevelExp(pokemon.level)) {
     pokemon.exp -= nextLevelExp(pokemon.level)
@@ -38,6 +39,7 @@ export function addExp(pokemon: Pokemon, amount: number) {
 export function candyFor(state: GameState, uid: string, catalog: Species[]) {
   if (!Object.hasOwn(state.box, uid)) return null
   const member = state.box[uid]
+  if (member.encrypted) return null
   const familyId = speciesIndex(catalog).familyById.get(member.speciesId)
   if (familyId === undefined) return null
   return { familyId, count: state.candies?.[familyId] ?? 0,
@@ -45,6 +47,10 @@ export function candyFor(state: GameState, uid: string, catalog: Species[]) {
 }
 
 export function useCandy(state: GameState, uid: string, expectedCount: number, catalog: Species[]) {
+  if (state.box[uid]?.encrypted) {
+    state.lastResult = { kind: 'invalid', message: '복호화 후 사탕을 사용할 수 있어요.' }
+    return
+  }
   const candy = candyFor(state, uid, catalog)
   if (!candy || !state.candies || !Number.isSafeInteger(expectedCount) || expectedCount <= 0 ||
       candy.count !== expectedCount) {
@@ -145,6 +151,7 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   const delta = dailyExp(state.daily.rawExp) - before
   for (const uid of state.party) {
     const member = state.box[uid]
+    if (member.encrypted) continue
     if (uid === state.buddy) addExp(member, delta)
     else {
       const tenths = member.partyExpRemainder + 3 * delta

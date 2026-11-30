@@ -3,6 +3,7 @@ import { encounterEnvironment, environmentMultiplier } from './environment.ts'
 import { activeEvent, seasonAt } from './season.ts'
 import { speciesIndex, wildStageAt } from './evolution.ts'
 import eggGroups from '../../data/egg-groups.json' with { type: 'json' }
+import { ANONYMOUS, ambushChance } from './battle/anonymous.ts'
 
 export const ENCOUNTER_CHANCE = 0.04
 const FEATURED_SPECIAL_SHARE = 0.02
@@ -89,6 +90,11 @@ function speciesWeight(species: Species, weights: Map<string, number>, bugBoost 
 }
 
 const PARADOX_LEVEL = 50
+const herdUnlocked = (state: GameState) => state.counters.tools + (state.gauge?.rolls ?? 0) + 1 >= 500
+export function coordinatesApply(state: GameState, catalog: Species[], active: ReturnType<typeof activeEvent>) {
+  return !!state.anonymous?.coordinates && herdUnlocked(state) && !active?.featured.length &&
+    catalog.some(row => row.special) && catalog.some(row => !row.special)
+}
 const paradox = new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,1006,1007,1008,1009,1010,1020,1021,1022,1023])
 
 // At low levels, drawing directly from the eligible ordinary species is equivalent
@@ -121,18 +127,19 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
     if (species.special) special += weight
     else ordinary += weight
   }
-  const chances = state.counters.tools + (state.gauge?.rolls ?? 0)
   // Event guests have their own share from the first roll and never draw from the unlocked 1% pool.
-  const unlocked = chances + 1 >= 500 && special > 0
+  const unlocked = herdUnlocked(state) && special > 0
   const eventShare = featuredSpecialCount ? (ordinary || unlocked ? FEATURED_SPECIAL_SHARE : 1) : 0
-  const specialShare = unlocked ? (ordinary ? 0.01 : 1 - eventShare) : 0
+  const herdShare = coordinatesApply(state, catalog, active) ? ANONYMOUS.specialShare : 0.01
+  const specialShare = unlocked ? (ordinary ? herdShare : 1 - eventShare) : 0
   const ordinaryShare = 1 - eventShare - specialShare
+  const wildChance = ENCOUNTER_CHANCE * (1 - ambushChance(state))
   for (const species of catalog) {
     let probability: number
     if (species.special && featured.includes(species.id)) probability = eventShare / featuredSpecialCount
     else if (species.special) probability = specialShare * table[species.id] / special
     else probability = ordinary ? ordinaryShare * table[species.id] / ordinary : 0
-    table[species.id] = state.starterId === null ? 0 : ENCOUNTER_CHANCE * probability
+    table[species.id] = state.starterId === null ? 0 : wildChance * probability
   }
   return table
 }

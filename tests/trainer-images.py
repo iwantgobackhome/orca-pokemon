@@ -57,7 +57,7 @@ def main():
     assert len(manifest["jobs"]) == 36 and len(manifest["league"]) == 13 and len(manifest["legends"]) == 10
     paths, masters, unique = set(), set(), set()
     offset = 0
-    for group in ("jobs", "league", "legends"):
+    for group in ("jobs", "league", "legends", "anonymous"):
         for entry in manifest[group].values():
             for variant in entry.get("variants", [0]):
                 masks = {}
@@ -75,7 +75,7 @@ def main():
                 for pose in set(masks) - {"idle"}:
                     assert ImageChops.difference(masks["idle"], masks[pose]).histogram()[255] > 120, pattern
     assert offset == desk["bytes"] == len(atlas)
-    assert len(paths) == len(unique) == 285 and paths == set(desk["frames"])
+    assert len(paths) == len(unique) == 294 and paths == set(desk["frames"])
     assert {root / p for p in paths} | {desk_root / p for p in paths} == set(root.rglob("*.png"))
     assert masters == set((root / "masters").rglob("*.webp"))
     print(f"PASS: {len(paths)} panel PNGs, {len(masters)} masters, {len(unique)} pixel PNGs and {len(atlas):,} bytes of RGB565A8 atlas.")

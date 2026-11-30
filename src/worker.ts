@@ -3,7 +3,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
 import { createSave, type SyncStatus } from './save/index.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
-import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
+import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
 import { conflictChoice, connectParams, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
@@ -299,6 +299,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     const { id, shiny } = dexSpriteQuery(input)
     return sprite(id, shiny, shiny ? await session.get() : undefined)
   })
+  handle('buddy.encryptedAtlas', async input => encryptedPetAtlas(await session.get(), spriteQuery(input)))
   handle('buddy.sprite', async input => {
     const id = spriteQuery(input)
     return buddySprite(await session.get(), id)

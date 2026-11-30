@@ -1,6 +1,6 @@
 # 트레이너 아트
 
-패널은 128×192 셀 일러스트, desk는 64×96 픽셀아트를 쓴다. 직업 36개의 외형 3종에 대기·던지기 216장, 관장 8명·사천왕 4명·챔피언의 대기·던지기·패배 39장, 전설의 트레이너 10명의 대기·던지기·패배 30장이 있다. 마스터·패널·desk는 각각 총 285장이다. 이름 48개와 이전 저장 데이터의 직업명 24개도 같은 조회 경로를 이용한다.
+패널은 128×192 셀 일러스트, desk는 64×96 픽셀아트를 쓴다. 직업 36개의 외형 3종에 대기·던지기 216장, 관장 8명·사천왕 4명·챔피언의 대기·던지기·패배 39장, 전설의 트레이너 10명의 대기·던지기·패배 30장, 어나니머스 요원 세 외형의 대기·던지기·패배 9장이 있다. 마스터·패널·desk는 각각 총 294장이다. 이름 48개와 이전 저장 데이터의 직업명 24개도 같은 조회 경로를 이용한다.
 
 [직업 대표 36명](../../docs/media/preview/trainers-sheet.png) · [리그 13명](../../docs/media/preview/trainers-league.png) · [desk에서 2배로 보이는 크기](../../docs/media/preview/trainers-desk-sheet.png) · [밝은 패널 인트로](../../docs/media/preview/battle-intro-light.png) · [어두운 패널 인트로](../../docs/media/preview/battle-intro-dark.png) · [직업별 타입·대사](../../docs/trainer-roster-proposal.md)
 
@@ -50,6 +50,10 @@ py -3 tests/trainer-images.py
 ```
 
 입력 파일 이름은 `<인물ID>-<포즈>.png`다. 패널과 desk는 `legends[id].files[pose]`를 사용한다. 새 프레임 30개는 기존 아틀라스 끝에 추가되어 인덱스 255–284를 쓴다. desk에서 안경테와 눈동자가 겹친 토발즈·게이츠·리치의 네 포즈를 16도트 보정했다.
+
+## 어나니머스 요원
+
+코드네임을 FNV-1a로 계산해 가면 세 외형 중 하나를 고른다. 외형마다 대기·던지기·패배를 한 장씩 사용한다. 샘주 대기를 참조해 세 외형을 만들고, 후속 포즈는 같은 외형의 대기를 참조했다. `production.py --source 원화폴더 --group anonymous`로 원본 `anonymous-v0-idle.png` 등의 9장을 가져온다. 새 아틀라스 인덱스는 285–293이다. [호출별 프롬프트·참조·시간](anonymous-production-log.json)
 
 ## 직업·리그 최초 제작 결과
 

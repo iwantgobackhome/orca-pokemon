@@ -1,4 +1,7 @@
 import trainers from '../../../data/trainers.json' with { type: 'json' }
+import anonymous from '../../../data/anonymous.json' with { type: 'json' }
+import { ANONYMOUS, anonymousOpponent, encryptedMembers } from './anonymous.ts'
+import { opponentIvs, allyIvs } from './stats.ts'
 import league from '../../../data/league.json' with { type: 'json' }
 import legends from '../../../data/legends.json' with { type: 'json' }
 import trainerSpecies from '../../../data/trainer-species.json' with { type: 'json' }
@@ -7,7 +10,7 @@ import { localDay } from '../shop.ts'
 import { isoWeek } from '../weekly.ts'
 import type { GameState, Species } from '../types.ts'
 import { randomStream, seedFor } from './random.ts'
-import type { Difficulty, LeagueProgress, Opponent } from './types.ts'
+import type { Ambush, Difficulty, LeagueProgress, Opponent } from './types.ts'
 
 const difficulties = ['easy', 'normal', 'hard'] as const
 export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 3 } as const
@@ -19,6 +22,7 @@ const minLevels = new Map(trainerSpecies.minLevel.flatMap(({ level, speciesIds }
 const pools = new WeakMap<Species[], Map<number, Species[]>>()
 
 export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
+  if (opponent.mode === 'anonymous') return ANONYMOUS.prize
   if (opponent.mode === 'legend') return 300
   if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
   if (opponent.mode === 'gym') return 40 + 10 * gymIds.indexOf(opponent.id)
@@ -27,6 +31,10 @@ export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
 
 function draw<T>(pool: T[], roll: () => number): T {
   return pool.splice(Math.floor(roll() * pool.length), 1)[0]
+}
+
+export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
+  return opponent.mode === 'anonymous' ? ANONYMOUS.lossCap : prizeFor(opponent)
 }
 
 // Follow all eligible branches from family roots, keeping only stages a
@@ -83,6 +91,49 @@ export function leagueOpponents(clears = 0): Opponent[] {
     party: row.party.map(member => ({ ...member, level: Math.min(100, member.level + 5 * clears) })) }))
 }
 
+export function createAmbush(game: GameState, catalog: Species[], now: number, roll: () => number) {
+  const levels = game.party.map(uid => game.box[uid].level).sort((a, b) => a - b).slice(-ANONYMOUS.teamSize)
+  const slots = levels.map(level => Math.min(100, level + ANONYMOUS.levelOffset))
+  const pools = slots.map(level => candidates(catalog, level))
+  const agents = anonymous.agents.map((_, i) => i).filter(i =>
+    pools.every(pool => pool.some(row => row.types.includes(anonymous.types[i % anonymous.types.length]))))
+  if (!agents.length) return false
+  const agent = draw(agents, roll)
+  const ambush = { id: 'ambush-' + game.nextId++, expiresAt: now + ANONYMOUS.duration, agent, party: [] }
+  const opponent = anonymousOpponent(ambush)
+  const chosen = new Set<number>()
+  const backups = slots.map((level, i) => {
+    const pool = pools[i].filter(row => row.types.includes(opponent.theme))
+    const unique = pool.filter(row => !chosen.has(row.id))
+    const speciesId = draw(unique.length ? unique : pool, roll).id
+    chosen.add(speciesId)
+    return { speciesId, level, ivs: opponentIvs(opponent, i) }
+  })
+  const progress = game.anonymous ??= { wins: 0, losses: 0 }
+  const captives = encryptedMembers(game.box).map(({ encrypted, ...p }) => ({ ...p, ivs: allyIvs(p) }))
+  progress.ambush = { ...ambush, party: [...captives, ...backups.slice(captives.length)],
+    ...(captives.length > 0 && { reserves: backups.slice(0, captives.length) }) }
+  game.cooldownUntil = ambush.expiresAt
+  game.lastResult = { kind: 'ambush', message: '어나니머스가 나타났다! 요원 ' + opponent.name + '의 습격이에요.' }
+  return true
+}
+
+export function replaceRansomedMember(ambush: Ambush, uid: string, catalog: Species[]) {
+  const slot = ambush.party.findIndex(p => p.uid === uid)
+  if (slot < 0) return
+  let replacement = ambush.reserves?.splice(slot, 1)[0]
+  if (!replacement) {
+    // Invitations saved with just the visible team still need a fixed substitute.
+    const opponent = anonymousOpponent(ambush), level = ambush.party[slot].level
+    const pool = candidates(catalog, level).filter(row => row.types.includes(opponent.theme))
+    const roll = randomStream(seedFor(opponent.id + '/reserve/' + uid)).next
+    replacement = { speciesId: draw(pool, roll).id, level, ivs: opponentIvs(opponent, slot) }
+  }
+  ambush.party.splice(slot, 1)
+  ambush.party.push(replacement)
+  if (!ambush.reserves?.length) delete ambush.reserves
+}
+
 export function leagueProgress(game: Pick<GameState, 'league'>): LeagueProgress {
   return { badges: 0, eliteWins: 0, clears: 0, ...game.league }
 }
@@ -105,6 +156,7 @@ export function legendOpponents(day: string): Opponent[] {
 export type Challenge = Opponent & { available: boolean; reason: string; silhouette?: boolean; defeated?: boolean }
 
 export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'legend'>, opponent: Omit<Opponent, 'party'>, day: string): string {
+  if (opponent.mode === 'anonymous') return ''
   if (opponent.mode === 'trainer') {
     const record = game.trainerDay
     if (record && record.date > day) return '현지 날짜를 확인해 주세요.'
@@ -124,14 +176,16 @@ export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'lege
   return opponent.id === leagueRunIds[progress.eliteWins] ? '' : '5연전의 다음 상대부터 도전해 주세요.'
 }
 
-export function listChallenges(game: GameState, catalog: Species[], now: number, uids = game.party.slice(0, 3)): Challenge[] {
+export function listChallenges(game: GameState, catalog: Species[], now: number, uids = game.party.filter(uid => !game.box[uid].encrypted).slice(0, 3)): Challenge[] {
   const day = localDay(now)
-  const chosen = uids.filter(uid => game.party.includes(uid)).map(uid => game.box[uid])
+  const chosen = uids.filter(uid => game.party.includes(uid) && !game.box[uid].encrypted).map(uid => game.box[uid])
   const partyReady = chosen.length === 3 && uids.length === 3 && new Set(uids).size === 3
   const active = game.battle?.phase === 'intro' || game.battle?.phase === 'turn'
-  const partyReason = active ? '진행 중인 배틀을 먼저 마쳐 주세요.' : partyReady ? '' : '파티에서 3마리를 골라 주세요.'
+  const partyReason = active ? '진행 중인 배틀을 먼저 마쳐 주세요.' : partyReady ? '' : '출전 가능한 파티원 3마리를 골라 주세요.'
   const trainers = generateTrainers(day, chosen.map(member => member.level), catalog)
-  const regular = [...trainers, ...leagueOpponents(game.league?.clears)].map(row => {
+  const ambush = game.anonymous?.ambush
+  const invitations = ambush && now < ambush.expiresAt ? [anonymousOpponent(ambush)] : []
+  const regular = [...invitations, ...trainers, ...leagueOpponents(game.league?.clears)].map(row => {
     const reason = partyReason || lockReason(game, row, day)
     return { ...row, available: !reason, reason }
   })

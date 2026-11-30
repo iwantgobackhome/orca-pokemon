@@ -2,6 +2,10 @@
 
 장치가 인자 없이 요청하면 워커가 현재 게임 기록과 에이전트 상태를 JSON 객체로 돌려준다. 날짜와 요일은 게임을 실행하는 PC의 현지 시각을 따른다. 절대 시각의 단위는 Unix 밀리초이며, 남은 시간의 단위도 밀리초다.
 
+## 어나니머스 습격
+
+어나니머스 습격 중에는 최상위 `ambush`에 `id`, 요원 이름 `agent`, `expiresAt`, `leftMs`, 트레이너 아트 식별 정보 `trainer`가 들어간다. 초대가 끝나면 `null`이다. `coordinates`는 남은 좌표 횟수(0~5)다. 내 `lead`와 `party`의 암호화된 포켓몬에는 `encrypted: true`, `uid`와 깨진 이름을 보낸다. 브리지는 UID에서 도트 왜곡 시드를 만들고 레벨과 친밀도를 가린다. 복호화 키를 산 뒤 10초 동안 `keyReceipt`에 결과 식별자와 안내 문구가 들어간다. 같은 결과는 장치에서 한 번만 표시한다. 배틀 모드 `anonymous`에서 원래 내 포켓몬인 상대는 `hostage: true`로 표시하고 교체 이벤트의 `incoming`에도 같은 표시를 보낸다. 망설임·동전·암호화·복호화·좌표 획득 문구는 차례대로 배틀 자막에 담긴다.
+
 ## 오늘의 기록
 
 | `today`의 필드 | 형식 | 화면에서의 의미 |
@@ -46,17 +50,18 @@ PC 호스트는 엔진 뷰에 트레이너와 최근 턴을 붙인다. 브리지
 ```ts
 type Fighter = {
   speciesId: number, name: string, level: number, hp: number, maxHp: number,
-  types: string[], shiny?: boolean, typePool?: string[], activeType?: string,
+  types: string[], shiny?: boolean, hostage?: boolean, typePool?: string[], activeType?: string,
   bestAttack?: { moveType: string, effectiveness: number }
 }
 type BattleView = {
-  id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion' | 'legend',
+  id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous',
   title: string, opponentName: string, opponentClass?: string,
   ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
   gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
   auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number, moveHints: Record<string, number>,
   trainer?: { id: string, variant?: number, pose: 'idle' | 'lose',
               challengeLine: string, resultLine: string } | null,
+  outcome?: string[], // 어나니머스전 정산 자막
   turn?: { seq: number, events: DeskEvent[] }
 }
 type DeskEvent = {

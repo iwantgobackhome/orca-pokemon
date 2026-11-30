@@ -1,22 +1,28 @@
 import { autoEvolve, speciesIndex } from '../evolution.ts'
+import { settleAnonymous } from './anonymous.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
 import { applyAction, logBattleTurn, startBattle } from './combat.ts'
 import { grantBattleExp, koBase, koExp } from './experience.ts'
-import { gymIds, leagueProgress, listChallenges, prizeFor } from './opponents.ts'
+import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState } from './types.ts'
 export type { BattleReward } from './types.ts'
 
 export function beginChallenge(game: GameState, opponentId: string, catalog: Species[], now: number, seed: number,
-  uids = game.party.slice(0, 3)): GameState {
+  uids = game.party.filter(uid => !game.box[uid].encrypted).slice(0, 3)): GameState {
   const challenge = listChallenges(game, catalog, now, uids).find(row => row.id === opponentId)
   if (!challenge?.available) return game
   const { available, reason, silhouette, defeated, ...opponent } = challenge
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: uids.map(uid => game.box[uid]),
     opponent, seed, gauge: game.battleGauge, recentTools: game.recentTools }, catalog)
   battle.startedDay = localDay(now)
-  return { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
+  const next = { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
+  if (opponent.mode === 'anonymous') {
+    next.anonymous = { ...game.anonymous! }
+    delete next.anonymous.ambush
+  }
+  return next
 }
 
 // Called only on the single transition into a terminal phase, on a private game copy.
@@ -27,12 +33,12 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   const prize = prizeFor(opponent)
   const reward = { coins: 0, coinsLost: 0, totalExp: 0, levelsGained: 0,
     expPerMember: won && !practice ? Math.min(10, Math.ceil(ace / 5)) : 0, friendshipPerMember: won ? 2 : 1 }
-  if (won && !practice) {
+  if (won && !practice && prize > 0) {
     const wallet = ensureWallet(game, day)
     reward.coins = Math.min(prize, Number.MAX_SAFE_INTEGER - wallet.balance)
     wallet.balance += reward.coins
   } else if (!won && game.wallet) {
-    reward.coinsLost = Math.min(prize, Math.floor(game.wallet.balance / 10))
+    reward.coinsLost = Math.min(lossCapFor(opponent), Math.floor(game.wallet.balance / 10))
     game.wallet.balance -= reward.coinsLost
     if (reward.coinsLost) events.push({ kind: 'coinsLost', side: 'ally', amount: reward.coinsLost,
       line: '허둥지둥 볼을 챙기다 ' + reward.coinsLost + '코인을 떨어뜨렸다…' })
@@ -50,7 +56,7 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
       const defeated = game.legend?.defeated ?? []
       game.legend = { week, beaten: [...beaten, opponent.id], defeated: [...new Set([...defeated, opponent.id])] }
     }
-  } else {
+  } else if (opponent.mode !== 'anonymous') {
     const progress = leagueProgress(game)
     if (opponent.mode === 'gym') {
       if (won && gymIds.indexOf(opponent.id) === progress.badges) progress.badges++
@@ -70,6 +76,7 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
     member.friendship = Math.min(255, member.friendship + reward.friendshipPerMember)
     autoEvolve(game, member, catalog, now)
   }
+  if (opponent.mode === 'anonymous') settleAnonymous(game, battle, reward, catalog, now, events)
   return reward
 }
 

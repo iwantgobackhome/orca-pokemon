@@ -1,4 +1,7 @@
 import lines from '../../data/buddy-lines.json' with { type: 'json' }
+import roster from '../../data/anonymous.json' with { type: 'json' }
+import { seedFor } from './battle/random.ts'
+import { tollLine } from './battle/anonymous.ts'
 import { BIG_TASK_TOOLS, encounterEnvironment, HOUR_MS, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
 import { speciesIndex } from './evolution.ts'
 import { friendshipTier } from './friendship.ts'
@@ -7,7 +10,7 @@ import { NOTICE_LIFETIME, WORK_GAP } from './work-activity.ts'
 import type { SeasonalEvent } from './season.ts'
 
 type ReactionKey = keyof typeof lines
-type Buddy = { name: string; types: string[]; shiny: boolean; tier: ReturnType<typeof friendshipTier>['name'] }
+type Buddy = { encryptedUid?: string; name: string; types: string[]; shiny: boolean; tier: ReturnType<typeof friendshipTier>['name'] }
 type Input = {
   buddy: Buddy | null
   lastResult: GameResult | null
@@ -118,6 +121,12 @@ function pick(input: Input, explicitKey = eventKey(input)) {
 }
 
 export function buddyReaction(input: Input, event?: SeasonalEvent): { key: string; text: string } | null {
+  if (input.buddy?.encryptedUid) {
+    const index = (seedFor(input.buddy.encryptedUid) + Math.floor(input.now / HOUR_MS)) % roster.noise.length
+    return { key: 'encrypted', text: roster.noise[index] }
+  }
+  if (input.buddy && input.lastResult?.ambushToll !== undefined && fresh(input.lastResult.at, input.now, 10 * 60_000))
+    return { key: 'ambush.expired', text: input.buddy.name + ' “' + tollLine(input.lastResult.ambushToll) + '”' }
   const selected = pick(input)
   if (event && input.buddy && selected && (['idle', 'night', 'rain', 'snow'].includes(selected.key) ||
       (selected.key.startsWith('idle.') && !selected.key.startsWith('idle.dev.')))) {
@@ -129,7 +138,7 @@ export function buddyReaction(input: Input, event?: SeasonalEvent): { key: strin
 
 export function reactionInput(state: GameState, species: Species, now: number, env = encounterEnvironment(state, now)): Input & {buddy: Buddy} {
   const member = state.box[state.buddy!]
-  return { buddy: { name: species.name, types: species.types, shiny: member.shiny ?? false, tier: friendshipTier(member.friendship).name },
+  return { buddy: { ...(member.encrypted && { encryptedUid: member.uid }), name: species.name, types: species.types, shiny: member.shiny ?? false, tier: friendshipTier(member.friendship).name },
     lastResult: state.lastResult, ...env, bigTask: (state.bigTaskBoostUntil ?? 0) > now, successStreak: state.successStreak ?? 0,
     recentTools: state.recentTools, activity: state.workActivity, now }
 }

@@ -1,4 +1,5 @@
 import { speciesIndex } from '../evolution.ts'
+import { ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
 import { typeWeights } from '../odds.ts'
 import type { GameState, Species, StatSpread } from '../types.ts'
@@ -24,7 +25,7 @@ export function dominantToolType(recentTools: string[]): string | null {
 
 function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, defaultIvs: (slot: number) => StatSpread): Team {
   if (party.length < 1 || party.length > 3) throw new RangeError('배틀 팀은 1~3마리로 구성해 주세요.')
-  const members = party.map(({ speciesId, level, friendship = 0, shiny, uid, ivs }, slot) => {
+  const members = party.map(({ speciesId, level, friendship = 0, shiny, form, uid, ivs }, slot) => {
     const species = speciesIndex(catalog).byId.get(speciesId)
     if (!species || !Number.isInteger(level) || level < 1 || level > 100 ||
         !Number.isInteger(friendship) || friendship < 0 || friendship > 255 ||
@@ -33,7 +34,7 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, defaul
     const stats = statsFor(species, level, spread)
     return { speciesId, level, friendship, name: species.name, types: [...species.types], ivs: spread,
       stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
-      ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
+      ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }), ...(form && { form }) }
   })
   const team = { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE, seen: [0] }
   initializeTypePools(team)
@@ -59,18 +60,19 @@ function remaining(team: Team): number {
   return team.members.filter(member => member.hp > 0).length
 }
 
-function displayFighter(team: Team, catalog?: Species[]): Fighter {
-  const { speciesId, name, level, hp, maxHp, types, shiny, activeType = 'normal' } = current(team)
+function displayFighter(team: Team, hostage: boolean, catalog?: Species[]): Fighter {
+  const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = current(team)
   const pool = typePoolFor(team)
   return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,
-    types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }) }
+    types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
+    ...(form && { form }), ...(hostage && { hostage: true }) }
 }
 
 export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
   const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
   const options = attackOptions(ally, foe)
   function fighter(team: Team, target: Team, moves?: ReturnType<typeof attackOptions>): BattleView['ally'] {
-    const view = displayFighter(team, catalog)
+    const view = displayFighter(team, team === foe && opponent.mode === 'anonymous' && !!current(team).uid, catalog)
     if (!view.typePool) return view
     const { moveType, effectiveness } = bestAttack(moves ?? attackOptions(team, target))
     return { ...view, bestAttack: { moveType, effectiveness } }
@@ -108,7 +110,7 @@ function sendOut(battle: BattleState, slot: number, side: Side, suffix: string):
   team.switchedOutOn ??= team.members.map(() => 0)
   team.switchedOutOn[team.active] = completedTurns(battle) + 1
   team.active = slot
-  const incoming = displayFighter(team)
+  const incoming = displayFighter(team, side === 'foe' && battle.opponent.mode === 'anonymous' && !!current(team).uid)
   return { kind: 'switch', side, line: incoming.name + suffix, incoming }
 }
 
@@ -130,6 +132,10 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     return
   }
   const ultimate = move.type === 'ultimate'
+  if (side === 'foe' && battle.opponent.mode === 'anonymous' && actor.uid && roll() < ANONYMOUS.hesitate * actor.friendship / 255) {
+    events.push({ kind: 'hesitate', side, line: actor.name + subject(actor.name, '은', '는') + ' 망설이고 있다…' })
+    return
+  }
   const requestedType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
   const { moveType, effectiveness, defenseType } = resolveAttack(actor, target, requestedType, ultimate)
   if (actor.typePool) shift(actor, side, moveType, events)

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { mockGame } from '../../bridge/mock.mjs'
 import { projection } from '../../bridge/view.mjs'
+import { trainerSnapshot } from '../../bridge/trainer-art.mjs'
+import roster from '../../../data/anonymous.json' with { type:'json' }
 import { screenshot } from '../../bridge/protocol.mjs'
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
@@ -18,6 +20,20 @@ if(process.argv[2]==='prepare'){
   writeFileSync(path.join(out,'wild.json'),JSON.stringify(wildView))
   const caught=projectWild({...wild,wild:null,lastThrow:{id:'auto-1',encounterId:wild.wild.id,source:'auto',ball:'greatBall',result:'caught'}})
   writeFileSync(path.join(out,'caught.json'),JSON.stringify(caught))
+  const lockedLead={...wild.lead,uid:'p-42',encrypted:true,name:'?#@'}
+  const locked=projection()({...wild,agents:[],wild:null,lead:lockedLead,party:[lockedLead],line:'…01001…'})
+  keys.add(locked.lead.art)
+  writeFileSync(path.join(out,'encrypted-buddy.json'),JSON.stringify(locked))
+  const opponent={...roster.agents[0],className:roster.className,id:'anonymous/ambush-1',mode:'anonymous'}
+  const raw=mockGame('battle-won').snapshot(0), time=Date.now()
+  raw.battle={...raw.battle,id:'battle-raid',mode:'anonymous',title:roster.title,
+    allyRemaining:3,foeRemaining:3,lastLine:opponent.lines.greeting,
+    opponentName:opponent.name,opponentClass:opponent.className,trainer:trainerSnapshot(opponent,'intro')}
+  raw.battle.foe={...raw.battle.foe,hostage:true}
+  writeFileSync(path.join(out,'anonymous-intro.json'),JSON.stringify(projection()(raw,time)))
+  raw.ambush={id:'ambush-1',agent:opponent.name,expiresAt:time+589000,trainer:raw.battle.trainer}
+  raw.battle=null
+  writeFileSync(path.join(out,'anonymous-alert.json'),JSON.stringify(projection()(raw,time)))
   for(const outcome of ['won','lost']){
     const mock=mockGame('battle-'+outcome),project=projection()
     for(let seq=0;seq<=5;seq++){
@@ -29,11 +45,16 @@ if(process.argv[2]==='prepare'){
   }
   for(const key of keys){
     const atlas=path.join(desk,'..','pets',(key&2047)+'.codex-pet','spritesheet.webp')
-    const rows=key===wildView.wild.art?[0,4]:[0]
+    const rows=key===wildView.wild.art?[0,4]:key===locked.lead.art?[0,3]:[0]
     for(const motion of rows){
       const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),String(motion)],{input:readFileSync(atlas)})
       writeFileSync(path.join(out,key+'-'+motion+'.bin'),row)
     }
+  }
+}else if(process.argv[2]==='export-anonymous'){
+  for(const stage of ['alert','intro','hostage']){
+    const name='anonymous-'+stage
+    writeFileSync(path.join(desk,'screenshots','preview-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
 }else if(process.argv[2]==='export'){
   const frames=mkdtempSync(path.join(out,'frames-'))
@@ -58,4 +79,4 @@ if(process.argv[2]==='prepare'){
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
-}else throw Error('Use prepare or export')
+}else throw Error('Use prepare, export or export-anonymous')

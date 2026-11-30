@@ -9,7 +9,9 @@ import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
-import { gymIds, leagueRunIds, legendOpponents, lockReason, prizeFor, weeklyLegends } from './battle/opponents.ts'
+import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
+import { ANONYMOUS, AMBUSH_TOLL_CAP, encryptedMembers } from './battle/anonymous.ts'
+import agents from '../../data/anonymous.json' with { type: 'json' }
 import { MAX_KO_EXP } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
@@ -41,6 +43,12 @@ function speciesId(value: unknown): value is number {
   return integer(value, 1, 1025)
 }
 
+function issuedId(key: unknown, prefix: string, nextId: number): key is string {
+  if (typeof key !== 'string' || !key.startsWith(prefix)) return false
+  const index = Number(key.slice(prefix.length))
+  return integer(index, 1, nextId - 1) && key === prefix + index
+}
+
 function ids(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(validId) && new Set(value).size === value.length
 }
@@ -70,6 +78,7 @@ function memberIssue(value: Record<string, unknown>, uid: string) {
   if (!integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1)) return 'exp'
   if (!integer(value.friendship, 0, 255)) return 'friendship'
   if (!integer(value.partyExpRemainder, 0, 9)) return 'partyExpRemainder'
+  if ('encrypted' in value && (!record(value.encrypted) || !integer(value.encrypted.takenAt) || Object.keys(value.encrypted).length !== 1)) return 'encrypted'
   if (!integer(value.caughtAt)) return 'caughtAt'
   return null
 }
@@ -99,6 +108,7 @@ function resultIssue(value: unknown) {
   if (value === null) return null
   if (!record(value)) return 'lastResult'
   if (!validId(value.kind)) return 'lastResult.kind'
+  if (Object.hasOwn(value, 'ambushToll') && !integer(value.ambushToll, 0, AMBUSH_TOLL_CAP)) return 'lastResult.ambushToll'
   if (typeof value.message !== 'string' || !value.message.length) return 'lastResult.message'
   if (!validShiny(value)) return 'lastResult.shiny'
   if (Object.hasOwn(value, 'at') && !integer(value.at)) return 'lastResult.at'
@@ -128,7 +138,11 @@ function validJournal(value: unknown) {
     if (!record(entry) || !integer(entry.at, 0, 8_640_000_000_000_000) ||
         !journalKinds.some(kind => kind === entry.kind) || !validShiny(entry) ||
         (Object.hasOwn(entry, 'speciesId') && !speciesId(entry.speciesId)) ||
-        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny'].includes(k))) return false
+        ((entry.kind === 'encrypted' || entry.kind === 'decrypted') && !speciesId(entry.speciesId)) ||
+        (Object.hasOwn(entry,'keyPrice') && (entry.kind !== 'decrypted' || !integer(entry.keyPrice,1,
+          (ANONYMOUS.baseRansom + MAX_LEVEL * ANONYMOUS.perLevel) * ANONYMOUS.maxMultiplier * ANONYMOUS.shinyMultiplier))) ||
+        (entry.kind === 'ambush.expired' ? !integer(entry.toll, 0, AMBUSH_TOLL_CAP) : Object.hasOwn(entry, 'toll')) ||
+        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice'].includes(k))) return false
   }
   return true
 }
@@ -239,10 +253,37 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   return member.maxHp === oldHp(at) + stats[0] - statsFor(species, at, member.ivs)[0] ? null : 'maxHp'
 }
 
-function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 'foe') {
+function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: number) {
+  if (!record(value) || !integer(value.wins) || !integer(value.losses) || 'hostages' in value ||
+      ('coordinates' in value && !integer(value.coordinates, 0, ANONYMOUS.coordinates))) return 'anonymous'
+  if (!Object.hasOwn(value, 'ambush')) return null
+  const a = value.ambush
+  if (!record(a) || !issuedId(a.id, 'ambush-', nextId) || !integer(a.expiresAt) ||
+      !integer(a.agent, 0, agents.agents.length - 1) || !Array.isArray(a.party) ||
+      !integer(a.party.length, 1, ANONYMOUS.teamSize)) return 'anonymous.ambush'
+  const theme = agents.types[a.agent % agents.types.length]
+  const validAgent = (p: unknown) => record(p) && speciesId(p.speciesId) && pokedex[p.speciesId - 1].types.includes(theme) &&
+    integer(p.level, 1, MAX_LEVEL) && validShiny(p) && validForm(p) && !Object.hasOwn(p, 'uid') &&
+    (!Object.hasOwn(p, 'friendship') || integer(p.friendship, 0, 255)) && (!Object.hasOwn(p, 'ivs') ||
+    (validIvs(p.ivs) && p.ivs.every(iv => integer(iv, ...ANONYMOUS.ivRange))))
+  const captives = encryptedMembers(box as GameState['box'])
+  if (a.party.length < captives.length || !a.party.every((p, i) => {
+    const h = captives[i]
+    if (!h) return validAgent(p)
+    return record(p) && ['uid','speciesId','level','form','shiny','friendship'].every(key => p[key] === h[key as keyof typeof h]) &&
+      validIvs(p.ivs) && (!h.ivs || (validIvs(h.ivs) && h.ivs.every((iv, j) => iv === (p.ivs as number[])[j])))
+  })) return 'anonymous.ambush.party'
+  if (Object.hasOwn(a, 'reserves')) {
+    if (!Array.isArray(a.reserves) || a.reserves.length !== captives.length || !a.reserves.every(validAgent)) return 'anonymous.ambush.reserves'
+  }
+  return null
+}
+
+function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 'foe',
+    battle: Record<string, unknown>, anonymous?: GameState['anonymous']) {
   const path = 'battle.' + side
   if (!record(value)) return path
-  if (!Array.isArray(value.members) || value.members.length !== 3) return path + '.members'
+  if (!Array.isArray(value.members) || !integer(value.members.length, side === 'foe' && anonymous ? 1 : 3, 3)) return path + '.members'
   if (!integer(value.active, 0, value.members.length - 1)) return path + '.active'
   if (!integer(value.gauge, 0, 100)) return path + '.gauge'
   if (typeof value.endured !== 'boolean') return path + '.endured'
@@ -264,10 +305,22 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!Array.isArray(types) || types.length !== species.types.length || !species.types.every((t, i) => t === types[i])) return p + '.types'
     if (side === 'ally') {
       if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return p + '.uid'
+      if ((box as GameState['box'])[member.uid].encrypted &&
+          !(anonymous && battle.phase === 'lost' && record(battle.reward) && battle.reward.stolen === member.uid)) return p + '.uid'
       if (Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP + 10)) return p + '.earnedExp'
       if (Object.hasOwn(member, 'levelsGained') && !integer(member.levelsGained, 0, member.level - 1)) return p + '.levelsGained'
       participants.add(member.uid)
-    } else if (Object.hasOwn(member, 'uid')) return p + '.uid'
+    } else if (Object.hasOwn(member, 'uid')) {
+      const uid = member.uid
+      if (!anonymous || typeof uid !== 'string' || !Object.hasOwn(box, uid) || participants.has(uid)) return p + '.uid'
+      const captive = (box as GameState['box'])[uid]
+      if (battle.phase === 'turn' || battle.phase === 'intro') {
+        if (!captive?.encrypted || captive.speciesId !== member.speciesId || captive.level !== member.level || captive.form !== member.form ||
+            captive.shiny !== member.shiny || captive.friendship !== member.friendship || !validIvs(member.ivs) ||
+            captive.ivs?.some((iv, j) => iv !== (member.ivs as number[])[j])) return p + '.uid'
+      }
+      participants.add(uid)
+    }
   }
   // All roster types now match the catalog. The derived pool enforces known names,
   // normal first, unique teammate types in order, and at most five entries.
@@ -288,7 +341,7 @@ function shortText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }
 
-function validOpponent(opponent: unknown, day: string): opponent is Omit<Opponent, 'party'> {
+function validOpponent(opponent: unknown, day: string, nextId: number): opponent is Omit<Opponent, 'party'> {
   if (!record(opponent) || !shortText(opponent.id) || !shortText(opponent.name) || !shortText(opponent.className) ||
       !shortText(opponent.title) || !shortText(opponent.theme) || !caughtTypes.has(opponent.theme) ||
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
@@ -296,6 +349,13 @@ function validOpponent(opponent: unknown, day: string): opponent is Omit<Opponen
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
+  if (opponent.mode === 'anonymous') {
+    const index = agents.agents.findIndex(a => a.name === opponent.name)
+    const lines = agents.agents[index]?.lines
+    return issuedId(opponent.id, 'anonymous/ambush-', nextId) && opponent.title === agents.title && opponent.className === agents.className &&
+      opponent.theme === agents.types[index % agents.types.length] && !!lines &&
+      opponent.lines.greeting === lines.greeting && opponent.lines.victory === lines.victory && opponent.lines.defeat === lines.defeat
+  }
   if (opponent.mode === 'legend') return weeklyLegends(isoWeek(day)).some(row => row.id === opponent.id)
   if (opponent.mode === 'elite') return leagueRunIds.slice(0, 4).includes(opponent.id)
   return opponent.mode === 'champion' && opponent.id === leagueRunIds[4]
@@ -325,7 +385,9 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!record(battle)) return 'battle'
   if (!shortText(battle.id) || !/^battle-[1-9]\d*$/.test(battle.id) || !integer(Number(battle.id.slice(7)), 1, nextId - 1)) return 'battle.id'
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
-  if (!validOpponent(battle.opponent, battle.startedDay)) return 'battle.opponent'
+  if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'
+  const anonymous = battle.opponent.mode === 'anonymous' ? state.anonymous as GameState['anonymous'] : undefined
+  if (battle.opponent.mode === 'anonymous' && !anonymous) return 'anonymous'
   if (!integer(battle.rng, 0, 0xffffffff)) return 'battle.rng'
   if (!integer(battle.seq)) return 'battle.seq'
   if (Object.hasOwn(battle, 'turns') && !integer(battle.turns, 0, battle.seq)) return 'battle.turns'
@@ -333,10 +395,16 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!shortText(battle.lastLine)) return 'battle.lastLine'
   if (battle.toolType !== null && (typeof battle.toolType !== 'string' || !caughtTypes.has(battle.toolType))) return 'battle.toolType'
   for (const side of ['ally', 'foe'] as const) {
-    const issue = teamIssue(battle[side], box, side)
+    const issue = teamIssue(battle[side], box, side, battle, anonymous)
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  const captives = foe.members.flatMap(p => p.uid ? [p.uid] : [])
+  if (anonymous && captives.some(uid => ally.members.some(p => p.uid === uid))) return 'battle.foe.members'
+  if (anonymous && (battle.phase === 'intro' || battle.phase === 'turn')) {
+    const locked = encryptedMembers(box as GameState['box'])
+    if (captives.length !== locked.length || locked.some((p,i) => p.uid !== foe.members[i]?.uid)) return 'battle.foe.members'
+  }
   for (const side of ['ally', 'foe'] as const) {
     const team = side === 'ally' ? ally : foe, opposing = side === 'ally' ? foe : ally
     const path = 'battle.' + side
@@ -365,14 +433,21 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (Object.hasOwn(battle, 'reward')) {
     const r = battle.reward, won = battle.phase === 'won'
     if ((!won && battle.phase !== 'lost') || !record(r) || !integer(r.friendshipPerMember, 1, 2)) return 'battle.reward'
-    if (['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
+    if (anonymous || ['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
       const cap = prizeFor(battle.opponent), members = ally.members
-      if (!integer(r.coins, 0, won ? cap : 0) || !integer(r.coinsLost, 0, won ? 0 : cap) ||
+      if (!integer(r.coins, 0, won ? cap : 0) || !integer(r.coinsLost, 0, won ? 0 : lossCapFor(battle.opponent)) ||
           !integer(r.expPerMember, 0, won ? 10 : 0) || r.friendshipPerMember !== (won ? 2 : 1) ||
           r.totalExp !== members.reduce((sum, p) => sum + (p.earnedExp ?? 0), 0) ||
           r.levelsGained !== members.reduce((sum, p) => sum + (p.levelsGained ?? 0), 0)) return 'battle.reward'
     } else if (!integer(r.coins, 0, 100) || !integer(r.expPerMember, 1, 210)) return 'battle.reward'
+    if (anonymous) {
+      if (won ? (!ids(r.rescued) || r.rescued.length !== captives.length || !captives.every(uid => (r.rescued as string[]).includes(uid) &&
+          Object.hasOwn(box, uid)) || 'coin' in r || 'stolen' in r) :
+          ((r.coin !== 'heads' && r.coin !== 'tails') || 'rescued' in r || ('stolen' in r && (r.coin !== 'heads' ||
+          !ally.members.some(p => p.uid === r.stolen))))) return 'battle.reward'
+    } else if ('coin' in r || 'stolen' in r || 'rescued' in r) return 'battle.reward'
   }
+  if (anonymous && (battle.phase === 'lost' || battle.phase === 'won') && !battle.reward) return 'battle.reward'
   if (battle.phase === 'won') return allyAlive && !foeAlive ? null : 'battle.phase'
   if (battle.phase === 'lost') return !allyAlive && foeAlive ? null : 'battle.phase'
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined,
@@ -471,23 +546,27 @@ function gameFieldIssue(value: unknown): string | null {
   if (!validDex(dex)) return 'dex'
   if (!ids(party) || party.length > 6) return 'party'
   if (!Array.isArray(eggs) || eggs.length > 3) return 'eggs'
-  const battle = battleIssue(value, box, nextId)
-  if (battle) return battle
-  if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
-      !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return 'candies'
-  if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return 'shinyDex'
-  const issuedId = (key: unknown, prefix: string) => {
-    if (typeof key !== 'string' || !key.startsWith(prefix)) return false
-    const index = Number(key.slice(prefix.length))
-    return integer(index, 1, nextId - 1) && key === prefix + index
-  }
   for (const [uid, member] of Object.entries(box)) {
-    if (!issuedId(uid, 'p-')) return 'box'
+    if (!issuedId(uid, 'p-', nextId)) return 'box'
     if (!record(member)) return 'box.' + uid
     const issue = memberIssue(member, uid)
     if (issue) return 'box.' + uid + '.' + issue
     if (dex[String(member.speciesId)] !== 'caught') return 'dex.' + member.speciesId
   }
+  const locked = encryptedMembers(box as GameState['box'])
+  if (locked.length > ANONYMOUS.maxHostages || (locked.length && !value.anonymous)) return 'box.encrypted'
+  if (Object.hasOwn(value, 'anonymous')) {
+    const issue = anonymousIssue(value.anonymous, box, nextId)
+    if (issue) return issue
+    const progress = value.anonymous as NonNullable<GameState['anonymous']>
+    const a = progress.ambush
+    if (a && (encounter !== null || value.cooldownUntil !== a.expiresAt)) return 'anonymous.ambush'
+  }
+  const battle = battleIssue(value, box, nextId)
+  if (battle) return battle
+  if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
+      !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return 'candies'
+  if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return 'shinyDex'
   if (!party.every(uid => Object.hasOwn(box, uid))) return 'party'
   if (starterId === null) {
     if (buddy !== null) return 'buddy'
@@ -503,7 +582,7 @@ function gameFieldIssue(value: unknown): string | null {
   const eggIds = new Set()
   for (const [i, egg] of eggs.entries()) {
     if (!record(egg)) return 'eggs[' + i + ']'
-    if (!issuedId(egg.id, 'egg-') || eggIds.has(egg.id)) return 'eggs[' + i + '].id'
+    if (!issuedId(egg.id, 'egg-', nextId) || eggIds.has(egg.id)) return 'eggs[' + i + '].id'
     eggIds.add(egg.id)
     if (!speciesId(egg.speciesId)) return 'eggs[' + i + '].speciesId'
     if (!integer(egg.tokens, 0, EGG_TOKENS - 1)) return 'eggs[' + i + '].tokens'
@@ -511,7 +590,7 @@ function gameFieldIssue(value: unknown): string | null {
   }
   if (encounter === null) return null
   if (!record(encounter)) return 'encounter'
-  if (!issuedId(encounter.id, 'wild-')) return 'encounter.id'
+  if (!issuedId(encounter.id, 'wild-', nextId)) return 'encounter.id'
   if (!speciesId(encounter.speciesId) || !dex[encounter.speciesId]) return 'encounter.speciesId'
   if (!validShiny(encounter)) return 'encounter.shiny'
   if (Object.hasOwn(encounter, 'level') && !integer(encounter.level, 1, MAX_LEVEL)) return 'encounter.level'
@@ -526,6 +605,21 @@ function gameFieldIssue(value: unknown): string | null {
   if (!integer(encounter.captureRate, 0, 255) ||
       (encounter.speciesId === 774 && encounter.captureRate !== (encounter.form === '코어의 모습' ? 255 : 30))) return 'encounter.captureRate'
   return null
+}
+
+export function migrateLegacyHostages(value: GameState): GameState
+export function migrateLegacyHostages(value: unknown): unknown
+export function migrateLegacyHostages(value: unknown): unknown {
+  if (!record(value) || !record(value.box) || !record(value.anonymous) || !Array.isArray(value.anonymous.hostages)) return value
+  const {hostages, ...progress} = value.anonymous
+  const box = { ...value.box }
+  if (hostages.length > ANONYMOUS.maxHostages || Object.values(box).some(p => record(p) && 'encrypted' in p)) return value
+  for (const h of hostages) {
+    if (!record(h) || !record(h.pokemon) || typeof h.pokemon.uid !== 'string' || !integer(h.takenAt) ||
+        !issuedId(h.pokemon.uid, 'p-', Number(value.nextId)) || Object.hasOwn(box,h.pokemon.uid)) return value
+    box[h.pokemon.uid] = { ...h.pokemon, encrypted: {takenAt:h.takenAt} }
+  }
+  return { ...value, box, anonymous:progress }
 }
 
 export function diagnoseGame(value: unknown): string | null {

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
+import { migrateLegacyHostages } from '../engine/validate.ts'
 import { GameValidationError } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
 import { throwCount } from '../engine/auto-catch.ts'
@@ -51,9 +52,20 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     changed(view.state, event, view.previous, changes.length > 0, view.events)
     return state
   }
+  async function loadGame() {
+    for (let attempt=0; ; attempt++) {
+      const original=await save.load()
+      if (!original) return null
+      const migrated=migrateLegacyHostages(original)
+      if (migrated===original) return original
+      if (!validateGame(migrated)) throw new GameValidationError(original)
+      try { await save.write(migrated,original); return migrated }
+      catch (error) { if (attempt) throw error }
+    }
+  }
   async function current() {
     if (game) return game
-    const saved = await save.load()
+    const saved = await loadGame()
     if (saved !== null) return use(saved)
     const initial = createGame(clock())
     await save.seed(initial)
@@ -69,7 +81,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       recovered = true
       // Never seed, repair or replace a missing or unreadable signed record.
       let latest: GameState | null
-      try { latest = await save.load() } catch (error) {
+      try { latest = await loadGame() } catch (error) {
         if (error instanceof GameValidationError) throw error
         throw new GameValidationError(invalid, {cause:error})
       }
@@ -106,13 +118,14 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         // A remote restore may have committed just before this write. Read only the
         // verified durable state; retry the event once against that newer basis.
         let latest: GameState | null
-        try { latest = await save.load() } catch { throw error }
+        try { latest = await loadGame() } catch { throw error }
         if (!latest || isDeepStrictEqual(latest, previous)) throw error
         use(latest)
         // A competing purchase or candy spend can produce the identical save.
         // Recheck the original intent against the durable balance or purchase sequence.
-        if (event.type !== 'candy' && event.type !== 'buy' && isDeepStrictEqual(latest, next)) return latest
-        if ((attempt && event.type !== 'buy') || (fromHost && !latest.buddy)) throw error
+        const purchase = event.type === 'buy' || event.type === 'anonymous.ransom'
+        if (event.type !== 'candy' && !purchase && isDeepStrictEqual(latest, next)) return latest
+        if ((attempt && !purchase) || (fromHost && !latest.buddy)) throw error
         lastWriteError = error
         previous = latest
         attempt++
@@ -139,7 +152,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     get: () => serial(() => apply({type: 'tick'}, false)),
     // The restore result can already be older than a local action by this point.
     reload: () => serial(async () => {
-      const latest = await save.load()
+      const latest = await loadGame()
       if (!latest) throw new Error('복원된 게임을 읽을 수 없습니다.')
       if (!isDeepStrictEqual(game, latest)) use(latest)
     }),

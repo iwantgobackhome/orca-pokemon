@@ -18,7 +18,8 @@ public:
   int indexOf(const String& s){return (int)find(s);}
 };
 inline String operator+(const String& s,int n){return s+std::to_string(n);}
-inline void strlcpy(char *dst,const char *s,size_t len){snprintf(dst,len,"%s",s);}
+inline size_t previewStrlcpy(char *dst,const char *s,size_t len){return snprintf(dst,len,"%s",s);}
+#define strlcpy previewStrlcpy
 #define PI 3.14159265358979323846
 #define ps_malloc malloc
 struct Esp {int getFreePsram(){return 0;}};

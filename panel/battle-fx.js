@@ -110,13 +110,13 @@ async function introBattle(s,b) {
   await s.pause(300); wipe.remove();
   const actor=fxNode(s.layer,'intro-trainer',portrait(trainer));
   s.animate(actor,[{transform:'translateX(105%)',opacity:.1},{transform:'translateX(0)',opacity:1}],330);
-  s.caption(title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
+  s.caption(b.mode==='anonymous' ? '어나니머스 요원 '+trainer.name+' 등장!' : title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
   await s.pause(1150);
   const bubble=fxNode(s.layer,'intro-bubble');
   bubble.textContent='“'+trainer.lines.greeting+'”'; s.caption(trainer.lines.greeting);
   await s.pause(1050); bubble.remove();
   actor.innerHTML=portrait(trainer,'throw');
-  s.caption(particleWord(trainer.name,'은','는')+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
+  s.caption((b.mode==='anonymous' ? '요원이' : particleWord(trainer.name,'은','는'))+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
   await releaseFighter(s,'foe',actor);
   s.caption('가랏, '+b.ally.name+'!');
   await releaseFighter(s,'ally');
@@ -228,7 +228,8 @@ async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
   const {side,kind}=e, unit=s.art(side);
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
-  if (kind==='coinsLost') return s.pause(800);
+  if (kind==='rescued') { s.animate(s.art('foe'),[{filter:'contrast(2) invert(.7)'},{filter:'none'}],480); return s.pause(650); }
+  if (['coinsLost','hesitate','coin','stolen','coordinates'].includes(kind)) return s.pause(800);
   if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);
   if (kind==='shift') {
     const fighter=fighters[side];

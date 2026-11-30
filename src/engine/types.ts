@@ -1,4 +1,4 @@
-import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
+import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
@@ -27,6 +27,7 @@ export type Pokemon = {
   friendship: number
   caughtAt: number
   ball?: Ball
+  encrypted?: { takenAt: number }
   partyExpRemainder: number
   ivs?: StatSpread
   form?: string
@@ -34,10 +35,11 @@ export type Pokemon = {
 }
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
+export type EncryptedPokemon = Pokemon & { encrypted: { takenAt: number } }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
 export type Encounter = { id: string; speciesId: number; level?: number; expiresAt: number; captureRate: number; hasThrown?: boolean; throws?: number; manual?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
 export type AutoCatchSettings = { enabled: boolean; preferRare: boolean; maxThrows: number }
-export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean; buddyCue?: { key: string; index: number } }
+export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean; ambushToll?: number; buddyCue?: { key: string; index: number } }
 export type WorkNotice = 'firstToolOfDay' | 'idleReturn' | 'thinking' | 'tokenMilestone'
 export type WorkActivity = {
   startedAt: number
@@ -70,8 +72,8 @@ export type WeeklyStats = {
 }
 export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 'evolved',
-  'research', 'research.auto', 'friendship', 'pickup', 'weekly'] as const
-export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean }
+  'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted'] as const
+export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number }
 export type GameState = {
   version: 1
   starterId: number | null
@@ -86,6 +88,7 @@ export type GameState = {
   trainerDay?: TrainerDay
   league?: LeagueProgress
   legend?: LegendProgress
+  anonymous?: { ambush?: Ambush; wins: number; losses: number; coordinates?: number }
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
@@ -126,6 +129,7 @@ export type GameEvent =
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
   | { type: 'battle.act'; id: string; seq: number; action: BattleAction }
   | { type: 'battle.dismiss'; id: string }
+  | { type: 'anonymous.ransom'; uid: string; expectedPurchaseSeq: number }
   | { type: 'tool'; name: string }
   | { type: 'done'; id: string; outcome: string }
   | { type: 'tokens'; sessions: { id: string; total: number }[] }

@@ -1,12 +1,13 @@
 import type { GameState, JournalEntry, Species } from './types.ts'
 import { localDay } from './shop.ts'
+import { tollLine } from './battle/anonymous.ts'
 
 export const JOURNAL_LIMIT = 20
 
 export function recordJournal(state: GameState, at: number, kind: JournalEntry['kind'],
-    pokemon?: { speciesId: number; shiny?: boolean }) {
+    pokemon?: { speciesId: number; shiny?: boolean }, amount?: number) {
   const entries = state.journal ??= []
-  entries.push({ at, kind, ...(pokemon && { speciesId: pokemon.speciesId }), ...(pokemon?.shiny && { shiny: true }) })
+  entries.push({ at, kind, ...(pokemon && { speciesId: pokemon.speciesId }), ...(pokemon?.shiny && { shiny: true }), ...(amount !== undefined && (kind === 'decrypted' ? {keyPrice:amount} : {toll:amount})) })
   if (entries.length > JOURNAL_LIMIT) entries.shift()
   if (kind === 'encounter' || kind === 'caught') {
     const date = localDay(at)
@@ -23,6 +24,9 @@ export function journalText(entry: JournalEntry, catalog: Species[]): string {
   const final = (spoken.charCodeAt(spoken.length - 1) - 0xac00) % 28
   const who = subject + (final ? '이' : '가')
   switch (entry.kind) {
+    case 'ambush.expired': return tollLine(entry.toll ?? 0)
+    case 'encrypted': return name + '.pkmn 파일이 암호화됐다!'
+    case 'decrypted': return (entry.keyPrice ? '복호화 키 ' + entry.keyPrice + 'P를 지불했어요. ' : '') + '복호화 완료! ' + who + ' 돌아왔다!'
     case 'encounter': return who + ' 나타났어요'
     case 'caught': return subject + (final ? '을' : '를') + ' 잡았어요'
     case 'fled': return who + ' 도망갔어요'

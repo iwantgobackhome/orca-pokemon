@@ -13,6 +13,9 @@ import { recordWork } from './work-activity.ts'
 import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
+import { ambushChance, AMBUSH_TOLL_CAP, AMBUSH_TOLL_RATE, ransomHostage, tollLine } from './battle/anonymous.ts'
+import { coordinatesApply } from './odds.ts'
+import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
 import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
@@ -40,9 +43,13 @@ export function markShinyEncounter(state: GameState) {
 function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
   // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
+    const chance = ambushChance(state)
+    if (chance && rng() < chance && createAmbush(state, catalog, now, rng)) return
     const active = activeEvent(now)
     const wild = drawWildPokemon(state, catalog, now, rng, active)
     if (wild) {
+      const progress = state.anonymous
+      if (progress?.coordinates && coordinatesApply(state, catalog, active)) progress.coordinates--
       const { species, level } = wild
       const form = pickForm(species, rng)
       const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
@@ -173,6 +180,7 @@ function onDone(state: GameState, id: string, outcome: string, now: number, toda
   if (state.counters.successes % 20 === 0) items.ultraBall = Math.min(Number.MAX_SAFE_INTEGER, items.ultraBall + 1)
   if (state.buddy) {
     const member = state.box[state.buddy]
+    if (member.encrypted) return
     const pickup = tryPickup(state, member.friendship, today, rng)
     member.friendship = Math.min(255, member.friendship + 2)
     addExp(member, 5)
@@ -181,7 +189,7 @@ function onDone(state: GameState, id: string, outcome: string, now: number, toda
 }
 
 function setBuddy(state: GameState, uid: string, now: number) {
-  if (!Object.hasOwn(state.box, uid)) {
+  if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted) {
     state.lastResult = { kind: 'invalid', message: '동행할 포켓몬을 보관함에서 골라 주세요.' }
     return
   }
@@ -200,11 +208,16 @@ function setParty(state: GameState, uids: string[], now: number) {
     state.lastResult = { kind: 'invalid', message: '보관함의 포켓몬을 1~6마리 골라 주세요.' }
     return
   }
-  state.party = [...uids]
-  if (!state.buddy || !state.party.includes(state.buddy)) {
-    state.buddy = state.party[0]
+  if (!state.buddy || !uids.includes(state.buddy)) {
+    const nextBuddy = uids.find(uid => !state.box[uid].encrypted)
+    if (!nextBuddy) {
+      state.lastResult = { kind: 'invalid', message: '새 동행이 될 포켓몬의 복호화를 먼저 마쳐 주세요.' }
+      return
+    }
+    state.buddy = nextBuddy
     state.buddySince = now
   }
+  state.party = [...uids]
   state.lastResult = { kind: 'party', message: '파티를 편성했어요.' }
 }
 
@@ -223,9 +236,10 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   const resetPickups = previous.pickups && previous.pickups.date < today
   const resetStats = previous.dailyStats && previous.dailyStats.date !== today
   const expired = !!previous.encounter && now >= previous.encounter.expiresAt
-  const friendshipDue = !!previous.buddy && now - previous.buddySince >= FRIENDSHIP_MS &&
+  const expiredAmbush = !!previous.anonymous?.ambush && now >= previous.anonymous.ambush.expiresAt
+  const friendshipDue = !!previous.buddy && !previous.box[previous.buddy].encrypted && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
-  if (!expired && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
+  if (!expired && !expiredAmbush && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
     if (event.type === 'tick') return { state: previous, events }
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return { state: previous, events }
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return { state: previous, events }
@@ -263,6 +277,14 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     state.encounter = null
     state.lastResult = { kind: 'expired', message: '10분이 지나 야생 포켓몬이 떠났어요.' }
   }
+  let toll: GameResult | undefined
+  if (expiredAmbush) {
+    const amount = Math.min(AMBUSH_TOLL_CAP, Math.floor((state.wallet?.balance ?? 0) * AMBUSH_TOLL_RATE))
+    if (state.wallet) state.wallet.balance -= amount
+    recordJournal(state, state.anonymous!.ambush!.expiresAt, 'ambush.expired', undefined, amount)
+    delete state.anonymous!.ambush
+    toll = { kind: 'ambush.expired', message: tollLine(amount), ambushToll: amount }
+  }
   if (rollover?.kind === 'research.auto') recordJournal(state, now, 'research.auto')
   if (friendshipDue && state.buddy) {
     const periods = Math.floor((now - state.buddySince) / FRIENDSHIP_MS)
@@ -270,6 +292,10 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     state.buddySince += periods * FRIENDSHIP_MS
   }
   switch (event.type) {
+    case 'anonymous.ransom':
+      if (ransomHostage(state, event.uid, event.expectedPurchaseSeq, catalog, now) && state.anonymous?.ambush)
+        replaceRansomedMember(state.anonymous.ambush, event.uid, catalog)
+      break
     case 'battle.start': state = beginChallenge(state, event.opponentId, catalog, now, event.seed, event.uids); break
     case 'battle.act': {
       const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now)
@@ -348,6 +374,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   for (const uid of candidates) {
     const before = previous.box[uid]
     const after = state.box[uid]
+    if (!after || before.encrypted) continue
     if (after.level > before.level || after.exp > before.exp || after.friendship > before.friendship) {
       const path = autoEvolve(state, after, catalog, now)
       if (path.length) evolutions.push(path.join(' → ') + ' (' + uid + ')')
@@ -366,7 +393,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   if (friendship) recordJournal(state, now, 'friendship', state.box[previous.buddy!])
   if (pickup) recordJournal(state, now, 'pickup', previous.box[previous.buddy!])
   if (weekly) recordJournal(state, now, 'weekly')
-  const milestones = [weekly, rollover, friendship, pickup].filter((r): r is GameResult => !!r)
+  const milestones = [toll, weekly, rollover, friendship, pickup].filter((r): r is GameResult => !!r)
   const headline = milestones[0] ?? research ?? actionResult ?? evolution ?? success
   if (headline) {
     const details = [...milestones, actionResult, evolution, research].filter((r): r is GameResult => !!r)

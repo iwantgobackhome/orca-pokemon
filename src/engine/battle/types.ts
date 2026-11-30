@@ -1,14 +1,15 @@
 import type { StatSpread } from '../types.ts'
 
-export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend'
+export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
 export const GUARDS_PER_BATTLE = 2
 export type BattleReward = { coins: number; expPerMember: number; friendshipPerMember: number
-  coinsLost?: number; totalExp?: number; levelsGained?: number }
+  coinsLost?: number; totalExp?: number; levelsGained?: number; coin?: 'heads' | 'tails'; stolen?: string; rescued?: string[] }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Dialogue = { greeting: string; victory: string; defeat: string }
-export type TeamMember = { speciesId: number; level: number; uid?: string; caughtAt?: number; friendship?: number; shiny?: boolean; ivs?: StatSpread }
+export type TeamMember = { speciesId: number; level: number; uid?: string; caughtAt?: number; friendship?: number; shiny?: boolean; form?: string; ivs?: StatSpread }
+export type Ambush = { id: string; expiresAt: number; agent: number; party: TeamMember[]; reserves?: TeamMember[] }
 export type Opponent = {
   id: string
   mode: BattleMode
@@ -24,7 +25,7 @@ export type Opponent = {
 
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
-  typePool?: string[]; activeType?: string
+  typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
@@ -69,7 +70,7 @@ export type BattleEvent = {
   effectiveness?: number
 } & (ExpEvent | { kind: 'coinsLost'; side: 'ally'; amount: number } |
   { kind: 'shift'; type: string } |
-  { kind: 'attack' | 'ultimate' | 'guard' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' })
+  { kind: 'attack' | 'ultimate' | 'guard' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }
 export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string }

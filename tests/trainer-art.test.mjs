@@ -6,6 +6,8 @@ import dex from '../data/pokedex.json' with { type: 'json' }
 import trainers from '../data/trainers.json' with { type: 'json' }
 import league from '../data/league.json' with { type: 'json' }
 import legends from '../data/legends.json' with { type: 'json' }
+import anonymous from '../data/anonymous.json' with { type: 'json' }
+import { trainerFrames, trainerSnapshot } from '../desk/bridge/trainer-art.mjs'
 import manifest from '../data/trainer-art.json' with { type: 'json' }
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { addPokemon, createGame } from '../src/engine/progression.ts'
@@ -45,6 +47,22 @@ test('all daily jobs resolve all three named variants and both shipped poses', (
       for (const pattern of Object.values(job.files)) checkPng('../' + manifest.base + pattern.replace('{variant}', v))
     }
   }
+})
+
+test('each anonymous agent keeps the same masked variant and all three poses on the panel and desk', () => {
+  const variants=new Set()
+  for (const agent of anonymous.agents) {
+    const row={...agent,className:anonymous.className,id:'anonymous/ambush-3',mode:'anonymous'}
+    const t=trainerSnapshot(row,'won'), frames=trainerFrames(t)
+    variants.add(t.variant)
+    for(const [i,pose] of ['idle','throw','lose'].entries()){
+      assert.equal(frames[pose==='lose'?'result':pose],285+t.variant*3+i)
+      const path=trainerArtUrl(row,pose)
+      assert.equal(path,'../sprites/trainers/anonymous/v'+t.variant+'-'+pose+'.png')
+      checkPng(path)
+    }
+  }
+  assert.equal(variants.size,3)
 })
 
 test('every league and legend id resolves its own idle, throw and lose cels', () => {

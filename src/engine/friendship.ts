@@ -18,7 +18,7 @@ export const DAILY_PICKUPS = 3
 export function tierUp(previous: GameState, state: GameState, catalog: Species[]): GameResult | undefined {
   if (!previous.buddy) return
   const before = previous.box[previous.buddy], after = state.box[previous.buddy]
-  if (after.friendship <= before.friendship) return
+  if (before.encrypted || after.encrypted || after.friendship <= before.friendship) return
   const tier = friendshipTier(after.friendship)
   if (before.friendship >= tier.min) return
   const name = speciesIndex(catalog).byId.get(after.speciesId)?.name ?? '동행 포켓몬'
