@@ -14,12 +14,13 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
 | `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
-| `profile.get`, `profile.create` | Empty / `{name}` | Own trainer profile. Get returns `null` before registration. |
+| `profile.get` | Empty or `{uid}` | Own profile or the named trainer's public profile. Returns `null` for a missing profile. A verified account can read a known UID. |
+| `profile.create` | `{name}` | Registers the caller's profile. |
 | `profile.update` | `{look, lines, name?}` | Sets `look {job, variant}` and `lines {greeting, victory, defeat}`. An optional name updates the trainer's display name in the same write. |
-| `friends.lookup`, `friends.request` | `{code}` | Target UID. Only the request method sends a friend request. |
-| `friends.incoming` | Empty | Pending friend requests, including the sender UID. |
+| `friends.lookup`, `friends.request` | `{code}` | Target UID. The panel looks up the public profile and shows the trainer's name before the user confirms the request. |
+| `friends.incoming` | Empty | Pending friend requests, including the sender UID, display `name` and portrait `look`. |
 | `friends.accept`, `friends.decline` | `{from}` | Answers that sender's pending request. |
-| `friends.list`, `friends.presence` | Empty | Friendship rows / online friend UIDs. |
+| `friends.list`, `friends.presence` | Empty | Friendship rows with `uid`, `since`, `name` and `look` / online friend UIDs. Missing profiles use “알 수 없는 트레이너” and a null look. |
 | `multiplayer.invites` | Empty | Outstanding invitations with participants, kind, level rule and expiry. |
 | `multiplayer.rooms` | Empty | `{battle: string[], trade: string[]}` with cached Room IDs. |
 | `battle.invite` | `{to, levelRule?}` | Sends a battle invite. The signed save remembers `free` or `fifty` for the next invite. |

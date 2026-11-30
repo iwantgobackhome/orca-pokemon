@@ -54,7 +54,7 @@ service cloud.firestore {
         + (request.resource.data.deviceId == resource.data.deviceId ? 0 : 1);
     }
     match /trainers/{uid} {
-      allow get: if owner(uid);
+      allow get: if verified();
       allow create: if owner(uid) && validProfile(request.resource.data)
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid;

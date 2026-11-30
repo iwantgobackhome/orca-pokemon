@@ -232,7 +232,10 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       return uid
     }),
     'multiplayer.connect': request(empty, () => start(true)),
-    'profile.get': request(empty, client.getProfile),
+    'profile.get': request((input): { uid: string } | null | undefined => {
+      const { uid } = fields(input ?? {}, ['uid'])
+      return uid === undefined ? undefined : { uid: identifier(uid) }
+    }, p => client.getProfile(p?.uid)),
     'profile.create': request(key('name'), async name => {
       const profile = await client.createProfile(name)
       if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)

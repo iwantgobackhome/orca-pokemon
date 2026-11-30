@@ -41,3 +41,8 @@
 .mp-invite {border-left:3px solid var(--brand)}
 .mp-invite .section-head,.mp-offer p,.mp-trade-result p {margin:0}
 .mp-invite p {margin:5px 0}
+
+.mp-trainer {display:inline-flex;align-items:center;vertical-align:middle;gap:6px;min-width:0;max-width:100%}
+.mp-trainer>span:last-child {min-width:0;overflow-wrap:anywhere}
+.mp-trainer .trainer-portrait {width:28px;height:32px}
+.mp-trainer .trainer-portrait img {width:28px;height:42px}

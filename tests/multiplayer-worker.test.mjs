@@ -86,6 +86,7 @@ async function fixture(t, withPending, outage = {}) {
       }
       if (url.includes('signInWithPassword') || url.includes('signUp')) return Response.json(signed)
       if (url.includes('friendCodes')) return Response.json({ fields: { uid: { stringValue: 'B' } } })
+      if (url.includes('/trainers/')) return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
       return Response.json({})
     } })
     const storage = { ...orca.storage, async set(key, value) {
@@ -235,6 +236,10 @@ test('mounted panel commands authenticate without returning tokens and consume l
   assert.equal((await f.req('account.status')).online, true)
   await f.req('account.verify')
   assert.equal(await f.req('friends.lookup', { code: 'ABCD-EFGH' }), 'B')
+  assert.equal(await f.req('profile.get', { uid: 'B' }), null)
+  assert.ok(f.authCalls.at(-1).endsWith('/trainers/B'))
+  assert.equal(await f.req('profile.get'), null)
+  assert.ok(f.authCalls.at(-1).endsWith('/trainers/A'))
   await assert.rejects(f.req('profile.update', { look: { job: 'gym', variant: 42 }, lines: {} }))
   await f.req('battle.invite', { to: 'B', levelRule: 'fifty' })
   assert.deepEqual(lobby.sent.at(-1), { type: 'invite', kind: 'battle', to: 'B', rules: { levelRule: 'fifty' } })

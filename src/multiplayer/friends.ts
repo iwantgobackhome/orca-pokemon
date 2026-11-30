@@ -16,8 +16,12 @@ export interface TrainerProfile {
   look: TrainerLook
   lines: TrainerLines
 }
-export interface Friend { uid: string, since: string }
-export interface FriendRequest { from: string, to: string, createdAt: string, status: 'pending' | 'accepted' | 'declined' }
+type TrainerIdentity = { name: string; look: TrainerLook | null }
+type FriendEdge = { uid: string; since: string }
+export type Friend = FriendEdge & TrainerIdentity
+type RequestRow = { from: string, to: string, createdAt: string, status: 'pending' | 'accepted' | 'declined' }
+
+export type FriendRequest = RequestRow & TrainerIdentity
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const codePattern = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/
@@ -75,7 +79,7 @@ function trainerName(input: string) {
 const conflict = (error: unknown) => error instanceof MultiplayerError &&
   ['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'PERMISSION_DENIED'].includes(error.code)
 
-function requestData(doc: unknown): FriendRequest {
+function requestData(doc: unknown): RequestRow {
   const { from, to, createdAt, status } = fields(doc)
   if (typeof from !== 'string' || typeof to !== 'string' || typeof createdAt !== 'string' ||
       (status !== 'pending' && status !== 'accepted' && status !== 'declined')) badResponse()
@@ -103,13 +107,24 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     }
   }
   type Db = ReturnType<typeof database>
-  async function profile(db: Db, uid: string): Promise<TrainerProfile | null> {
-    const doc = await db.find('trainers/' + uid)
+  async function getProfile(db: Db, uid: string): Promise<TrainerProfile | null> {
+    const doc = await db.find('trainers/' + userId(uid))
     if (doc === null) return null
     const { name, friendCode, createdAt, showcase, look, lines } = fields(doc)
     if (typeof name !== 'string' || typeof friendCode !== 'string' || typeof createdAt !== 'string' ||
         !Array.isArray(showcase) || !validLook(look) || !validLines(lines)) badResponse()
     return { uid, name, friendCode, createdAt, showcase, look, lines }
+  }
+  async function withProfiles<T>(db: Db, rows: T[], trainerId: (row: T) => string): Promise<(T & TrainerIdentity)[]> {
+    const result = []
+    for (let index = 0; index < rows.length; index += 8) {
+      const batch = await Promise.all(rows.slice(index, index + 8).map(async row => {
+        const profile = await getProfile(db, trainerId(row))
+        return { ...row, name: profile?.name ?? '알 수 없는 트레이너', look: profile?.look ?? null }
+      }))
+      result.push(...batch)
+    }
+    return result
   }
   function update(path: string, fields: Record<string, unknown>) {
     return { name: root + '/' + path, fields }
@@ -143,14 +158,14 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     async lookupFriendCode(input: string) {
       return lookup(database(await getSession()), normalizeCode(input))
     },
-    async getProfile() {
+    async getProfile(uid?: string) {
       const auth = await getSession()
-      return profile(database(auth), userId(auth.uid))
+      return getProfile(database(auth), uid ?? auth.uid)
     },
     async createProfile(input: string): Promise<TrainerProfile> {
       const name = trainerName(input)
       const auth = await getSession(), uid = userId(auth.uid), db = database(auth)
-      const existing = await profile(db, uid)
+      const existing = await getProfile(db, uid)
       if (existing) return existing
       const { look, lines } = defaultAppearance()
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -164,12 +179,12 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
           ])
         } catch (error) {
           if (!conflict(error)) throw error
-          const winner = await profile(db, uid)
+          const winner = await getProfile(db, uid)
           if (winner) return winner
           if (await db.find(codePath)) continue
           throw error
         }
-        return await profile(db, uid) ?? badResponse()
+        return await getProfile(db, uid) ?? badResponse()
       }
       throw new MultiplayerError('CODE_COLLISION', '친구 코드를 발급하지 못했습니다. 다시 시도해 주세요.')
     },
@@ -201,22 +216,24 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     },
     async listIncomingRequests(): Promise<FriendRequest[]> {
       const auth = await getSession()
-      const rows = await database(auth).query({
+      const db = database(auth)
+      const rows = await db.query({
         from: [{ collectionId: 'friendRequests' }],
         where: { fieldFilter: { field: { fieldPath: 'to' }, op: 'EQUAL', value: str(auth.uid) } },
       })
       if (!Array.isArray(rows)) badResponse()
-      return rows.flatMap(row => {
+      const pending = rows.flatMap(row => {
         if (!object(row)) badResponse()
         if (!row.document) return []
         const item = requestData(row.document)
         return item.to === auth.uid && item.status === 'pending' ? [item] : []
       })
+      return withProfiles(db, pending, row => row.from)
     },
     acceptFriendRequest: (from: string) => answer(from, 'accepted'),
     declineFriendRequest: (from: string) => answer(from, 'declined'),
     async listFriends(): Promise<Friend[]> {
-      const auth = await getSession(), db = database(auth), friends: Friend[] = [], seen = new Set<string>()
+      const auth = await getSession(), db = database(auth), friends: FriendEdge[] = [], seen = new Set<string>()
       const params = new URLSearchParams({ pageSize: '100' })
       do {
         const page = await db.read('trainers/' + userId(auth.uid) + '/friends', '?' + params)
@@ -235,7 +252,7 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
         seen.add(page.nextPageToken)
         params.set('pageToken', page.nextPageToken)
       } while (true)
-      return friends
+      return withProfiles(db, friends, row => row.uid)
     },
   }
 }

@@ -11,6 +11,10 @@ const str = stringValue => ({ stringValue })
 const missing = () => Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
 const denied = () => Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status: 403 })
 const exists = () => Response.json({ error: { status: 'ALREADY_EXISTS' } }, { status: 409 })
+const bobLook = { job:'backend', variant:2 }
+const bobProfile = { fields: { name:str('솔바람'), friendCode:str('ABCD-EFGH'), createdAt:{ timestampValue:timestamp },
+  showcase:{ arrayValue:{} }, look:{ mapValue:{ fields:{ job:str(bobLook.job), variant:{ integerValue:'2' } } } },
+  lines:{ mapValue:{ fields:{ greeting:str('반가워요!'), victory:str('잘했어!'), defeat:str('다음에 또!') } } } } }
 const codeDoc = uid => ({ fields: { uid: str(uid) } })
 const pending = (from, to, status = 'pending') => ({ fields: { from: str(from), to: str(to), status: str(status), createdAt: { timestampValue: timestamp } } })
 function store() {
@@ -161,28 +165,30 @@ test('friend requests resolve a code, reject self/unknown codes, and tolerate re
 
 test('inbox query limits by recipient; acceptance creates both edges, decline only changes status', async () => {
   const f = fixture(); await f.login()
-  f.replies.push([{ document: pending('bob', 'alice') }, { document: pending('old', 'alice', 'declined') }, { readTime: timestamp }], {}, {},
+  f.replies.push([{ document: pending('bob', 'alice') }, { document: pending('old', 'alice', 'declined') }, { readTime: timestamp }], bobProfile, {}, {},
     exists(), pending('bob', 'alice', 'accepted'))
-  assert.deepEqual((await f.client.listIncomingRequests()).map(r => r.from), ['bob'])
+  assert.deepEqual((await f.client.listIncomingRequests()).map(r => [r.from,r.name,r.look]), [['bob','솔바람',bobLook]])
+  assert.ok(f.calls[2].url.pathname.endsWith('/trainers/bob'))
   assert.equal(f.calls[1].body.structuredQuery.where.fieldFilter.field.fieldPath, 'to')
   await f.client.acceptFriendRequest('bob')
-  const writes = f.calls[2].body.writes
+  const writes = f.calls[3].body.writes
   assert.deepEqual(writes.map(w => w.update.name.split('/documents/')[1]),
     ['friendRequests/bob_alice', 'trainers/bob/friends/alice', 'trainers/alice/friends/bob'])
   assert.deepEqual(writes[0].updateMask.fieldPaths, ['status'])
   assert.ok(writes.slice(1).every(w => w.currentDocument.exists === false && w.updateTransforms[0].fieldPath === 'since'))
   await f.client.declineFriendRequest('other')
-  assert.equal(f.calls[3].body.writes.length, 1)
-  assert.equal(f.calls[3].body.writes[0].update.fields.status.stringValue, 'declined')
+  assert.equal(f.calls[4].body.writes.length, 1)
+  assert.equal(f.calls[4].body.writes[0].update.fields.status.stringValue, 'declined')
   await f.client.acceptFriendRequest('bob')
   f.done()
 })
 
-test('friend list reads only the owner collection through the final page', async () => {
+test('friend list resolves each paginated edge to a public profile and keeps missing trainers visible', async () => {
   const f = fixture(); await f.login()
   const doc = uid => ({ name: 'trainers/alice/friends/' + uid, fields: { since: { timestampValue: timestamp } } })
-  f.replies.push({ documents: [doc('bob')], nextPageToken: 'x/y+' }, { documents: [doc('kira')] }, {})
-  assert.deepEqual(await f.client.listFriends(), [{ uid: 'bob', since: timestamp }, { uid: 'kira', since: timestamp }])
+  f.replies.push({ documents: [doc('bob')], nextPageToken: 'x/y+' }, { documents: [doc('kira')] }, bobProfile, missing(), {})
+  assert.deepEqual(await f.client.listFriends(), [{ uid:'bob', since:timestamp, name:'솔바람', look:bobLook },
+    { uid:'kira', since:timestamp, name:'알 수 없는 트레이너', look:null }])
   assert.ok(f.calls[2].url.pathname.endsWith('/trainers/alice/friends'))
   assert.equal(f.calls[2].url.searchParams.get('pageToken'), 'x/y+')
   assert.deepEqual(await f.client.listFriends(), [])
