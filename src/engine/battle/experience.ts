@@ -1,23 +1,25 @@
-import { addExp, dailyExp, MAX_LEVEL, nextLevelExp } from '../progression.ts'
+import { addExp, MAX_LEVEL, nextLevelExp } from '../progression.ts'
 import type { GameState, Pokemon, Species } from '../types.ts'
 import { statsFor } from '../stats.ts'
 import { allyIvs, resumeStats } from './stats.ts'
 import type { Battler, ExpEvent } from './types.ts'
 
 export const KO_EXP_SHARE = 0.22
-export const MAX_KO_EXP = Math.floor(nextLevelExp(MAX_LEVEL) * KO_EXP_SHARE * 2)
+const FULL_KOS = 9
+export const DAILY_KO_COUNT_CAP = 2 * FULL_KOS
+export const MAX_KO_EXP = 2 * Math.floor(nextLevelExp(MAX_LEVEL) * KO_EXP_SHARE)
 
-// The first team's worth of KOs earns full training credit. Coding increases
-// today's allowance; repeated gym runs still pay a small practice share.
+export function winBonusExp(ace: number): number {
+  return Math.floor(nextLevelExp(ace) * 0.10)
+}
+
 export function koBase(game: GameState, foeLevel: number, day: string): number {
   if (game.trainerDay && game.trainerDay.date > day) return 2
   if (game.trainerDay?.date !== day) game.trainerDay = { date: day, results: {} }
   const count = game.trainerDay.kos ?? 0
-  game.trainerDay.kos = Math.min(9, count + 1)
-  const coding = game.daily.date === day ? dailyExp(game.daily.rawExp) : 0
-  const allowance = 100 + Math.floor(coding / 4)
-  const cap = count < 3 ? allowance : count < 9 ? Math.floor(allowance / 6) : 2
-  return Math.min(nextLevelExp(foeLevel) * KO_EXP_SHARE, cap)
+  game.trainerDay.kos = Math.min(DAILY_KO_COUNT_CAP, count + 1)
+  const divisor = count < FULL_KOS ? 1 : count < DAILY_KO_COUNT_CAP ? 2 : 5
+  return Math.max(2, Math.floor(nextLevelExp(foeLevel) * KO_EXP_SHARE / divisor))
 }
 
 export function koExp(base: number, foeLevel: number, ownLevel: number, finisher: boolean): number {
@@ -38,7 +40,7 @@ export function syncBattleLevel(fighter: Battler, member: Pokemon, species: Spec
 }
 
 export function grantBattleExp(fighter: Battler, member: Pokemon, amount: number, species: Species): ExpEvent | null {
-  if (!amount || member.encrypted || member.level === MAX_LEVEL) return null
+  if (fighter.hp === 0 || !amount || member.encrypted || member.level === MAX_LEVEL) return null
   const from = member.level, before = member.exp
   addExp(member, amount)
   // At level 100 addExp discards overflow. Report exactly what was credited.

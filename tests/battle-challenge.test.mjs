@@ -117,7 +117,8 @@ test('legend losses permit retries and both weekly wins settle independently of 
   assert.deepEqual([loss.battle.reward.coinsLost,loss.wallet.balance,loss.legend],[300,4700,undefined])
   const started = beginChallenge(loss,one.id,dex,sunday,42)
   const win = lastTurn(started,true,monday).state
-  assert.deepEqual([win.battle.reward.coins,win.battle.reward.expPerMember,win.battle.reward.friendshipPerMember],[300,10,2])
+  assert.deepEqual([win.battle.reward.coins,win.battle.reward.expPerMember,win.battle.reward.friendshipPerMember],[300,1584,2])
+  assert.equal(win.battle.reward.totalExp,0) // The whole team is already level 100.
   assert.equal(win.wallet.balance,5000)
   const known = listChallenges(win,dex,sunday).find(r=>r.id===one.id)
   assert.deepEqual([known.available,known.defeated,known.reason],[false,true,'이번 주에 이미 이겼어요.'])
@@ -300,11 +301,11 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   const result = transitionWithEvents(started, action, dex, at, () => 0.9)
   const {state, events} = result
   const gains = events.filter(e => e.kind === 'exp')
-  assert.deepEqual(gains.map(e => [e.uid,e.amount,e.leveledUp]), [[lead,100,true],[reserve,50,false]])
+  assert.deepEqual(gains.map(e => [e.uid,e.amount,e.leveledUp]), [[lead,167,true],[reserve,83,false]])
   assert.deepEqual(events.slice(events.findIndex(e => e.kind === 'faint') + 1, -1), gains)
   assert.equal(events.at(-1).kind,'switch')
   assert.equal(gains[0].level,16)
-  assert.equal(gains[0].exp,99)
+  assert.equal(gains[0].exp,166)
   assert.equal(gains[0].nextLevelExp,nextLevelExp(16))
   assert.ok(state.battle.log.includes(gains[0].levelLine))
   assert.equal(state.battle.ally.members[1].level,16)
@@ -321,10 +322,25 @@ test('KO updates the active finisher and living reserves on the same saved turn,
   assert.ok(validateGame(JSON.parse(JSON.stringify(state))))
   assert.deepEqual(transitionWithEvents(state,action,dex,at,()=>0),{state,events:[]})
   const lost = lastTurn(state,false)
-  assert.equal(lost.reward.totalExp,150)
+  assert.equal(lost.reward.totalExp,250)
   assert.equal(lost.reward.levelsGained,1)
   assert.equal(lost.state.box[lead].speciesId,2)
-  assert.equal(lost.state.box[lead].exp,99)
+  assert.equal(lost.state.box[lead].exp,166)
+})
+
+test('only surviving members earn the last KO and win bonus, while every participant gains friendship', () => {
+  const g = player(20), [lead, down, reserve] = g.party
+  g.box[reserve].exp = nextLevelExp(20) - 133 // The bench KO share falls one short of a level.
+  const started = beginChallenge(g, trainer('normal'), dex, at, 42)
+  started.battle.ally.members[1].hp = 0
+  started.battle.foe.seen = [0,1,2]
+  const {state, reward, events} = lastTurn(started, true)
+  const gains = events.filter(e => e.kind === 'exp')
+  assert.deepEqual(gains.map(e => [e.uid,e.amount]), [[lead,265],[reserve,132],[lead,120],[reserve,120]])
+  assert.deepEqual([reward.expPerMember,reward.totalExp,reward.levelsGained], [120,637,1])
+  assert.deepEqual([state.box[reserve].level,state.box[reserve].exp], [21,119])
+  assert.equal(state.box[down].exp,g.box[down].exp)
+  for (const uid of [lead,down,reserve]) assert.equal(state.box[uid].friendship, g.box[uid].friendship + 2)
 })
 
 test('a KO on a voluntary switch awards experience for the incoming battler level', () => {
@@ -345,12 +361,46 @@ test('a KO on a voluntary switch awards experience for the incoming battler leve
   assert.ok(validateGame(state))
 })
 
-test('KO training scales with coding, foe level and finite daily practice shares', () => {
-  const g = player()
-  g.daily.rawExp = 600 // 450 buddy EXP
-  assert.deepEqual(Array.from({length:10},()=>koBase(g,80,day)), [212,212,212,35,35,35,35,35,35,2])
-  assert.equal(koBase(g,80,localDay(nextDay)),100)
-  assert.equal(koBase(g,80,day),2)
+test('three full-share level 100 KOs and the win bonus fit the saved member total', () => {
+  let g = player(80)
+  const uids = [g.party[2],g.party[0],g.party[1]]
+  g = beginChallenge(g,gymIds[0],dex,at,4,uids)
+  const party = Array.from({length:3},()=>({speciesId:213,level:100}))
+  const b = startBattle({id:g.battle.id, seed:4, ally:uids.map(uid=>g.box[uid]), opponent:{...g.battle.opponent,party}},dex)
+  Object.assign(b,{phase:'turn',startedDay:day})
+  b.ally.seen = [0,1,2]
+  b.foe.guardsLeft = 0
+  b.foe.endured = true
+  for (const foe of b.foe.members) foe.hp = 1
+  g.battle = b
+  const amounts = []
+  for (let i = 0; i < 3; i++) {
+    const {state,events} = act(g,{type:'attack',moveType:'water'})
+    g = state
+    assert.ok(validateGame(g))
+    amounts.push(...events.filter(e=>e.kind==='exp' && e.uid===uids[0]).map(e=>e.amount))
+  }
+  assert.equal(g.battle.phase,'won')
+  assert.deepEqual(amounts,[6972,6972,6972,1584])
+  assert.equal(g.battle.ally.members[0].earnedExp,22500)
+  const invalid = structuredClone(g)
+  invalid.battle.ally.members[0].earnedExp++
+  invalid.battle.reward.totalExp++
+  assert.equal(validateGame(invalid),false)
+})
+
+test('daily KO shares diminish on KOs 10 and 19 independently of coding EXP', () => {
+  for (const rawExp of [0,600,20_000]) {
+    const g = player()
+    g.daily.rawExp = rawExp
+    assert.deepEqual(Array.from({length:20},()=>koBase(g,20,day)),
+      [...Array(9).fill(265), ...Array(9).fill(132), 53, 53])
+    assert.equal(g.trainerDay.kos,18)
+    assert.equal(koBase(g,1,day),2)
+    assert.equal(koBase(g,80,localDay(nextDay)),2439)
+    assert.equal(koBase(g,80,day),2)
+    assert.deepEqual(g.trainerDay,{date:localDay(nextDay),results:{},kos:1})
+  }
   assert.equal(koExp(100,100,1,true),200)
   assert.equal(koExp(100,1,100,true),50)
   assert.equal(koExp(101,27,27,false),50)
@@ -371,7 +421,10 @@ test('money loss rounds down and is capped by opponent, first badges pay once, a
   }
   const first = finish(player(75),gymIds[0],true)
   assert.equal(first.battle.reward.coins,40)
-  assert.equal(finish(first,gymIds[0],true).wallet.balance,40)
+  const repeat = finish(first,gymIds[0],true)
+  assert.equal(repeat.wallet.balance,40)
+  assert.equal(repeat.battle.reward.expPerMember,0)
+  assert.ok(repeat.battle.reward.totalExp > 0)
 })
 
 test('previous signed battle shapes stay valid and new guard, payout and training fields are bounded', () => {
@@ -387,7 +440,8 @@ test('previous signed battle shapes stay valid and new guard, payout and trainin
   delete legacy.trainerDay.kos
   assert.ok(validateGame(legacy))
   for (const mutate of [
-    x => x.battle.ally.guardsLeft = -1, x => x.battle.foe.guardsLeft = 3, x => x.trainerDay.kos = 10,
+    x => x.battle.ally.guardsLeft = -1, x => x.battle.foe.guardsLeft = 3, x => x.trainerDay.kos = 19,
+    x => x.battle.reward.expPerMember++,
     x => x.battle.reward.totalExp++, x => x.battle.reward.levelsGained++, x => x.battle.reward.coins = 31,
     x => x.battle.reward.coinsLost = 1, x => x.battle.ally.members[0].earnedExp = 999999,
   ]) {
@@ -567,6 +621,27 @@ test('second loss exhausts only that invitation, and a midnight finish belongs t
   assert.notEqual(beginChallenge(g, trainer('normal'), dex, at, 2), g)
   g = finish(g, trainer('easy', localDay(nextDay)), true, nextDay)
   assert.equal(beginChallenge(g, trainer('hard'), dex, at, 2), g)
+})
+
+test('KOs past midnight use the new local day while finishing the previous trainer invitation', () => {
+  const g = player(20)
+  g.trainerDay = {date:day,kos:18,results:{easy:'won'}}
+  const started = beginChallenge(g,trainer('normal'),dex,at,7)
+  const b = started.battle
+  b.phase = 'turn'
+  b.turns = b.seq = 50
+  b.foe.members[0].hp = 1
+  b.foe.guardsLeft = 0
+  b.foe.endured = true
+  const first = act(started,{type:'attack',moveType:'grass'},nextDay)
+  assert.equal(first.events.find(e=>e.kind==='exp').amount,265)
+  const resumed = JSON.parse(JSON.stringify(first.state))
+  assert.ok(validateGame(resumed))
+  const tomorrow = localDay(nextDay)
+  assert.deepEqual(resumed.trainerDay,{date:tomorrow,kos:1,results:{}})
+  const win = lastTurn(resumed,true,nextDay).state
+  assert.deepEqual(win.trainerDay,{date:tomorrow,kos:2,results:{}})
+  assert.ok(listChallenges(win,dex,nextDay).find(row=>row.id===trainer('normal',tomorrow)).available)
 })
 
 test('gym order and repeats, five-fight progression saved between opponents, champion loss resets the run', () => {

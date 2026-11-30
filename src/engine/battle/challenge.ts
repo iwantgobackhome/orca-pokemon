@@ -4,7 +4,7 @@ import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
 import { applyAction, logBattleTurn, startBattle } from './combat.ts'
-import { grantBattleExp, koBase, koExp } from './experience.ts'
+import { grantBattleExp, koBase, koExp, winBonusExp } from './experience.ts'
 import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState } from './types.ts'
 export type { BattleReward } from './types.ts'
@@ -32,7 +32,7 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   const practice = opponent.mode === 'gym' && gymIds.indexOf(opponent.id) < leagueProgress(game).badges
   const prize = prizeFor(opponent)
   const reward = { coins: 0, coinsLost: 0, totalExp: 0, levelsGained: 0,
-    expPerMember: won && !practice ? Math.min(10, Math.ceil(ace / 5)) : 0, friendshipPerMember: won ? 2 : 1 }
+    expPerMember: won && !practice ? winBonusExp(ace) : 0, friendshipPerMember: won ? 2 : 1 }
   if (won && !practice && prize > 0) {
     const wallet = ensureWallet(game, day)
     reward.coins = Math.min(prize, Number.MAX_SAFE_INTEGER - wallet.balance)
@@ -45,10 +45,12 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   }
   if (opponent.mode === 'trainer') {
     const started = opponent.id.split('/')[1], difficulty = opponent.difficulty!
-    // A fight spanning midnight belongs to the day on its invitation.
-    if (game.trainerDay?.date !== started) game.trainerDay = { date: started, results: {} }
-    const results = game.trainerDay.results
-    results[difficulty] = won ? 'won' : results[difficulty] === 'lost' ? 'exhausted' : 'lost'
+    // Yesterday's invitation cannot use today's attempt or overwrite its KO count.
+    if (!game.trainerDay || game.trainerDay.date < started) game.trainerDay = { date: started, results: {} }
+    if (game.trainerDay.date === started) {
+      const results = game.trainerDay.results
+      results[difficulty] = won ? 'won' : results[difficulty] === 'lost' ? 'exhausted' : 'lost'
+    }
   } else if (opponent.mode === 'legend') {
     if (won) {
       const week = isoWeek(battle.startedDay ?? day)
@@ -94,10 +96,10 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (faint >= 0) {
     // A voluntary switch resolves before the KO and may change the victim's level.
     const foeLevel = battle.foe.members.find((member, i) => !member.hp && previous.foe.members[i].hp > 0)!.level
-    const base = koBase(state, foeLevel, battle.startedDay ?? localDay(now))
+    const base = koBase(state, foeLevel, localDay(now))
     const lead = battle.ally.members[battle.ally.active]
     const gains: BattleEvent[] = []
-    for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead && member.hp > 0)]) {
+    for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead)]) {
       const member = state.box[fighter.uid!]
       const gain = grantBattleExp(fighter, member, koExp(base, foeLevel, member.level, fighter === lead),
         speciesIndex(catalog).byId.get(fighter.speciesId)!)

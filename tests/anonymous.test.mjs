@@ -7,7 +7,7 @@ import { gameSession } from '../src/host/game.ts'
 import { grantBattleExp } from '../src/engine/battle/experience.ts'
 import { evolutionOptions } from '../src/engine/evolution.ts'
 import roster from '../data/anonymous.json' with {type:'json'}
-import { addPokemon, addExp, FRIENDSHIP_MS } from '../src/engine/progression.ts'
+import { addPokemon, addExp, FRIENDSHIP_MS, nextLevelExp } from '../src/engine/progression.ts'
 import { ambushChance, anonymousOpponent, ransomPrice, encryptedMembers } from '../src/engine/battle/anonymous.ts'
 import { candidates, listChallenges } from '../src/engine/battle/opponents.ts'
 import { aiTier } from '../src/engine/battle/ai.ts'
@@ -153,7 +153,12 @@ test('victory rescues every captive after settlement and refreshes coordinates w
   const g=player(), h=captive(g), h2=captive(g,133,30); g.anonymous.coordinates=3
   g.box[g.buddy].level=80
   g.party.pop()
-  const s=lastTurn(begin(meet(g)),true,2)
+  const started=begin(meet(g)), down=started.battle.ally.members[1]
+  down.hp=0; started.battle.foe.seen=[0,1]
+  const s=lastTurn(started,true,2)
+  const ace=Math.max(...started.battle.foe.members.map(p=>p.level))
+  assert.equal(s.state.battle.reward.expPerMember,Math.floor(nextLevelExp(ace)*0.10))
+  assert.equal(s.events.some(e=>e.kind==='exp' && e.uid===down.uid),false)
   assert.deepEqual(s.state.battle.reward.rescued,[h.uid,h2.uid]);assert.equal(s.state.battle.reward.coins,0)
   assert.equal(s.state.wallet.balance,2000); assert.equal(encryptedMembers(s.state.box).length,0)
   assert.deepEqual([s.state.box[h.uid].friendship,s.state.box[h2.uid].friendship],[255,40])

@@ -12,7 +12,7 @@ import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
 import { ANONYMOUS, AMBUSH_TOLL_CAP, encryptedMembers } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
-import { MAX_KO_EXP } from './battle/experience.ts'
+import { DAILY_KO_COUNT_CAP, MAX_KO_EXP, winBonusExp } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
@@ -319,7 +319,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
       if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return p + '.uid'
       if ((box as GameState['box'])[member.uid].encrypted &&
           !(anonymous && battle.phase === 'lost' && record(battle.reward) && battle.reward.stolen === member.uid)) return p + '.uid'
-      if (Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP + 10)) return p + '.earnedExp'
+      if (Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP + winBonusExp(MAX_LEVEL))) return p + '.earnedExp'
       if (Object.hasOwn(member, 'levelsGained') && !integer(member.levelsGained, 0, member.level - 1)) return p + '.levelsGained'
       participants.add(member.uid)
     } else if (Object.hasOwn(member, 'uid')) {
@@ -377,7 +377,7 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
 
 function validTrainerDay(daily: unknown): daily is TrainerDay {
   return record(daily) && validDate(daily.date) && record(daily.results) &&
-    (!Object.hasOwn(daily, 'kos') || integer(daily.kos, 0, 9)) &&
+    (!Object.hasOwn(daily, 'kos') || integer(daily.kos, 0, DAILY_KO_COUNT_CAP)) &&
     Object.entries(daily.results).every(([key, result]) => difficulties.includes(key) &&
       (result === 'won' || result === 'lost' || result === 'exhausted'))
 }
@@ -449,8 +449,9 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if ((!won && battle.phase !== 'lost') || !record(r) || !integer(r.friendshipPerMember, 1, 2)) return 'battle.reward'
     if (anonymous || ['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
       const cap = prizeFor(battle.opponent), members = ally.members
+      const bonusCap = won ? winBonusExp(Math.max(...foe.members.map(p => p.level))) : 0
       if (!integer(r.coins, 0, won ? cap : 0) || !integer(r.coinsLost, 0, won ? 0 : lossCapFor(battle.opponent)) ||
-          !integer(r.expPerMember, 0, won ? 10 : 0) || r.friendshipPerMember !== (won ? 2 : 1) ||
+          !integer(r.expPerMember, 0, bonusCap) || r.friendshipPerMember !== (won ? 2 : 1) ||
           r.totalExp !== members.reduce((sum, p) => sum + (p.earnedExp ?? 0), 0) ||
           r.levelsGained !== members.reduce((sum, p) => sum + (p.levelsGained ?? 0), 0)) return 'battle.reward'
     } else if (!integer(r.coins, 0, 100) || !integer(r.expPerMember, 1, 210)) return 'battle.reward'
@@ -466,6 +467,10 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (battle.phase === 'lost') return !allyAlive && foeAlive ? null : 'battle.phase'
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined,
     legend: state.legend as LegendProgress | undefined }
+  // A KO after midnight rolls the daily counter forward while this invitation is still in play.
+  if (battle.opponent.mode === 'trainer' && battle.phase === 'turn' && progress.trainerDay?.kos &&
+      progress.trainerDay.date > battle.startedDay && !Object.keys(progress.trainerDay.results).length &&
+      foe.members.some(member => !member.hp)) progress.trainerDay = undefined
   if (ally.gauge !== state.battleGauge) return 'battle.ally.gauge'
   if (!allyAlive || !foeAlive || lockReason(progress, battle.opponent, battle.startedDay)) return 'battle.phase'
   if (battle.phase === 'intro') return [...ally.members, ...foe.members].every(member => member.hp === member.maxHp) ? null : 'battle.phase'
