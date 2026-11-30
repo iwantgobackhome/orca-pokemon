@@ -12,7 +12,7 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
   uids = game.party.slice(0, 3)): GameState {
   const challenge = listChallenges(game, catalog, now, uids).find(row => row.id === opponentId)
   if (!challenge?.available) return game
-  const { available, reason, ...opponent } = challenge
+  const { available, reason, silhouette, defeated, ...opponent } = challenge
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: uids.map(uid => game.box[uid]),
     opponent, seed, gauge: game.battleGauge, recentTools: game.recentTools }, catalog)
   battle.startedDay = localDay(now)
@@ -43,6 +43,13 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
     if (game.trainerDay?.date !== started) game.trainerDay = { date: started, results: {} }
     const results = game.trainerDay.results
     results[difficulty] = won ? 'won' : results[difficulty] === 'lost' ? 'exhausted' : 'lost'
+  } else if (opponent.mode === 'legend') {
+    if (won) {
+      const week = isoWeek(battle.startedDay ?? day)
+      const beaten = game.legend?.week === week ? game.legend.beaten : []
+      const defeated = game.legend?.defeated ?? []
+      game.legend = { week, beaten: [...beaten, opponent.id], defeated: [...new Set([...defeated, opponent.id])] }
+    }
   } else {
     const progress = leagueProgress(game)
     if (opponent.mode === 'gym') {

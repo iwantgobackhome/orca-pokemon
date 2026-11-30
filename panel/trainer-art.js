@@ -58,27 +58,38 @@ globalThis.trainerArtUrl = (() => {
     ["픽셀 디자이너", "designer"],
     ["제품 매니저", "pm"],
   ])
-  const league = new Set([
-    "gym-spout",
-    "gym-port",
-    "gym-cache",
-    "gym-stream",
-    "gym-flame",
-    "gym-thread",
-    "gym-clock",
-    "gym-merge",
-    "elite-stack",
-    "elite-index",
-    "elite-night",
-    "elite-router",
-    "champion-release",
+  const named = new Map([
+    ["gym-spout", "league"],
+    ["gym-port", "league"],
+    ["gym-cache", "league"],
+    ["gym-stream", "league"],
+    ["gym-flame", "league"],
+    ["gym-thread", "league"],
+    ["gym-clock", "league"],
+    ["gym-merge", "league"],
+    ["elite-stack", "league"],
+    ["elite-index", "league"],
+    ["elite-night", "league"],
+    ["elite-router", "league"],
+    ["champion-release", "league"],
+    ["legend-torvalds", "legends"],
+    ["legend-hopper", "legends"],
+    ["legend-turing", "legends"],
+    ["legend-carmack", "legends"],
+    ["legend-hinton", "legends"],
+    ["legend-lovelace", "legends"],
+    ["legend-zuckerberg", "legends"],
+    ["legend-satoshi", "legends"],
+    ["legend-gates", "legends"],
+    ["legend-ritchie", "legends"],
   ])
   // END GENERATED ROSTER
 
   return function trainerArtUrl(opponent, pose = 'idle') {
-    if (league.has(opponent?.id)) {
+    const group = named.get(opponent?.id)
+    if (group) {
       const frame = pose === 'lose' || pose === 'throw' ? pose : 'idle'
-      return '../sprites/trainers/league/' + opponent.id + '/' + frame + '.png'
+      return '../sprites/trainers/' + group + '/' + opponent.id + '/' + frame + '.png'
     }
     const job = jobs.get(opponent?.className)
     if (!job) return ''

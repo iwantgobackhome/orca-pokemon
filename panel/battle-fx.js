@@ -98,7 +98,7 @@ async function releaseFighter(s,side,thrower) {
   ring.remove();
 }
 async function introBattle(s,b) {
-  const trainer=b.opponent, title=trainer.mode==='trainer' ? trainer.className : ({gym:'관장',elite:'사천왕',champion:'챔피언'}[trainer.mode]);
+  const trainer=b.opponent, title=({gym:'관장',elite:'사천왕',champion:'챔피언'}[trainer.mode]) ?? trainer.className;
   s.arena.dataset.intro='trainer';
   const skip=document.createElement('button');
   skip.type='button'; skip.className='intro-skip'; skip.textContent='넘기기 ›';

@@ -79,6 +79,23 @@
 .league-row:disabled:not(.cleared) .trainer-portrait {filter:brightness(.2);opacity:.85}
 #battle .league-row small {color:white;font-size:.72rem}
 .league-row b {font-size:.62rem;color:#e2d6b7}
+.legend-section {border-top:2px solid color-mix(in srgb,var(--battle-gold) 55%,var(--battle-night));padding-top:8px}
+.legend-deck {display:grid;gap:6px}
+.legend-card {display:flex;align-items:stretch;padding:0;overflow:hidden;text-align:left;border-radius:10px;
+  border:1px solid color-mix(in srgb,var(--battle-gold) 58%,var(--battle-night));background:var(--battle-night);color:#fff8e4}
+#battle .legend-card:disabled {opacity:1}
+#battle .legend-card:hover:enabled {background:color-mix(in srgb,var(--battle-gold) 13%,var(--battle-night))}
+.legend-art {display:grid;place-items:end center;flex:0 0 76px;
+  background:radial-gradient(ellipse at bottom,#bb9856,#715c38 66%,#413b32)}
+.legend-art .trainer-portrait {height:96px}
+.legend-card.silhouette img {filter:brightness(0) drop-shadow(0 0 2px var(--battle-gold))}
+.legend-copy {display:grid;align-content:center;justify-items:start;min-width:0;gap:2px;padding:8px 10px}
+#battle .legend-copy small,.legend-theme {color:#f1dcad;font-size:.76rem}
+.legend-copy strong {font-size:1.08rem;line-height:1.3}
+.legend-theme {display:flex;align-items:center;gap:4px}
+.legend-theme .type-mark {width:12px;height:12px}
+.legend-status {font-size:.78rem;line-height:1.35}
+.legend-stamp {display:inline-block;font-size:.65rem;vertical-align:middle;color:var(--battle-gold);border:1px solid currentColor;border-radius:3px;padding:1px 4px}
 .team-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .team-choice {display:flex;align-items:center;text-align:left;padding:5px;gap:4px}
 .team-choice[aria-pressed=true] {border-color:var(--field-ink);background:var(--field-wash)}

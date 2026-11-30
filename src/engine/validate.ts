@@ -9,20 +9,22 @@ import { JOURNAL_LIMIT } from './journal.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
-import { gymIds, leagueRunIds, lockReason, prizeFor } from './battle/opponents.ts'
+import { gymIds, leagueRunIds, legendOpponents, lockReason, prizeFor, weeklyLegends } from './battle/opponents.ts'
 import { MAX_KO_EXP } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
-import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
+import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
+import legends from '../../data/legends.json' with { type: 'json' }
 
 const pokedex = bundledDex as Species[]
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
 const caughtTypes = new Set(pokedex.flatMap(species => species.types))
+const legendIds = new Set(legends.map(row => row.id))
 const weeklyFields = new Set<string>(['week', 'tools', ...weeklyCounters, 'activeDays', 'topTypes', 'bestCatch'])
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -131,11 +133,15 @@ function validJournal(value: unknown) {
   return true
 }
 
+function validIsoWeek(week: unknown): week is string {
+  return typeof week === 'string' && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) &&
+    week <= isoWeek(week.slice(0, 4) + '-12-28')
+}
+
 function validWeek(value: unknown): value is WeeklyStats {
   if (!record(value) || Object.keys(value).some(k => !weeklyFields.has(k))) return false
   const {week, catches, shinies, tools, topTypes, activeDays} = value
-  if (typeof week !== 'string' || !/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) ||
-      week > isoWeek(week.slice(0, 4) + '-12-28') || !weeklyCounters.every(k => integer(value[k])) ||
+  if (!validIsoWeek(week) || !weeklyCounters.every(k => integer(value[k])) ||
       !integer(catches) || !integer(shinies, 0, catches) ||
       !record(tools) || !Object.entries(tools).every(([k, n]) => Object.hasOwn(TOOL_TYPES, k) && integer(n)) ||
       !record(topTypes) || !Object.entries(topTypes).every(([k, n]) => caughtTypes.has(k) && integer(n, 0, catches)) ||
@@ -203,8 +209,17 @@ function validLeague(value: unknown): value is LeagueProgress {
   if (!record(value) || !integer(value.badges, 0, gymIds.length) || !integer(value.eliteWins, 0, 4) ||
       !integer(value.clears) || (value.badges < 8 && (value.eliteWins > 0 || value.clears > 0))) return false
   if (!value.clears) return !Object.hasOwn(value, 'lastClearWeek')
-  const week = value.lastClearWeek
-  return typeof week === 'string' && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) && week <= isoWeek(week.slice(0, 4) + '-12-28')
+  return validIsoWeek(value.lastClearWeek)
+}
+
+function validLegend(value: unknown): value is LegendProgress {
+  if (!record(value) || Object.keys(value).some(k => !['week', 'beaten', 'defeated'].includes(k)) ||
+      !validIsoWeek(value.week)) return false
+  const { beaten, defeated } = value
+  const pair = weeklyLegends(value.week)
+  return Array.isArray(defeated) && defeated.length <= legendIds.size && new Set(defeated).size === defeated.length &&
+    defeated.every(id => legendIds.has(id)) && Array.isArray(beaten) && beaten.length <= pair.length &&
+    new Set(beaten).size === beaten.length && beaten.every(id => defeated.includes(id) && pair.some(row => row.id === id))
 }
 
 function fighterStatsIssue(member: Record<string, unknown>, species: Species, level: number) {
@@ -281,6 +296,7 @@ function validOpponent(opponent: unknown, day: string): opponent is Omit<Opponen
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
+  if (opponent.mode === 'legend') return weeklyLegends(isoWeek(day)).some(row => row.id === opponent.id)
   if (opponent.mode === 'elite') return leagueRunIds.slice(0, 4).includes(opponent.id)
   return opponent.mode === 'champion' && opponent.id === leagueRunIds[4]
 }
@@ -303,6 +319,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (Object.hasOwn(state, 'trainerDay') && !validTrainerDay(daily)) return 'trainerDay'
   if (Object.hasOwn(state, 'league') && !validLeague(league)) return 'league'
+  if (Object.hasOwn(state, 'legend') && (!validLegend(state.legend) || !(league as LeagueProgress | undefined)?.clears)) return 'legend'
   if (!Object.hasOwn(state, 'battle')) return null
   const battle = state.battle
   if (!record(battle)) return 'battle'
@@ -319,6 +336,12 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  if (battle.opponent.mode === 'legend') {
+    const id = battle.opponent.id
+    const opponent = legendOpponents(battle.startedDay).find(row => row.id === id)!
+    if (!foe.members.every((member, i) => member.speciesId === opponent.party[i].speciesId && member.level === 100 &&
+        member.ivs?.every(iv => iv === 31) && (member.speciesId !== ARCEUS_ID || member.typePool))) return 'battle.foe.members'
+  }
   const allyAlive = ally.members.some(member => member.hp > 0)
   const foeAlive = foe.members.some(member => member.hp > 0)
   if (Object.hasOwn(battle, 'log') && (!Array.isArray(battle.log) || battle.log.length > BATTLE_LOG_LIMIT ||
@@ -336,7 +359,8 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (battle.phase === 'won') return allyAlive && !foeAlive ? null : 'battle.phase'
   if (battle.phase === 'lost') return !allyAlive && foeAlive ? null : 'battle.phase'
-  const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined }
+  const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined,
+    legend: state.legend as LegendProgress | undefined }
   if (ally.gauge !== state.battleGauge) return 'battle.ally.gauge'
   if (!allyAlive || !foeAlive || lockReason(progress, battle.opponent, battle.startedDay)) return 'battle.phase'
   if (battle.phase === 'intro') return [...ally.members, ...foe.members].every(member => member.hp === member.maxHp) ? null : 'battle.phase'

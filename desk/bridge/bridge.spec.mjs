@@ -58,7 +58,7 @@ test('both mock battles replay turns, replacements and a terminal result before 
   assert.equal(view.battle,null);assert.equal(view.season,null)
 })
 
-test('255 flash frame indexes agree with resident atlas offsets, including old class names',()=>{
+test('285 flash frame indexes agree with resident atlas offsets, including old class names and weekly legends',()=>{
   const paths=Object.entries(manifest.desk.frames).sort((a,b)=>a[1].offset-b[1].offset).map(([path])=>path)
   const all=new Set()
   for(const [id,job] of Object.entries(manifest.jobs)){
@@ -70,13 +70,22 @@ test('255 flash frame indexes agree with resident atlas offsets, including old c
       assert.equal(f.result,f.idle)
     }
   }
-  for(const [id,league] of Object.entries(manifest.league)){
+  for(const [id,league] of [...Object.entries(manifest.league),...Object.entries(manifest.legends)]){
     const f=trainerFrames({id,pose:'lose'})
     for(const [key,pose] of [['idle','idle'],['throw','throw'],['result','lose']]){
       assert.equal(paths[f[key]],league.files[pose]);all.add(f[key])
     }
   }
-  assert.equal(all.size,255)
+  assert.equal(all.size,285)
+  const raw=mockGame('battle-won').snapshot()
+  const legend={...manifest.legends['legend-turing'],id:'legend-turing',mode:'legend',lines:{defeat:'축하해요.',victory:'다음에 만나요.'}}
+  raw.battle.mode=legend.mode
+  raw.battle.trainer=trainerSnapshot(legend,'won')
+  const wire=projection()(raw).battle
+  assert.equal(wire.mode,'legend')
+  assert.equal(wire.trainer.challengeLine,'전설의 개발자 앨런 튜링이 승부를 걸어왔다!')
+  assert.equal(wire.trainer.resultLine,legend.lines.defeat)
+  assert.ok(wire.trainer.idle>254 && wire.trainer.result>wire.trainer.throw)
   const base={id:'day1',mode:'trainer',name:'보리',className:'테스트 장인',lines:{defeat:'졌다',victory:'이겼다'}}
   const old=trainerSnapshot(base,'won'),current=trainerSnapshot({...base,id:'day2',className:'QA 엔지니어'},'lost')
   assert.equal(old.variant,current.variant);assert.equal(old.id,'qa')

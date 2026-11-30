@@ -40,14 +40,16 @@ def roster():
             entry["previousNames"] = designs[key]["previousNames"]
         entry["files"] = {p: f"jobs/{key}/v{{variant}}-{p}.png" for p in ("idle", "throw")}
         entries[key] = entry
-    league = {}
-    for row in read_json(DATA / "league.json"):
-        key = row["id"]
-        league[key] = {"name": row["name"], "className": row["className"], "theme": row["theme"],
-                       "files": {p: f"league/{key}/{p}.png" for p in ("idle", "throw", "lose")}}
+    named = {}
+    for group in ("league", "legends"):
+        named[group] = {}
+        for row in read_json(DATA / f"{group}.json"):
+            key = row["id"]
+            named[group][key] = {"name": row["name"], "className": row["className"], "theme": row["theme"],
+                                 "files": {p: f"{group}/{key}/{p}.png" for p in ("idle", "throw", "lose")}}
     return {"size": list(PANEL_SIZE), "base": "sprites/trainers/",
             "variantHash": {"algorithm": "fnv1a32-codepoints", "identity": ["name", "id", "jobId"], "modulus": 3},
-            "jobs": entries, "league": league}
+            "jobs": entries, **named}
 
 
 def characters(manifest, group):
@@ -140,7 +142,7 @@ def write_atlas(manifest):
     frames = {}
     dest = ART / "desk/trainers.bin"
     with dest.open("wb") as stream:
-        for group in ("jobs", "league"):
+        for group in ("jobs", "league", "legends"):
             for _, paths in characters(manifest, group):
                 for path in paths.values():
                     with Image.open(ART / "desk" / path) as src:
@@ -168,20 +170,20 @@ def write_lookup(manifest):
     for key, entry in manifest["jobs"].items():
         for name in [entry["className"], *entry.get("previousNames", [])]:
             jobs.append("    " + json.dumps([name, key], ensure_ascii=False) + ",")
-    ids = ["    " + json.dumps(key) + "," for key in manifest["league"]]
+    ids = ["    " + json.dumps([key, group]) + "," for group in ("league", "legends") for key in manifest[group]]
     block = ["  // BEGIN GENERATED ROSTER", "  const jobs = new Map([", *jobs, "  ])",
-             "  const league = new Set([", *ids, "  ])", ""]
+             "  const named = new Map([", *ids, "  ])", ""]
     path.write_text(text[:start] + "\n".join(block) + text[end:], encoding="utf-8", newline="\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="optional directory of original green-screen PNGs")
-    parser.add_argument("--group", choices=("all", "league", "jobs"), default="all")
+    parser.add_argument("--group", choices=("all", "league", "jobs", "legends"), default="all")
     args = parser.parse_args()
     manifest = roster()
     retouches = read_json(SCRIPTS / "desk-retouch.json")
-    groups = ("league", "jobs") if args.group == "all" else (args.group,)
+    groups = ("league", "jobs", "legends") if args.group == "all" else (args.group,)
     for group in groups:
         build_group(manifest, group, args.source, retouches)
     if args.group == "all":

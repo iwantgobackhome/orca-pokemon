@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import trainers from '../data/trainers.json' with { type: 'json' }
 import league from '../data/league.json' with { type: 'json' }
+import legends from '../data/legends.json' with { type: 'json' }
 import manifest from '../data/trainer-art.json' with { type: 'json' }
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { addPokemon, createGame } from '../src/engine/progression.ts'
@@ -46,10 +47,12 @@ test('all daily jobs resolve all three named variants and both shipped poses', (
   }
 })
 
-test('every league id resolves its own idle, throw and lose cels', () => {
-  assert.deepEqual(Object.keys(manifest.league).sort(), league.map(row => row.id).sort())
-  for (const row of league) {
-    const entry = manifest.league[row.id]
+test('every league and legend id resolves its own idle, throw and lose cels', () => {
+  for (const [roster, group] of [[league,manifest.league],[legends,manifest.legends]]) {
+    assert.deepEqual(Object.keys(group).sort(), roster.map(row => row.id).sort())
+  }
+  for (const row of [...league,...legends]) {
+    const entry = manifest.league[row.id] ?? manifest.legends[row.id]
     assert.equal(entry.name, row.name)
     for (const pose of ['idle', 'throw', 'lose']) {
       const path = trainerArtUrl(row, pose)

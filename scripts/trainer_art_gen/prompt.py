@@ -28,9 +28,17 @@ def prompt(actor, pose, first_attempt=False):
     spec = json.loads((HERE / "prompts.json").read_text("utf-8"))
     jobs = json.loads((HERE / "job-designs.json").read_text("utf-8"))
     league = json.loads((HERE / "league-designs.json").read_text("utf-8"))
+    legends = json.loads((HERE.parents[1] / "data/legends.json").read_text("utf-8"))
+    legend = next((row for row in legends if row["id"] == actor), None)
     frame = spec["poses"][pose]
     capsule = [spec["capsule"]] if pose == "throw" else []
-    if actor in PILOT:
+    if legend:
+        reference = "sprites/trainers/league/gym-spout/idle.png" if pose == "idle" else actor + "-idle.png"
+        style = spec["style"].replace("Design a wholly original identity.", "")
+        direction = ("Use the attached approved trainer solely as a style reference. Create a respectful stylized "
+                     "caricature of the public figure described below." if pose == "idle" else ACTIONS[pose])
+        parts = [style, legend["design"], frame, *capsule, direction, FRAMING]
+    elif actor in PILOT:
         key = PILOT[actor]
         if pose == "lose" and pose not in spec["directions"][key]:
             raise ValueError(f"No defeat pose for {actor}")

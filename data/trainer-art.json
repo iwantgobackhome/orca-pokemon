@@ -670,6 +670,108 @@
       }
     }
   },
+  "legends": {
+    "legend-torvalds": {
+      "name": "리누스 토발즈",
+      "className": "전설의 개발자",
+      "theme": "water",
+      "files": {
+        "idle": "legends/legend-torvalds/idle.png",
+        "throw": "legends/legend-torvalds/throw.png",
+        "lose": "legends/legend-torvalds/lose.png"
+      }
+    },
+    "legend-hopper": {
+      "name": "그레이스 호퍼",
+      "className": "전설의 개발자",
+      "theme": "bug",
+      "files": {
+        "idle": "legends/legend-hopper/idle.png",
+        "throw": "legends/legend-hopper/throw.png",
+        "lose": "legends/legend-hopper/lose.png"
+      }
+    },
+    "legend-turing": {
+      "name": "앨런 튜링",
+      "className": "전설의 개발자",
+      "theme": "psychic",
+      "files": {
+        "idle": "legends/legend-turing/idle.png",
+        "throw": "legends/legend-turing/throw.png",
+        "lose": "legends/legend-turing/lose.png"
+      }
+    },
+    "legend-carmack": {
+      "name": "존 카맥",
+      "className": "전설의 개발자",
+      "theme": "ghost",
+      "files": {
+        "idle": "legends/legend-carmack/idle.png",
+        "throw": "legends/legend-carmack/throw.png",
+        "lose": "legends/legend-carmack/lose.png"
+      }
+    },
+    "legend-hinton": {
+      "name": "제프리 힌턴",
+      "className": "전설의 개발자",
+      "theme": "psychic",
+      "files": {
+        "idle": "legends/legend-hinton/idle.png",
+        "throw": "legends/legend-hinton/throw.png",
+        "lose": "legends/legend-hinton/lose.png"
+      }
+    },
+    "legend-lovelace": {
+      "name": "에이다 러브레이스",
+      "className": "전설의 개발자",
+      "theme": "fairy",
+      "files": {
+        "idle": "legends/legend-lovelace/idle.png",
+        "throw": "legends/legend-lovelace/throw.png",
+        "lose": "legends/legend-lovelace/lose.png"
+      }
+    },
+    "legend-zuckerberg": {
+      "name": "마크 저커버그",
+      "className": "전설의 개발자",
+      "theme": "flying",
+      "files": {
+        "idle": "legends/legend-zuckerberg/idle.png",
+        "throw": "legends/legend-zuckerberg/throw.png",
+        "lose": "legends/legend-zuckerberg/lose.png"
+      }
+    },
+    "legend-satoshi": {
+      "name": "사토시 나카모토",
+      "className": "전설의 개발자",
+      "theme": "dark",
+      "files": {
+        "idle": "legends/legend-satoshi/idle.png",
+        "throw": "legends/legend-satoshi/throw.png",
+        "lose": "legends/legend-satoshi/lose.png"
+      }
+    },
+    "legend-gates": {
+      "name": "빌 게이츠",
+      "className": "전설의 개발자",
+      "theme": "steel",
+      "files": {
+        "idle": "legends/legend-gates/idle.png",
+        "throw": "legends/legend-gates/throw.png",
+        "lose": "legends/legend-gates/lose.png"
+      }
+    },
+    "legend-ritchie": {
+      "name": "데니스 리치",
+      "className": "전설의 개발자",
+      "theme": "normal",
+      "files": {
+        "idle": "legends/legend-ritchie/idle.png",
+        "throw": "legends/legend-ritchie/throw.png",
+        "lose": "legends/legend-ritchie/lose.png"
+      }
+    }
+  },
   "desk": {
     "base": "sprites/trainers/desk/",
     "size": [
@@ -680,7 +782,7 @@
     "baseline": 88,
     "atlas": "trainers.bin",
     "format": "ornament-rgb565le-a8",
-    "bytes": 2510264,
+    "bytes": 2784896,
     "frames": {
       "jobs/frontend/v0-idle.png": {
         "offset": 0,
@@ -1955,6 +2057,156 @@
       "league/champion-release/lose.png": {
         "offset": 2500432,
         "x": 11,
+        "y": 10
+      },
+      "legends/legend-torvalds/idle.png": {
+        "offset": 2510264,
+        "x": 14,
+        "y": 10
+      },
+      "legends/legend-torvalds/throw.png": {
+        "offset": 2518460,
+        "x": 9,
+        "y": 10
+      },
+      "legends/legend-torvalds/lose.png": {
+        "offset": 2528996,
+        "x": 16,
+        "y": 10
+      },
+      "legends/legend-hopper/idle.png": {
+        "offset": 2536256,
+        "x": 15,
+        "y": 10
+      },
+      "legends/legend-hopper/throw.png": {
+        "offset": 2543984,
+        "x": 8,
+        "y": 10
+      },
+      "legends/legend-hopper/lose.png": {
+        "offset": 2554988,
+        "x": 18,
+        "y": 10
+      },
+      "legends/legend-turing/idle.png": {
+        "offset": 2561544,
+        "x": 16,
+        "y": 10
+      },
+      "legends/legend-turing/throw.png": {
+        "offset": 2569036,
+        "x": 7,
+        "y": 10
+      },
+      "legends/legend-turing/lose.png": {
+        "offset": 2580740,
+        "x": 16,
+        "y": 10
+      },
+      "legends/legend-carmack/idle.png": {
+        "offset": 2588000,
+        "x": 14,
+        "y": 10
+      },
+      "legends/legend-carmack/throw.png": {
+        "offset": 2596428,
+        "x": 9,
+        "y": 10
+      },
+      "legends/legend-carmack/lose.png": {
+        "offset": 2607196,
+        "x": 14,
+        "y": 10
+      },
+      "legends/legend-hinton/idle.png": {
+        "offset": 2615624,
+        "x": 15,
+        "y": 10
+      },
+      "legends/legend-hinton/throw.png": {
+        "offset": 2623584,
+        "x": 8,
+        "y": 10
+      },
+      "legends/legend-hinton/lose.png": {
+        "offset": 2634820,
+        "x": 17,
+        "y": 10
+      },
+      "legends/legend-lovelace/idle.png": {
+        "offset": 2641844,
+        "x": 13,
+        "y": 10
+      },
+      "legends/legend-lovelace/throw.png": {
+        "offset": 2650740,
+        "x": 5,
+        "y": 10
+      },
+      "legends/legend-lovelace/lose.png": {
+        "offset": 2663148,
+        "x": 12,
+        "y": 10
+      },
+      "legends/legend-zuckerberg/idle.png": {
+        "offset": 2672512,
+        "x": 13,
+        "y": 10
+      },
+      "legends/legend-zuckerberg/throw.png": {
+        "offset": 2681176,
+        "x": 7,
+        "y": 10
+      },
+      "legends/legend-zuckerberg/lose.png": {
+        "offset": 2692880,
+        "x": 14,
+        "y": 10
+      },
+      "legends/legend-satoshi/idle.png": {
+        "offset": 2701308,
+        "x": 10,
+        "y": 10
+      },
+      "legends/legend-satoshi/throw.png": {
+        "offset": 2711376,
+        "x": 3,
+        "y": 10
+      },
+      "legends/legend-satoshi/lose.png": {
+        "offset": 2724952,
+        "x": 13,
+        "y": 10
+      },
+      "legends/legend-gates/idle.png": {
+        "offset": 2733616,
+        "x": 14,
+        "y": 10
+      },
+      "legends/legend-gates/throw.png": {
+        "offset": 2741812,
+        "x": 9,
+        "y": 10
+      },
+      "legends/legend-gates/lose.png": {
+        "offset": 2752348,
+        "x": 15,
+        "y": 10
+      },
+      "legends/legend-ritchie/idle.png": {
+        "offset": 2760076,
+        "x": 15,
+        "y": 10
+      },
+      "legends/legend-ritchie/throw.png": {
+        "offset": 2767804,
+        "x": 9,
+        "y": 10
+      },
+      "legends/legend-ritchie/lose.png": {
+        "offset": 2778340,
+        "x": 18,
         "y": 10
       }
     }

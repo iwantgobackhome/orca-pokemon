@@ -309,6 +309,77 @@ def check_arceus_battle(page, base):
     print("PASS: Judgment, five-type pools, both shift captions and auras, immunity and reduced motion at phone widths.")
 
 
+def check_legend_board(page, base):
+    for unlocked in (False, True):
+        page.goto(base + "?scene=battle-legend&cleared=" + str(int(unlocked)))
+        page.locator('.tabs [data-nav="battle"]').click()
+        section = page.locator(".legend-section")
+        cards = section.locator(".legend-card")
+        expect(section.get_by_text("전설의 개발자", exact=True)).to_be_visible()
+        expect(section.get_by_text("이번 주", exact=True)).to_be_visible()
+        expect(cards).to_have_count(2)
+        expect(cards.first).to_contain_text("리누스 토발즈")
+        expect(cards.last).to_contain_text("그레이스 호퍼")
+        rows = [r for r in game_snapshot(page)["battleBoard"]["opponents"] if r["mode"] == "legend"]
+        assert all("party" not in row and "pool" not in row and "ace" not in row for row in rows)
+        for card, row in zip(cards.all(), rows):
+            assert row["silhouette"] is (not unlocked)
+            expect(card.locator(".legend-copy small")).to_have_text(row["title"])
+            expect(card.locator("img")).to_have_js_property("naturalWidth", TRAINER_WIDTH)
+            assert ("brightness(0)" in card.locator("img").evaluate("e => getComputedStyle(e).filter")) is (not unlocked)
+            if not unlocked:
+                assert row["levels"] == [] and row["level"] is None
+                expect(card).to_be_disabled()
+                expect(card).to_contain_text("리그를 클리어하면 도전할 수 있어요.")
+            else:
+                expect(card).to_contain_text("격파")
+        if unlocked:
+            expect(cards.first).to_be_enabled()
+            expect(cards.last).to_be_disabled()
+            expect(cards.last).to_contain_text("이번 주에 이미 이겼어요.")
+        for width in (320, 420):
+            page.set_viewport_size({"width": width, "height": 760})
+            for theme in ("light", "dark"):
+                page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+                section.scroll_into_view_if_needed()
+                check_width(page)
+                for card in cards.all():
+                    assert card.evaluate("e => e.scrollWidth <= e.clientWidth")
+                data = section.screenshot(animations="disabled")
+                assert Image.open(BytesIO(data)).width <= width
+                if SHOTS:
+                    SHOTS.mkdir(parents=True, exist_ok=True)
+                    (SHOTS / f"legends-{'unlocked' if unlocked else 'locked'}-{width}-{theme}.png").write_bytes(data)
+        if unlocked:
+            cards.first.click()
+            expect(page.locator(".battle-stakes")).to_contain_text("상대 Lv. 100 / 100 / 100")
+            page.emulate_media(reduced_motion="no-preference")
+            # The throw cel is on screen for only 135–260 ms. Observe its real
+            # image load in the frame rather than sampling between turns.
+            page.evaluate("""() => {
+                window.legendIntro = [];
+                document.addEventListener('load', ({target}) => {
+                    if (target.matches?.('.intro-trainer img')) {
+                        window.legendIntro.push([target.getAttribute('src'),target.naturalWidth]);
+                        document.body.dataset.legendIntroFrames = String(window.legendIntro.length);
+                    }
+                }, true);
+            }""")
+            page.locator('[data-action="battle-start"]').click()
+            expect(page.locator(".battle-heading")).to_contain_text("리누스 토발즈")
+            expect(page.locator("body")).to_have_attribute("data-legend-intro-frames", "2", timeout=10000)
+            assert page.evaluate("window.legendIntro") == [
+                [f"../sprites/trainers/legends/legend-torvalds/{pose}.png", TRAINER_WIDTH] for pose in ("idle", "throw")]
+            page.emulate_media(reduced_motion="reduce")
+            page.locator('[data-action="battle-toggle"]').click()
+            expect(page.locator(".battle-result.won")).to_be_visible(timeout=60000)
+            defeat = page.locator(".battle-quote img")
+            expect(defeat).to_have_attribute("src", re.compile(r"/legends/legend-torvalds/lose\.png$"))
+            expect(defeat).to_have_js_property("naturalWidth", TRAINER_WIDTH)
+            assert game_snapshot(page)["battle"]["reward"]["coins"] == 300
+    print("PASS: Locked/unlocked legend cards at 320/420px in both themes, all three trainer poses and a 300-coin win.")
+
+
 def check_trainer_battle(page, base):
     page.set_viewport_size({"width":360, "height":810})
     page.emulate_media(reduced_motion="reduce")
@@ -2725,6 +2796,7 @@ if __name__ == "__main__":
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_trainer_battle(battle, url)
                 check_arceus_battle(battle, url)
+                check_legend_board(battle, url)
                 battle.close()
                 motion = browser.new_page(locale="ko-KR")
                 motion.on("pageerror", lambda exc: errors.append(str(exc)))

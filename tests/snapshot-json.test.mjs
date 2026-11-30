@@ -87,6 +87,28 @@ test('automatic throw playback, policy and paused inventory cross both IPC bound
   assert.equal(projection()(desk,at).lastThrow.id,panel.lastThrow.id)
 })
 
+test('weekly legend boards conceal species and an active legend reaches the desk with all three flash frames', () => {
+  const game = player()
+  game.party = Object.keys(game.box).slice(0,3)
+  const rows = () => snapshot(game,dex,sync,1,at).battleBoard.opponents.filter(row => row.mode === 'legend')
+  const locked = rows()
+  assert.equal(locked.length,2)
+  assert.ok(locked.every(row => !row.available && row.silhouette && row.level === null && !row.levels.length))
+  game.league = {badges:8,eliteWins:0,clears:1,lastClearWeek:'2026-W46'}
+  const unlocked = rows()
+  assert.ok(unlocked.every(row => row.available && !row.silhouette && row.prize === 300 && row.level === 100))
+  for (const row of [...locked,...unlocked]) {
+    assert.ok(!['ace','party','pool','speciesId'].some(key=>Object.hasOwn(row,key)))
+  }
+  const started = beginChallenge(game,unlocked[0].id,dex,at,5)
+  const desk = deskSnapshot(started,dex,[],at)
+  assert.equal(desk.battle.trainer.id,unlocked[0].id)
+  const wire = projection()(desk,at).battle
+  assert.equal(wire.mode,'legend')
+  assert.ok(wire.trainer.idle >= 255 && wire.trainer.throw === wire.trainer.idle+1)
+  assert.deepEqual(strictJsonProblems([locked,unlocked,wire]),[])
+})
+
 test('panel snapshots during a gym battle are strict JSON for Orca', () => {
   const game = player()
   const gym = listChallenges(game, dex, at).find(row => row.mode === 'gym' && row.available)

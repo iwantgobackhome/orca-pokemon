@@ -1,4 +1,4 @@
-import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, TrainerDay } from './battle/types.ts'
+import type { BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
@@ -85,6 +85,7 @@ export type GameState = {
   battle?: BattleState
   trainerDay?: TrainerDay
   league?: LeagueProgress
+  legend?: LegendProgress
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>

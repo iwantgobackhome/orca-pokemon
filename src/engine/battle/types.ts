@@ -1,6 +1,6 @@
 import type { StatSpread } from '../types.ts'
 
-export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion'
+export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
 export const GUARDS_PER_BATTLE = 2
@@ -71,3 +71,4 @@ export type BattleEvent = {
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }
 export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string }
+export type LegendProgress = { week: string; beaten: string[]; defeated: string[] }

@@ -33,6 +33,7 @@ const fields={
   'field-fog-dusk':{id:200,weather:'fog',period:'dusk'},
 }
 function sceneTime(scene,params,wallTime) {
+  if (scene==='battle-legend') return new Date(2026,0,3,12).getTime()
   if (scene==='battle' || scene==='battle-fire') return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
@@ -208,10 +209,17 @@ async function fixture(scene,params=new URLSearchParams()) {
     Object.assign(state.box[state.buddy], { level:50, ivs:[31,24,18,30,29,26] })
     state.box[Object.keys(state.box).find(uid => state.box[uid].speciesId === 133)].ivs = [0,1,7,12,17,22]
   }
-  if (scene==='battle' || scene==='battle-fire') {
+  if (scene==='battle' || scene==='battle-fire' || scene==='battle-legend') {
     state.party=Object.keys(state.box)
     for (const uid of state.party) state.box[uid].ivs=[16,16,16,16,16,16]
     state.league={badges:2,eliteWins:0,clears:0}
+    if (scene==='battle-legend' && params.get('cleared')==='1') {
+      state.league={badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
+      state.legend={week:'2026-W01',beaten:['legend-hopper'],defeated:['legend-torvalds','legend-hopper']}
+      const team=[493,644,716].map(id=>addPokemon(state,id,100,now,undefined,false,()=>.99))
+      state.party=team.map(p=>p.uid)
+      state.buddy=state.party[0]
+    }
     state.trainerDay={date:state.daily.date,results:{normal:'won'}}
     state.battleGauge=85
     state.box[state.buddy].friendship=186
@@ -547,7 +555,7 @@ export async function startPanelPreview(port = 0) {
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:panel\.(?:css|js)|battle\.(?:css|js)|battle-fx\.js|trainer-art\.js)$/.test(file)
       const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
-      const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|league\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
+      const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import trainers from '../data/trainers.json' with { type: 'json' }
+import legends from '../data/legends.json' with { type: 'json' }
 import { createGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { candidates } from '../src/engine/battle/opponents.ts'
@@ -10,6 +11,7 @@ import { statsFor } from '../src/engine/stats.ts'
 import { opponentIvs } from '../src/engine/battle/stats.ts'
 import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
+import { isoWeek } from '../src/engine/weekly.ts'
 import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
   leagueOpponents, leagueRunIds, listChallenges, playBattleAction } from '../src/engine/battle/index.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
@@ -52,6 +54,104 @@ function finish(game, id, win, now = at) {
   assert.notEqual(started, game)
   return lastTurn(started, win, now).state
 }
+
+test('legend rotation uses ISO weeks and repeats five fixed pairs, including across New Year', () => {
+  const pairs = [['torvalds','hopper'], ['turing','carmack'], ['hinton','lovelace'], ['zuckerberg','satoshi'], ['gates','ritchie']]
+  const g = player()
+  for (let i = 0; i < 70; i++) {
+    const date = new Date(2025, 11, 29 + i, 12).getTime()
+    const rows = listChallenges(g, dex, date).filter(r => r.mode === 'legend')
+    assert.deepEqual(rows.map(r => r.id), pairs[Math.floor(i / 7) % 5].map(id => 'legend-' + id))
+    for (const row of rows) {
+      assert.deepEqual([row.available,row.silhouette,row.reason,row.party], [false,true,'리그를 클리어하면 도전할 수 있어요.',[]])
+      assert.equal(beginChallenge(g, row.id, dex, date, 1), g)
+    }
+  }
+})
+
+test('each legend leads with its ace, draws two stable daily teammates and enters at level 100 with perfect IVs', () => {
+  const g = player(100)
+  g.league = {badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
+  const variety = new Map()
+  for (let i = 0; i < 35; i++) {
+    const morning = new Date(2025,11,29+i,0).getTime(), night = new Date(2025,11,29+i,23,59).getTime()
+    for (const row of listChallenges(g,dex,morning).filter(r => r.mode === 'legend')) {
+      const {ace, pool} = legends.find(l => l.id === row.id)
+      assert.ok(row.available && !row.silhouette)
+      const ids = row.party.map(p => p.speciesId)
+      assert.equal(ids.length,3)
+      assert.equal(ids[0],ace)
+      assert.equal(new Set(ids).size,3)
+      assert.ok(ids.slice(1).every(id => pool.includes(id)))
+      if (!variety.has(row.id)) variety.set(row.id,new Set())
+      variety.get(row.id).add(ids.join(','))
+      const started = beginChallenge(g,row.id,dex,night,123)
+      assert.equal(validateGame(started),true)
+      const members = started.battle.foe.members
+      assert.deepEqual(members.map(p => p.speciesId),ids)
+      for (const p of members) {
+        assert.equal(p.level,100)
+        assert.deepEqual(p.ivs,[31,31,31,31,31,31])
+      }
+      if (ace === 493) {
+        assert.deepEqual(members[0].typePool,[...new Set(['normal',...members.slice(1).flatMap(p=>p.types)])])
+        assert.equal(members[0].activeType,'normal')
+      }
+    }
+  }
+  assert.equal(variety.size,10)
+  assert.ok([...variety.values()].every(teams=>teams.size>1))
+})
+
+test('legend losses permit retries and both weekly wins settle independently of the league streak', () => {
+  const g = player(100), sunday = new Date(2026,0,4,23,59).getTime(), monday = new Date(2026,0,5,0,1).getTime()
+  g.league = {badges:8,eliteWins:2,clears:1,lastClearWeek:'2025-W52'}
+  g.wallet = {balance:5000,purchaseSeq:0,date:localDay(sunday),dayTokens:0}
+  const [one,two] = listChallenges(g,dex,sunday).filter(o=>o.mode==='legend')
+  const loss = finish(g,one.id,false,sunday)
+  assert.deepEqual([loss.battle.reward.coinsLost,loss.wallet.balance,loss.legend],[300,4700,undefined])
+  const started = beginChallenge(loss,one.id,dex,sunday,42)
+  const win = lastTurn(started,true,monday).state
+  assert.deepEqual([win.battle.reward.coins,win.battle.reward.expPerMember,win.battle.reward.friendshipPerMember],[300,10,2])
+  assert.equal(win.wallet.balance,5000)
+  const known = listChallenges(win,dex,sunday).find(r=>r.id===one.id)
+  assert.deepEqual([known.available,known.defeated,known.reason],[false,true,'이번 주에 이미 이겼어요.'])
+  const both = finish(win,two.id,true,sunday)
+  assert.deepEqual(both.legend,{week:isoWeek(localDay(sunday)),beaten:[one.id,two.id],defeated:[one.id,two.id]})
+  assert.deepEqual(both.league,g.league)
+  assert.equal(beginChallenge(both,one.id,dex,monday,1),both)
+  const next = listChallenges(both,dex,monday).filter(r=>r.mode==='legend')
+  assert.ok(next.every(r=>r.available && !r.defeated))
+  const later = finish(both,next[0].id,true,monday)
+  assert.deepEqual(later.legend.beaten,[next[0].id])
+  const returns = listChallenges(later,dex,new Date(2026,1,2,12).getTime()).filter(r=>r.mode==='legend')
+  assert.ok(returns.every(r=>r.available && r.defeated && !r.silhouette))
+})
+
+test('legacy signed saves load and active legend battles resume with strictly bounded progress', async () => {
+  const env = fakeGoogle(), pc = legacyDevice(env), old = await pc.save.load()
+  assert.ok(!Object.hasOwn(old,'legend'))
+  const date = new Date(2026,0,5,9).getTime()
+  const g = {...old,league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
+  const id = 'legend-turing', other = 'legend-carmack'
+  const started = beginChallenge(g,id,dex,date,123)
+  const turn = act(started,{type:'auto'},date).state
+  await pc.save.write(turn,old)
+  const restored = await device(env,pc.host).save.load()
+  assert.deepEqual(restored,turn)
+  assert.deepEqual(act(restored,{type:'auto'},date),act(turn,{type:'auto'},date))
+  const progress = {week:'2026-W02',beaten:[other],defeated:[other]}
+  assert.equal(validateGame({...turn,legend:progress}),true)
+  for (const invalid of [{week:'2025-W53'},{week:'2026-W00'},{week:7},{surprise:true},
+    {beaten:[other,other]}, {beaten:[other,id,'unknown']}, {beaten:['legend-hopper'],defeated:['legend-hopper']},
+    {defeated:[]},{defeated:[other,other]},{defeated:[other,'unknown']},{defeated:'unknown'},
+    {beaten:[id],defeated:[id]}]) {
+    assert.equal(validateGame({...turn,legend:{...progress,...invalid}}),false,JSON.stringify(invalid))
+  }
+  const invalidBattle = structuredClone(turn)
+  invalidBattle.battle.opponent.id = 'legend-hopper'
+  assert.equal(validateGame(invalidBattle),false)
+})
 
 test('daily generator uses distinct jobs and names, preferred types and reachable evolution stages', () => {
   assert.ok(new Set(trainers.names).size >= 40)

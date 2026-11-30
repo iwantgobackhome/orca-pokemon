@@ -17,14 +17,21 @@ def entries(group):
     jobs = read_json(DATA / "trainers.json")["jobs"]
     league = read_json(DATA / "league.json")
     rows = []
-    if group != "league":
+    if group in ("jobs", "desk"):
         for job in jobs:
             pattern = manifest["jobs"][job["id"]]["files"]["idle"]
             rows.append((job["name"], " · ".join(TYPES[t] for t in job["types"]), pattern.format(variant=0)))
-    if group != "jobs":
+    if group in ("league", "desk"):
         for row in league:
             rank = {"gym": "관장", "elite": "사천왕", "champion": "챔피언"}[row["mode"]]
             rows.append((row["name"], rank + " · " + TYPES[row["theme"]], manifest["league"][row["id"]]["files"]["idle"]))
+    if group in ("legends", "desk"):
+        legends = sorted(read_json(DATA / "legends.json"), key=lambda row: row["pair"])
+        if group == "legends":
+            # One column per weekly pair, with its partners in the two rows.
+            legends = legends[::2] + legends[1::2]
+        for row in legends:
+            rows.append((row["name"], row["title"] + " · " + TYPES[row["theme"]], manifest["legends"][row["id"]]["files"]["idle"]))
     return rows
 
 
@@ -34,9 +41,10 @@ def draw_sheet(group, regular, bold):
     title, subtitle, filename = {
         "league": ("리그 트레이너", "체육관 관장 8명   /   사천왕 4명   /   챔피언", "trainers-league.png"),
         "jobs": ("오늘의 트레이너", "36개 직업의 대표 외형   /   셀 일러스트", "trainers-sheet.png"),
-        "desk": ("데스크 트레이너", "직업 대표 36명과 리그 13명   /   64 × 96 도트 · 2배 표시", "trainers-desk-sheet.png")
+        "legends": ("전설의 개발자", "주간 대전   /   왼쪽부터 1~5조 · 같은 열의 두 사람이 함께 등장", "trainers-legends.png"),
+        "desk": ("데스크 트레이너", "직업 대표 36명 · 리그 13명 · 전설의 개발자 10명   /   64 × 96 도트 · 2배 표시", "trainers-desk-sheet.png")
     }[group]
-    cols = 5 if group == "league" else 7 if desk else 6
+    cols = 5 if group in ("league", "legends") else 7 if desk else 6
     row_count = (len(rows) + cols - 1) // cols
     cw, ch = (172, 249) if desk else (198, 256)
     margin, head = 24, 105
@@ -63,9 +71,9 @@ def draw_sheet(group, regular, bold):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--group", choices=("all", "league", "jobs", "desk"), default="all")
+    parser.add_argument("--group", choices=("all", "league", "jobs", "legends", "desk"), default="all")
     parser.add_argument("--regular", type=Path, default=Path("C:/Windows/Fonts/malgun.ttf"))
     parser.add_argument("--bold", type=Path, default=Path("C:/Windows/Fonts/malgunbd.ttf"))
     args = parser.parse_args()
-    for group in (("league", "jobs", "desk") if args.group == "all" else (args.group,)):
+    for group in (("league", "jobs", "legends", "desk") if args.group == "all" else (args.group,)):
         draw_sheet(group, args.regular, args.bold)

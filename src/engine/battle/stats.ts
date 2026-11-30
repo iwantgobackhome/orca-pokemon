@@ -8,8 +8,9 @@ export const battleDex = rawDex as Species[]
 const trainerRanges = { easy: [0, 15], normal: [8, 23], hard: [16, 31] } as const
 
 export function opponentIvs(opponent: Omit<Opponent, 'party'>, slot: number): StatSpread {
+  if (opponent.mode === 'legend' || opponent.mode === 'champion') return [31,31,31,31,31,31]
   const [min, max] = opponent.mode === 'trainer' ? trainerRanges[opponent.difficulty ?? 'normal']
-    : opponent.mode === 'gym' ? [20,31] : opponent.mode === 'elite' ? [25,31] : [31,31]
+    : opponent.mode === 'gym' ? [20,31] : [25,31]
   const rng = randomStream(seedFor(opponent.id + '/ivs/' + slot)).next
   const roll = () => min + Math.floor(rng() * (max - min + 1))
   return [roll(), roll(), roll(), roll(), roll(), roll()]
