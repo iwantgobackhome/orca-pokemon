@@ -12,7 +12,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.refresh` | Empty | Refreshes the verification claim after the user follows the email link. Returns the UID. |
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
-| `sync.status` | Empty | Save status, including `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
+| `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
 | `profile.get`, `profile.create` | Empty / `{name}` | Own trainer profile. Get returns `null` before registration. |
 | `profile.update` | `{look, lines}` | Sets `look {job, variant}` and `lines {greeting, victory, defeat}`. |
@@ -43,6 +43,10 @@ Before confirmation a trade frame lists all eligible species IDs in `evolutionOp
 ## Recovery
 
 Each startup, sign-in or explicit reclaim reads and writes the owner's `sessions/{uid}` once, then reads the cloud save. A backup checks ownership in its save transaction. The old installation can keep recording until its next upload attempt or a relay replacement notice. At that point Orca activity, timers, and player actions pause. Unuploaded progress opens the existing save picker and remains protected across restarts. Reclaiming fetches the latest choices before either copy can be replaced. Signed-out play uses local storage.
+
+When the network is unavailable, `sync.status` returns `status: "offline"`, `offline: true`, and `message: "오프라인으로 진행 중"`. Single-player activity continues in the signed local save. A dirty 30-minute, close, or trade flush or a manual sync retries the connection. The worker claims an empty session or renews this device before reconciling the saved cloud revision. Another active device triggers the displacement picker. Divergent revisions on the same device also open the picker.
+
+While offline, `account.status` can be read without a network call. It returns the last known UID and verification status when available, `online: false`, and `error: {code: "OFFLINE", roomId: null}`. Multiplayer requests report “오프라인에서는 멀티플레이를 이용할 수 없어요.” The existing sign-in, sign-up, and sign-out actions remain available.
 
 A verified account with a trainer profile connects after save startup. On Lobby authentication the worker fetches pending trades. It joins each Room to obtain the current ledger and check device ownership. The original owner can identify the exact outgoing Pokémon through `offers.ally.sourceUid`. A legacy offer lacking this field requires a unique matching snapshot. A missing or ambiguous outgoing Pokémon, conflicting save owner, unresolved save choice, or failed local write leaves the trade pending.
 

@@ -42,7 +42,7 @@ function failure(status: number, data: unknown) {
     ? '요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.'
     : status >= 500 ? '멀티플레이 서버가 일시적으로 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.'
     : '멀티플레이 요청을 마치지 못했습니다. 연결과 Firebase 설정을 확인해 주세요.')
-  return new MultiplayerError(code, message)
+  return new MultiplayerError(status === 408 || status >= 500 ? 'NETWORK' : code, message)
 }
 
 export function firebaseRest(config: FirebaseConfig, fetcher: Fetch) {

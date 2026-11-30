@@ -1,12 +1,12 @@
-import { checkGame, digest, GameValidationError, message, SaveError } from './format.ts'
+import { checkGame, digest, GameValidationError, message, object, SaveError } from './format.ts'
 import type { GameState, Validate } from './format.ts'
 import { createLocal } from './local.ts'
 import type { LocalData, SaveHost } from './local.ts'
 import { driveImport } from './drive-import.ts'
-import { firestore, offlineConnection, RemoteChanged } from './firestore.ts'
+import { firestore, networkFailure, offlineConnection, OtherDevice, RemoteChanged } from './firestore.ts'
 import type { SaveConnection, SaveFetch } from './firestore.ts'
 
-type Code = 'local' | 'connecting' | 'synced' | 'pending' | 'conflict' | 'displaced' | 'error'
+type Code = 'local' | 'connecting' | 'synced' | 'pending' | 'conflict' | 'displaced' | 'offline' | 'error'
 type Mode = 'startup' | 'manual' | 'changed' | 'import' | 'skip'
 export type Resolution = { token: string, choice: 'local' } | { token: string, choice: 'cloud', head: string }
 type Head = { id: string, label: string, hash: string, load(): Promise<GameState> }
@@ -15,6 +15,7 @@ export type SyncStatus = {
   message: string
   lastSyncedAt: number | null
   progressPaused?: boolean
+  offline?: true
   canReclaim?: boolean
   driveImport?: string
   conflict?: { token: string, heads: { id: string, label: string }[], localAvailable: boolean }
@@ -64,6 +65,59 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
   let takeoverGeneration = 0
   const rebaseKey = 'pokemon.usage-rebase.v1'
   const lifetime = new AbortController()
+  const checkpointKey = 'pokemon.save-session.v1.' + provider.projectId
+  type Checkpoint = { uid: string | null; epoch: number | null; offline: boolean }
+  let checkpoint: Checkpoint | null = null
+  let offline = false
+  let restoreAuth: (() => Promise<unknown>) | undefined
+
+  async function readCheckpoint() {
+    const raw = await orca.storage.get(checkpointKey)
+    checkpoint = null
+    if (raw === null) return
+    if (typeof raw === 'string') {
+      let value: unknown
+      try { value = JSON.parse(raw) } catch { /* An unreadable checkpoint must never authorize taking a session. */ }
+      if (object(value) && (value.uid === null || typeof value.uid === 'string') &&
+          (value.epoch === null || (typeof value.epoch === 'number' && Number.isSafeInteger(value.epoch) && value.epoch > 0)) &&
+          typeof value.offline === 'boolean') {
+        checkpoint = { uid: value.uid, epoch: value.epoch, offline: value.offline }
+        return
+      }
+    }
+    checkpoint = { uid: null, epoch: null, offline: true }
+  }
+
+  async function remember(uid: string | null, epoch: number | null, disconnected: boolean) {
+    if (checkpoint && uid === checkpoint.uid && epoch === checkpoint.epoch && disconnected === checkpoint.offline) return
+    const next = { uid, epoch, offline: disconnected }
+    await orca.storage.set(checkpointKey, JSON.stringify(next))
+    checkpoint = next
+  }
+
+  async function goOffline(uid: string | null) {
+    await localQueue(() => localAction(async () => {
+      const record = await local.read()
+      const data = record?.data
+      // Older installations have only a refresh token and the signed save owner.
+      // This identity is for local display; uploads always use a fresh authenticated UID.
+      const prefix = ownerFor('')
+      const lastUid = uid ?? checkpoint?.uid ?? (data?.owner?.startsWith(prefix) ? data.owner.slice(prefix.length) : null)
+      const epoch = active && active.uid === lastUid ? active.epoch : checkpoint?.uid === lastUid ? checkpoint.epoch : null
+      if (lastUid && provider.uid() === lastUid && data?.sessionConflict === lastUid) {
+        hold = { uid: lastUid, reason: 'displaced' }
+        offline = false
+        update('displaced', displacedMessage)
+        status.conflict = { token: record!.tag, localAvailable: true, heads: [] }
+        return
+      }
+      await remember(lastUid, epoch, true)
+      dirty = !!data && !data.seed && (!lastUid || data.owner !== ownerFor(lastUid) || digest(data.game) !== data.baseGame)
+      offline = true
+      hold = null
+      update('offline', '오프라인으로 진행 중', data?.lastSyncedAt ?? null)
+    }))
+  }
 
   function update(code: Code, text: string, lastSyncedAt = status.lastSyncedAt) {
     status = { status: code, message: text, lastSyncedAt, ...(status.driveImport && { driveImport: status.driveImport }) }
@@ -93,7 +147,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
   }
 
   async function reconcile(uid: string | null, mode: Mode, store: ReturnType<typeof firestore> | null,
-      signal: AbortSignal, resolution?: Resolution, offer?: string, check = mode !== 'startup'): Promise<GameState | null> {
+      signal: AbortSignal, resolution?: Resolution, offer?: string, check = mode !== 'startup', recovering = false): Promise<GameState | null> {
     let record = await localQueue(() => localAction(async () => {
       let snapshot = await local.read()
       if (mode === 'startup' && uid && uid === provider.uid() && snapshot && !snapshot.data.seed && !snapshot.data.owner) {
@@ -111,6 +165,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
     if (!uid) {
       dirty = false
       active = hold = null
+      offline = false
       importOwner = racedOwner = null
       delete status.driveImport
       update('local', localMessage)
@@ -139,13 +194,28 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
     if (mode === 'changed' && (!dirty || status.conflict || status.driveImport)) return null
     if (!store) throw new SaveError(offlineMessage)
     let displaced = false
-    if (check && !await store.checkSession(active?.uid === uid ? active.epoch : undefined)) {
+    if (recovering) {
+      try {
+        // The CAS claim retries only while absent or still ours, even if a
+        // different installation claims between this read and the write.
+        const claimed = await store.claim()
+        assertAccount()
+        active = { uid, epoch: claimed.epoch }
+        await remember(uid, claimed.epoch, true)
+      } catch (error) {
+        if (!(error instanceof OtherDevice)) throw error
+        displaced = true
+      }
+    }
+    if (displaced || (check && !await store.checkSession(active?.uid === uid ? active.epoch : undefined))) {
       assertAccount()
       displaced = true
       hold = { uid, reason: 'displaced' }
       active = null
       takeoverGeneration++
       await protectUnsynced(uid)
+      offline = false
+      await remember(uid, checkpoint?.uid === uid ? checkpoint.epoch : null, false)
       record = await localQueue(() => localAction(local.read))
       data = record?.data
       localHash = data ? digest(data.game) : null
@@ -176,6 +246,9 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
     const foreign = !!data?.owner && !data.seed && !bound && !legacyBound
     const baseline = bound || legacyBound ? data?.baseGame : null
     const head = heads[0]
+    // A different process on this installation can advance the cloud head while
+    // this worker is offline. Preserve the decision through the next sync request.
+    if (recovering && bound && data?.base && data.base !== top?.updateTime && head?.hash !== localHash) racedOwner = owner
     const diverged = !!head && data && !data.seed && localHash !== head.hash && baseline !== localHash && baseline !== head.hash
     const missing = !head && bound && !!data?.base
     const raced = racedOwner === owner && (!head || head.hash !== localHash)
@@ -283,28 +356,57 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
   }
 
   function sync(mode: Mode, resolution?: Resolution, offer?: string) {
-    const uid = provider.uid()
-    const claim = uid && mode === 'startup' ? { uid } : null
+    const requestedUid = provider.uid()
+    const claim = requestedUid && mode === 'startup' ? { uid: requestedUid } : null
     if (claim) pendingClaim = claim
     return cloudQueue(async () => {
+      let uid = requestedUid
       if (provider.uid() !== uid) {
         if (claim && pendingClaim === claim) pendingClaim = null
         return null
       }
+      const explicitReclaim = paused() && (hold?.reason === 'displaced' || hold?.reason === 'choice' || hold?.reason === 'retry')
       if (claim) hold = { uid: claim.uid, reason: 'claiming' }
       if (uid && paused() && mode !== 'startup' && hold?.reason !== 'choice') return null
+      if (offline && (resolution || mode === 'import' || mode === 'skip')) throw new SaveError('오프라인으로 진행 중입니다. 지금 동기화로 연결을 확인해 주세요.')
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(30_000)])
       let store: ReturnType<typeof firestore> | null = null
       try {
+        if (mode === 'startup') {
+          restoreAuth = undefined
+          await readCheckpoint()
+          if (uid && !explicitReclaim && checkpoint?.offline && (!checkpoint.uid || checkpoint.uid === uid)) {
+            await goOffline(uid)
+            return null
+          }
+          offline = false
+        } else if (offline && restoreAuth) {
+          if (mode === 'changed' && !dirty) return null
+          try { await restoreAuth() } catch (error) {
+            if (networkFailure(error)) return null
+            // A rejected refresh at cold start has no authenticated account.
+            restoreAuth = undefined
+            offline = false
+            await remember(null, null, false)
+            return reconcile(null, mode, null, signal)
+          }
+          restoreAuth = undefined
+          uid = provider.uid()
+          if (!uid) await remember(null, null, false)
+        }
         if (uid) store = firestore(options, uid, fetcher, signal, validateGame)
         if (uid && mode === 'startup' && store) {
-          const claimed = await store.claim(() => protectUnsynced(uid))
+          const account = uid
+          const claimed = await store.claim(() => protectUnsynced(account))
           if (provider.uid() !== uid) return null
           if (claimed.takeover || await orca.storage.get(rebaseKey) === uid) takeoverGeneration++
           active = { uid, epoch: claimed.epoch }
+          await remember(uid, claimed.epoch, false)
         }
         let result: GameState | null
-        try { result = await reconcile(uid, mode, store, signal, resolution, offer) }
+        const recovering = offline && !!uid
+        if (recovering && mode === 'changed' && !dirty) return null
+        try { result = await reconcile(uid, mode, store, signal, resolution, offer, mode !== 'startup', recovering) }
         catch (error) {
           if (!(error instanceof RemoteChanged) || !uid || provider.uid() !== uid) throw error
           await store?.release()
@@ -313,11 +415,25 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
           result = await reconcile(uid, importOwner === racedOwner ? 'import' : 'startup', store, signal,
             undefined, status.driveImport, true)
         }
+        if (recovering && uid && status.status !== 'offline') {
+          offline = false
+          await remember(uid, active?.epoch ?? checkpoint?.epoch ?? null, false)
+        }
         if (paused() && hold?.reason !== 'displaced' &&
             (hold?.reason === 'claiming' || !status.conflict && !status.driveImport)) hold = null
         return result
       } catch (error) {
+        if (lifetime.signal.aborted || provider.uid() !== uid) return null
+        if (uid && networkFailure(error) && !explicitReclaim && hold?.reason !== 'displaced' && hold?.reason !== 'choice') {
+          await goOffline(uid)
+          return null
+        }
         const text = message(error, offlineMessage)
+        if (offline && uid && !networkFailure(error)) {
+          offline = false
+          await remember(uid, checkpoint?.uid === uid ? checkpoint.epoch : null, false)
+          hold = { uid, reason: 'retry' }
+        }
         if (uid && paused() && hold?.reason === 'claiming') hold = { uid, reason: 'retry' }
         if (paused() && hold?.reason === 'displaced') {
           // Keep the local choice visible if fetching the remote choice failed.
@@ -345,7 +461,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
       if (!seed && paused()) throw new SaveError(hold?.reason === 'displaced' ? displacedMessage : '활성 PC와 저장본을 확인해 주세요.')
       return localAction(async () => {
         const record = await local.read()
-        if (account !== undefined && (provider.uid() !== account || record?.data.owner !== ownerFor(account) ||
+        if (account !== undefined && (offline || provider.uid() !== account || record?.data.owner !== ownerFor(account) ||
             status.conflict || status.driveImport)) throw new SaveError('교환하기 전에 계정과 저장본을 확인해 주세요.')
         if ((seed && record) || generation !== restoredGeneration || (expected !== undefined && expected !== (record ? digest(record.data.game) : null))) {
           throw new SaveError('로컬 진행이 이미 바뀌었습니다. 현재 진행을 새로 읽어 주세요.')
@@ -358,7 +474,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
         if (uid && !data.owner && !data.seed) data.owner = ownerFor(uid)
         const tag = await local.commit(record, data)
         if (observed && observed.tag === record?.tag) observed.tag = tag
-        dirty = !!uid && !data.seed && (data.owner !== ownerFor(uid) || hash !== data.baseGame)
+        dirty = (!!uid || offline) && !data.seed && (!uid || data.owner !== ownerFor(uid) || hash !== data.baseGame)
         if (dirty && status.status === 'synced') update('pending', pendingMessage)
         if (!dirty && uid && data.owner === ownerFor(uid) && data.baseGame === hash && status.status === 'pending' && !status.driveImport) {
           update('synced', '클라우드 백업과 이 PC의 진행이 같습니다.')
@@ -369,6 +485,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
 
   function viewStatus() {
     const view = structuredClone(status)
+    if (offline) view.offline = true
     if (paused()) {
       view.progressPaused = true
       if (pendingClaim?.uid !== provider.uid() && (hold?.reason === 'displaced' || hold?.reason === 'retry')) view.canReclaim = true
@@ -389,15 +506,22 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
       }
       return viewStatus()
     }),
+    offlineStartup: (restore: () => Promise<unknown>) => cloudQueue(async () => {
+      restoreAuth = restore
+      await readCheckpoint()
+      await goOffline(provider.uid())
+    }),
+    get offlineUid() { return offline ? provider.uid() ?? checkpoint?.uid ?? null : null },
+    get offlineVerified() { return offline && !!checkpoint?.epoch && (!provider.uid() || provider.uid() === checkpoint.uid) },
     get currentStatus() { return viewStatus() },
     get progressPaused() { return paused() },
     acknowledgeBaseline: (generation: number) => localQueue(async () => {
       if (generation === takeoverGeneration && !paused()) await orca.storage.delete(rebaseKey)
     }),
     get takeoverGeneration() { return takeoverGeneration },
-    get needsFirstClaim() { return !!provider.uid() && (!paused() ? active?.uid !== provider.uid() : hold?.reason === 'retry') },
-    get claimed() { return !!active && active.uid === provider.uid() && !paused() },
-    needsUpload: () => !paused() && !!provider.uid() && dirty && !status.driveImport && !status.conflict,
+    get needsFirstClaim() { return !offline && !!provider.uid() && (!paused() ? active?.uid !== provider.uid() : hold?.reason === 'retry') },
+    get claimed() { return !offline && !!active && active.uid === provider.uid() && !paused() },
+    needsUpload: () => !paused() && (!!provider.uid() || offline) && dirty && !status.driveImport && !status.conflict,
     relayReplaced,
     startup: () => sync('startup'),
     syncNow: () => sync('manual'),

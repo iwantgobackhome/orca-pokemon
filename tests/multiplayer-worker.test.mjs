@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
-import { activateWorker, deactivate } from '../src/worker.ts'
+import { activateWorker, deactivate, prioritySave } from '../src/worker.ts'
 import { createMultiplayer } from '../src/multiplayer/index.ts'
 import { connectRelay } from '../src/multiplayer/relay.ts'
 import { applyCommittedTrade, tradeOffer } from '../src/multiplayer/trades.ts'
@@ -39,7 +39,7 @@ const now = Date.now()
 const signed = { localId: 'A', idToken: 'token-A', refreshToken: 'refresh', expiresIn: '3600' }
 const restored = { user_id: 'A', id_token: 'token-A', refresh_token: 'rotated', expires_in: '3600' }
 const turn = { type: 'battle.turn', deadline: now + 30_000, seq: 3, view: { id: battleId } }
-async function fixture(t, withPending) {
+async function fixture(t, withPending, outage = {}) {
   const db = fakeFirestore(), pc = device(db), catalog = await readCatalog()
   const started = transition(createGame(now), { type: 'starter', speciesId: 1 }, catalog, now, () => .5)
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
@@ -78,7 +78,11 @@ async function fixture(t, withPending) {
   const worker = await mountWorker({ deactivate, default: orca => {
     const client = createMultiplayer(orca, { config, async fetch(url) {
       authCalls.push(url)
-      if (url.includes('securetoken.')) return Response.json(restored)
+      if (url.includes('securetoken.')) {
+        if (outage.auth === 'offline') throw new TypeError('network')
+        if (outage.auth === 'revoked') return Response.json({ error:{ message:'INVALID_REFRESH_TOKEN' } }, { status:400 })
+        return Response.json(restored)
+      }
       if (url.includes('signInWithPassword') || url.includes('signUp')) return Response.json(signed)
       if (url.includes('friendCodes')) return Response.json({ fields: { uid: { stringValue: 'B' } } })
       return Response.json({})
@@ -87,7 +91,10 @@ async function fixture(t, withPending) {
       if (failWrite && key === 'pokemon.save.v1') throw new Error('disk unavailable')
       return orca.storage.set(key, value)
     } }
-    return activateWorker({ ...orca, storage }, undefined, { provider: client.provider, deviceId: client.deviceId, fetch: db.fetch }, { client, transport })
+    return activateWorker({ ...orca, storage }, undefined, { provider: client.provider, deviceId: client.deviceId, fetch: (url, init) => {
+      if (outage.save) { outage.attempts = (outage.attempts ?? 0) + 1; throw new TypeError('network') }
+      return db.fetch(url, init)
+    } }, { client, transport })
   } }, { host })
   t.after(() => worker.deactivate())
   const find = async path => {
@@ -95,9 +102,78 @@ async function fixture(t, withPending) {
     return wire.opened.find(ws => ws.url.pathname === path)
   }
   const req = (name, payload) => worker.request(name, payload)
-  return { wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
+  return { worker, wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
     markPending() { pending = true }, failWrites(value) { failWrite = value } }
 }
+
+test('cold offline token restoration keeps host activity and retries identity only on a backup', async t => {
+  const outage = { auth:'offline' }, f = await fixture(t, true, outage)
+  const status = await f.req('sync.status')
+  assert.equal(status.offline, true)
+  assert.equal(status.progressPaused, undefined)
+  const before = (await f.req('game.get')).state.counters.tools
+  await f.worker.hooks.fire('agent.tool.after', { agent:'codex', tool:'read', workspaceId:null, input:{} })
+  assert.equal((await f.req('game.get')).state.counters.tools, before + 1)
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await f.req('account.status')).error.code, 'OFFLINE')
+    await assert.rejects(f.req('friends.list'), /오프라인에서는 멀티플레이/)
+    await assert.rejects(f.req('multiplayer.connect'), /오프라인에서는 멀티플레이/)
+  }
+  assert.equal(f.wire.opened.length, 0)
+  assert.equal(f.authCalls.length, 1)
+  assert.equal(f.db.calls.length, 0)
+  await f.req('sync.now')
+  assert.equal(f.authCalls.length, 2)
+  assert.equal(f.db.calls.length, 0)
+  outage.auth = 'online'
+  await f.req('sync.now')
+  assert.equal(f.db.game().counters.tools, before + 1)
+  assert.equal(f.authCalls.length, 3)
+  assert.equal((await f.req('sync.status')).offline, undefined)
+  await f.find('/lobby/A')
+})
+
+test('offline host ticks and status reads make no cloud attempts between ordinary backup points', async t => {
+  t.mock.timers.enable({ apis:['Date', 'setTimeout', 'setInterval'], now })
+  const outage = { save:true }, f = await fixture(t, false, outage)
+  await f.req('account.signIn', { email:'a@example.test', password:'password' })
+  assert.equal(outage.attempts, 1)
+  t.mock.timers.tick(30 * 60_000 - 1)
+  await f.req('game.get')
+  await f.req('sync.status')
+  await f.req('account.status')
+  assert.equal(outage.attempts, 1)
+  t.mock.timers.tick(1)
+  await t.waitFor(() => assert.equal(outage.attempts, 2))
+  await prioritySave()
+  assert.equal(outage.attempts, 3)
+  await f.worker.deactivate()
+  assert.equal(outage.attempts, 4)
+})
+
+test('a revoked refresh token on cold restore keeps the existing signed-out save and auth error', async t => {
+  const f = await fixture(t, true, { auth:'revoked' })
+  const status = await f.req('account.status')
+  assert.equal(status.uid, null)
+  assert.equal(status.error.code, 'INVALID_REFRESH_TOKEN')
+  assert.equal((await f.req('sync.status')).status, 'local')
+  assert.equal(f.db.calls.length, 0)
+  assert.equal(f.wire.opened.length, 0)
+})
+
+test('sign-in with an unreachable Firestore keeps single-player active and blocks multiplayer until manual recovery', async t => {
+  const outage = { save:true }, f = await fixture(t, false, outage)
+  assert.equal(await f.req('account.signIn', { email:'a@example.test', password:'password' }), 'A')
+  assert.ok((await f.req('sync.status')).offline)
+  assert.equal((await f.req('account.status')).uid, 'A')
+  await assert.rejects(f.req('trade.invite', { to:'B' }), /오프라인에서는 멀티플레이/)
+  assert.equal(f.wire.opened.length, 0)
+  await f.worker.hooks.fire('agent.tool.after', { agent:'codex', tool:'read', workspaceId:null, input:{} })
+  outage.save = false
+  await f.req('sync.now')
+  assert.equal(f.db.game().counters.tools, 1)
+  await f.find('/lobby/A')
+})
 
 test('restored account consumes a pending exchange, persists both halves before ack, and safely replays a lost ack', async t => {
   const f = await fixture(t, true)

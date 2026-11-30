@@ -479,7 +479,8 @@ test('offline sync and token-store errors preserve the local game and provider e
   const offline = device(g, a.host, async () => { throw Error('private provider details') })
   await offline.save.syncNow()
   const status = await offline.save.status()
-  assert.equal(status.status, 'error')
+  assert.equal(status.status, 'offline')
+  assert.ok(status.offline)
   assert.ok(!status.message.includes('private'))
   await offline.save.write(game(2), game(1))
   const damaged = '{'
@@ -576,7 +577,7 @@ test('an uncertain upload acknowledgement is reconciled on retry without another
   }), g)
   await a.save.write(game(21))
   await a.save.syncNow()
-  assert.equal((await a.save.status()).status, 'error')
+  assert.equal((await a.save.status()).status, 'offline')
   assert.equal(g.commits.length, 1)
   await a.save.syncNow()
   assert.equal((await a.save.status()).status, 'synced')
@@ -1028,4 +1029,162 @@ test('choosing local after takeover uploads only after reclaim; sign-out release
   assert.equal(b.save.currentStatus.status, 'local')
   assert.equal(db.calls.length, calls)
   assert.deepEqual(db.game(), game(4))
+})
+
+test('offline startup records locally and contacts Firestore only at upload points, then claims an empty session', async () => {
+  const db = fakeFirestore()
+  let connected = false, attempts = 0
+  const a = accountPC(db, 'desktop', async (url, init) => {
+    attempts++
+    if (!connected) throw new TypeError('network disconnected')
+    return db.fetch(url, init)
+  })
+  await a.save.startup()
+  assert.equal(a.save.currentStatus.offline, true)
+  assert.equal(a.save.currentStatus.message, '오프라인으로 진행 중')
+  assert.equal(a.save.progressPaused, false)
+  assert.equal(a.save.claimed, false)
+  await a.save.uploadChanged()
+  assert.equal(attempts, 1, 'a clean close makes no request')
+  for (let i = 1; i <= 10; i++) {
+    await a.save.write(game(i))
+    assert.deepEqual(await a.save.load(), game(i))
+    assert.equal(a.save.needsUpload(), true)
+    await a.save.status()
+  }
+  assert.equal(attempts, 1)
+  await a.save.uploadChanged()
+  await a.save.syncNow()
+  assert.equal(attempts, 3)
+  const restarted = device(db, a.host, a.connection.fetch)
+  await restarted.save.startup()
+  assert.equal(attempts, 3, 'persisted offline work awaits an upload point')
+  assert.equal(restarted.save.needsUpload(), true)
+  connected = true
+  await restarted.save.uploadChanged()
+  assert.equal(restarted.save.claimed, true)
+  assert.equal(restarted.save.currentStatus.offline, undefined)
+  assert.deepEqual(db.game(), game(10))
+  assert.equal(db.sessionWrites.length, 1)
+  assert.equal(db.commits.length, 1)
+})
+
+test('a failed startup cloud read retains the session epoch and cloud head; reconnect renews our claim and uploads', async () => {
+  const db = fakeFirestore()
+  let failRead = false
+  const a = accountPC(db, 'desktop', async (url, init) => {
+    if (failRead && JSON.parse(init.body).documents?.[0].endsWith('/saves/A')) return new Response('', { status: 503 })
+    return db.fetch(url, init)
+  })
+  await a.save.startup()
+  await a.save.write(game(1))
+  await a.save.syncNow()
+  const prior = JSON.parse(a.host.data.get(primary)).data
+  failRead = true
+  const restarted = device(db, a.host, a.connection.fetch)
+  await restarted.save.startup()
+  assert.ok(restarted.save.currentStatus.offline)
+  await restarted.save.write(game(2))
+  const offline = JSON.parse(a.host.data.get(primary)).data
+  assert.equal(offline.base, prior.base)
+  assert.equal(offline.baseGame, prior.baseGame)
+  assert.deepEqual(JSON.parse(a.host.data.get('pokemon.save-session.v1.test-project')), { uid:'A', epoch:1, offline:true })
+  failRead = false
+  await restarted.save.uploadChanged()
+  assert.deepEqual(db.game(), game(2))
+  assert.equal(restarted.save.currentStatus.status, 'synced')
+  assert.equal(db.sessionWrites.at(-1)[0].update.fields.epoch.integerValue, '1')
+})
+
+test('reconnection preserves offline work in the signed picker when another installation took ownership', async () => {
+  const db = fakeFirestore(), b = accountPC(db, 'other')
+  let network = true
+  const a = accountPC(db, 'desktop', (url, init) => network ? db.fetch(url, init) : Promise.reject(new TypeError('offline')))
+  await a.save.startup()
+  await a.save.write(game(1))
+  await a.save.syncNow()
+  network = false
+  await a.save.startup()
+  await a.save.write(game(5))
+  await b.save.startup()
+  await b.save.write(game(7))
+  await b.save.uploadChanged()
+  const writes = db.commits.length, claims = db.sessionWrites.length
+  network = true
+  await a.save.uploadChanged()
+  assert.equal(a.save.currentStatus.status, 'displaced')
+  assert.equal(a.save.currentStatus.offline, undefined)
+  assert.ok(a.save.currentStatus.conflict.localAvailable)
+  assert.equal(a.save.currentStatus.conflict.heads.length, 1)
+  assert.ok(a.save.progressPaused)
+  assert.equal(db.sessionWrites.length, claims)
+  assert.equal(db.commits.length, writes)
+  assert.equal(JSON.parse(a.host.data.get(primary)).data.sessionConflict, 'A')
+  assert.deepEqual(await a.save.load(), game(5))
+  assert.deepEqual(db.game(), game(7))
+  await a.save.startup()
+  await a.save.resolveConflict({ token: a.save.currentStatus.conflict.token, choice: 'local' })
+  assert.deepEqual(db.game(), game(5))
+})
+
+test('reconnection to our device presents both histories when another process advanced the head', async () => {
+  const db = fakeFirestore(), other = accountPC(db, 'desktop')
+  let network = true
+  const a = accountPC(db, 'desktop', (url, init) => network ? db.fetch(url, init) : Promise.reject(new TypeError('offline')))
+  await a.save.startup()
+  await a.save.write(game(1))
+  await a.save.syncNow()
+  network = false
+  await a.save.startup()
+  await a.save.write(game(2))
+  await other.save.startup()
+  await other.save.write(game(3))
+  await other.save.uploadChanged()
+  network = true
+  await a.save.syncNow()
+  assert.equal(a.save.currentStatus.status, 'conflict')
+  assert.equal(a.save.currentStatus.offline, undefined)
+  assert.ok(a.save.currentStatus.conflict.localAvailable)
+  assert.deepEqual(await a.save.load(), game(2))
+  assert.deepEqual(db.game(), game(3))
+  const pick = a.save.currentStatus.conflict
+  await a.save.resolveConflict({ token: pick.token, choice: 'cloud', head: pick.heads[0].id })
+  assert.deepEqual(await a.save.load(), game(3))
+})
+
+test('authentication and permission failures at claim keep the retry hold and never mark the game offline', async () => {
+  for (const code of [401, 403]) {
+    const a = accountPC(fakeFirestore(), 'desktop', async () => new Response('{}', { status: code }))
+    await a.save.startup()
+    assert.equal(a.save.currentStatus.status, 'error')
+    assert.equal(a.save.currentStatus.offline, undefined)
+    assert.equal(a.save.currentStatus.canReclaim, true)
+    assert.equal(a.save.progressPaused, true)
+    await assert.rejects(a.save.write(game(1)))
+  }
+})
+
+test('a competing claim between recovery read and write cannot take the session back from its new owner', async () => {
+  const db = fakeFirestore(), newPC = accountPC(db, 'other'), barrier = gate()
+  let offline = true, waitAtClaim = true
+  const pc = accountPC(db, 'desktop', async (url, init) => {
+    if (offline) throw new TypeError('offline')
+    if (waitAtClaim && JSON.parse(init.body).writes?.[0].update.name.endsWith('/sessions/A')) {
+      waitAtClaim = false
+      await barrier.hold()
+    }
+    return db.fetch(url, init)
+  })
+  await pc.save.startup()
+  await pc.save.write(game(12))
+  offline = false
+  const recovery = pc.save.syncNow()
+  await barrier.wait
+  try { await newPC.save.startup() } finally { barrier.release() }
+  await recovery
+  assert.equal(pc.save.currentStatus.status, 'displaced')
+  assert.ok(pc.save.currentStatus.conflict.localAvailable)
+  assert.equal(db.sessionWrites.length, 1)
+  assert.equal(db.commits.length, 0)
+  assert.deepEqual(await pc.save.load(), game(12))
 })

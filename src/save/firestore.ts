@@ -29,6 +29,16 @@ export interface RemoteSave {
   chunks: number
 }
 export class RemoteChanged extends Error {}
+export class OtherDevice extends Error {}
+export class SaveNetworkError extends SaveError {
+  constructor() { super('클라우드에 연결할 수 없습니다. 이 PC의 진행은 계속 저장됩니다.') }
+}
+
+// The Firebase auth adapter also marks transport failures with NETWORK.
+export function networkFailure(error: unknown) {
+  return error instanceof SaveNetworkError || (error instanceof DOMException && error.name === 'TimeoutError') ||
+    (error instanceof Error && 'code' in error && error.code === 'NETWORK')
+}
 
 const compress = promisify(deflateRaw)
 const inflate = promisify(inflateRaw)
@@ -56,9 +66,18 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     const token = await provider.idToken()
     signal.throwIfAborted()
     if (!token || provider.uid() !== uid) throw new SaveError('저장 계정이 바뀌었습니다. 다시 동기화해 주세요.')
-    const res = await fetcher(endpoint + ':' + method, { method: 'POST', signal, redirect: 'error',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    if (res.ok) return res.json()
+    let res: Response
+    try {
+      res = await fetcher(endpoint + ':' + method, { method: 'POST', signal, redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    } catch { throw new SaveNetworkError() }
+    if (res.ok) {
+      try { return await res.json() } catch (error) {
+        if (error instanceof SyntaxError) throw new SaveError(invalid)
+        throw new SaveNetworkError()
+      }
+    }
+    if (res.status === 408 || res.status >= 500) throw new SaveNetworkError()
     const error = await res.json().catch(() => null)
     if (method === 'commit' && (res.status === 409 || res.status === 412 ||
         ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED', 'NOT_FOUND'].includes(error?.error?.status))) throw new RemoteChanged()
@@ -83,13 +102,16 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     return { deviceId, epoch, updateTime: doc.updateTime }
   }
 
-  async function claim(onTakeover: () => Promise<void>) {
+  async function claim(onTakeover?: () => Promise<void>) {
     const deviceId = await connection.deviceId()
     if (!deviceId || deviceId.length > 64) throw new SaveError(invalid)
     for (let attempt = 0; ; attempt++) {
       const prior = await sessionDocument(false)
       const takeover = !!prior && prior.deviceId !== deviceId
-      if (takeover) await onTakeover()
+      if (takeover) {
+        if (!onTakeover) throw new OtherDevice()
+        await onTakeover()
+      }
       const epoch = prior ? prior.epoch + Number(takeover) : 1
       try {
         await request('commit', { writes: [{ update: { name: sessionPath, fields: { deviceId: str(deviceId), epoch: int(epoch) } },

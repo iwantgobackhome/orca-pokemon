@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { validateGame, type GameEvent, type GameState } from './engine/index.ts'
 import { createSave, type SaveOptions, type SyncStatus } from './save/index.ts'
+import { networkFailure } from './save/firestore.ts'
 import { uploadPolicy } from './save/policy.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
 import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
@@ -50,6 +51,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   let syncState: SyncStatus = await save.status()
   let closed = false
   let wasPaused = false
+  let wasOffline = false
   let hasBuddy = false
   let publishedState: GameState | undefined
   const desk = deskBattleFeed(catalog)
@@ -87,6 +89,9 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }
     if (!closed) {
       policy.refresh(save.needsUpload(), next.lastSyncedAt)
+      if (next.offline && !wasOffline) multiplayer.suspend()
+      if (wasOffline && !next.offline && save.claimed) multiplayer.start()
+      wasOffline = !!next.offline
       if (save.progressPaused && !wasPaused) {
         suspendActivity()
       } else if (!save.progressPaused && wasPaused && publishedState) {
@@ -338,7 +343,18 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     refreshAccount: async () => { if (save.needsFirstClaim) await refreshSaveAccount() },
     accountChanged: async () => refreshSaveAccount(), prioritySave: async () => prioritySave(), changed: notify,
   }, multiplayerOptions.transport)
-  for (const [name, handler] of Object.entries(multiplayer.handlers)) handle(name, handler.handle)
+  for (const [name, handler] of Object.entries(multiplayer.handlers)) handle(name, async input => {
+    if (save.currentStatus.offline) {
+      if (name === 'account.status') {
+        return { uid: save.offlineUid, verified: save.offlineVerified, online: false, replaced: false,
+          error: { code: 'OFFLINE', roomId: null }, levelRule: (await session.open()).multiplayer?.levelRule ?? 'free' }
+      }
+      if (!['account.signIn', 'account.signUp', 'account.signOut'].includes(name)) {
+        throw new MultiplayerError('OFFLINE', '오프라인에서는 멀티플레이를 이용할 수 없어요.')
+      }
+    }
+    return handler.handle(input)
+  })
   if (restoreError) multiplayer.problem(restoreError)
 
   function observe(event: GameEvent | null) {
@@ -377,7 +393,17 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   try {
     // Publish the signed save immediately. A startup tick can change yesterday's
     // clean save, so reconcile it before polling time, weather or usage.
-    if ((connection?.provider ?? client.provider).uid()) {
+    if (networkFailure(restoreError)) {
+      await save.offlineStartup(async () => {
+        try { return await client.restoreSession() } catch (error) {
+          if (!networkFailure(error)) multiplayer.problem(error)
+          throw error
+        }
+      })
+      await updateStatus()
+      await session.open()
+      void pollHostUpdates()
+    } else if ((connection?.provider ?? client.provider).uid()) {
       background('클라우드 저장 확인', runSync(save.startup).then(async () => {
         if (closed) return
         await session.open()
