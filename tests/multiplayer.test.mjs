@@ -128,6 +128,11 @@ test('profile creates code and trainer atomically, retries a proven collision, a
   f.replies.push({})
   await f.client.updateAppearance({ job: 'pm', variant: 0 }, result.lines)
   assert.deepEqual(f.calls.at(-1).body.writes[0].updateMask.fieldPaths, ['look', 'lines'])
+  await assert.rejects(f.client.updateAppearance(result.look, result.lines, '봄'), { code: 'INVALID_NAME' })
+  f.replies.push({})
+  await f.client.updateAppearance(result.look, result.lines, ' 가을 ')
+  assert.deepEqual(f.calls.at(-1).body.writes[0].update.fields.name, { stringValue: '가을' })
+  assert.deepEqual(f.calls.at(-1).body.writes[0].updateMask.fieldPaths, ['look', 'lines', 'name'])
   f.done()
 })
 

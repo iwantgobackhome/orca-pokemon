@@ -23,17 +23,19 @@ export type RoomCommand =
   | { type: 'trade.offer'; offer: Offer }
   | { type: 'trade.confirm'; revision?: number }
   | { type: 'trade.applied'; tradeId: string }
-export type Invite = { type: 'invite'; roomId: string; from: string; to: string; kind: Kind; rules: { levelRule: LevelRule };
+export type Invite = { type: 'invite'; roomId: string; from: string; fromName?: string; to: string; kind: Kind; rules: { levelRule: LevelRule };
   status: 'invited' | 'accepted' | 'declined' | 'expired'; deadline: number }
 export type Trainer = { id: string; name: string; className: string; mode: 'friend'; look: { job: string; variant: number }; lines: Dialogue }
 export type BattleFrame =
-  | { type: 'team.state'; submitted: boolean; deadline: number; reconnectDeadline: Pair<number | null> }
+  | { type: 'team.state'; submitted: boolean; deadline: number; reconnectDeadline: Pair<number | null>; opponent: Trainer; levelRule: LevelRule }
   | { type: 'battle.start' | 'battle.turn'; seq: number; phase: 'team' | 'turn' | 'replace' | 'end'; deadline: number;
       matchDeadline: number | null; reconnectDeadline: Pair<number | null>; warnAt: number | null; warning: boolean;
       timeouts: Pair<number>; auto: boolean; submitted: boolean; replacementSlots: number[]; view: BattleView;
+      active: number; members: { speciesId: number; name: string; hp: number; maxHp: number; level: number; shiny?: boolean }[];
       opponent?: Trainer & { party: Member[] | null }; events: { kind: string; side?: Side; [key: string]: unknown }[] }
   | { type: 'battle.end'; result: Result; reason: EndReason; opponent: Trainer }
 export type TradeState = { type: 'trade.state'; roomId: string; status: 'open' | 'offered' | 'confirmed' | 'committed' | 'cancelled';
+  peer?: { uid: string; name: string };
   tradeId: string | null; revision: number; offers: Pair<Offer | null>; confirmed: Pair<boolean>; applied: boolean;
   deadline: number | null; evolutionOptions: number[]; evolvesTo: number | null; received: (Offer & { origin: { trainer: string; tradedAt: number } }) | null }
 export type RelayMessage = Invite | TradeState | BattleFrame

@@ -7,6 +7,7 @@ import { outgoingUid, teamMember, tradeOffer } from '../multiplayer/trades.ts'
 import type { BattleFrame, Invite, LevelRule, Move, TradeState } from '../multiplayer/protocol.ts'
 import type { gameSession } from './game.ts'
 import { fields, identifier, boundedInt, battleMove, invalidRequest } from './requests.ts'
+import { BATTLE_LOG_LIMIT } from '../engine/battle/types.ts'
 
 type Client = ReturnType<typeof createMultiplayer>
 type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
@@ -27,10 +28,10 @@ function credentials(input: unknown) {
       typeof password !== 'string' || !password.length || password.length > 4096) invalidRequest()
   return { email: email.trim(), password }
 }
-function appearance(input: unknown): { look: TrainerLook; lines: TrainerLines } {
-  const { look, lines } = fields(input, ['look', 'lines'])
-  if (!validLook(look) || !validLines(lines)) invalidRequest()
-  return { look, lines }
+function appearance(input: unknown): { look: TrainerLook; lines: TrainerLines; name?: string } {
+  const { look, lines, name } = fields(input, ['look', 'lines', 'name'])
+  if (!validLook(look) || !validLines(lines) || (name !== undefined && typeof name !== 'string')) invalidRequest()
+  return { look, lines, ...(name !== undefined && { name }) }
 }
 function answer(input: unknown) {
   const { roomId, accept } = fields(input, ['roomId', 'accept'])
@@ -60,7 +61,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   let lastError: Problem | null = null
   let presence: string[] = [], pages: string[][] = []
   const invites = new Map<string, Invite>()
-  const battles = new Map<string, BattleFrame>()
+  const battles = new Map<string, BattleFrame & { log?: string[] }>()
   const trades = new Map<string, TradeState>()
   const reserved = new Map<string, string>()
   const applying = new Map<string, Promise<void>>()
@@ -126,7 +127,11 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
           if (msg.type === 'battle.turn' && previous && 'opponent' in previous && previous.opponent && 'party' in previous.opponent) {
             msg.opponent ??= previous.opponent
           }
-          battles.set(roomId, msg)
+          const lines = 'events' in msg ? (msg.events ?? []).flatMap(e => e.kind === 'timeout'
+            ? [(e.side === 'ally' ? '나' : '상대') + ' · 시간 초과']
+            : typeof e.line === 'string' ? [e.line] : []) : []
+          const log = [...(previous?.log ?? []), ...lines].slice(-BATTLE_LOG_LIMIT)
+          battles.set(roomId, log.length ? { ...msg, log } : msg)
           if (msg.type === 'battle.end') relay?.leaveRoom(roomId)
         }
         break
@@ -175,7 +180,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     }
     if (relay && !relay.signal.aborted && (relay.online || !explicit)) return
     reset()
-    relay = connectRelay(client, onMessage, options)
+    relay = connectRelay(client, onMessage, options, hooks.changed)
   }
   function accountChange<T>(operation: () => Promise<T>): Promise<T> {
     const job = accounts.then(async () => {
@@ -228,7 +233,10 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)
       return profile
     }),
-    'profile.update': request(appearance, p => client.updateAppearance(p.look, p.lines)),
+    'profile.update': request(appearance, async p => {
+      await client.updateAppearance(p.look, p.lines, p.name)
+      if (p.name !== undefined) await relay?.refreshLobby()
+    }),
     'friends.lookup': request(key('code'), client.lookupFriendCode),
     'friends.request': request(key('code'), client.sendFriendRequest),
     'friends.incoming': request(empty, client.listIncomingRequests),
@@ -264,7 +272,11 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       return { roomId: identifier(roomId), enabled }
     }, p => active().room(p.roomId, { type: 'battle.auto', enabled: p.enabled })),
     'battle.forfeit': request(roomId, id => active().room(id, { type: 'battle.forfeit' })),
-    'battle.current': request(roomId, id => battles.get(id) ?? null),
+    'battle.current': request(roomId, id => {
+      const frame = battles.get(id), until = relay?.reconnectUntil(id)
+      return frame && 'reconnectDeadline' in frame && until
+        ? { ...frame, reconnectDeadline: { ...frame.reconnectDeadline, ally: until } } : frame ?? null
+    }),
     'trade.invite': request(key('to'), to => active().lobby({ type: 'invite', kind: 'trade', to })),
     'trade.answer': answerRequest,
     'trade.offer': request(input => {

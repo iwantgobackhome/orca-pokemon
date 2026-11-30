@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import { startBattle, toBattleView, applyTurn } from '../src/engine/battle/combat.ts'
+import { teamMember, tradeOffer } from '../src/multiplayer/trades.ts'
+import { tradeEvolution } from '../src/engine/evolution.ts'
+
+const uid='me', peer='trainer-sol', roomId='preview-room'
+const lines={greeting:'오늘은 내가 먼저 던질게!',victory:'다음에도 같이 겨루자!',defeat:'멋진 한 수였어!'}
+const opponent={id:peer,name:'솔',className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
+const roomPair=(ally,foe)=>({ally,foe})
+const grace=()=>roomPair(null,null)
+export function multiplayerFixture(model,catalog) {
+  const {scene,state}=model
+  const now=()=>Date.now()+model.clockOffset
+  const account={uid:scene==='mp-account' ? null : uid,verified:!['mp-account','mp-verify'].includes(scene),online:true,replaced:false,error:null,levelRule:'fifty'}
+  let profile={uid,name:'단풍',friendCode:'K7QM-2XPA',look:{job:'frontend',variant:1},lines:{...lines}}
+  let friends=[{uid:peer,since:'2026-11-01'},{uid:'trainer-rin',since:'2026-11-02'}], incoming=[{from:'trainer-bom',to:uid,status:'pending'}]
+  let invites=[], battle=null, trade=null, match=null, claimed=false
+  const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
+  const eligible=Object.keys(state.box).filter(id=>!state.box[id].encrypted).slice(0,3)
+  const since=now()-40000
+  const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ball:'greatBall',caughtAt:since}
+  function invite(kind,incoming=true) {
+    return {type:'invite',kind,roomId,from:incoming ? peer : uid,to:incoming ? uid : peer,fromName:incoming ? '솔' : '단풍',
+      status:'invited',rules:{levelRule:account.levelRule},deadline:now()+60_000}
+  }
+  function team() {
+    battle={type:'team.state',submitted:false,reconnectDeadline:grace(),deadline:now()+60_000,opponent,levelRule:account.levelRule}
+  }
+  function frame(type,events,more={}) {
+    const view=toBattleView(match,catalog)
+    const log=[...(battle?.log ?? []),...events.flatMap(e=>e.kind==='timeout' ? [(e.side==='ally' ? '나' : '상대')+' · 시간 초과'] : e.line ? [e.line] : [])]
+    battle={type,view,seq:match.seq,phase:'turn',deadline:now()+30_000,matchDeadline:now()+900_000,warnAt:now()+20_000,
+      reconnectDeadline:grace(),warning:false,timeouts:roomPair(0,0),auto:false,submitted:false,replacementSlots:[],opponent:{...opponent,party:null},
+      active:match.ally.active,members:match.ally.members.map(({speciesId,name,hp,maxHp,level})=>({speciesId,name,hp,maxHp,level})),events,log,...more}
+  }
+  function start(uids) {
+    assert.equal(new Set(uids).size,3)
+    const mons=uids.map(id=>teamMember(state,id))
+    match=startBattle({id:roomId,seed:3,levelRule:account.levelRule,ally:mons,opponent:{...opponent,party:mons.slice().reverse()}},catalog)
+    frame('battle.start',[{kind:'intro'}])
+  }
+  function turn(move={type:'guard'}) {
+    const step=applyTurn(match,roomPair(move,{type:'guard'}),catalog,{ally:'standard',foe:'standard'},{externalReplacements:true})
+    match=step.state
+    frame('battle.turn',[{kind:'timeout',side:'foe'},...step.events],{deadline:now()+9000,timeouts:roomPair(0,1)})
+  }
+  function replacement() {
+    match.ally.members[0].hp=0
+    frame('battle.turn',[],{phase:'replace',replacementSlots:[1,2],deadline:now()+15_000})
+  }
+  function end(reason,result) { battle={type:'battle.end',opponent,reason,result,log:battle?.log ?? []} }
+  function exchange(own=false) {
+    trade={type:'trade.state',roomId,status:own ? 'offered' : 'open',revision:own ? 2 : 1,tradeId:null,deadline:now()+120_000,
+      peer:{uid:peer,name:'솔'},confirmed:roomPair(false,own),applied:false,offers:roomPair(own ? tradeOffer(state,outgoing.uid) : null,offer),
+      evolutionOptions:[367,368],evolvesTo:null,received:null}
+  }
+  async function commit() {
+    const tradeId='preview-exchange'
+    trade={...trade,status:'committed',tradeId,deadline:null,confirmed:roomPair(true,true),received:{...offer,origin:{trainer:'솔',tradedAt:now()}},
+      evolvesTo:tradeEvolution(offer.speciesId,trade.offers.ally.speciesId,catalog,tradeId)}
+    await model.session.applyTrade(trade,uid,new AbortController().signal)
+    trade.applied=true
+  }
+  if (scene==='mp-invite') invites=[invite('battle')]
+  if (scene==='mp-team') team()
+  if (scene==='mp-trade-invite') invites=[invite('trade')]
+  if (['mp-arena','mp-replacement','mp-grace','mp-end'].includes(scene)) {
+    start(eligible); turn()
+    if (scene==='mp-replacement') replacement()
+    if (scene==='mp-grace') battle.reconnectDeadline.foe=now()+60_000
+    if (scene==='mp-end') end('disconnect','win')
+  }
+  if (scene==='mp-trade' || scene==='mp-trade-open') exchange(scene==='mp-trade')
+  if (scene==='mp-active') {
+    account.replaced=true; account.online=false
+    model.sync={status:'displaced',canReclaim:true,progressPaused:true,message:'다른 PC에서 플레이를 이어 가고 있어요.',lastSyncedAt:null}
+  }
+  if (scene==='mp-offline') {
+    account.online=false; account.error={code:'OFFLINE',roomId:null}
+    model.sync={status:'offline',offline:true,message:'오프라인으로 진행 중',lastSyncedAt:null}
+  }
+  return async function run(name,input) {
+    switch (name) {
+      case 'account.status': return account
+      case 'account.signUp': case 'account.signIn':
+        assert.ok(input.email.includes('@'))
+        if (input.password==='invalid') throw Error('이메일 또는 비밀번호를 확인해 주세요.')
+        Object.assign(account,{uid,verified:name==='account.signIn'})
+        if (!account.verified) profile=null
+        return uid
+      case 'account.verify': return null
+      case 'account.refresh': account.verified=true; return uid
+      case 'account.signOut': Object.assign(account,{uid:null,verified:false,online:false}); return null
+      case 'profile.get': return profile
+      case 'profile.create': profile={uid,name:input.name,friendCode:'K7QM-2XPA',look:{job:'ios',variant:0},lines}; return profile
+      case 'profile.update':
+        assert.ok(Object.values(input.lines).every(v=>Array.from(v).length<=30))
+        Object.assign(profile,input); return null
+      case 'friends.list': return friends
+      case 'friends.incoming': return incoming
+      case 'friends.presence': return [peer]
+      case 'friends.request': assert.equal(input.code,'ABCD-EFGH'); return peer
+      case 'friends.accept': case 'friends.decline':
+        assert.ok(incoming.some(r=>r.from===input.from))
+        incoming=incoming.filter(r=>r.from!==input.from)
+        if (name==='friends.accept') friends.push({uid:input.from,since:'2026-11-30'})
+        return null
+      case 'multiplayer.connect': account.online=true; return null
+      case 'records.get':
+        assert.equal(input.friendUid,peer)
+        return {totals:{free:{win:3,lose:2,draw:0},fifty:{win:2,lose:2,draw:1}},
+          recent:Array.from({length:10},(_,i)=>({at:now()-i*86400000,room:'r'+i,rule:i%2 ? 'fifty' : 'free',result:['lose','draw','win'][i%3],reason:'time'}))}
+      case 'multiplayer.invites': return invites
+      case 'multiplayer.rooms': return {battle:battle ? [roomId] : [],trade:trade ? [roomId] : []}
+      case 'battle.invite': case 'trade.invite':
+        assert.equal(input.to,peer)
+        if (input.levelRule) account.levelRule=input.levelRule
+        invites=[invite(name.split('.')[0],false)]; return null
+      case 'battle.answer': case 'trade.answer':
+        assert.ok(invites.some(i=>i.roomId===input.roomId))
+        if (input.accept) { if (name==='battle.answer') team(); else exchange() }
+        invites=[]; return null
+      case 'battle.current': assert.equal(input.roomId,roomId); return battle
+      case 'battle.team': assert.equal(input.roomId,roomId); start(input.uids); return null
+      case 'battle.move': assert.equal(input.seq,battle.seq); turn(input.move); return null
+      case 'battle.auto': battle.auto=input.enabled; return null
+      case 'battle.replace': assert.ok(battle.replacementSlots.includes(input.slot)); match.ally.active=input.slot; frame('battle.turn',[]); return null
+      case 'battle.forfeit': end('forfeit','lose'); return null
+      case 'trade.current': assert.equal(input.roomId,roomId); return trade
+      case 'trade.offer':
+        trade.offers.ally=tradeOffer(model.state,input.uid); trade.revision++; trade.status='offered'
+        trade.confirmed=roomPair(false,false); return null
+      case 'trade.confirm':
+        assert.equal(input.revision,trade.revision); trade.confirmed.ally=true
+        if (trade.confirmed.foe) await commit()
+        return null
+      case 'trade.cancel': trade.status='cancelled'; return null
+      case 'trade.pending': return []
+      case 'trade.claim': assert.equal(input.confirm,true); claimed=true; exchange(true); await commit(); return [{roomId,tradeId:trade.tradeId}]
+      case 'fixture.mp':
+        if (input.event==='friend-confirm') { trade.confirmed.foe=true; if (trade.confirmed.ally) await commit() }
+        if (input.event==='accept') { if (invites[0].kind==='battle') team(); else exchange(); invites=[] }
+        if (input.event==='replace') replacement()
+        if (input.event==='end') end(input.reason,input.result)
+        if (input.event==='grace') battle.reconnectDeadline.foe=now()+60_000
+        return {claimed}
+      case 'sync.reclaim': account.replaced=false; account.online=true
+        model.sync={status:'conflict',progressPaused:true,message:'이어갈 저장본을 선택해 주세요.',lastSyncedAt:null,
+          conflict:{token:'fixture',localAvailable:true,heads:[{id:'remote',label:'최신 진행'}]}}; return model.sync
+      default: throw Error('Unknown multiplayer fixture method '+name)
+    }
+  }
+}

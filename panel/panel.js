@@ -13,7 +13,7 @@ const ballEffects = { ball:'기본 포획률', greatBall:'기본 포획률의 1.
   quickBall:'첫 투구 3배 · 이후 1배', masterBall:'모든 야생 포켓몬 포획률 100%' };
 const ballIcon = (key,label) => '<i class="pokeball '+escapeHtml(key)+'" '+
   (label ? 'role="img" aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'"' : 'aria-hidden="true"')+'></i>';
-const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', displaced:'진행 일시정지', error:'저장 확인' };
+const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', displaced:'진행 일시정지', offline:'오프라인으로 진행 중', error:'저장 확인' };
 const recordNames = { caught:'잡음', seen:'발견' };
 const starters = [1,4,7];
 const pageSize = 20;
@@ -159,8 +159,9 @@ document.addEventListener('error', async event => {
 },true);
 
 function renderStatus() {
+  renderPcBanner();
   $('sync-pill').dataset.state = sync?.status ?? '';
-  $('sync-pill').querySelector('span').textContent = syncNames[sync?.status] ?? '저장 상태';
+  $('sync-pill').querySelector('span').textContent = sync?.offline ? '오프라인으로 진행 중' : syncNames[sync?.status] ?? '저장 상태';
   const last = sync?.lastSyncedAt;
   const code = sync?.status;
   const conflict = sync?.conflict;
@@ -678,7 +679,7 @@ function researchView(research) {
     '<ul class="research-tasks">'+rows+'</ul>'+bonusCard);
 }
 function trainerSections() {
-  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true,report:!!game?.state.weeklyReport?.current};
+  const available={shop:true,research:!!game?.state.research,weather:!!game?.state.settings?.weather,sync:true,multiplayer:true,report:!!game?.state.weeklyReport?.current};
   if (game && !available[trainerSection]) trainerSection='shop';
   for (const [key,enabled] of Object.entries(available)) {
     const tab=document.querySelector('.trainer-links [data-nav="'+key+'"]');
@@ -778,6 +779,7 @@ function trainerView() {
   if (trainerSection==='research') researchView(state.research);
   if (trainerSection==='weather') weatherView();
   if (trainerSection==='report') reportView(state.weeklyReport);
+  if (trainerSection==='multiplayer') renderMultiplayer();
 }
 
 function clearCitySearch() {
@@ -1223,7 +1225,7 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(next) {
-  const deepLink=['shop','sync','weather','research','report'].includes(next);
+  const deepLink=['shop','sync','weather','research','report','multiplayer'].includes(next);
   if (page==='trainer' && trainerSection==='weather' && next!=='weather') { clearCitySearch(); editingRealWeather=false; }
   if (deepLink) { trainerSection=next; next='trainer'; }
   if (!['home','battle','party','dex','trainer'].includes(next)) return;
@@ -1246,6 +1248,7 @@ function navigate(next) {
     target.scrollIntoView({block:'nearest'});
   }
   if (page==='trainer' && trainerSection==='sync') void refreshSync();
+  if (page==='trainer' && trainerSection==='multiplayer') refreshMultiplayer(true);
 }
 function renderPage() {
   updateBattleBadge();
@@ -1315,6 +1318,7 @@ function presentEvolution(previous,result) {
   if (!previous || document.hidden) return;
   const changes=cue.changes.filter(change=>{
     const {uid,from,to}=change, member=previous.state.box[uid];
+    if (cue.trade) return !member && from!==to && stillKnown(change);
     return from!==to && stillKnown(change) && member?.speciesId===from && member.caughtAt===state.box[uid].caughtAt &&
       previous.state.dex[from]==='caught';
   });
@@ -1483,7 +1487,9 @@ function setSnapshot(result, fromAction = false) {
   }
   const openConflict=result.sync?.conflict && (result.sync.status==='displaced' || result.sync.progressPaused) &&
     (!sync?.conflict || sync.conflict.token!==result.sync.conflict.token);
+  const wasOffline=sync?.offline;
   game=result; sync=result.sync;
+  if (wasOffline && !sync?.offline) refreshMultiplayer(true);
   if (openConflict && !(page==='trainer' && trainerSection==='sync')) navigate('sync');
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
   const id=result.state.encounter?.id ?? null;
@@ -1553,6 +1559,7 @@ function clockText(until) {
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 function updateClock() {
+  updateMultiplayerClocks();
   if (game?.state.ambush) for (const clock of document.querySelectorAll('[data-ambush-clock]'))
     clock.textContent=clockText(game.state.ambush.expiresAt)+' 남음';
   if (page!=='home' || !game) return;
@@ -1739,6 +1746,8 @@ async function syncAction(action,input) {
     showNotice('');
     closeModal();
     await refresh();
+    if (action==='sync.reclaim' && sync?.conflict) navigate('sync');
+    if (action==='sync.reclaim' || action==='sync.resolve') await refreshMultiplayer(true);
   } catch {
     closeModal();
     showNotice('저장 요청을 완료하지 못했어요. 최신 저장 상태를 확인하고 다시 시도해 주세요.');
@@ -1766,6 +1775,7 @@ document.addEventListener('click',event => {
   if (!button || button.disabled) return;
   const {action,nav:target,id,uid,choice,index}=button.dataset;
   if (target) { navigate(target); return; }
+  if (action?.startsWith('mp-')) { void handleMultiplayer(button); return; }
   if (action?.startsWith('battle-')) { handleBattleButton(button); return; }
   const state=game?.state;
   switch (action) {
@@ -1895,7 +1905,8 @@ document.addEventListener('visibilitychange',()=>{
   if (document.hidden) { stopRing(); clearEvolutionScene(); } else { renderPage(); queueRefresh(); }
 });
 document.documentElement.lang='ko';
-window.orca?.plugin?.on('game.changed',queueRefresh);
+window.orca?.plugin?.on('game.changed',()=>{ queueRefresh(); refreshMultiplayer(); });
 setInterval(updateClock,500);
 void loadJournalReadState();
 void refresh();
+refreshMultiplayer();

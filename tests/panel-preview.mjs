@@ -15,6 +15,7 @@ import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snap
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
+import { multiplayerFixture } from './panel-multiplayer-fixture.mjs'
 
 process.env.TZ='Asia/Seoul'
 const root = new URL('../', import.meta.url)
@@ -334,6 +335,11 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : scene==='drive-import' ? {status:'pending',message:'Drive 백업을 가져올지 선택해 주세요.',driveImport:'offer',lastSyncedAt:null} : {...local}
+  if (scene.startsWith('mp-')) {
+    addPokemon(state,35,16,now).encrypted={takenAt:now}
+    state.anonymous={wins:0,losses:1}
+    state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
+  }
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
   if (scene==='branch') model.alternateSave=structuredClone(state)
@@ -345,6 +351,8 @@ async function fixture(scene,params=new URLSearchParams()) {
     seed:async next=>{model.state=next},
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
+  if (scene.startsWith('mp-')) model.multiplayer=multiplayerFixture(model,catalog)
+  if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
 }
 function bridge(session,clockOffset) {
@@ -374,10 +382,10 @@ function bridge(session,clockOffset) {
           async request(name,input) {
             const response=await fetch('/fixture/'+${JSON.stringify(session)},{
               method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,input})});
-            if (!response.ok) throw new Error('Fixture request failed');
+            if (!response.ok) throw new Error(await response.text() || 'Fixture request failed');
             if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
-            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','weather.set','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.mp','trade.confirm','trade.claim','weather.set','sync.reclaim','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -386,10 +394,29 @@ function bridge(session,clockOffset) {
         }}
       };
       document.addEventListener('DOMContentLoaded',()=>{
-        const target=scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
+        const battleRoom=['mp-team','mp-arena','mp-replacement','mp-grace','mp-end'].includes(scene);
+        const target=battleRoom ? 'battle' :
+          scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
           ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
         if (target) document.querySelector('button[data-nav="'+target+'"]').click();
+        // Deep-link into the same public controls a trainer uses, once the fake worker has replied.
+        const steps=battleRoom ? ['#battle [data-action="mp-room"]'] :
+          scene==='mp-profile' ? ['[data-section="profile"]'] : scene==='mp-records' ? ['[data-action="mp-records"]'] :
+          scene==='mp-pending' ? ['[data-section="trade"]'] :
+          ['mp-trade','mp-trade-open','mp-trade-result'].includes(scene) ? ['[data-section="trade"]','#mp-content [data-action="mp-room"]'] : [];
+        if (steps.length) {
+          const advance=()=>{
+            const button=document.querySelector(steps[0]);
+            if (!button || button.disabled || !button.getClientRects().length) return;
+            steps.shift();
+            if (!steps.length) observer.disconnect();
+            button.click();
+          };
+          const observer=new MutationObserver(advance);
+          observer.observe(document.body,{subtree:true,childList:true,attributes:true});
+          advance();
+        }
         if (scene?.startsWith('tier-')) {
           const roster=document.querySelector('#party');
           const ready=new MutationObserver(()=>{
@@ -437,6 +464,10 @@ function bridge(session,clockOffset) {
 }
 
 async function run(model,name,input) {
+  if (/^(account|profile|friends|multiplayer|records|battle|trade)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
+    if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
+    return model.multiplayer(name,input)
+  }
   if (name==='fixture.expire') {
     if (model.scene!=='journal-encounter' || !model.state.encounter) throw new Error('No pending fixture expiry')
     model.clockOffset=model.state.encounter.expiresAt-Date.now()
@@ -564,13 +595,13 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      const panelAsset=/^panel\/(?:panel\.(?:css|js)|battle\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
+      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
       const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
-    } catch { if (!res.headersSent) res.writeHead(400); res.end() }
+    } catch (error) { if (!res.headersSent) res.writeHead(400); res.end(error.message) }
   })
   await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve))
   return server

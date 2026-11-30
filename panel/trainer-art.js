@@ -85,7 +85,16 @@ globalThis.trainerArtUrl = (() => {
   ])
   // END GENERATED ROSTER
 
+  // The first title for each job is its current roster name; later entries are save aliases.
+  const roster = new Map()
+  for (const [name, id] of jobs) if (!roster.has(id)) roster.set(id, name)
+  globalThis.trainerJobs = roster
   return function trainerArtUrl(opponent, pose = 'idle') {
+    if (opponent?.mode === 'friend') {
+      const { job, variant } = opponent.look ?? {}
+      if (!roster.has(job) || ![0, 1, 2].includes(variant)) return ''
+      return '../sprites/trainers/jobs/' + job + '/v' + variant + '-' + (pose === 'throw' ? 'throw' : 'idle') + '.png'
+    }
     const group = named.get(opponent?.id)
     if (group) {
       const frame = pose === 'lose' || pose === 'throw' ? pose : 'idle'

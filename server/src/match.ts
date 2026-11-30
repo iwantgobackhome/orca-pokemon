@@ -35,12 +35,15 @@ export class MatchController {
     const trainer = opponent(this.players[other(side)])
     const reconnectDeadline = pair(m.grace[side], m.grace[other(side)])
     if (m.end) return this.send(side, { type: 'battle.end', result: result(m.end, side), reason: m.end.reason, opponent: trainer })
-    if (!m.battle) return this.send(side, { type: 'team.state', submitted: !!m.teams[side], deadline: m.deadline, reconnectDeadline })
+    if (!m.battle) return this.send(side, { type: 'team.state', submitted: !!m.teams[side], deadline: m.deadline, reconnectDeadline,
+      opponent: trainer, levelRule: this.rule })
     const enemy = other(side)
     this.send(side, { type, seq: m.battle.seq, phase: m.phase, deadline: m.deadline, matchDeadline: m.limit, reconnectDeadline,
       warnAt: m.phase === 'turn' ? m.deadline - 10 * SECOND : null, warning: m.warned,
       timeouts: pair(m.timeouts[side], m.timeouts[enemy]), auto: m.auto[side], submitted: !!m.moves[side],
       replacementSlots: this.slots(side), view: this.engine.view(m.battle, side, this.players[enemy], m.auto[side]),
+      active: m.battle[side].active, members: m.battle[side].members.map(({ speciesId, name, hp, maxHp, level, shiny }) =>
+        ({ speciesId, name, hp, maxHp, level, ...(shiny && { shiny }) })),
       ...(type === 'battle.start' && { opponent: { ...trainer, party: m.teams[enemy] } }),
       events: perspective(events, side, trainer) })
   }

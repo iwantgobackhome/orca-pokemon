@@ -9,7 +9,7 @@ export type RelayListener = (roomId: string | null, message: RelayMessage, signa
 const grace = 60_000
 const disconnected = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
 
-export function connectRelay(client: Client, listener: RelayListener, options: TransportOptions = {}) {
+export function connectRelay(client: Client, listener: RelayListener, options: TransportOptions = {}, changed?: () => void) {
   const base = new URL(options.baseUrl ?? relayBaseUrl)
   if (!['http:', 'https:'].includes(base.protocol)) throw disconnected()
   const uid = client.provider.uid()
@@ -49,6 +49,7 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
       ch.ready = false
       ch.ws = undefined
       if (room !== null && !ch.until) ch.until = Date.now() + grace
+      changed?.()
       const delay = Math.min(500 * 2 ** Math.min(ch.attempts++, 4), 5000, ch.until ? ch.until - Date.now() : Infinity)
       ch.timer = setTimeout(() => open(room, ch), delay)
     }
@@ -147,6 +148,7 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
   return {
     signal, close: () => lifetime.abort(), joinRoom: (id: string) => join(id), leaveRoom: (id: string) => drop(id),
     get online() { return !!channels.get(null)?.ready },
+    reconnectUntil: (room: string) => channels.get(room)?.until || null,
     refreshLobby: async () => { const ch = channels.get(null); if (ch?.ready) await ch.hello?.() },
     lobby: (message: LobbyCommand) => send(null, message),
     room: (id: string, message: RoomCommand) => send(id, message),
