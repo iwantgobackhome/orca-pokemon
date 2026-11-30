@@ -1,0 +1,201 @@
+import { env, SELF, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { GRACE } from '../src/match'
+import type { Wire } from '../src/protocol'
+import type { Env } from '../src/socket'
+import { appearance } from '../src/trainer'
+import { offer, team } from './fixtures'
+import type { Room } from './worker'
+
+declare module 'cloudflare:test' { interface ProvidedEnv extends Env {} }
+const clients: WebSocket[] = []
+let realm: string
+beforeEach(() => { realm = crypto.randomUUID() })
+const trainer = (name: string) => name + '-' + realm
+afterEach(() => { for (const ws of clients.splice(0)) if (ws.readyState === 1) ws.close(1000) })
+async function connect(path: string) {
+  const address = path.startsWith('/lobby/') ? '/lobby/' + trainer(path.slice(7)) : path
+  const response = await SELF.fetch('https://local' + address, { headers: { Upgrade: 'websocket' } })
+  expect(response.status).toBe(101)
+  const ws = response.webSocket!
+  clients.push(ws)
+  const messages: Wire[] = []
+  let wake: () => void = () => {}
+  ws.addEventListener('message', e => { messages.push(JSON.parse(String(e.data))); wake() })
+  ws.accept()
+  return { ws, send: (msg: Wire) => ws.send(JSON.stringify({ ...msg,
+    ...(typeof msg.to === 'string' && { to: trainer(msg.to) }), ...(typeof msg.token === 'string' && { token: trainer(msg.token) }) })),
+    async wait(type: string, subset: Record<string, unknown> = {}) {
+    const matches = (msg: Wire) => msg.type === type && Object.entries(subset).every(([k, v]) => msg[k] === v)
+    for (;;) {
+      const i = messages.findIndex(matches)
+      if (i >= 0) return messages.splice(i, 1)[0]
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('waiting for ' + type + ' ' + JSON.stringify(subset) + '; received ' + JSON.stringify(messages))), 2000)
+        wake = () => { clearTimeout(timer); resolve() }
+      })
+    }
+  } }
+}
+async function join(uid: string, route = '/lobby/' + uid, deviceId = uid + '-pc', epoch?: number) {
+  const c = await connect(route)
+  c.send({ type: 'hello', token: uid, protocol: 1, deviceId, sessionEpoch: epoch })
+  return c
+}
+async function lobby(uid: string, deviceId?: string) {
+  const c = await join(uid, undefined, deviceId)
+  await c.wait('session.ready')
+  return c
+}
+async function invited(kind: string) {
+  const a = await lobby('alice'), b = await lobby('bob')
+  a.send({ type: 'invite', to: 'bob', kind, rules: { levelRule: 'fifty' } })
+  const invite = await b.wait('invite', { status: 'invited' })
+  const room = String(invite.roomId)
+  return { a, b, invite, room, stub: env.ROOM.get(env.ROOM.idFromName(room)) }
+}
+async function accepted(kind: string) {
+  const r = await invited(kind)
+  r.b.send({ type: 'invite.answer', roomId: r.room, accept: true })
+  await r.b.wait('invite', { status: 'accepted' })
+  const left = await join('alice', '/room/' + r.room), right = await join('bob', '/room/' + r.room)
+  const type = kind === 'trade' ? 'trade.state' : 'team.state'
+  await left.wait(type); await right.wait(type)
+  return { ...r, left, right }
+}
+async function advance(stub: DurableObjectStub, time: number) {
+  await runInDurableObject(stub, instance => { (instance as Room).time = time })
+  expect(await runDurableObjectAlarm(stub)).toBe(true)
+}
+async function http(path: string, deviceId: string, uid = 'alice', body?: unknown) {
+  const address = path.startsWith('/records/') ? '/records/' + trainer(path.slice(9)) : path
+  return SELF.fetch('https://local' + address, { method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: 'Bearer ' + trainer(uid), 'X-Device-Id': deviceId }, body: JSON.stringify(body) })
+}
+it('requires hello, token, correct lobby, device, protocol, text size, and applies the socket rate limit', async () => {
+  for (const [msg, code] of [
+    [{ type: 'invite' }, 'hello_required'],
+    [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 1 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'bob', protocol: 1 }, 'unauthorized'],
+    [{ type: 'hello', token: 'alice', protocol: 1 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'alice', protocol: 2 }, 'protocol_mismatch'],
+    [{ type: 'hello', token: 'a'.repeat(17_000) }, 'message_too_large'],
+  ] as const) {
+    const c = await connect('/lobby/alice')
+    c.send(msg)
+    expect(await c.wait('error')).toMatchObject({ code })
+  }
+  const c = await lobby('alice')
+  for (let i = 0; i < 10; i++) c.send({ type: 'unknown' })
+  expect(await c.wait('error', { code: 'rate_limit' })).toBeDefined()
+  expect((await http('/trades/pending', 'bad', 'unauthorized')).status).toBe(401)
+  expect(await (await SELF.fetch('https://local/health')).json()).toEqual({ ok: true, protocol: 1 })
+  expect((await SELF.fetch('https://local/notice', { method: 'POST' })).status).toBe(404)
+})
+it('delivers only friend invites and online presence; one Room alarm expires the invite at 60 seconds', async () => {
+  const { a, b, invite, stub } = await invited('battle')
+  expect((await b.wait('presence')).friends).toContain(trainer('alice'))
+  a.send({ type: 'invite', kind: 'trade', to: 'stranger' })
+  await a.wait('error', { code: 'not_friends' })
+  await advance(stub, Number(invite.deadline))
+  expect(await b.wait('invite', { status: 'expired' })).toBeDefined()
+  await runInDurableObject(stub, async (_i, state) => { expect(await state.storage.getAlarm()).toBeNull() })
+})
+it('takes over the Lobby, refuses stale epochs and the new device in the old battle, auto-plays then forfeits', async () => {
+  const r = await accepted('battle')
+  r.left.send({ type: 'team', team }); r.right.send({ type: 'team', team })
+  const start = await r.left.wait('battle.start')
+  expect(start.opponent).toMatchObject({ name: 'bob', mode: 'friend', className: '안드로이드 개발자',
+    look: { job: 'android', variant: 2 }, lines: { greeting: '안녕!' } })
+  expect((await r.right.wait('battle.start')).opponent).toMatchObject({ name: 'alice', look: { job: 'ios', variant: 2 } })
+  const take = await lobby('alice', 'laptop')
+  await r.a.wait('session.replaced'); await r.left.wait('session.replaced')
+  for (const [device, epoch] of [['alice-pc', 1], ['laptop', 1], ['laptop', 2]] as const) {
+    const c = await join('alice', '/room/' + r.room, device, epoch)
+    await c.wait('error', { code: 'session_replaced' })
+  }
+  r.right.send({ type: 'battle.move', seq: start.seq, move: { type: 'guard' } })
+  await r.right.wait('battle.turn', { submitted: true })
+  await advance(r.stub, Number(start.deadline))
+  expect(await r.right.wait('battle.turn', { seq: 1 })).toMatchObject({ timeouts: { ally: 0, foe: 0 } })
+  await advance(r.stub, Number(start.deadline) + GRACE)
+  expect(await r.right.wait('battle.end')).toMatchObject({ result: 'win', reason: 'disconnect' })
+  const records = await (await http('/records/bob', 'laptop')).json<{ totals: { fifty: { lose: number } }; recent: unknown[] }>()
+  expect(records.totals.fifty.lose).toBe(1); expect(records.recent).toHaveLength(1)
+  take.ws.close(1000)
+})
+it('rejects an already-open Room socket as soon as its Lobby epoch changes, before the close notification arrives', async () => {
+  const r = await accepted('trade')
+  const object = env.LOBBY.get(env.LOBBY.idFromName(trainer('alice')))
+  await runInDurableObject(object, (_lobby, state) => {
+    state.storage.sql.exec('UPDATE profile SET sessionEpoch=sessionEpoch+1')
+  })
+  r.left.send({ type: 'trade.offer', offer })
+  await r.left.wait('error', { code: 'session_replaced' })
+  await runInDurableObject(r.stub, (_room, state) => {
+    expect(state.storage.sql.exec('SELECT status,ally FROM trade').one()).toEqual({ status: 'open', ally: null })
+  })
+})
+it('stores rule-specific W/L/D once and retains the ten most recent games across both rules', async () => {
+  const account = trainer('alice'), friend = trainer('bob')
+  const object = env.LOBBY.get(env.LOBBY.idFromName(account))
+  for (let i = 0; i < 12; i++) {
+    const body = JSON.stringify({ n: 1, notice: { type: 'record', roomId: 'game-' + i, payload: {
+      type: 'record', friend, rule: i % 2 === 0 ? 'free' : 'fifty', result: ['win', 'lose', 'draw'][i % 3], reason: 'time', at: i } } })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await object.fetch('https://internal/notice', { method: 'POST', body })).ok).toBe(true)
+    }
+  }
+  const records = await (await http('/records/bob', 'alice-pc')).json<{ totals: object; recent: { at: number }[] }>()
+  expect(records.totals).toEqual({ free: { win: 2, lose: 2, draw: 2 }, fifty: { win: 2, lose: 2, draw: 2 } })
+  expect(records.recent.map(r => r.at)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
+})
+it.each(['deadline', 'disconnect', 'cancel', 'takeover'])('cancels uncommitted trade on %s', async mode => {
+  const r = await accepted('trade')
+  r.left.send({ type: 'trade.offer', offer })
+  const first = await r.left.wait('trade.state', { revision: 1 })
+  expect(Number(first.deadline) - Date.now()).toBeGreaterThan(119_000)
+  if (mode === 'deadline') await advance(r.stub, Number(first.deadline))
+  if (mode === 'disconnect') r.left.ws.close(1000)
+  if (mode === 'cancel') r.left.send({ type: 'trade.cancel' })
+  if (mode === 'takeover') await lobby('alice', 'other-pc')
+  expect(await r.right.wait('trade.state', { status: 'cancelled' })).toMatchObject({ tradeId: null })
+})
+it('resets both confirmations, commits once, binds pending to device, claims with confirmation, and applies per side idempotently', async () => {
+  const r = await accepted('trade')
+  r.left.send({ type: 'trade.offer', offer })
+  await r.left.wait('trade.state', { revision: 1 })
+  r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 7 } })
+  await r.left.wait('trade.state', { status: 'offered' })
+  r.left.send({ type: 'trade.confirm', revision: 2 })
+  await r.left.wait('trade.state', { revision: 2 })
+  r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 4 } })
+  expect(await r.left.wait('trade.state', { revision: 3 })).toMatchObject({ confirmed: { ally: false, foe: false } })
+  r.left.send({ type: 'trade.confirm', revision: 2 }); await r.left.wait('error', { code: 'stale_offer' })
+  r.left.send({ type: 'trade.confirm', revision: 3 }); r.right.send({ type: 'trade.confirm', revision: 3 })
+  const committed = await r.left.wait('trade.state', { status: 'committed' })
+  expect(committed.received).toMatchObject({ speciesId: 4, friendship: 70, origin: { trainer: 'bob' } })
+  const pending = async (device: string, uid = 'alice') => (await (await http('/trades/pending', device, uid)).json<{ trades: Wire[] }>()).trades
+  expect((await pending('alice-pc'))[0].tradeId).toBe(committed.tradeId)
+  await lobby('alice', 'new-device')
+  expect(await pending('new-device')).toEqual([])
+  expect((await http('/trades/pending', 'alice-pc')).ok).toBe(false)
+  expect((await http('/trades/claim', 'new-device', 'alice', { confirm: false })).ok).toBe(false)
+  expect(await pending('new-device')).toEqual([])
+  expect((await http('/trades/claim', 'new-device', 'alice', { confirm: true })).ok).toBe(true)
+  expect((await pending('new-device'))[0].tradeId).toBe(committed.tradeId)
+  const newRoom = await join('alice', '/room/' + r.room, 'new-device')
+  await newRoom.wait('trade.state')
+  for (let i = 0; i < 2; i++) {
+    newRoom.send({ type: 'trade.applied', tradeId: committed.tradeId })
+    expect(await newRoom.wait('trade.state')).toMatchObject({ applied: true, tradeId: committed.tradeId })
+  }
+  expect(await pending('new-device')).toEqual([])
+  expect((await pending('bob-pc', 'bob'))[0].tradeId).toBe(committed.tradeId)
+})
+it('falls back to permitted trainer art and bounded dialogue', () => {
+  const invalid = appearance({ job: 'champion', variant: 1 }, { victory: 'x'.repeat(31), greeting: '' })
+  expect(invalid).toEqual(appearance(null, null))
+  expect(appearance({ job: 'android', variant: 3 }, null).look.job).toBe('frontend')
+  expect(appearance({ job: 'ios', variant: 0 }, { defeat: '🙂'.repeat(30) }).lines.defeat).toBe('🙂'.repeat(30))
+})
