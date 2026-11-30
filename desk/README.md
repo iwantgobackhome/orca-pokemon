@@ -158,7 +158,7 @@ node desk/bridge/flash.mjs --upload-port COMx
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
-암호화 화면을 포함한 v0.7.0 빌드의 `firmware.bin`은 4,921,888바이트입니다. 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
+v0.8.0 빌드의 `firmware.bin`은 4,921,888바이트입니다(v0.7.0 릴리스는 4,829,344바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
 RGB565A8 트레이너 아틀라스에는 294프레임이 들어 있으며 크기는 2,871,760바이트입니다. 0~284번은 직업·리그·전설의 트레이너가 씁니다. 마지막 86,864바이트인 285~293번에는 어나니머스 세 외형의 대기·던지기·패배 포즈가 들어 있습니다. 펌웨어는 플래시에서 현재 포즈를 읽습니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md) · [요원 9포즈 시트](../docs/media/preview/trainers-anonymous.png)
 

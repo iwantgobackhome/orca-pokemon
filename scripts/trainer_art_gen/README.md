@@ -57,7 +57,7 @@ py -3 tests/trainer-images.py
 
 패널 화면은 `PANEL_SHOTS`에 임시 폴더를 지정하고 `py -3 tests/panel-ui.py`를 실행해 촬영한다. `anonymous-{ambush,party,buddy,opponent,key}-{light,dark}.png` 열 장을 `docs/media/preview/`에 복사하면 된다. [패널 화면 예시](../../README.md#어나니머스)
 
-코드네임을 FNV-1a로 계산해 가면 세 외형 중 하나를 고른다. 외형마다 대기·던지기·패배를 한 장씩 사용한다. 샘주 대기를 참조해 세 외형을 만들고, 후속 포즈는 같은 외형의 대기를 참조했다. `production.py --source 원화폴더 --group anonymous`로 원본 `anonymous-v0-idle.png` 등의 9장을 가져온다. 새 아틀라스 인덱스는 285–293이다. [호출별 프롬프트·참조·시간](anonymous-production-log.json)
+코드네임을 FNV-1a로 계산해 가면 세 외형 중 하나를 고른다. 외형마다 대기·던지기·패배를 한 장씩 사용한다. 샘주 대기를 참조해 세 외형을 만들고, 후속 포즈는 같은 외형의 대기를 참조했다. `production.py --source 원화폴더 --group anonymous`로 원본 `anonymous-v0-idle.png` 등의 9장을 가져온다. 펌웨어 0.8.0의 아틀라스는 294프레임, 2,871,760바이트이며 요원 9포즈(285~293번)가 마지막 86,864바이트를 쓴다. [호출별 프롬프트·참조·시간](anonymous-production-log.json)
 
 ## 직업·리그 최초 제작 결과
 
