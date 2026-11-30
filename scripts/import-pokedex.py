@@ -45,6 +45,12 @@ def evolution_graph(canonical, source):
         if not level and not friendship:
             level, friendship = 20, 80
         rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
+        # A species can have other methods in addition to trading (e.g. Feebas).
+        trade = next((m for m in methods[child] if m["evolution_trigger_id"] == "2"), None)
+        if trade:
+            rule["trade"] = True
+            if trade["trade_species_id"]:
+                rule["tradeWith"] = int(trade["trade_species_id"])
         graph[int(species["evolves_from_species_id"])].append(rule)
     return graph
 
@@ -130,18 +136,24 @@ def main():
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     parser.add_argument("--output", type=Path, default=ROOT)
     parser.add_argument("--original-images", action="store_true", help="copy original PNGs without Pillow")
-    parser.add_argument("--stats-only", action="store_true", help="refresh base stats in an existing output catalog")
+    refresh = parser.add_mutually_exclusive_group()
+    refresh.add_argument("--stats-only", action="store_true", help="refresh base stats in an existing output catalog")
+    refresh.add_argument("--evolutions-only", action="store_true", help="refresh evolutions in an existing output catalog")
     args = parser.parse_args()
     catalog_path = args.output / "data" / "pokedex.json"
-    if args.stats_only:
+    if args.stats_only or args.evolutions_only:
         catalog = json.loads(catalog_path.read_bytes())
         if [row["id"] for row in catalog] != sorted(IDS):
             raise ValueError("Expected the national catalog in order")
-        base_stats = default_stats(ROOT / "data" / "source")
+        source = ROOT / "data" / "source"
+        if args.evolutions_only:
+            field, values = "evolvesTo", evolution_graph(indexed(source / "pokemon_species.csv", "id"), source)
+        else:
+            field, values = "stats", default_stats(source)
         for row in catalog:
-            row["stats"] = base_stats[row["id"]]
+            row[field] = values[row["id"]]
         write_catalog(catalog_path, catalog)
-        print(f"{len(catalog)} default-form stat spreads")
+        print(f"Refreshed {field} for {len(catalog)} species")
         return
     catalog = build(args.downloads)
     image_dir = args.downloads / "archive" / "small_images"

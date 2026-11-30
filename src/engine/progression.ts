@@ -1,6 +1,7 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { speciesIndex } from './evolution.ts'
+import { registerCaught } from './dex.ts'
 import { rollIvs } from './stats.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { recordJournal } from './journal.ts'
@@ -79,8 +80,7 @@ export function addPokemon(state: GameState, speciesId: number, level: number, n
   const uid = 'p-' + state.nextId++
   state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
     ivs: rollIvs(speciesId, rng), ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
-  state.dex[speciesId] = 'caught'
-  if (shiny) (state.shinyDex ??= {})[speciesId] = 'caught'
+  registerCaught(state, state.box[uid])
   if (state.party.length < 6) state.party.push(uid)
   if (!state.buddy) {
     state.buddy = uid

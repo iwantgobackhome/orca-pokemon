@@ -16,7 +16,7 @@ export type Species = {
   mythical?: boolean
   forms?: { name: string; captureRate: number }[]
   baseStage?: boolean
-  evolvesTo?: { to: number; level: number; friendship: number }[]
+  evolvesTo?: { to: number; level: number; friendship: number; trade?: true; tradeWith?: number }[]
 }
 
 export type Pokemon = {
@@ -28,11 +28,15 @@ export type Pokemon = {
   caughtAt: number
   ball?: Ball
   encrypted?: { takenAt: number }
+  origin?: { trainer: string; tradedAt: number }
   partyExpRemainder: number
   ivs?: StatSpread
   form?: string
   shiny?: boolean
 }
+
+export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt'> & { ivs: StatSpread }
+export const APPLIED_TRADE_LIMIT = 200
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
 export type EncryptedPokemon = Pokemon & { encrypted: { takenAt: number } }
@@ -89,6 +93,7 @@ export type GameState = {
   league?: LeagueProgress
   legend?: LegendProgress
   anonymous?: { ambush?: Ambush; wins: number; losses: number; coordinates?: number }
+  multiplayer?: { appliedTrades: string[]; levelRule: 'free' | 'fifty' }
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
