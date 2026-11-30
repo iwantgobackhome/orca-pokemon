@@ -52,7 +52,7 @@ export function ransomPrice(pokemon: EncryptedPokemon, now: number) {
 
 export function hostageInBattle(game: GameState, uid: string) {
   const b = game.battle
-  return !!b && (b.phase === 'intro' || b.phase === 'turn') && b.foe.members.some(p => p.uid === uid)
+  return !!b && b.opponent.mode === 'anonymous' && (b.phase === 'intro' || b.phase === 'turn') && b.foe.members.some(p => p.uid === uid)
 }
 
 function decrypt(game: GameState, p: Pokemon, friendship: number, now: number, price?: number) {

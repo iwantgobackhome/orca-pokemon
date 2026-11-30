@@ -1,6 +1,6 @@
 import type { StatSpread } from '../types.ts'
 
-export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous'
+export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
 export const GUARDS_PER_BATTLE = 2

@@ -22,6 +22,7 @@ const minLevels = new Map(trainerSpecies.minLevel.flatMap(({ level, speciesIds }
 const pools = new WeakMap<Species[], Map<number, Species[]>>()
 
 export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
+  if (opponent.mode === 'friend') return 0
   if (opponent.mode === 'anonymous') return ANONYMOUS.prize
   if (opponent.mode === 'legend') return 300
   if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
@@ -156,7 +157,7 @@ export function legendOpponents(day: string): Opponent[] {
 export type Challenge = Opponent & { available: boolean; reason: string; silhouette?: boolean; defeated?: boolean }
 
 export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'legend'>, opponent: Omit<Opponent, 'party'>, day: string): string {
-  if (opponent.mode === 'anonymous') return ''
+  if (opponent.mode === 'anonymous' || opponent.mode === 'friend') return ''
   if (opponent.mode === 'trainer') {
     const record = game.trainerDay
     if (record && record.date > day) return '현지 날짜를 확인해 주세요.'

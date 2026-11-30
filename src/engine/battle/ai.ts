@@ -39,7 +39,8 @@ function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Spec
   const team = battle[side], member = team.members[slot]
   const species = speciesIndex(catalog).byId.get(member.speciesId)!
   return { ...combatTypes(team, slot), level: member.level, hp: member.hp, maxHp: member.maxHp,
-    stats: member.stats ?? statsFor(species, member.level, member.ivs ?? (side === 'foe' ? opponentIvs(battle.opponent, slot) : neutralIvs)),
+    stats: member.stats ?? statsFor(species, member.level, member.ivs ??
+      (side === 'foe' && battle.opponent.mode !== 'friend' ? opponentIvs(battle.opponent, slot) : neutralIvs)),
     physical: (member.category ?? attackCategory(species)) === 'physical' }
 }
 
