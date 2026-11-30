@@ -177,20 +177,21 @@ async function attackEffect(s,event,fighters) {
   await s.pause(125);
   const shot=projectile(s,side,target,moveType ?? 'normal',ultimate);
   await s.pause(245);
-  s.animate(victim,[{filter:'brightness(3)',transform:'translateX(-5px)'},{filter:'none',transform:'translateX(6px)'},
+  if (effectiveness>0) s.animate(victim,[{filter:'brightness(3)',transform:'translateX(-5px)'},{filter:'none',transform:'translateX(6px)'},
     {filter:'brightness(2.5)',transform:'translateX(-4px)'},{filter:'none',transform:'none'}],260);
   if (effectiveness>1 || ultimate) shake(s,s.arena,ultimate ? 6 : 3,300);
-  const pop=s.at(target,'fx-damage','−'+damage);
+  const pop=effectiveness===0 ? null : s.at(target,'fx-damage','−'+damage);
   s.animate(pop,[{translate:'0 9px',scale:'.65'},{translate:'0 -4px',scale:'1.18',offset:.35},{translate:'0 -8px',scale:'1'}],340);
   const callouts=[];
-  if (effectiveness>1) callouts.push(badgeEffect(s,target,'effective','효과가 굉장했다!'));
+  if (effectiveness===0) callouts.push(badgeEffect(s,target,'resisted','효과가 없어요'));
+  else if (effectiveness>1) callouts.push(badgeEffect(s,target,'effective','효과가 굉장했다!'));
   else if (effectiveness<1) callouts.push(badgeEffect(s,target,'resisted','효과가 별로였다…'));
   if (critical) callouts.push(badgeEffect(s,target,'critical','급소!'));
   await s.pause(100);
   fighters[target].hp=Math.max(0,fighters[target].hp-damage);
   updateHp(s,fighters[target],target);
   await s.pause(235); shot.remove();
-  await s.pause(185); pop.remove(); callouts.forEach(el=>el.remove());
+  await s.pause(185); pop?.remove(); callouts.forEach(el=>el.remove());
 }
 async function experienceEffect(s,e,ally) {
   const plate=s.arena.querySelector('.fighter-plate.ally'), active=e.uid===ally.uid;
@@ -229,6 +230,13 @@ async function playEvent(s,e,fighters,remaining,after) {
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
   if (kind==='coinsLost') return s.pause(800);
   if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);
+  if (kind==='shift') {
+    const fighter=fighters[side];
+    fighter.activeType=e.type; fighter.types=[e.type];
+    unit.dataset.type=e.type;
+    s.arena.querySelector('.fighter-plate.'+side+' .fighter-affinity').innerHTML=fighterAffinity(fighter);
+    return s.pause(500);
+  }
   if (kind==='switch') {
     if (fighters[side].hp) {
       s.animate(unit,[{transform:'scale(1)'},{transform:'scale(.06)',filter:'brightness(3)'}],210);
@@ -240,6 +248,8 @@ async function playEvent(s,e,fighters,remaining,after) {
       Object.assign(fighters.ally,{uid,exp,nextLevelExp});
     }
     unit.innerHTML=battleSprite(e.incoming);
+    if (e.incoming.activeType) unit.dataset.type=e.incoming.activeType;
+    else delete unit.dataset.type;
     s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighters[side],remaining[side],side);
     return releaseFighter(s,side);
   }

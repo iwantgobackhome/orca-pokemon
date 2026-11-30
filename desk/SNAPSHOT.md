@@ -46,14 +46,15 @@ PC 호스트는 엔진 뷰에 트레이너와 최근 턴을 붙인다. 브리지
 ```ts
 type Fighter = {
   speciesId: number, name: string, level: number, hp: number, maxHp: number,
-  types: string[], shiny?: boolean
+  types: string[], shiny?: boolean, typePool?: string[], activeType?: string,
+  bestAttack?: { moveType: string, effectiveness: number }
 }
 type BattleView = {
   id: string, mode: 'trainer' | 'gym' | 'elite' | 'champion',
   title: string, opponentName: string, opponentClass?: string,
   ally: Fighter, foe: Fighter, allyRemaining: number, foeRemaining: number,
   gauge: number, lastLine: string, phase: 'intro' | 'turn' | 'won' | 'lost',
-  auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number,
+  auto: boolean, seq: number, guardsLeft: number, foeGuardsLeft: number, moveHints: Record<string, number>,
   trainer?: { id: string, variant?: number, pose: 'idle' | 'lose',
               challengeLine: string, resultLine: string } | null,
   turn?: { seq: number, events: DeskEvent[] }
@@ -61,13 +62,13 @@ type BattleView = {
 type DeskEvent = {
   kind: string, line: string, side?: 'ally' | 'foe',
   moveType?: string, damage?: number, effectiveness?: number, critical?: boolean,
-  incoming?: Omit<Fighter, 'types'>
+  incoming?: Pick<Fighter, 'speciesId' | 'name' | 'level' | 'hp' | 'maxHp' | 'shiny'>
 }
 ```
 
 `trainer.id`는 직업 또는 리그 트레이너의 아트 ID다. 직업은 이름으로 정한 `variant`(0–2)를 함께 보낸다. 도전 문구에는 직업·칭호와 이름이, 승패 대사에는 상대가 직접 하는 말이 들어간다. 리그 상대가 졌을 때의 포즈는 `lose`다. 아트가 없는 상대나 이전 스냅샷은 볼 등장 연출을 쓴다.
 
-`turn`에는 서명된 저장에 성공한 마지막 턴의 이벤트가 발생 순서대로 들어간다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 경험치·상금 등 새 종류에는 `kind`와 `line`만 있어도 자막을 표시한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
+`turn`에는 서명된 저장에 성공한 마지막 턴의 이벤트가 발생 순서대로 들어간다. 호스트 메모리에서 현재 배틀의 `id`와 `seq`가 일치할 때만 붙인다. `damage`는 실제 감소한 HP다. `kind`가 `switch`이면 `incoming`에 등장 시점의 HP와 이로치 여부가 들어간다. 아르세우스의 현재 타입은 `activeType`이며, 타입이 바뀔 때마다 해당 공격 직전에 `shift` 자막이 온다. 장비는 `shift`와 경험치·상금 자막을 `kind`와 `line`으로 재생한다. 배틀을 복원하거나 턴 사이의 상태를 건너뛰면 현재 HP와 출전 포켓몬을 즉시 표시한다.
 
 USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 이후에는 빈 요청으로 조회하며, 플레이어가 두 조회 사이에 닫은 승패 화면도 받을 수 있다.
 

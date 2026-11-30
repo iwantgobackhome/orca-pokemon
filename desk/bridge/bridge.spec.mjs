@@ -94,13 +94,15 @@ test('only a matching turn travels, with ordered events, bounded text and incomi
     {kind:'switch',side:'foe',incoming:b.foe,line:'교대!'},
     {kind:'exp',side:'ally',line:'경험치 20 · 레벨 업',amount:20},
     {kind:'coinsLost',side:'ally',amount:40,line:'포켓머니 감소'},
+    {kind:'shift',side:'foe',type:'ghost',line:'아르세우스, 고스트 타입으로 변했어요!'},
     {kind:'futureReward',line:'새 보상'},
   ]}
   const project=projection(),turn=project(game).battle.turn
   assert.equal(turn.seq,b.seq)
   assert.deepEqual(turn.events[0],b.turn.events[0])
   assert.deepEqual(turn.events[1].incoming,project(game).battle.foe)
-  assert.deepEqual(turn.events.slice(2),[{kind:'exp',line:'경험치 20 · 레벨 업'},{kind:'coinsLost',line:'포켓머니 감소'},{kind:'futureReward',line:'새 보상'}])
+  assert.deepEqual(turn.events.slice(2),[{kind:'exp',line:'경험치 20 · 레벨 업'},{kind:'coinsLost',line:'포켓머니 감소'},
+    {kind:'shift',line:'아르세우스, 고스트 타입으로 변했어요!'},{kind:'futureReward',line:'새 보상'}])
   b.turn.seq--
   assert.ok(!('turn' in project(game).battle))
   b.turn={seq:8,events:Array.from({length:16},()=>({...b.turn.events[1],line:'🌟'.repeat(120),

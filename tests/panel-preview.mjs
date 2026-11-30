@@ -10,6 +10,7 @@ import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environ
 import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
+import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
 import { buddyBattle, buddySprite, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
@@ -220,6 +221,13 @@ async function fixture(scene,params=new URLSearchParams()) {
       state.box[state.buddy].exp=nextLevelExp(15)-10
       for (const uid of state.party.slice(1)) state.box[uid].level=50
     }
+  }
+  if (scene==='battle-arceus') {
+    const ally=[493,802,6].map(id=>addPokemon(state,id,42,now,undefined,false,()=>.9))
+    const opponent={...leagueOpponents()[0],party:[493,593,462].map(speciesId=>({speciesId,level:40}))}
+    state.battleGauge=0
+    state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)
+    state.battle.startedDay=state.daily.date
   }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1

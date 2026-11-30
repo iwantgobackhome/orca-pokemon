@@ -13,18 +13,20 @@ function match(ally = [mon(52)], party = [mon(52)], options = {}) {
 }
 const attack = { type: 'attack', moveType: 'normal' }
 
-test('18 offensive rows, including double resistances and softened immunities', () => {
-  const sample = { normal: ['ghost', 0.390625], fire: ['ice', 1.6], water: ['fire', 1.6], grass: ['ground', 1.6],
-    fighting: ['normal', 1.6], rock: ['flying', 1.6], psychic: ['dark', 0.390625], ghost: ['psychic', 1.6],
-    dragon: ['fairy', 0.390625], fairy: ['poison', 0.625], electric: ['ground', 0.390625], ice: ['ice', 0.625],
-    poison: ['steel', 0.390625], bug: ['dark', 1.6], ground: ['flying', 0.390625], steel: ['ice', 1.6],
+test('18 offensive rows, including double resistances and immunities on either defending type', () => {
+  const sample = { normal: ['ghost', 0], fire: ['ice', 1.6], water: ['fire', 1.6], grass: ['ground', 1.6],
+    fighting: ['normal', 1.6], rock: ['flying', 1.6], psychic: ['dark', 0], ghost: ['psychic', 1.6],
+    dragon: ['fairy', 0], fairy: ['poison', 0.625], electric: ['ground', 0], ice: ['ice', 0.625],
+    poison: ['steel', 0], bug: ['dark', 1.6], ground: ['flying', 0], steel: ['ice', 1.6],
     dark: ['steel', 1], flying: ['rock', 0.625] }
   assert.equal(Object.keys(sample).length, 18)
   for (const [type, [target, value]] of Object.entries(sample)) assert.equal(typeEffectiveness(type, [target]), value)
   assert.equal(typeEffectiveness('fire', ['grass','steel']), 2.56)
   assert.equal(typeEffectiveness('fire', ['fire','water']), 0.390625)
-  assert.equal(typeEffectiveness('electric', ['ground','flying']), 0.625)
-  assert.equal(typeEffectiveness('poison', ['steel','ground']), 0.244140625)
+  assert.equal(typeEffectiveness('electric', ['ground','flying']), 0)
+  assert.equal(typeEffectiveness('poison', ['ground','steel']), 0)
+  assert.equal(typeEffectiveness('electric', ['ground','flying'], true), 1.6)
+  assert.equal(typeEffectiveness('poison', ['ground','steel'], true), 0.625)
   assert.equal(typeEffectiveness('fire', ['grass','water']), 1)
 })
 
@@ -32,7 +34,8 @@ test('damage floors, STAB, variance, critical, guard, ultimate and friendship en
   // Lv. 32, A=67, D=81, Power=50: floor(14*50*67/81)=579, floor(579/50)+2=13.
   assert.equal(damageFor(32, 67, 81, 1, 1), 19)
   assert.equal(damageFor(32, 67, 81, 1.6, .85, true, false, true), 67)
-  assert.equal(damageFor(1, 1, 100, .244140625, .85), 1)
+  assert.equal(damageFor(1, 1, 100, .390625, .85), 1)
+  assert.equal(damageFor(32, 67, 81, 0, 1, true), 0)
   assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 0)
   assert.equal(criticalChance(0), 0.1)
   assert.equal(criticalChance(255), 0.2)
@@ -45,7 +48,8 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   const snapshot = structuredClone(b)
   const view = toBattleView(b, dex)
   assert.deepEqual(Object.keys(view).sort(), ['id','mode','title','opponentName','opponentClass','ally','foe','allyRemaining',
-    'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq'].sort())
+    'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq','moveHints'].sort())
+  assert.deepEqual(view.moveHints, {normal:1})
   assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 68, maxHp: 68, types: ['normal'], shiny: true })
   assert.equal(view.allyRemaining, 2)
   assert.ok(!Object.hasOwn(view.foe, 'shiny'))
@@ -174,6 +178,127 @@ test('AI uses best own type, charged ultimate takes priority, and tool mapping f
   b.foe.gauge = 100
   assert.equal(applyAction(b, { type: 'guard' }).events.find(e => e.kind === 'ultimate').side, 'foe')
   assert.equal(aiMove(match([mon(1)], [mon(35)]), 'ally', 1).moveType, 'poison')
+})
+
+test('mutual immunity at 1 HP never consumes endure and both gauges charge until an ultimate can hit', () => {
+  let b = match([mon(52,30,255)], [mon(200,30,255)])
+  for (const team of [b.ally,b.foe]) {
+    team.members[0].hp = 1
+    team.guardsLeft = 0
+  }
+  assert.equal(toBattleView(b,dex).moveHints.normal,0)
+  for (let turn=1; turn<=20; turn++) {
+    const {state,events} = applyAction(b,{type:'auto'})
+    assert.equal(events.length,2)
+    for (const hit of events) {
+      assert.deepEqual([hit.kind,hit.damage,hit.effectiveness,hit.critical],['attack',0,0,false])
+      assert.match(hit.line,/효과가 없어요/)
+    }
+    for (const team of [state.ally,state.foe]) assert.deepEqual([team.gauge,team.endured,team.members[0].hp],[5*turn,false,1])
+    b = state
+  }
+  const charged = applyAction(b,{type:'auto'})
+  assert.equal(charged.events[0].kind,'ultimate')
+  assert.equal(charged.events[0].effectiveness,1)
+  b = charged.state
+  while (b.phase==='turn' && b.seq<65) b = applyAction(b,{type:'auto'}).state
+  assert.ok(['won','lost'].includes(b.phase))
+  assert.equal(aiMove(match([mon(203)],[mon(200)]),'ally',1).moveType,'psychic')
+})
+
+test('Arceus pools follow teammate order, deduplicate both sides and survive a teammate fainting', () => {
+  const b = match([mon(6),mon(493),mon(130)], [mon(493),mon(94),mon(6)])
+  const allyPool = ['normal','fire','flying','water'], foePool = ['normal','ghost','poison','fire','flying']
+  assert.deepEqual(b.ally.members[1].typePool,allyPool)
+  assert.deepEqual(b.foe.members[0].typePool,foePool)
+  assert.equal(b.foe.members[0].activeType,'normal')
+  assert.deepEqual(match([mon(493)]).ally.members[0].typePool,['normal'])
+  b.ally.members[0].hp = 1
+  const {state,events} = applyAction(b,{type:'attack',moveType:'fire'})
+  assert.ok(events.some(e=>e.kind==='faint' && e.side==='ally'))
+  const incoming = events.find(e=>e.kind==='switch').incoming
+  assert.deepEqual(incoming.typePool,allyPool)
+  assert.equal(incoming.activeType,'normal')
+  const view = toBattleView(state,dex)
+  assert.deepEqual(view.ally.typePool,allyPool)
+  assert.deepEqual(view.foe.typePool,foePool)
+  view.ally.typePool.pop()
+  assert.deepEqual(state.ally.members[1].typePool,allyPool)
+})
+
+test('manual and AI Judgment use the best pool type and only emit shifts on a change', () => {
+  const b = match([mon(493),mon(6),mon(92)], [mon(465,50)])
+  assert.deepEqual(toBattleView(b,dex).ally.bestAttack,{moveType:'fire',effectiveness:1.6})
+  assert.equal(aiMove(b,'ally',1).moveType,'fire')
+  assert.equal(applyAction(b,{type:'attack',moveType:'water'}).state,b)
+  const {state,events} = applyAction(b,{type:'attack',moveType:'ghost'})
+  assert.deepEqual(events.filter(e=>e.kind==='shift'),[
+    {kind:'shift',side:'ally',type:'fire',line:'아르세우스, 불꽃 타입으로 변했어요!'}])
+  assert.deepEqual(events.slice(0,2).map(e=>[e.kind,e.side]),[['shift','ally'],['attack','ally']])
+  assert.equal(events[1].moveType,'fire')
+  assert.equal(state.ally.members[0].activeType,'fire')
+  assert.deepEqual(toBattleView(state,dex).ally.types,['fire'])
+  assert.ok(!applyAction(state,attack).events.some(e=>e.kind==='shift'))
+})
+
+test('both Arceus choose attacks against the best reactive response, with normal first on ties', () => {
+  const b = match([mon(493,40),mon(68),mon(4)], [mon(493),mon(200),mon(7)])
+  const view = toBattleView(b,dex)
+  assert.deepEqual(view.moveHints,{normal:0,fighting:0,fire:.625})
+  assert.deepEqual(view.ally.bestAttack,{moveType:'fire',effectiveness:.625})
+  assert.deepEqual(view.foe.bestAttack,{moveType:'normal',effectiveness:1})
+  assert.equal(aiMove(b,'foe',1).moveType,'normal')
+  const legacy = structuredClone(b)
+  for (const team of [legacy.ally,legacy.foe]) {
+    delete team.members[0].typePool
+    delete team.members[0].activeType
+  }
+  assert.deepEqual(toBattleView(legacy,dex),view)
+  assert.equal(aiMove(legacy,'ally',1).moveType,'fire')
+  assert.deepEqual(applyAction(legacy,{type:'attack',moveType:'fighting'}),applyAction(b,attack))
+  assert.ok(!Object.hasOwn(legacy.ally.members[0],'typePool'))
+  const {events} = applyAction(b,attack)
+  assert.deepEqual(events.map(e=>[e.kind,e.side,e.type ?? e.moveType]),[
+    ['shift','ally','fire'],['shift','foe','water'],['attack','ally','fire'],
+    ['shift','foe','normal'],['shift','ally','normal'],['attack','foe','normal']])
+  assert.deepEqual(events.filter(e=>e.kind==='attack').map(e=>e.effectiveness),[.625,1])
+})
+
+test('defending Arceus picks a single immune type on either side, and reconsiders it for ultimates', () => {
+  for (const side of ['ally','foe']) {
+    const arceus = [mon(493),mon(200),mon(185)], opponent = [mon(143,45)]
+    const b = side==='ally' ? match(arceus,opponent) : match(opponent,arceus)
+    const attacker = side==='ally' ? 'foe' : 'ally'
+    const normalHit = applyAction(b,attack)
+    const hit = normalHit.events.find(e=>e.kind==='attack' && e.side===attacker)
+    assert.deepEqual([hit.effectiveness,hit.damage],[0,0])
+    assert.deepEqual(normalHit.events[normalHit.events.indexOf(hit)-1],
+      {kind:'shift',side,type:'ghost',line:'아르세우스, 고스트 타입으로 변했어요!'})
+    assert.equal(normalHit.state[side].members[0].hp,b[side].members[0].hp)
+    const next = normalHit.state
+    next[attacker].gauge = 100
+    const {events} = applyAction(next,attacker==='ally' ? {type:'ultimate'} : attack)
+    const ultimate = events.find(e=>e.kind==='ultimate')
+    assert.equal(ultimate.effectiveness,.625)
+    assert.ok(ultimate.damage>0)
+    assert.equal(events[events.indexOf(ultimate)-1].type,'rock')
+  }
+})
+
+test('Arceus ultimates select for immunity-neutralized matchups even with a tool type available', () => {
+  const b = match([mon(493),mon(68)], [mon(442)], {gauge:100,recentTools:['web']})
+  assert.deepEqual(toBattleView(b,dex).ally.bestAttack,{moveType:'normal',effectiveness:0})
+  const hit = applyAction(b,{type:'ultimate'}).events.find(e=>e.kind==='ultimate')
+  assert.deepEqual([hit.moveType,hit.effectiveness],['fighting',1.6])
+  assert.ok(hit.damage>0)
+})
+
+test('trainer Arceus chooses again after a priority switch changes its target', () => {
+  const b = match([mon(7),mon(46)], [mon(493),mon(4)])
+  assert.equal(aiMove(b,'foe',1).moveType,'normal')
+  const {events} = applyAction(b,{type:'switch',slot:1})
+  assert.deepEqual(events.slice(0,3).map(e=>e.kind),['switch','shift','attack'])
+  assert.deepEqual([events[2].side,events[2].moveType,events[2].effectiveness],['foe','fire',2.56])
 })
 
 test('AI balance over 4,096 common seeds per matchup', async t => {

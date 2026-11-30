@@ -217,6 +217,13 @@ def check_battle_presentation(page, base):
     expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
     page.emulate_media(reduced_motion="no-preference")
     turn=action("attack")
+    # The low-HP opponent can spend its remaining guards before the finishing hit.
+    for _ in range(turn["battle"]["foeGuardsLeft"]+1):
+        if not any(e["kind"]=="guard" and e["side"]=="foe" for e in turn["battleEvents"]):
+            break
+        assert next(e["damage"] for e in turn["battleEvents"] if e["kind"]=="attack" and e["side"]=="ally")==0
+        until('.battle-moves button:enabled')
+        turn=action("attack")
     gain=next(e for e in turn["battleEvents"] if e["kind"]=="exp" and e["leveledUp"])
     until(".exp-gain")
     expect(board.locator(".caption-text")).to_have_text(gain["line"])
@@ -241,6 +248,65 @@ def check_battle_presentation(page, base):
     expect(defeat).to_have_js_property("naturalWidth",TRAINER_WIDTH)
     frame("battle-gym-won")
     print("PASS: Trainer idle, throw and league defeat portraits, skippable intro, ordered combat, reduced motion and snapshot recovery.")
+
+
+def check_arceus_battle(page, base):
+    page.set_viewport_size({"width":320,"height":760})
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(base+"?scene=battle-arceus")
+    page.locator('.tabs [data-nav="battle"]').click()
+    board=page.locator("#battle")
+    move=board.locator(".typed-move")
+    expect(move).to_have_count(1)
+    expect(move).to_contain_text("심판의 기술")
+    expect(move).to_contain_text("불꽃 · 효과 별로 ×0.625")
+    expect(move).to_have_attribute("data-type","fire")
+    expect(move.locator(".pool-icon.selected")).to_have_attribute("data-type","fire")
+    for side in ("ally","foe"):
+        plate=board.locator(".fighter-plate."+side)
+        expect(plate.locator(".pool-icon")).to_have_count(5)
+        expect(plate.locator(".pool-icon.selected")).to_have_attribute("data-type","normal")
+        expect(plate.locator(".type")).to_have_text("노말")
+    for width in (320,420):
+        page.set_viewport_size({"width":width,"height":760})
+        for dark in (False,True):
+            page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",dark)
+            check_width(page)
+            assert board.locator(".fighter-plate, .typed-move").evaluate_all("els=>els.every(e=>e.scrollWidth<=e.clientWidth)")
+    # Record both plates and auras while each shift caption is on screen.
+    page.evaluate("""() => {
+      window.shiftFrames=[];
+      window.shiftObserver=new MutationObserver(records=>{
+        for (const r of records) {
+          if (!r.target.matches?.('.caption-text') || !r.target.textContent.includes('변했어요')) continue;
+          window.shiftFrames.push(['ally','foe'].map(side=>{
+            const art=document.querySelector('.fighter-art.'+side);
+            const plate=document.querySelector('.fighter-plate.'+side);
+            return [art.dataset.type,plate.querySelector('.pool-icon.selected').dataset.type,plate.querySelector('.type').textContent];
+          }));
+        }
+      });
+      window.shiftObserver.observe(document.querySelector('#battle'),{subtree:true,childList:true});
+    }""")
+    move.press("Enter")
+    expect(board).to_have_attribute("aria-busy","true")
+    expect(board).not_to_have_attribute("aria-busy","true",timeout=12000)
+    frames=page.evaluate("() => { window.shiftObserver.disconnect(); return window.shiftFrames; }")
+    assert frames[0][0]==["fire","fire","불꽃"] and frames[1][1]==["water","water","물"], frames
+    art=board.locator(".fighter-art.ally")
+    assert art.evaluate("e=>getComputedStyle(e,'::before').backgroundColor!=='rgba(0, 0, 0, 0)'")
+    page.emulate_media(reduced_motion="reduce")
+    assert art.evaluate("e=>getComputedStyle(e,'::before').transitionDuration==='0s'")
+    board.locator('[data-action="battle-switch"]').click()
+    board.locator('[data-action="battle-slot"][data-slot="1"]').click()
+    expect(move).to_have_count(2)
+    for option in move.all():
+        expect(option).to_contain_text("효과 없음 ×0")
+    expect(art).not_to_have_attribute("data-type",re.compile(".+"))
+    expect(board.locator(".fighter-plate.ally .type-pool")).to_have_count(0)
+    move.first.click()
+    expect(board.locator(".fx-message.resisted",has_text="효과가 없어요")).to_be_visible()
+    print("PASS: Judgment, five-type pools, both shift captions and auras, immunity and reduced motion at phone widths.")
 
 
 def check_trainer_battle(page, base):
@@ -2658,6 +2724,7 @@ if __name__ == "__main__":
                 battle = browser.new_page(locale="ko-KR")
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_trainer_battle(battle, url)
+                check_arceus_battle(battle, url)
                 battle.close()
                 motion = browser.new_page(locale="ko-KR")
                 motion.on("pageerror", lambda exc: errors.append(str(exc)))

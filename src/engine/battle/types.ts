@@ -24,10 +24,13 @@ export type Opponent = {
 
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
+  typePool?: string[]; activeType?: string
 }
+export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
   id: string; mode: BattleMode; title: string; opponentName: string; opponentClass?: string
-  ally: Fighter; foe: Fighter; allyRemaining: number; foeRemaining: number; gauge: number
+  ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
+  moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
 }
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
@@ -63,6 +66,7 @@ export type BattleEvent = {
   critical?: boolean
   effectiveness?: number
 } & (ExpEvent | { kind: 'coinsLost'; side: 'ally'; amount: number } |
+  { kind: 'shift'; type: string } |
   { kind: 'attack' | 'ultimate' | 'guard' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }

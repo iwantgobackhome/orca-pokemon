@@ -13,6 +13,7 @@ import { gymIds, leagueRunIds, lockReason, prizeFor } from './battle/opponents.t
 import { MAX_KO_EXP } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
+import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
@@ -253,7 +254,19 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
       participants.add(member.uid)
     } else if (Object.hasOwn(member, 'uid')) return p + '.uid'
   }
-  return value.members[value.active].hp > 0 || value.members.every(member => member.hp === 0) ? null : path + '.active'
+  // All roster types now match the catalog. The derived pool enforces known names,
+  // normal first, unique teammate types in order, and at most five entries.
+  const members = value.members as Team['members']
+  for (const [i, member] of members.entries()) {
+    if (!Object.hasOwn(member, 'typePool') && !Object.hasOwn(member, 'activeType')) continue
+    const p = path + '.members[' + i + ']'
+    const pool = member.typePool
+    if (member.speciesId !== ARCEUS_ID || !Array.isArray(pool)) return p + '.typePool'
+    const expected = arceusTypePool(members, i)
+    if (pool.length !== expected.length || !expected.every((type, index) => pool[index] === type)) return p + '.typePool'
+    if (typeof member.activeType !== 'string' || !pool.includes(member.activeType)) return p + '.activeType'
+  }
+  return members[value.active].hp > 0 || members.every(member => member.hp === 0) ? null : path + '.active'
 }
 
 function shortText(value: unknown): value is string {

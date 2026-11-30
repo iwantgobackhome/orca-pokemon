@@ -1,11 +1,13 @@
 import { speciesIndex } from '../evolution.ts'
+import { typeNames } from '../environment.ts'
 import { typeWeights } from '../odds.ts'
 import type { GameState, Species, StatSpread } from '../types.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { randomStream } from './random.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
-import { criticalChance, damageFor, endureChance, typeEffectiveness } from './rules.ts'
+import { criticalChance, damageFor, endureChance } from './rules.ts'
+import { attackMatchup, attackOptions, bestAttack, initializeTypePools, typePoolFor } from './matchup.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: string[]): string | null {
@@ -32,7 +34,9 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, defaul
       stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }) }
   })
-  return { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE }
+  const team = { members, active: 0, gauge, endured: false, guardsLeft: GUARDS_PER_BATTLE }
+  initializeTypePools(team)
+  return team
 }
 
 export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: string[] }
@@ -54,15 +58,25 @@ function remaining(team: Team): number {
   return team.members.filter(member => member.hp > 0).length
 }
 
+function displayFighter(team: Team, catalog?: Species[]): Fighter {
+  const { speciesId, name, level, hp, maxHp, types, shiny, activeType = 'normal' } = current(team)
+  const pool = typePoolFor(team)
+  return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,
+    types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }) }
+}
+
 export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
-  function fighter(team: Team): Fighter {
-    const { speciesId, name, level, hp, maxHp, types, shiny } = current(team)
-    return { speciesId, name: speciesIndex(catalog).byId.get(speciesId)?.name ?? name, level, hp, maxHp,
-      types: [...types], ...(shiny !== undefined && { shiny }) }
-  }
   const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
+  const options = attackOptions(ally, foe)
+  function fighter(team: Team, target: Team, moves?: ReturnType<typeof attackOptions>): BattleView['ally'] {
+    const view = displayFighter(team, catalog)
+    if (!view.typePool) return view
+    const { moveType, effectiveness } = bestAttack(moves ?? attackOptions(team, target))
+    return { ...view, bestAttack: { moveType, effectiveness } }
+  }
   return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
-    ally: fighter(ally), foe: fighter(foe), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
+    ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
+    moveHints: Object.fromEntries(options.map(({ moveType, effectiveness }) => [moveType, effectiveness])),
     gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
     lastLine, phase, auto, seq }
 }
@@ -73,17 +87,16 @@ function other(side: Side): Side {
 
 // The caller supplies the decision roll so previewing a move cannot advance the saved cursor.
 export function aiMove(battle: BattleState, side: Side, roll: number): Move {
-  const team = battle[side], actor = current(team), target = current(battle[other(side)])
+  const team = battle[side], actor = current(team)
   if (team.gauge === 100) return { type: 'ultimate' }
   if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && actor.hp < 0.3 * actor.maxHp && roll < 0.3) return { type: 'guard' }
-  const moveType = actor.types.reduce((best, type) =>
-    typeEffectiveness(type, target.types) > typeEffectiveness(best, target.types) ? type : best)
+  const { moveType } = bestAttack(attackOptions(team, battle[other(side)]))
   return { type: 'attack', moveType }
 }
 
 function allowed(team: Team, move: BattleAction): boolean {
   switch (move.type) {
-    case 'attack': return current(team).types.includes(move.moveType)
+    case 'attack': return (typePoolFor(team) ?? current(team).types).includes(move.moveType)
     case 'ultimate': return team.gauge === 100
     case 'switch': return Number.isInteger(move.slot) && move.slot !== team.active && (team.members[move.slot]?.hp ?? 0) > 0
     case 'guard': return (team.guardsLeft ?? GUARDS_PER_BATTLE) > 0
@@ -97,9 +110,14 @@ const PRIORITY: Partial<Record<Move['type'], number>> = { switch: 2, guard: 1 }
 
 function sendOut(team: Team, slot: number, side: Side, suffix: string): BattleEvent {
   team.active = slot
-  const { speciesId, name, level, hp, maxHp, types, shiny } = current(team)
-  return { kind: 'switch', side, line: name + suffix,
-    incoming: { speciesId, name, level, hp, maxHp, types, ...(shiny !== undefined && { shiny }) } }
+  const incoming = displayFighter(team)
+  return { kind: 'switch', side, line: incoming.name + suffix, incoming }
+}
+
+function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]) {
+  if (fighter.activeType === type) return
+  fighter.activeType = type
+  events.push({ kind: 'shift', side, type, line: fighter.name + ', ' + typeNames[type] + ' 타입으로 변했어요!' })
 }
 
 function performMove(battle: BattleState, side: Side, move: Move, guarded: boolean, roll: () => number, events: BattleEvent[]) {
@@ -114,25 +132,29 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     return
   }
   const ultimate = move.type === 'ultimate'
-  const moveType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
+  const requestedType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
+  const { moveType, effectiveness, defenseType } = actor.typePool ? bestAttack(attackOptions(team, targetTeam, ultimate)) :
+    attackMatchup(requestedType, targetTeam, ultimate)
+  if (actor.typePool) shift(actor, side, moveType, events)
+  if (defenseType) shift(target, other(side), defenseType, events)
   if (ultimate) team.gauge = 0
-  const effectiveness = typeEffectiveness(moveType, target.types)
-  const critical = roll() < criticalChance(actor.friendship)
+  const critical = roll() < criticalChance(actor.friendship) && effectiveness > 0
   const physical = actor.category === 'physical'
   const attack = actor.stats![physical ? 1 : 3], defense = target.stats![physical ? 2 : 4]
   const damage = damageFor(actor.level, attack, defense, effectiveness, (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate)
-  const endure = damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
+  const endure = damage > 0 && damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
   target.hp = hp
-  const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + (guarded ? target.name + ', 방어로 막아냈어요!' :
+  const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + (effectiveness === 0 ? target.name + '에게는 효과가 없어요.' :
+    guarded ? target.name + ', 방어로 막아냈어요!' :
     target.name + ' HP −' + dealt + (critical ? ' · 급소!' : ''))
   events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
   if (endure) {
     targetTeam.endured = true
     events.push({ kind: 'endure', side: other(side), line: target.name + ', 트레이너를 위해 HP 1로 버텼어요!' })
   }
-  if (!hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
+  if (dealt > 0 && !hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
 }
 
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box']): { state: BattleState; events: BattleEvent[] } {
@@ -143,6 +165,7 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
 
   const state = structuredClone(previous)
   for (const side of ['ally','foe'] as const) {
+    initializeTypePools(state[side])
     for (const [slot, fighter] of state[side].members.entries()) {
       if (!fighter.stats) resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!,
         side === 'foe' ? opponentIvs(state.opponent, slot) : allyIvs(box?.[fighter.uid!]))

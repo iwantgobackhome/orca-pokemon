@@ -18,7 +18,7 @@ export const TIME_TYPES: Record<TimeOfDay, string[]> = {
 export const WEATHER_NAMES = { clear: '맑음', rain: '비', partlyCloudy: '구름 조금', cloudy: '흐림', windy: '강풍', snow: '눈', fog: '안개' }
 export const TIME_NAMES = { dawn: '새벽', day: '낮', dusk: '해질녘', night: '밤' }
 const kinds = Object.keys(WEATHER_TYPES) as Weather[]
-const typeNames: Record<string, string> = {
+export const typeNames: Record<string, string> = {
   fire: '불꽃', grass: '풀', ground: '땅', water: '물', electric: '전기', bug: '벌레', normal: '노말', rock: '바위',
   fairy: '페어리', fighting: '격투', poison: '독', flying: '비행', dragon: '드래곤', psychic: '에스퍼',
   ice: '얼음', steel: '강철', ghost: '고스트', dark: '악',

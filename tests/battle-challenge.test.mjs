@@ -333,6 +333,43 @@ test('a signed pre-stat battle keeps its HP, applies new damage and speed, and g
   assert.deepEqual(await pc.save.load(),expected.state)
 })
 
+test('signed Arceus battles resume legacy pools and reject invalid, reordered or unrelated types', async t => {
+  const game = player(), arceus = addPokemon(game,493,30,at)
+  const uids = [arceus.uid,game.party[0],game.party[2]]
+  const started = beginChallenge(game,gymIds[0],dex,at,4,uids)
+  const fighter = started.battle.ally.members[0]
+  assert.deepEqual(fighter.typePool,['normal','grass','poison','water'])
+  assert.ok(validateGame(started))
+  for (const invalid of [
+    {typePool:null}, {typePool:[]}, {typePool:['water']}, {typePool:['normal','???']},
+    {typePool:['normal','grass','grass','water']}, {typePool:['normal','grass','poison','water','fire','ghost']},
+    {typePool:['normal','grass','poison','fire']}, {typePool:['grass','normal','poison','water']},
+    {activeType:'fire'}, {activeType:undefined}, {typePool:undefined},
+  ]) {
+    const bad = structuredClone(started)
+    Object.assign(bad.battle.ally.members[0],invalid)
+    assert.equal(validateGame(bad),false,JSON.stringify(invalid))
+  }
+  const wrongSpecies = structuredClone(started)
+  Object.assign(wrongSpecies.battle.foe.members[0],{typePool:['normal'],activeType:'normal'})
+  assert.equal(validateGame(wrongSpecies),false)
+  const legacy = structuredClone(started)
+  delete legacy.battle.ally.members[0].typePool
+  delete legacy.battle.ally.members[0].activeType
+  assert.ok(validateGame(legacy))
+  const pc = device(fakeGoogle())
+  t.after(()=>pc.save.dispose())
+  await pc.save.write(legacy)
+  const loaded = await pc.save.load()
+  const move = {type:'attack',moveType:'water'}
+  const result = act(loaded,move)
+  assert.deepEqual(result,act(started,move))
+  assert.equal(result.state.battle.seq,1)
+  assert.ok(validateGame(result.state))
+  await pc.save.write(result.state,loaded)
+  assert.deepEqual(await pc.save.load(),result.state)
+})
+
 test('daily work cap, overflow, cross-midnight token fractions and clock rollback', () => {
   let g = player()
   g = creditBattleGauge(g, { type: 'tokens', amount: 9999 }, at)

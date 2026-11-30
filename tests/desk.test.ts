@@ -26,7 +26,8 @@ test('a fresh desk connection skips dismissed results and restored battles have 
   const ended=structuredClone(started)
   Object.assign(ended.battle!,{seq:1,phase:'lost'})
   const future={kind:'prizeLoss',line:'포켓머니가 줄었어요.',coins:10}
-  const events=[future as unknown as BattleEvent]
+  const shift = {kind:'shift',side:'foe',type:'ghost',line:'아르세우스, 고스트 타입으로 변했어요!'} as const
+  const events=[shift,future as unknown as BattleEvent]
   desk.publish(ended,started,false,events)
   const closed={...game}
   desk.publish(closed,ended,false)
@@ -34,7 +35,7 @@ test('a fresh desk connection skips dismissed results and restored battles have 
   desk.publish(ended,started,false,events)
   const replay=desk.snapshot(ended,[])
   assert.equal(replay.battle?.trainer?.resultLine,started.battle.opponent.lines.victory)
-  assert.deepEqual(replay.battle?.turn?.events,[{kind:future.kind,line:future.line}])
+  assert.deepEqual(replay.battle?.turn?.events,[{kind:shift.kind,line:shift.line},{kind:future.kind,line:future.line}])
   assert.deepEqual(JSON.parse(JSON.stringify(replay)),replay)
   desk.publish(ended,ended,true)
   assert.ok(!desk.snapshot(ended,[]).battle?.turn)

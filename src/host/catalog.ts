@@ -11,7 +11,7 @@ import { localDay } from '../engine/shop.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
-import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, typeEffectiveness, TRAINER_OFFSET } from '../engine/battle/index.ts'
+import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, TRAINER_OFFSET } from '../engine/battle/index.ts'
 import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
@@ -248,8 +248,6 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
       members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny }) => ({
         uid, name, hp, maxHp, speciesId, shiny, exp: pokemon[uid!].exp, nextLevelExp: pokemon[uid!].nextLevelExp })),
-      moveHints: Object.fromEntries(battle.ally.members[battle.ally.active].types.map(type =>
-        [type, typeEffectiveness(type, battle.foe.members[battle.foe.active].types)])),
       log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
     }) : null,
     battleBoard: buddy ? jsonValue({

@@ -104,6 +104,10 @@
 .fighter-art.ally {left:0;bottom:7.5%;width:47%;height:55%}
 .fighter-art picture,.fighter-art img,.ultimate-cut picture,.ultimate-cut img {width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated}
 .fighter-art.ally picture {transform:scaleX(-1)}
+.fighter-art[data-type]::before {content:"";position:absolute;z-index:-1;inset:22% 19% 12%;border-radius:50%;background-color:var(--tone);box-shadow:0 0 15px 6px var(--flare);filter:blur(9px);opacity:.72}
+@media(prefers-reduced-motion:no-preference) {
+  .fighter-art[data-type]::before {transition:background-color .35s,box-shadow .35s}
+}
 .fighter-plate {z-index:2;width:45%;max-width:194px;border:1px solid #314a48;border-left:4px solid #597974;border-radius:4px 10px 4px 10px;background:#f7faeedf;color:#182d32;padding:6px 8px 4px;box-shadow:0 2px 0 #233e424d}
 .fighter-plate.foe {left:3%;top:7%;border-left-color:#bc6554}
 .fighter-plate.ally {right:3%;bottom:8%;border-left-color:#4f9471}
@@ -112,6 +116,16 @@
 .fighter-name strong {font-size:1.02rem;line-height:1.2}
 #battle .fighter-name small {color:inherit;font:bold .7rem/1.2 ui-monospace,monospace}
 .fighter-types {margin:4px 0}
+.fighter-types,.fighter-affinity {flex-wrap:wrap}
+.fighter-affinity,.type-pool {display:inline-flex;align-items:center;gap:3px}
+.fighter-types .team-balls {margin-left:auto}
+.type-pool {gap:2px}
+.pool-icon {display:inline-flex;padding:2px;border-radius:50%;background:color-mix(in srgb,var(--tone) 68%,#192e36);color:white}
+.pool-icon.selected {outline:2px solid var(--ink);outline-offset:0}
+.fighter-plate .pool-icon.selected {outline-color:currentColor;box-shadow:0 0 0 3px #263c41}
+.pool-icon .type-mark {width:10px;height:10px;padding:0;border-radius:0;background:transparent}
+.typed-move .type-pool {margin-left:5px;gap:4px}
+.typed-move .pool-icon .type-mark {width:13px;height:13px}
 .fighter-types .tags {gap:2px}
 .fighter-types .type {font-size:.62rem;padding:0 3px}
 .team-balls {display:flex;gap:2px}

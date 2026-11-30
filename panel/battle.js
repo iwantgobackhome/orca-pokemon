@@ -140,10 +140,18 @@ function battleSprite(p) {
   return `<picture><source media="(prefers-reduced-motion: no-preference)" srcset="../sprites/battle${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">${image}</picture>`;
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
+function poolIcons(pool,selected) {
+  return '<span class="type-pool" role="img" aria-label="타입 목록 '+pool.map(t=>typeNames[t]).join(', ')+'">'+pool.map(type=>
+    '<span class="pool-icon'+(type===selected ? ' selected' : '')+'"'+attr('type',type)+' title="'+typeNames[type]+'">'+mark(type)+'</span>'
+  ).join('')+'</span>';
+}
+function fighterAffinity(p) {
+  return tagList(p.types)+(p.typePool ? poolIcons(p.typePool,p.activeType) : '');
+}
 function fighterPlate(p,remaining,side) {
   const xp=side==='ally' ? `<div class="plate-exp"><span>EXP</span><div role="progressbar" aria-label="${escapeHtml(p.name)} 경험치" aria-valuemin="0" aria-valuemax="${p.nextLevelExp ?? 1}" aria-valuenow="${p.nextLevelExp ? p.exp : 1}" class="exp-track"><i style="transform:scaleX(${p.nextLevelExp ? p.exp/p.nextLevelExp : 1})"></i></div></div>` : '';
   return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
-    <div class="fighter-types">${tagList(p.types)}<span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
+    <div class="fighter-types"><span class="fighter-affinity">${fighterAffinity(p)}</span><span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
     <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
     <span class="hp-number">HP <b>${p.hp}</b> / <span>${p.maxHp}</span></span>${xp}</div>`;
 }
@@ -170,14 +178,17 @@ function battleResult(b) {
 function activeBattle(b) {
   const locked=!!battlePlayback || pendingAction, manual=locked || b.auto;
   const scene=fieldScene(game.state.environment,game.state.settings?.weather);
-  const moves=b.ally.types.map(type=>{
-    const factor=b.moveHints?.[type] ?? 1;
+  const chosen=b.ally.bestAttack;
+  const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
+    const factor=chosen?.effectiveness ?? b.moveHints?.[type] ?? 1;
+    const hint=factor===0 ? '효과 없음' : factor>1 ? '효과 굉장' : factor<1 ? '효과 별로' : '보통 효과';
     return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
-      ${mark(type)}<span>${typeNames[type]} 기술<small>${factor>1 ? '효과 굉장' : factor<1 ? '효과 별로' : '보통 효과'} ×${Number(factor.toFixed(3))}</small></span></button>`;
+      ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}${hint} ×${Number(factor.toFixed(3))}</small></span>
+      ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
   const reserve=switching && !b.auto ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>
     ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(p.name)}</strong><small>${i===b.active ? '출전 중 · ' : ''}HP ${p.hp}/${p.maxHp}</small></button>`).join('')}</div>` : '';
-  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}">${battleSprite(b[side])}</div>
+  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}>${battleSprite(b[side])}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   const guards=b.guardsLeft, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span>${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}</span></div>
