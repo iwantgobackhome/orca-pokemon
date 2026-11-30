@@ -14,7 +14,7 @@ import type { BattleStartRequest } from './requests.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'> &
   Partial<Pick<ReturnType<typeof createSave>, 'currentStatus' | 'progressPaused' | 'takeoverGeneration' | 'acknowledgeBaseline'>>
-type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
+type Evolution = { id: string; trade?: true; changes: { uid: string; from: number; to: number }[] }
 type ThrowPlayback = { id: string; encounterId: string; ball: Ball; timing: number; result: 'caught' | 'missed' | 'fled'; source: 'auto' | 'desk' | 'panel' }
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
@@ -169,7 +169,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       if (next !== previous && trade?.received) {
         const uid = 'p-' + previous.nextId
         const from = trade.received.speciesId, to = next.box[uid].speciesId
-        if (from !== to) evolution = { id: trade.tradeId!, changes: [{ uid, from, to }] }
+        if (from !== to) evolution = { id: trade.tradeId!, trade: true, changes: [{ uid, from, to }] }
       }
     })
   }

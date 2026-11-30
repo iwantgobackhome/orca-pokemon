@@ -26,6 +26,7 @@ describe('battle deadlines on the server clock', () => {
     expect(m.battle!.ally.members[0]).toMatchObject({ level: 50, ivs: team[0].ivs })
     expect(m.battle!.foe.gauge).toBe(0)
     expect(messages.at(-1)?.[1]).toMatchObject({ type: 'battle.start', view: { opponentName: 'Alice', guardsLeft: 2 } })
+    expect(messages.at(-1)?.[1]).toMatchObject({ active: 0, members: team.map(p => ({ speciesId: p.speciesId, level: 50 })) })
     act('ally', 10)
     c.advance(19_999)
     expect(m.warned).toBe(false)

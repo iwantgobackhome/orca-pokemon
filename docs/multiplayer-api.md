@@ -15,7 +15,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
 | `profile.get`, `profile.create` | Empty / `{name}` | Own trainer profile. Get returns `null` before registration. |
-| `profile.update` | `{look, lines}` | Sets `look {job, variant}` and `lines {greeting, victory, defeat}`. |
+| `profile.update` | `{look, lines, name?}` | Sets `look {job, variant}` and `lines {greeting, victory, defeat}`. An optional name updates the trainer's display name in the same write. |
 | `friends.lookup`, `friends.request` | `{code}` | Target UID. Only the request method sends a friend request. |
 | `friends.incoming` | Empty | Pending friend requests, including the sender UID. |
 | `friends.accept`, `friends.decline` | `{from}` | Answers that sender's pending request. |
@@ -29,7 +29,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `battle.replace` | `{roomId, slot}` | Chooses a zero-based replacement slot. |
 | `battle.auto` | `{roomId, enabled}` | Toggles automatic decisions for this trainer. |
 | `battle.forfeit` | `{roomId}` | Forfeits the battle. |
-| `battle.current` | `{roomId}` | Latest team, start, turn, or end frame, or `null`. Start and turn include the local perspective, deadline and replacement choices. |
+| `battle.current` | `{roomId}` | Latest team, start, turn, or end frame, or `null`. Team selection includes the opponent and level rule. Start and turn include the local active slot, roster HP, deadline and replacement choices. The worker preserves up to 48 log lines, including timeouts, across frame updates and the end result. |
 | `trade.invite` | `{to}` | Invites a friend to trade. |
 | `trade.offer` | `{roomId, uid}` | Offers the identified eligible local Pokémon. |
 | `trade.confirm` | `{roomId, revision}` | Confirms the displayed offer revision. |
@@ -39,6 +39,8 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `records.get` | `{friendUid}` | Win/loss/draw totals for each rule and the most recent ten games with that friend. |
 
 Before confirmation a trade frame lists all eligible species IDs in `evolutionOptions`. A fork has `evolvesTo: null` until commit. The committed frame and local save choose the same sorted target using the trade ID, including Huntail or Gorebyss for Clamperl.
+
+Invites carry the sender's display name in `fromName`. Trade frames identify the opposite trainer in `peer {uid, name}`. The friend directory supplies UIDs, so the panel uses a trainer's UID until it learns their name through an invitation or Room. During a local Room reconnect, `battle.current.reconnectDeadline.ally` includes the transport's reconnect deadline.
 
 ## Recovery
 

@@ -6,10 +6,12 @@
   <title>오르카 포켓몬</title>
   <link rel="stylesheet" href="./panel.css">
   <link rel="stylesheet" href="./battle.css">
+  <link rel="stylesheet" href="./multiplayer.css">
   <script src="./encrypted-pet.js" defer></script>
   <script src="./battle-fx.js" defer></script>
   <script src="./trainer-art.js" defer></script>
   <script src="./battle.js" defer></script>
+  <script src="./multiplayer.js" defer></script>
   <script src="./panel.js" defer></script>
 </head>
 <body>
@@ -25,6 +27,8 @@
       <button type="button" data-nav="dex">도감</button>
       <button type="button" data-nav="trainer">트레이너</button>
     </nav>
+    <div id="pc-banner" class="mp-banner" hidden></div>
+    <div id="mp-invites"></div>
     <button type="button" id="wild-link" class="wild-link" data-nav="home" hidden></button>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="journal-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -50,8 +54,14 @@
           <button type="button" data-nav="research" hidden>리서치</button>
           <button type="button" data-nav="weather" hidden>날씨</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
+          <button type="button" data-nav="multiplayer">멀티플레이</button>
           <button type="button" data-nav="report" hidden>리포트</button>
         </div>
+      <section id="multiplayer" aria-label="멀티플레이" hidden>
+        <div id="mp-account"></div>
+        <div id="mp-menu"></div>
+        <div id="mp-content"></div>
+      </section>
       <section id="report" aria-label="주간 리포트" hidden>
         <div id="report-current"></div>
         <details id="report-previous" hidden><summary>지난 주 리포트</summary><div id="report-last-card"></div></details>

@@ -38,7 +38,7 @@ export class Room extends SocketObject {
   }
   private invite(r: RoomData) {
     for (const side of sides) this.notify(r, side, 'invite', { type: 'invite', roomId: r.id, status: r.status,
-      from: r.players.ally.uid, to: r.players.foe.uid, kind: r.kind, rules: { levelRule: r.rule }, deadline: r.deadline } satisfies Invite)
+      from: r.players.ally.uid, fromName: r.players.ally.name, to: r.players.foe.uid, kind: r.kind, rules: { levelRule: r.rule }, deadline: r.deadline } satisfies Invite)
   }
   private match(r: RoomData, send: (s: Side, m: Wire) => void = () => {}) {
     return new MatchController(r.match!, this.battleEngine, r.id, r.players, r.rule, send)

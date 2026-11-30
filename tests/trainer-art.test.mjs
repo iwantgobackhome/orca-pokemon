@@ -18,6 +18,18 @@ const sandbox = {}
 runInNewContext(script, sandbox)
 const { trainerArtUrl } = sandbox
 
+test('friend portraits and the profile picker honor all 108 chosen looks', () => {
+  assert.equal(sandbox.trainerJobs.size, 36)
+  for (const [job, entry] of Object.entries(manifest.jobs)) {
+    assert.equal(sandbox.trainerJobs.get(job), entry.className)
+    for (const variant of entry.variants) {
+      const row = { id: 'gym-port', mode: 'friend', name: '나무', look: { job, variant } }
+      for (const pose of ['idle', 'throw']) assert.equal(trainerArtUrl(row, pose),
+        '../' + manifest.base + entry.files[pose].replace('{variant}', variant))
+    }
+  }
+})
+
 function checkPng(path) {
   const data = readFileSync(new URL(path, panel))
   assert.equal(data.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', path)

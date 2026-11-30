@@ -67,6 +67,11 @@ function appearanceFields(look: TrainerLook, lines: TrainerLines) {
 }
 const serverTime = (fieldPath: string) => [{ fieldPath, setToServerValue: 'REQUEST_TIME' }]
 const createOnly = { exists: false }
+function trainerName(input: string) {
+  const name = input.trim()
+  if ([...name].length < 2 || [...name].length > 12) throw new MultiplayerError('INVALID_NAME', '트레이너 이름은 2~12자로 입력해 주세요.')
+  return name
+}
 const conflict = (error: unknown) => error instanceof MultiplayerError &&
   ['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'PERMISSION_DENIED'].includes(error.code)
 
@@ -143,8 +148,7 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
       return profile(database(auth), userId(auth.uid))
     },
     async createProfile(input: string): Promise<TrainerProfile> {
-      const name = input.trim()
-      if ([...name].length < 2 || [...name].length > 12) throw new MultiplayerError('INVALID_NAME', '트레이너 이름은 2~12자로 입력해 주세요.')
+      const name = trainerName(input)
       const auth = await getSession(), uid = userId(auth.uid), db = database(auth)
       const existing = await profile(db, uid)
       if (existing) return existing
@@ -169,12 +173,13 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
       }
       throw new MultiplayerError('CODE_COLLISION', '친구 코드를 발급하지 못했습니다. 다시 시도해 주세요.')
     },
-    async updateAppearance(look: TrainerLook, lines: TrainerLines) {
+    async updateAppearance(look: TrainerLook, lines: TrainerLines, name?: string) {
       if (!validLook(look)) throw new MultiplayerError('INVALID_LOOK', '트레이너 직업과 의상을 확인해 주세요.')
       if (!validLines(lines)) throw new MultiplayerError('INVALID_LINES', '인사, 승리, 패배 대사를 각각 1~30자로 입력해 주세요.')
+      const values = { ...appearanceFields(look, lines), ...(name !== undefined && { name: str(trainerName(name)) }) }
       const auth = await getSession(), db = database(auth)
-      await db.commit([{ update: update('trainers/' + userId(auth.uid), appearanceFields(look, lines)),
-        updateMask: { fieldPaths: ['look', 'lines'] }, currentDocument: { exists: true } }])
+      await db.commit([{ update: update('trainers/' + userId(auth.uid), values),
+        updateMask: { fieldPaths: Object.keys(values) }, currentDocument: { exists: true } }])
     },
     async sendFriendRequest(input: string) {
       const code = normalizeCode(input), auth = await getSession(), from = userId(auth.uid), db = database(auth)

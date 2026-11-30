@@ -52,6 +52,7 @@ async function invited(kind: string, levelRule = 'fifty') {
   const a = await lobby('alice'), b = await lobby('bob')
   a.send({ type: 'invite', to: 'bob', kind, rules: { levelRule } })
   const invite = await b.wait('invite', { status: 'invited' })
+  expect(invite.fromName).toBe('alice')
   const room = String(invite.roomId)
   return { a, b, invite, room, stub: env.ROOM.get(env.ROOM.idFromName(room)) }
 }
@@ -186,7 +187,7 @@ it('shows both Clamperl outcomes before confirmation and replays the committed s
   r.left.send({ type: 'trade.offer', offer })
   r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 366 } })
   expect(await r.left.wait('trade.state', { status: 'offered' })).toMatchObject({
-    tradeId: null, evolvesTo: null, evolutionOptions: [367, 368],
+    tradeId: null, evolvesTo: null, evolutionOptions: [367, 368], peer: { uid: trainer('bob'), name: 'bob' },
   })
   r.left.send({ type: 'trade.confirm', revision: 2 })
   r.right.send({ type: 'trade.confirm', revision: 2 })

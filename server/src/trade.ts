@@ -60,6 +60,7 @@ export class TradeLedger {
     if (peer) delete peer.sourceUid
     const theirs = peer
     return { type: 'trade.state', roomId, status: row.status, tradeId: row.trade_id, revision: row.revision,
+      peer: { uid: players[enemy].uid, name: players[enemy].name },
       offers: pair(own, theirs), confirmed: pair(!!row[`${side}_confirmed`], !!row[`${enemy}_confirmed`]),
       applied: !!row[`${side}_applied`], deadline: this.next(), ...evolutionPreview(theirs?.speciesId, own?.speciesId, row.trade_id),
       received: row.status === 'committed' && theirs ? { ...theirs,

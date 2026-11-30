@@ -1,0 +1,518 @@
+'use strict';
+
+const mpRules={free:'자유',fifty:'Lv.50 맞춤'};
+const mpResults={win:'승리',lose:'패배',draw:'무승부'};
+const mpReasons={ko:'상대 팀 전멸',forfeit:'기권',timeout:'시간 초과',disconnect:'연결 종료',time:'제한 시간 종료'};
+const mpLineNames={greeting:'인사',victory:'승리',defeat:'패배'};
+const mpOffline='오프라인이에요. 연결되면 친구와 다시 플레이할 수 있어요.';
+function multiplayerState() {
+  return {account:null, profile:undefined, friends:[], incoming:[], online:[], invites:[], battles:new Map(), trades:new Map(),
+    section:'friends', battleId:null, tradeId:null, waitingRoom:null, picks:[], names:new Map(), directoryError:'', statusError:'', lastProblem:'',
+    dismissed:new Set(), busy:false, editing:null};
+}
+let mp=multiplayerState(), mpRefreshJob=null, mpRefreshAgain=false, mpDirectoryDue=false;
+const mpHere=()=>page==='trainer' && trainerSection==='multiplayer';
+const mpButton=(label,action,attrs='',css='',off=false)=>btn(label,'mp-'+action,attrs,css,off);
+const mpClock=(deadline,label)=>deadline ? '<span class="mp-clock"'+attr('deadline',deadline)+'>'+escapeHtml(label)+' <b></b></span>' : '';
+const mpProblem=error=>/[가-힣]/u.test(error?.message) ? error.message : '요청을 마치지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.';
+const mpIsOffline=()=>sync?.offline || mp.account?.error?.code==='OFFLINE';
+const mpUnavailable=()=>!!(mpIsOffline() || sync?.progressPaused || mp.account?.replaced);
+const mpName=id=>mp.names.get(id) ?? id;
+const mpSpecies=id=>game?.boxSpecies?.[id]?.name ?? sName(id);
+function renderPcBanner() {
+  const displaced=sync?.status==='displaced' || mp.account?.replaced;
+  const node=$('pc-banner');
+  node.hidden=!displaced;
+  if (!displaced) return;
+  const inPicker=page==='trainer' && trainerSection==='sync';
+  const reclaim=sync?.canReclaim || mp.account?.replaced && !sync?.conflict;
+  const control=inPicker && sync?.canReclaim ? '' : reclaim ? btn('이 PC에서 계속','sync-reclaim','','',pendingSync) :
+    sync?.conflict && !inPicker ? nav('저장본 선택','sync') : '';
+  replace('pc-banner','<strong>다른 PC에서 플레이를 이어 가고 있어요.</strong>'+
+    (mp.account?.replaced ? '<p>이 기기의 멀티플레이 연결이 종료됐어요.</p>' : '')+control);
+}
+function updateMultiplayerClocks() {
+  for (const clock of document.querySelectorAll('.mp-clock[data-deadline]')) {
+    const deadline=Number(clock.dataset.deadline), left=Math.ceil((deadline-Date.now())/1000);
+    const value=left>0 ? clockText(deadline) : '마감';
+    if (clock.lastElementChild.textContent!==value) clock.lastElementChild.textContent=value;
+    clock.classList.toggle('urgent',left<=10);
+    if (left<=0 && clock.closest('.mp-invite')) clock.closest('.mp-invite').hidden=true;
+  }
+  for (const area of document.querySelectorAll('[data-mp-until]')) {
+    if (Number(area.dataset.mpUntil)<=Date.now())
+      for (const b of area.querySelectorAll('[data-timed], [data-action^="battle-"]:not([data-action="battle-speed"])')) b.disabled=true;
+  }
+}
+function mpTimed(label,action,attrs='',css='',off=false) {
+  return mpButton(label,action,attrs+' data-timed',css,off);
+}
+function refreshMultiplayer(directory=false) {
+  mpDirectoryDue ||= directory;
+  mpRefreshAgain=true;
+  if (!mpRefreshJob) mpRefreshJob=(async()=>{
+    while (mpRefreshAgain) {
+      mpRefreshAgain=false;
+      const readDirectory=mpDirectoryDue;
+      mpDirectoryDue=false;
+      try { await readMultiplayer(readDirectory); }
+      catch (error) { mp.statusError=mpProblem(error); }
+      renderPcBanner();
+      renderInvites();
+      if (game && mpHere()) renderMultiplayer();
+      if (game && page==='battle') renderBattle();
+      updateMultiplayerClocks();
+    }
+  })().finally(()=>{ mpRefreshJob=null; });
+  return mpRefreshJob;
+}
+async function readMultiplayer(readDirectory) {
+  const account=await request('account.status');
+  if (mp.account?.uid!==account.uid) {
+    if (battlePlayback?.friend) stopBattlePlayback();
+    if (modal?.kind?.startsWith('mp-')) closeModal();
+    mp=multiplayerState();
+  }
+  mp.account=account;
+  mp.statusError='';
+  if (!account.verified || account.replaced || mpIsOffline()) {
+    mp.invites=[]; mp.online=[]; mp.battles.clear(); mp.trades.clear(); mp.battleId=null;
+    if (battlePlayback?.friend) stopBattlePlayback();
+    return;
+  }
+  const [invites,rooms,online]=await Promise.all([request('multiplayer.invites'),request('multiplayer.rooms'),request('friends.presence')]);
+  mp.invites=invites; mp.online=online;
+  for (const i of invites) if (i.fromName) mp.names.set(i.from,i.fromName);
+  const readRooms=async(kind,ids,prior)=>{
+    const entries=await Promise.all(ids.map(async id=>{
+      const old=prior.get(id);
+      if (old?.type==='battle.end' || old?.applied || old?.status==='cancelled') return [id,old];
+      return [id,await request(kind+'.current',{roomId:id})];
+    }));
+    return new Map(entries.filter(([,frame])=>frame));
+  };
+  const [battles,trades]=await Promise.all([readRooms('battle',rooms.battle,mp.battles),readRooms('trade',rooms.trade,mp.trades)]);
+  const selected=mp.battleId;
+  const old=mp.battles.get(selected);
+  mp.battles=battles; mp.trades=trades;
+  for (const f of battles.values()) if (f.opponent?.name) mp.names.set(f.opponent.id,f.opponent.name);
+  for (const f of trades.values()) if (f.peer?.name) mp.names.set(f.peer.uid,f.peer.name);
+  if (mp.waitingRoom?.until<Date.now()) mp.waitingRoom=null;
+  if (mp.waitingRoom) {
+    const {kind,id,to}=mp.waitingRoom, collection=kind==='battle' ? battles : trades;
+    const arrived=id ? collection.has(id) && id : [...collection].find(([key,f])=>
+      !mp.waitingRoom.known.has(key) && (f.opponent?.id ?? f.peer?.uid)===to)?.[0];
+    if (arrived) { mp.waitingRoom=null; openMpRoom(kind,arrived); }
+    else if (!id) {
+      const invitation=invites.find(i=>i.from===account.uid && i.to===to && i.kind===kind);
+      if (invitation) mp.waitingRoom.id=invitation.roomId;
+    }
+  }
+  if (page==='battle' && mp.battleId) prepareFriendPlayback(selected===mp.battleId ? old : null,battles.get(mp.battleId));
+  const problem=account.error;
+  const key=JSON.stringify(problem);
+  if (problem && key!==mp.lastProblem) {
+    const messages={invalid_seq:'이미 지나간 턴이에요.',illegal_move:'지금은 그 기술을 쓸 수 없어요.',
+      invalid_offer:'제시할 포켓몬을 다시 골라 주세요.',stale_offer:'교환 제안이 바뀌었어요. 다시 확인해 주세요.',
+      reconnect_expired:'재접속 유예 시간이 지났어요.',POKEMON_UNAVAILABLE:'교환할 포켓몬을 확인한 뒤 다시 받아 주세요.'};
+    showNotice(messages[problem.code] ?? '멀티플레이 요청을 처리하지 못했어요. 연결과 현재 상태를 확인해 주세요.');
+  }
+  mp.lastProblem=key;
+  if (mpHere() && (readDirectory || mp.profile===undefined && !mp.directoryError && !mp.directoryJob)) loadFriendDirectory(mp);
+  if (mpHere() && mp.section==='trade') {
+    const f=trades.get(mp.tradeId);
+    if (f) await Promise.all([...new Set([f.offers.ally?.speciesId,f.offers.foe?.speciesId,...f.evolutionOptions])]
+      .filter(Boolean).map(id=>loadSpecies(id).catch(()=>null)));
+  }
+}
+// Firestore reads can outlast a turn. Lobby and Room updates keep flowing while the list loads.
+function loadFriendDirectory(state) {
+  const load=(async()=>{
+    try {
+      const profile=await request('profile.get');
+      const [friends,incoming]=profile ? await Promise.all([request('friends.list'),request('friends.incoming')]) : [[],[]];
+      if (state.directoryJob===load) Object.assign(state,{profile,friends,incoming,directoryError:''});
+    } catch (error) { if (state.directoryJob===load) state.directoryError=mpProblem(error); }
+    finally {
+      if (state.directoryJob===load) {
+        state.directoryJob=null;
+        if (mp===state && mpHere()) renderMultiplayer();
+      }
+    }
+  })();
+  state.directoryJob=load;
+}
+function renderInvites() {
+  const cards=(mpUnavailable() ? [] : mp.invites).map(i=>{
+    const incoming=i.to===mp.account.uid, battle=i.kind==='battle';
+    const who=escapeHtml(incoming ? i.fromName || mpName(i.from) : mpName(i.to));
+    const attrs=attr('room',i.roomId)+attr('kind',i.kind);
+    return `<article class="card mp-invite"><div class="section-head"><h3>${battle ? '친구 대전' : '포켓몬 교환'} 신청</h3>${mpClock(i.deadline,'남은 시간')}</div>
+      <p>${who}${incoming ? ' 님에게서 신청이 왔어요.' : ' 님의 수락을 기다리고 있어요.'}</p><small>${battle ? '3 대 3 · '+mpRules[i.rules.levelRule] : '서로 한 마리씩 교환해요.'}</small>
+      ${incoming ? '<div class="actions">'+mpButton('수락','answer',attrs+attr('accept','yes'),'primary')+mpButton('거절','answer',attrs)+'</div>' : ''}</article>`;
+  });
+  replace('mp-invites',cards.join(''));
+}
+function accountView() {
+  const a=mp.account;
+  if (!a) return '<div class="card">'+escapeHtml(mp.statusError || '계정을 확인하고 있어요…')+' '+mpButton('새로고침','refresh')+'</div>';
+  if (!a.uid) return `<form class="card stack mp-form" id="mp-login">
+    <h3>트레이너 계정</h3><label>이메일<input name="email" type="email" autocomplete="username" required maxlength="320"></label>
+    <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="actions"><button class="primary" type="submit" value="signIn">로그인</button><button type="submit" value="signUp">가입하기</button></div></form>`;
+  if (!a.verified) return '<div class="card stack"><h3>이메일 인증을 기다리고 있어요</h3><p>가입한 주소로 보낸 메일의 링크를 열고 돌아와 주세요.</p><div class="actions">'+
+    mpButton('인증했어요','verified','','primary')+mpButton('메일 다시 보내기','verify')+mpButton('로그아웃','signout')+'</div></div>';
+  const state=mpIsOffline() ? '오프라인으로 진행 중' : a.replaced ? '다른 PC에서 접속 중' : a.online ? '온라인' : '중계 서버 오프라인';
+  return '<div class="mp-account-bar"><div><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+'</strong><small class="mp-presence"'+attr('online',a.online&&!mpUnavailable())+'>'+state+'</small></div><div class="actions">'+
+    (!a.online && mp.profile && !mpUnavailable() ? mpButton('다시 연결','connect') : '')+mpButton('로그아웃','signout')+'</div></div>';
+}
+function renderMultiplayer() {
+  const codeInput=$('mp-add')?.elements.code;
+  const codeFocus=codeInput && document.activeElement===codeInput;
+  replace('mp-account',accountView());
+  const a=mp.account, sections=mp.profile ? [['friends','친구'],['profile','내 프로필'],['trade','교환']] : [];
+  replace('mp-menu',a?.verified && sections.length ? '<div class="mp-menu" role="group" aria-label="멀티플레이 메뉴">'+sections.map(([key,name])=>
+    mpButton(name,'section',attr('section',key)+' aria-pressed="'+(mp.section===key)+'"')).join('')+'</div>' : '');
+  let content=!a?.verified && mpIsOffline() ? '<p class="minor">'+mpOffline+'</p>' : '';
+  if (a?.verified) {
+    if (mp.statusError || mp.directoryError) content='<p role="status">'+escapeHtml(mp.statusError || mp.directoryError)+' '+mpButton('다시 시도','refresh')+'</p>';
+    if (mpUnavailable()) content+='<p class="minor">'+(a.replaced || sync?.canReclaim ? '이 PC에서 계속하려면 위의 저장 상태를 확인해 주세요.' : mpIsOffline() ? mpOffline : '저장본을 선택하면 멀티플레이가 열려요.')+'</p>';
+    else if (mp.profile===null) content+='<form class="card stack mp-form" id="mp-register"><h3>트레이너 등록</h3><label>트레이너 이름<input name="name" required placeholder="2~12자" autocomplete="nickname"></label><button class="primary">등록하기</button></form>';
+    else if (mp.profile===undefined) content+=mp.directoryError ? '' : '<p class="minor">프로필을 불러오는 중…</p>';
+    else content+=mp.section==='profile' ? profileView() : mp.section==='trade' ? tradeView() : friendsView();
+  }
+  replace('mp-content',content);
+  const newCode=$('mp-add')?.elements.code;
+  if (codeInput && newCode && newCode!==codeInput) {
+    newCode.value=codeInput.value;
+    if (codeFocus) { newCode.focus({preventScroll:true}); newCode.setSelectionRange(codeInput.selectionStart,codeInput.selectionEnd); }
+  }
+  const offer=$('mp-offer-select');
+  if (offer && mp.proposal?.room===mp.tradeId && [...offer.options].some(o=>o.value===mp.proposal.uid && !o.disabled))
+    offer.value=mp.proposal.uid;
+  multiplayerBusyControls();
+  updateMultiplayerClocks();
+}
+function profileView() {
+  const p=mp.profile, draft=mp.editing ?? p;
+  const looks=[0,1,2].map(variant=>`<button type="button" class="mp-look" data-action="mp-look" data-variant="${variant}" aria-pressed="${variant===draft.look.variant}">
+    ${portrait({mode:'friend',look:{job:draft.look.job,variant},className:trainerJobs.get(draft.look.job)})}<small>의상 ${variant+1}</small></button>`).join('');
+  const lines=Object.entries(mpLineNames).map(([key,label])=>`<label><span>${label} 대사 <small data-count="${key}">${[...draft.lines[key]].length}/30</small></span>
+    <input name="${key}" required value="${escapeHtml(draft.lines[key])}"></label>`).join('');
+  return `<div class="card"><div class="section-head"><div><small>친구 코드</small><h3 class="mp-code">${escapeHtml(p.friendCode)}</h3></div>${mpButton('복사','copy')}</div></div>
+    <form class="card stack mp-form" id="mp-profile"><h3>트레이너 프로필</h3>
+    <label>트레이너 이름<input name="name" value="${escapeHtml(draft.name ?? p.name)}" required autocomplete="nickname"></label><label>직업<select name="job">
+    ${[...trainerJobs].map(([id,name])=>'<option value="'+id+'"'+(id===draft.look.job ? ' selected' : '')+'>'+escapeHtml(name)+'</option>').join('')}</select></label>
+    <div class="mp-looks">${looks}</div>${lines}<button class="primary">프로필 저장</button></form>`;
+}
+function snapshotDraft() {
+  const form=$('mp-profile');
+  if (!form) return;
+  mp.editing={name:form.elements.name.value,look:{job:form.elements.job.value,variant:Number(form.querySelector('[aria-pressed="true"]').dataset.variant)},
+    lines:Object.fromEntries(Object.keys(mpLineNames).map(k=>[k,form.elements[k].value]))};
+}
+function friendsView() {
+  const incoming=mp.incoming.map(r=>'<li><strong>'+escapeHtml(mpName(r.from))+'</strong><div class="actions">'+
+    mpButton('수락','friend-answer',attr('from',r.from)+attr('accept','yes'))+mpButton('거절','friend-answer',attr('from',r.from))+'</div></li>').join('');
+  const friends=mp.friends.map(f=>{
+    const online=mp.online.includes(f.uid), args=attr('uid',f.uid);
+    return `<li><div class="row-between"><strong>${escapeHtml(mpName(f.uid))}</strong><small class="mp-presence" data-online="${online}">${online ? '온라인' : '오프라인'}</small></div>
+      <div class="actions">${mpButton('대전 신청','challenge',args,'primary',!online)}${mpButton('교환 신청','invite-trade',args,'',!online)}${mpButton('전적','records',args)}</div></li>`;
+  }).join('');
+  return `<form id="mp-add" class="card mp-form"><label>친구 코드<input name="code" placeholder="K7QM-2XPA" autocapitalize="characters" spellcheck="false" required maxlength="9"></label>
+    <button class="primary">친구 요청 보내기</button></form>
+    ${incoming ? '<section class="card">'+titleRow('받은 친구 요청',countTag(mp.incoming.length))+'<ul class="mp-list">'+incoming+'</ul></section>' : ''}
+    <section class="card">${titleRow('친구 목록',mpButton('새로고침','refresh'))}${friends ? '<ul class="mp-list">'+friends+'</ul>' : '<p class="minor">친구 코드를 주고받아 첫 친구를 추가해 보세요.</p>'}</section>`;
+}
+function recordCard(uid,r) {
+  const totals=Object.entries(mpRules).map(([key,label])=>{
+    const n=r.totals[key];
+    return '<div><dt>'+label+'</dt><dd>'+n.win+'승 '+n.lose+'패 '+n.draw+'무</dd></div>';
+  }).join('');
+  const recent=r.recent.slice(0,10).map(g=>'<li><span>'+new Date(g.at).toLocaleDateString('ko-KR')+' · '+mpRules[g.rule]+'</span><strong>'+mpResults[g.result]+'</strong></li>').join('');
+  return '<h3>'+escapeHtml(mpName(uid))+'</h3><dl class="mp-totals">'+totals+'</dl>'+titleRow('최근 10경기')+
+    (recent ? '<ol class="mp-history">'+recent+'</ol>' : '<p class="minor">아직 함께한 배틀이 없어요.</p>');
+}
+function openMpRoom(kind,id) {
+  if (kind==='battle') {
+    if (mp.battleId!==id) { stopBattlePlayback(); mp.picks=[]; switching=false; logExpanded=false; }
+    mp.battleId=id; mp.dismissed.delete(id); navigate('battle');
+  } else { mp.tradeId=id; mp.section='trade'; navigate('multiplayer'); }
+}
+function friendBattleLinks() {
+  const links=[...mp.battles].reverse().filter(([id])=>!mp.dismissed.has(id)).map(([id,f])=>
+    mpButton((f.opponent?.name || '친구')+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id)));
+  return '<section class="battle-block">'+titleRow('친구 배틀')+'<div class="actions">'+links.join('')+mpButton('친구 목록','friends')+'</div></section>';
+}
+
+function memberLabel(p) {
+  return shinyName(mpSpecies(p.speciesId),p.shiny)+' · Lv.'+p.level;
+}
+function tradeRestriction(p) {
+  const {party,buddy}=game.state;
+  const reasons=[];
+  if (p.encrypted) reasons.push('암호화됨');
+  if (buddy===p.uid) reasons.push('동행 중');
+  if (party.length===1 && party[0]===p.uid) reasons.push('마지막 파티원');
+  if (game.battle?.members.some(m=>m.uid===p.uid)) reasons.push('배틀 참가 중');
+  return reasons.join(' · ');
+}
+function offerCard(side,f) {
+  const p=f.offers[side], name=side==='ally' ? '내 포켓몬' : '친구의 포켓몬';
+  return '<div class="mp-offer"><small>'+name+'</small>'+(p ? art(p.speciesId,'',p.shiny)+'<strong>'+escapeHtml(memberLabel(p))+'</strong>'+
+    '<small>'+escapeHtml([p.form,ballNames[p.ball],p.ivs && '개체치 '+p.ivs.join('/')].filter(Boolean).join(' · '))+'</small>' : '<p>제안 대기 중</p>')+
+    '<b>'+(!p ? '—' : f.confirmed[side] ? '확정 완료' : '확정 전')+'</b></div>';
+}
+function tradeView() {
+  const id=mp.tradeId, f=mp.trades.get(id);
+  const recovery='<div class="card stack"><h3>미수령 교환</h3><p class="minor">완료한 교환이 보관함에 없다면 이 기기에서 받을 수 있어요.</p><div class="actions">'+
+    mpButton('다시 확인','pending')+mpButton('이 기기에서 받기','claim')+'</div></div>';
+  if (!f) {
+    const links=[...mp.trades].reverse().map(([room,frame])=>mpButton((frame.peer?.name || frame.received?.origin.trainer || '친구')+' · '+
+      (frame.status==='cancelled' ? '취소된 교환' : frame.status==='committed' ? '교환 결과' : '교환 이어가기'),'room',attr('kind','trade')+attr('room',room))).join('');
+    return '<div class="card stack"><h3>포켓몬 교환</h3>'+(links || '<p class="minor">친구 목록에서 교환할 트레이너를 골라 주세요.</p>')+
+      mpButton('친구 목록','friends')+'</div>'+recovery;
+  }
+  const back=mpButton('교환 목록','trade-back');
+  if (f.status==='cancelled') return '<div class="card stack"><h3>교환이 취소됐어요</h3><p>제시한 포켓몬은 그대로 있어요.</p>'+back+'</div>'+recovery;
+  if (f.status==='committed') {
+    const p=f.received, target=f.evolvesTo || p?.speciesId;
+    return '<div class="card mp-trade-result"><h3>'+(f.applied ? '교환을 마쳤어요!' : '교환이 확정됐어요')+'</h3>'+
+      (p ? art(target,'',p.shiny)+'<strong>'+escapeHtml(shinyName(mpSpecies(target),p.shiny))+'</strong><p>'+escapeHtml(p.origin.trainer)+' 님에게 받았어요.</p>' : '')+
+      (f.evolvesTo ? '<p>'+escapeHtml(mpSpecies(p.speciesId))+' → '+escapeHtml(mpSpecies(target))+' · 교환 진화</p>' : '')+
+      '<p class="minor">'+(f.applied ? '보관함에서 만날 수 있어요.' : '이 기기에 저장하고 있어요.')+'</p>'+back+'</div>'+(!f.applied ? recovery : '');
+  }
+  const opts=Object.values(game.state.box).map(p=>{
+    const reason=tradeRestriction(p);
+    return '<option value="'+escapeHtml(p.uid)+'"'+disabled(!!reason)+(p.uid===f.offers.ally?.sourceUid ? ' selected' : '')+'>'+
+      escapeHtml((p.encrypted ? p.encrypted.name : memberLabel(p))+(reason ? ' · '+reason : ''))+'</option>';
+  }).join('');
+  const preview=f.evolutionOptions.map(mpSpecies).join(' 또는 ');
+  const final=(preview.charCodeAt(preview.length-1)-0xac00)%28;
+  return `<div class="card stack"${attr('mp-until',f.deadline)}><div class="section-head"><h3>${escapeHtml(particleWord(f.peer?.name || '친구','과','와'))} 교환</h3>${mpClock(f.deadline,'교환')}</div>
+    <div class="mp-offers">${offerCard('ally',f)}${offerCard('foe',f)}</div>
+    ${preview ? '<p class="mp-highlight">받으면 '+escapeHtml(preview)+(final && final!==8 ? '으로' : '로')+' 진화해요.</p>' : ''}
+    <label class="mp-form">제시할 포켓몬<select id="mp-offer-select"><option value="">한 마리를 골라 주세요</option>${opts}</select></label>
+    <div class="actions">${mpTimed('제시하기','offer',attr('room',id))}${mpTimed('교환 확정','confirm-trade',attr('room',id)+attr('revision',f.revision),'primary',f.status!=='offered' || f.confirmed.ally)}${mpButton('교환 취소','cancel-trade',attr('room',id))}</div></div>`;
+}
+function friendView(f) {
+  return {...f.view,opponent:f.opponent,active:f.active,members:f.members,log:f.log ?? [],auto:f.auto};
+}
+function prepareFriendPlayback(old,f) {
+  if (!game || document.hidden || !f?.view || !f.opponent || !f.members) return;
+  const intro=f.type==='battle.start' && f.seq===0 && !old?.view;
+  const turn=f.type==='battle.turn' && old?.view && old.seq+1===f.seq && f.events.length;
+  if (!intro && !turn) return;
+  stopBattlePlayback();
+  const after=friendView(f);
+  battlePlayback={friend:true,before:intro ? after : friendView(old),after,
+    events:intro ? [] : f.events.filter(e=>e.kind!=='timeout' && e.line),intro,mounted:false,reduced:buddyMotion.matches,controller:new AbortController()};
+}
+function graceNotice(f) {
+  return ['ally','foe'].filter(s=>f.reconnectDeadline?.[s]).map(s=>
+    '<p class="mp-banner">'+(s==='ally' ? '다시 연결하고 있어요.' : '친구가 다시 연결하기를 기다려요.')+' '+mpClock(f.reconnectDeadline[s],'재접속 유예')+'</p>').join('');
+}
+function teamView(f) {
+  mp.picks=mp.picks.filter(id=>game.state.box[id] && !game.state.box[id].encrypted);
+  const choices=[...new Set([...game.state.party,...mp.picks])].filter(uid=>!game.state.box[uid].encrypted).map(uid=>{
+    const p=game.state.box[uid], n=mp.picks.indexOf(uid);
+    return `<button class="team-choice" type="button" data-timed data-action="mp-pick" ${attr('uid',uid)} aria-pressed="${n>=0}"${disabled(f.submitted || n<0 && mp.picks.length===3)}>
+      ${art(p.speciesId,'',p.shiny)}<span>${escapeHtml(memberLabel(p))}</span><b>${n<0 ? '＋' : n+1}</b></button>`;
+  }).join('');
+  const boxed=Object.values(game.state.box).filter(p=>!p.encrypted && !game.state.party.includes(p.uid) && !mp.picks.includes(p.uid));
+  return (f.opponent ? trainerQuote(f.opponent,f.opponent.lines.greeting) : '')+
+    '<section class="card stack"'+attr('mp-until',f.deadline)+'>'+titleRow('출전 팀 선택',countTag(mp.picks.length+' / 3'))+
+    '<p class="minor">'+(mpRules[f.levelRule] || '친구 대전')+' · 먼저 고른 포켓몬이 선두에 서요.</p>'+mpClock(f.deadline,'팀 등록')+
+    (f.submitted ? '<p>팀을 등록했어요. 친구를 기다려요.</p>' : f.reconnectDeadline?.ally ? '<p>다시 연결되면 팀을 등록할 수 있어요.</p>' : '<div class="team-grid">'+choices+'</div>'+
+    (boxed.length ? '<label class="mp-form">보관함에서 추가<select id="mp-box-pick"'+disabled(mp.picks.length===3)+'><option value="">포켓몬 선택</option>'+
+      boxed.map(p=>'<option value="'+escapeHtml(p.uid)+'">'+escapeHtml(memberLabel(p))+'</option>').join('')+'</select></label>' : '')+
+    mpTimed('팀 등록','team','','primary',mp.picks.length!==3))+'</section>';
+}
+function renderFriendBattle() {
+  const id=mp.battleId, f=mp.battles.get(id);
+  if (battlePlayback && (!battlePlayback.friend || battlePlayback.after.id!==f.view?.id || battlePlayback.after.seq!==f.seq)) stopBattlePlayback();
+  if (battlePlayback?.mounted) return;
+  const back=mpButton('아레나 목록','battle-back');
+  let html='';
+  if (f.type==='battle.end') {
+    const line=f.result==='win' ? f.opponent.lines.defeat : f.result==='lose' ? f.opponent.lines.victory : f.opponent.lines.greeting;
+    const reason=f.reason==='ko' && f.result!=='win' ? '우리 팀 전멸' : mpReasons[f.reason];
+    html=`<header class="battle-result ${f.result==='win' ? 'won' : 'lost'}"><div class="result-emblem">${f.result==='win' ? '✦' : '❖'}</div>
+      <h2>친구 대전 ${mpResults[f.result]}</h2><p>${reason} · 보상 없음</p></header>${trainerQuote(f.opponent,line,f.result==='win' ? 'lose' : 'idle')}
+      ${battleLog({log:f.log ?? []})}${back}`;
+  } else if (f.type==='team.state') html=graceNotice(f)+teamView(f)+back;
+  else if (f.view && f.opponent && f.members) {
+    const b=battlePlayback?.before ?? friendView(f), replacePhase=f.phase==='replace';
+    const unavailable=mpUnavailable() || !!f.reconnectDeadline?.ally;
+    const reserve=replacePhase && f.replacementSlots.length ? '<div class="switch-team">'+f.replacementSlots.map(i=>{
+      const p=f.members[i];
+      return mpTimed(p.name+' · HP '+p.hp+'/'+p.maxHp,'replace',attr('slot',i),'',unavailable);
+    }).join('')+'</div>' : '';
+    const line=replacePhase ? f.replacementSlots.length ? '교체할 포켓몬을 골라 주세요.' : '친구가 교체할 포켓몬을 고르고 있어요.' :
+      f.submitted ? '행동을 보냈어요. 친구를 기다려요.' : f.auto ? '자동 전투 중' : '이번 턴의 행동을 골라 주세요.';
+    html=graceNotice(f)+'<div class="mp-turn"><strong>'+line+'</strong>'+mpClock(f.deadline,replacePhase ? '교체' : '턴')+'</div>'+
+      '<div'+attr('mp-until',f.deadline)+'>'+reserve+activeBattle(b,{waiting:f.submitted || replacePhase,locked:unavailable || Date.now()>=f.deadline})+'</div>'+
+      '<div class="battle-footer">'+back+mpButton('기권','forfeit',attr('room',id),'',unavailable)+'</div>';
+  } else html='<p class="empty">친구의 배틀 정보를 기다리고 있어요.</p>'+back;
+  replace('battle',html);
+  multiplayerBusyControls();
+  const log=$('battle').querySelector('.battle-log');
+  if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
+  updateMultiplayerClocks();
+  if (battlePlayback) { battlePlayback.mounted=true; void playBattleSequence(battlePlayback); }
+}
+function multiplayerBusyControls() {
+  for (const button of document.querySelectorAll('[data-mp-busy]')) {
+    button.disabled=false;
+    delete button.dataset.mpBusy;
+  }
+  if (!mp.busy) return;
+  const selector='#multiplayer button, #mp-invites button, #detail[data-view^="mp-"] button, '+(mp.battleId ? '#battle button' : '[data-action="mp-room"]');
+  for (const b of document.querySelectorAll(selector)) if (!b.disabled) {
+    b.disabled=true;
+    b.dataset.mpBusy='';
+  }
+}
+async function mpCommand(name,input,options={}) {
+  if (mp.busy) return false;
+  const state=mp;
+  state.busy=true;
+  multiplayerBusyControls();
+  try {
+    await request(name,input);
+    if (options.close) closeModal();
+    if (options.saved) mp.editing=null;
+    await refreshMultiplayer(!!options.directory);
+    if (options.directory) await mp.directoryJob;
+    if (options.account) await refresh();
+    if (options.message) showNotice(options.message);
+    return true;
+  } catch (error) { showNotice(mpProblem(error)); return false; }
+  finally { state.busy=false; multiplayerBusyControls(); updateMultiplayerClocks(); }
+}
+async function friendBattleButton(button) {
+  const f=mp.battles.get(mp.battleId);
+  if (mpUnavailable() || mp.busy || battlePlayback || !f?.view || f.reconnectDeadline.ally) return;
+  const {action,slot,move}=button.dataset, roomId=mp.battleId;
+  if (action==='battle-speed') { battleFast=!battleFast; renderBattle(); return; }
+  if (Date.now()>=f.deadline) return;
+  if (action==='battle-toggle') { await mpCommand('battle.auto',{roomId,enabled:!f.auto}); return; }
+  if (f.submitted || f.phase!=='turn' || f.auto) return;
+  if (action==='battle-switch') { switching=!switching; renderBattle(); return; }
+  const chosen={'battle-attack':{type:'attack',moveType:move},'battle-slot':{type:'switch',slot:Number(slot)},
+    'battle-guard':{type:'guard'},'battle-ultimate':{type:'ultimate'}}[action];
+  if (chosen) { switching=false; await mpCommand('battle.move',{roomId,seq:f.seq,move:chosen}); }
+}
+async function copyFriendCode() {
+  const code=mp.profile.friendCode;
+  try { await navigator.clipboard.writeText(code); }
+  catch {
+    const input=document.createElement('input'); input.value=code; input.readOnly=true;
+    $('mp-content').prepend(input); input.select();
+    let copied=false;
+    try { copied=document.execCommand('copy'); } catch {} finally { input.remove(); }
+    if (!copied) { showNotice('친구 코드를 길게 눌러 복사해 주세요.'); return; }
+  }
+  showNotice('친구 코드를 복사했어요.');
+}
+async function sendInvite(kind,uid,rule) {
+  mp.waitingRoom={kind,to:uid,until:Date.now()+60000,known:new Set((kind==='battle' ? mp.battles : mp.trades).keys())};
+  const ok=await mpCommand(kind+'.invite',kind==='battle' ? {to:uid,levelRule:rule} : {to:uid},{close:true,message:'친구에게 신청을 보냈어요.'});
+  if (!ok) mp.waitingRoom=null;
+}
+async function handleMultiplayer(button) {
+  const {action,uid,room:roomId,kind,from,accept,section,variant,slot,revision}=button.dataset;
+  if (mp.busy) return;
+  if (action==='mp-friends') { mp.section='friends'; navigate('multiplayer'); if (mpIsOffline()) showNotice(mpOffline); return; }
+  if (action==='mp-section') { mp.section=section; renderMultiplayer(); if (section==='trade') await refreshMultiplayer(); return; }
+  if (action==='mp-refresh') { await refreshMultiplayer(true); return; }
+  if (action==='mp-signout') { await mpCommand('account.signOut',undefined,{account:true}); return; }
+  if (action==='mp-battle-back') {
+    if (mp.battles.get(mp.battleId)?.type==='battle.end') mp.dismissed.add(mp.battleId);
+    mp.battleId=null; stopBattlePlayback(); switching=false; renderBattle(); return;
+  }
+  if (action==='mp-trade-back') { mp.tradeId=null; renderMultiplayer(); return; }
+  if (mpUnavailable()) { showNotice(mpIsOffline() ? mpOffline : '저장 상태에서 이 PC의 진행을 확인해 주세요.'); return; }
+  switch (action) {
+    case 'mp-verify': await mpCommand('account.verify',undefined,{message:'인증 메일을 다시 보냈어요.'}); break;
+    case 'mp-verified': await mpCommand('account.refresh',undefined,{directory:true,account:true}); break;
+    case 'mp-connect': await mpCommand('multiplayer.connect'); break;
+    case 'mp-copy': await copyFriendCode(); break;
+    case 'mp-look': snapshotDraft(); mp.editing.look.variant=Number(variant); renderMultiplayer(); break;
+    case 'mp-friend-answer': await mpCommand('friends.'+(accept==='yes' ? 'accept' : 'decline'),{from},{directory:true}); break;
+    case 'mp-challenge':
+      showModal('대전 규칙',`<p>${escapeHtml(mpName(uid))} 님에게 대전을 신청해요.</p><label class="mp-form">레벨 규칙<select id="mp-rule">
+        ${Object.entries(mpRules).map(([id,name])=>'<option value="'+id+'"'+(id===mp.account.levelRule ? ' selected' : '')+'>'+name+'</option>').join('')}</select></label>
+        <p class="minor">자유는 원래 레벨로, Lv.50 맞춤은 모두 레벨 50으로 겨뤄요.</p>${mpButton('대전 신청','invite-battle',attr('uid',uid),'primary')}`,{kind:'mp-rule'}); break;
+    case 'mp-invite-battle': await sendInvite('battle',uid,$('mp-rule').value); break;
+    case 'mp-invite-trade': await sendInvite('trade',uid); break;
+    case 'mp-records': {
+      const account=mp.account.uid;
+      showModal('친구 전적','<p class="minor">전적을 불러오는 중…</p>',{kind:'mp-record',uid});
+      try {
+        const r=await request('records.get',{friendUid:uid});
+        if (account===mp.account.uid && modal?.kind==='mp-record' && modal.uid===uid) replace('dialog-content',recordCard(uid,r));
+      } catch (error) { if (modal?.kind==='mp-record' && modal.uid===uid) replace('dialog-content','<p>'+escapeHtml(mpProblem(error))+'</p>'); }
+      break;
+    }
+    case 'mp-answer': {
+      if (!mp.invites.some(i=>i.roomId===roomId && i.to===mp.account.uid && i.deadline>Date.now())) return;
+      if (accept==='yes') mp.waitingRoom={kind,id:roomId,until:Date.now()+60000};
+      if (!await mpCommand(kind+'.answer',{roomId,accept:accept==='yes'})) mp.waitingRoom=null;
+      break;
+    }
+    case 'mp-room': openMpRoom(kind,roomId); break;
+    case 'mp-pick':
+      if (mp.picks.includes(uid)) mp.picks=mp.picks.filter(id=>id!==uid);
+      else if (mp.picks.length<3) mp.picks.push(uid);
+      renderBattle(); break;
+    case 'mp-team': await mpCommand('battle.team',{roomId:mp.battleId,uids:[...mp.picks]}); break;
+    case 'mp-replace': await mpCommand('battle.replace',{roomId:mp.battleId,slot:Number(slot)}); break;
+    case 'mp-forfeit': confirmModal('대전을 기권할까요?','기권패로 기록돼요.','mp-end',attr('room',roomId),'기권하기',{kind:'mp-forfeit'}); break;
+    case 'mp-end': await mpCommand('battle.forfeit',{roomId},{close:true}); break;
+    case 'mp-offer': {
+      const chosen=$('mp-offer-select').value;
+      if (!chosen) { showNotice('교환할 포켓몬을 골라 주세요.'); return; }
+      await mpCommand('trade.offer',{roomId,uid:chosen}); break;
+    }
+    case 'mp-confirm-trade': await mpCommand('trade.confirm',{roomId,revision:Number(revision)}); break;
+    case 'mp-cancel-trade': await mpCommand('trade.cancel',{roomId}); break;
+    case 'mp-pending': await mpCommand('trade.pending',undefined,{message:'이 기기의 미수령 교환을 확인했어요.'}); break;
+    case 'mp-claim':
+      confirmModal('이 기기에서 받을까요?','다른 PC에서 아직 받지 않은 교환도 이 기기로 옮겨요.','mp-claim-confirm','','이 기기에서 받기',{kind:'mp-claim'}); break;
+    case 'mp-claim-confirm': await mpCommand('trade.claim',{confirm:true},{close:true,message:'교환 수령을 요청했어요.'}); break;
+  }
+}
+document.addEventListener('input',event=>{
+  const form=event.target.form;
+  if (form?.id!=='mp-profile' || !Object.hasOwn(mpLineNames,event.target.name)) return;
+  const field=event.target;
+  if (!event.isComposing) field.value=[...field.value].slice(0,30).join('');
+  form.querySelector('[data-count="'+field.name+'"]').textContent=[...field.value].length+'/30';
+});
+document.addEventListener('change',event=>{
+  const el=event.target;
+  if (el.id==='mp-offer-select') mp.proposal={room:mp.tradeId,uid:el.value};
+  if (el.form?.id==='mp-profile' && el.name==='job') { snapshotDraft(); renderMultiplayer(); }
+  if (el.id==='mp-box-pick' && el.value && mp.picks.length<3) { mp.picks.push(el.value); renderBattle(); }
+});
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if (!form.id.startsWith('mp-')) return;
+  event.preventDefault();
+  if (mp.busy || !form.reportValidity()) return;
+  if (sync?.offline) { showNotice(mpOffline); return; }
+  const data=Object.fromEntries(new FormData(form));
+  switch (form.id) {
+    case 'mp-login':
+      await mpCommand('account.'+(event.submitter?.value==='signUp' ? 'signUp' : 'signIn'),data,{directory:true,account:true}); break;
+    case 'mp-register': await mpCommand('profile.create',{name:data.name},{directory:true}); break;
+    case 'mp-profile':
+      snapshotDraft();
+      await mpCommand('profile.update',{look:mp.editing.look,lines:mp.editing.lines,...(mp.editing.name!==mp.profile.name && {name:mp.editing.name})},
+        {directory:true,saved:true,message:'프로필을 저장했어요.'}); break;
+    case 'mp-add':
+      if (await mpCommand('friends.request',{code:data.code},{directory:true,message:'친구 요청을 보냈어요.'})) $('mp-add')?.reset();
+      break;
+  }
+});
