@@ -35,7 +35,7 @@ export type BattleFrame =
   | { type: 'battle.end'; result: Result; reason: EndReason; opponent: Trainer }
 export type TradeState = { type: 'trade.state'; roomId: string; status: 'open' | 'offered' | 'confirmed' | 'committed' | 'cancelled';
   tradeId: string | null; revision: number; offers: Pair<Offer | null>; confirmed: Pair<boolean>; applied: boolean;
-  deadline: number | null; evolvesTo: number | null; received: (Offer & { origin: { trainer: string; tradedAt: number } }) | null }
+  deadline: number | null; evolutionOptions: number[]; evolvesTo: number | null; received: (Offer & { origin: { trainer: string; tradedAt: number } }) | null }
 export type RelayMessage = Invite | TradeState | BattleFrame
   | { type: 'presence'; friends: string[]; page: number; pages: number }
   | { type: 'session.ready'; deviceId: string; sessionEpoch: number }

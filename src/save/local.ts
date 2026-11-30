@@ -27,6 +27,7 @@ export interface LocalData {
   seed: boolean
   owner: string | null
   base: string | null
+  sessionConflict?: string
   baseGame: string | null
   lastSyncedAt: number | null
 }

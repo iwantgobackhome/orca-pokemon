@@ -48,7 +48,7 @@ async function fixture(t, withPending) {
   const received = { speciesId: 64, level: 8, exp: 6, caughtAt: now - 50, ivs: [1,2,3,4,5,6], friendship: 70,
     origin: { trainer: 'Bob', tradedAt: now } }
   const trade = { type: 'trade.state', status: 'committed', roomId, tradeId: 'trade-1', applied: false, revision: 2,
-    confirmed: { ally: true, foe: true }, offers: { ally: own, foe: received }, received, evolvesTo: 65, deadline: null }
+    confirmed: { ally: true, foe: true }, offers: { ally: own, foe: received }, received, evolutionOptions: [65], evolvesTo: 65, deadline: null }
   const openTrade = { ...trade, status: 'open', tradeId: null, offers: { ally: null, foe: null }, received: null, revision: 0 }
   await pc.save.write(started)
   pc.save.dispose()
@@ -128,6 +128,26 @@ test('restored account consumes a pending exchange, persists both halves before 
   await assert.rejects(f.req('trade.claim', { confirm: false }))
   await f.req('trade.claim', { confirm: true })
   assert.ok(f.httpCalls.some(c => c.init.method === 'POST' && c.url.endsWith('/trades/claim') && JSON.parse(c.init.body).confirm))
+})
+
+test('a relay takeover pauses the game without a Firestore read and token refresh cannot reclaim the PC', async t => {
+  const f = await fixture(t, false)
+  await f.req('account.signIn', { email: 'e@example.test', password: 'password' })
+  const lobby = await f.find('/lobby/A')
+  await f.req('sync.now')
+  const other = device(f.db)
+  other.host.testDevice = 'laptop'
+  other.host.testAccount = 'A'
+  await other.save.startup()
+  const calls = f.db.calls.length
+  lobby.emit({ type: 'session.replaced' })
+  await t.waitFor(async () => assert.equal((await f.req('sync.status')).status, 'displaced'))
+  await f.req('account.refresh')
+  await assert.rejects(f.req('multiplayer.connect'))
+  assert.equal(f.db.calls.length, calls)
+  assert.equal((await f.req('account.status')).replaced, true)
+  assert.equal((await f.req('sync.reclaim')).progressPaused, undefined)
+  assert.equal(f.db.sessionWrites.length, 3)
 })
 
 test('mounted panel commands authenticate without returning tokens and consume lobby, battle and live trade messages', async t => {

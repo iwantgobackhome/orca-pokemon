@@ -1,3 +1,4 @@
+import { chooseTradeEvolution } from '../../src/engine/evolution'
 import { env, SELF, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { GRACE } from '../src/match'
@@ -124,17 +125,35 @@ it('takes over the Lobby, refuses stale epochs and the new device in the old bat
   expect(records.totals.fifty.lose).toBe(1); expect(records.recent).toHaveLength(1)
   take.ws.close(1000)
 })
-it('rejects an already-open Room socket as soon as its Lobby epoch changes, before the close notification arrives', async () => {
+it('revokes every registered Room socket for the displaced trainer', async () => {
+  const battle = await accepted('battle')
+  // Use the existing Lobbies so both Rooms belong to the same live session.
+  battle.a.send({ type: 'invite', to: 'bob', kind: 'trade' })
+  const next = await battle.b.wait('invite', { status: 'invited' })
+  battle.b.send({ type: 'invite.answer', roomId: next.roomId, accept: true })
+  await battle.b.wait('invite', { status: 'accepted', roomId: next.roomId })
+  const trade = await join('alice', '/room/' + next.roomId)
+  await trade.wait('trade.state')
+  const closed = (ws: WebSocket) => new Promise<number>(resolve =>
+    ws.addEventListener('close', event => resolve(event.code), { once: true }))
+  const sockets = Promise.all([closed(battle.left.ws), closed(trade.ws)])
+  await lobby('alice', 'other-pc')
+  await battle.left.wait('session.replaced')
+  await trade.wait('session.replaced')
+  expect(await sockets).toEqual([4001, 4001])
+})
+it('handles authenticated Room actions locally until the durable takeover notice arrives', async () => {
   const r = await accepted('trade')
   const object = env.LOBBY.get(env.LOBBY.idFromName(trainer('alice')))
   await runInDurableObject(object, (_lobby, state) => {
     state.storage.sql.exec('UPDATE profile SET sessionEpoch=sessionEpoch+1')
   })
+  r.left.send({ type: 'hello', token: 'alice', protocol: 1, deviceId: 'alice-pc', sessionEpoch: 1 })
+  await r.left.wait('trade.state', { revision: 0 })
   r.left.send({ type: 'trade.offer', offer })
-  await r.left.wait('error', { code: 'session_replaced' })
-  await runInDurableObject(r.stub, (_room, state) => {
-    expect(state.storage.sql.exec('SELECT status,ally FROM trade').one()).toEqual({ status: 'open', ally: null })
-  })
+  expect(await r.left.wait('trade.state', { revision: 1 })).toMatchObject({ offers: { ally: offer } })
+  const stale = await join('alice', '/room/' + r.room, 'alice-pc', 1)
+  await stale.wait('error', { code: 'session_replaced' })
 })
 it('stores rule-specific W/L/D once and retains the ten most recent games across both rules', async () => {
   const account = trainer('alice'), friend = trainer('bob')
@@ -160,6 +179,22 @@ it.each(['deadline', 'disconnect', 'cancel', 'takeover'])('cancels uncommitted t
   if (mode === 'cancel') r.left.send({ type: 'trade.cancel' })
   if (mode === 'takeover') await lobby('alice', 'other-pc')
   expect(await r.right.wait('trade.state', { status: 'cancelled' })).toMatchObject({ tradeId: null })
+})
+it('shows both Clamperl outcomes before confirmation and replays the committed seeded target', async () => {
+  const r = await accepted('trade')
+  r.left.send({ type: 'trade.offer', offer })
+  r.right.send({ type: 'trade.offer', offer: { ...offer, speciesId: 366 } })
+  expect(await r.left.wait('trade.state', { status: 'offered' })).toMatchObject({
+    tradeId: null, evolvesTo: null, evolutionOptions: [367, 368],
+  })
+  r.left.send({ type: 'trade.confirm', revision: 2 })
+  r.right.send({ type: 'trade.confirm', revision: 2 })
+  const committed = await r.left.wait('trade.state', { status: 'committed' })
+  const expected = chooseTradeEvolution([367, 368], String(committed.tradeId))
+  expect(committed.evolvesTo).toBe(expected)
+  r.left.ws.close(1000)
+  const replay = await join('alice', '/room/' + r.room, 'alice-pc')
+  expect(await replay.wait('trade.state')).toMatchObject({ tradeId: committed.tradeId, evolvesTo: expected })
 })
 it('resets both confirmations, commits once, binds pending to device, claims with confirmation, and applies per side idempotently', async () => {
   const r = await accepted('trade')

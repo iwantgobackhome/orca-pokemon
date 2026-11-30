@@ -49,6 +49,24 @@ function accept(db, edges = [['alice', 'bob'], ['bob', 'alice']], extra = {}) {
   return batch.commit()
 }
 
+test('only the verified session owner can read or claim, and takeover advances exactly one epoch', async () => {
+  const db = dbFor('alice'), path = doc(db, 'sessions/alice')
+  const lease = (deviceId = 'pc', epoch = 1) => ({ deviceId, epoch, claimedAt: serverTimestamp() })
+  for (const denied of [dbFor('bob'), dbFor('alice', false), env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(doc(denied, 'sessions/alice')))
+    await assertFails(setDoc(doc(denied, 'sessions/alice'), lease()))
+  }
+  for (const data of [lease('', 1), lease('pc', 2), { ...lease(), claimedAt: Timestamp.fromMillis(0) },
+    { ...lease(), extra: true }]) await assertFails(setDoc(path, data))
+  await assertSucceeds(setDoc(path, lease()))
+  await assertSucceeds(getDoc(path))
+  await assertSucceeds(setDoc(path, lease()))
+  for (const data of [lease('pc', 2), lease('other', 1), lease('other', 3)]) await assertFails(setDoc(path, data))
+  await assertSucceeds(setDoc(path, lease('other', 2)))
+  await assertFails(getDocs(collection(db, 'sessions')))
+  await assertFails(deleteDoc(path))
+})
+
 test('profile and unique code are claimed together by their verified owner', async () => {
   const alice = dbFor('alice'), bob = dbFor('bob')
   await assertFails(register(env.unauthenticatedContext().firestore(), 'alice', aliceCode))
@@ -230,9 +248,17 @@ test('the multiplayer provider and installation ID can round-trip a save under t
   const store = saveStore(client, client.provider.uid(), emulatorFetch, new AbortController().signal, validateGame)
   const game = createGame(Date.now())
   assert.equal(await store.read(), null)
+  await store.claim(async () => {})
+  assert.equal(await store.checkSession(1), true)
   const written = await store.write(game, null)
   assert.deepEqual((await store.read()).game, game)
   const saved = await getDoc(doc(dbFor('save-trainer'), 'saves/save-trainer'))
   assert.equal(saved.data().deviceId, await client.deviceId())
   assert.equal(saved.data().digest, written.digest)
+  const laptop = await clientFor('save-trainer')
+  const second = saveStore(laptop, 'save-trainer', emulatorFetch, new AbortController().signal, validateGame)
+  assert.deepEqual(await second.claim(async () => {}), { deviceId: await laptop.deviceId(), epoch: 2, takeover: true })
+  assert.equal(await store.checkSession(1), false)
+  await store.release()
+  assert.deepEqual((await second.read()).game, game)
 })

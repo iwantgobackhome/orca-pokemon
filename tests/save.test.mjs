@@ -685,11 +685,12 @@ test('dispose cancels in-flight Firestore traffic without stopping local persist
   assert.deepEqual(await a.save.load(), game(3))
 })
 
-test('startup reads once, changed uploads use updateTime, and unchanged triggers issue no writes', async () => {
+test('startup claims once and reads the cloud save, changed uploads use updateTime, and unchanged triggers issue no writes', async () => {
   const g = fakeFirestore(), a = await connect(device(g), g)
   await a.save.write(game(10))
   await a.save.startup()
-  assert.equal(g.calls.length, 1)
+  assert.equal(g.calls.length, 3)
+  assert.equal(g.sessionWrites.length, 1)
   assert.equal(g.commits.length, 0)
   await a.save.uploadChanged()
   const first = g.doc()
@@ -711,7 +712,7 @@ test('startup reads once, changed uploads use updateTime, and unchanged triggers
   await b.save.seed(game(0))
   const reads = g.calls.length
   assert.deepEqual(await b.save.startup(), game(11))
-  assert.equal(g.calls.length, reads + 1)
+  assert.equal(g.calls.length, reads + 3)
   assert.equal(g.commits.length, 2)
   await a.save.write(game(12))
   await a.save.syncNow()
@@ -751,7 +752,7 @@ test('a losing numbered-chunk update leaves the winner intact, restores at one r
   assert.deepEqual(g.game(), large)
   assert.equal(g.commits.length, 2)
   assert.deepEqual(await a.save.resolveConflict({ choice: 'cloud', head: choice.heads[0].id, token: choice.token }), large)
-  assert.ok(JSON.parse(g.calls.at(-1).init.body).readTime)
+  assert.ok(JSON.parse(g.calls.findLast(c => c.url.endsWith(':batchGet')).init.body).readTime)
   const chunk = g.doc('A/chunks/0')
   const original = chunk.fields.data.stringValue
   chunk.fields.data.stringValue = 'bad'
@@ -860,7 +861,7 @@ test('declining Drive import is durable and a failed or conflicting import retai
   assert.equal(a.host.secret.has(credentials), false)
 })
 
-test('a starter chosen during the initial missing-document read retains its upload deadline', async () => {
+test('signed play waits for the startup claim and cloud read before recording the first starter', async () => {
   const g = fakeFirestore(), pause = gate()
   const a = await connect(device(g, memory(), async (url, init) => {
     if (url.endsWith(':batchGet')) await pause.hold()
@@ -869,9 +870,10 @@ test('a starter chosen during the initial missing-document read retains its uplo
   await a.save.seed(game(0))
   const checking = a.save.startup()
   await pause.wait
-  await a.save.write(game(1), game(0))
+  await assert.rejects(a.save.write(game(1), game(0)), /활성 PC/)
   pause.release()
   await checking
+  await a.save.write(game(1), game(0))
   assert.equal(g.commits.length, 0)
   assert.equal(a.save.needsUpload(), true)
   await a.save.uploadChanged()
@@ -919,4 +921,111 @@ test('Drive import errors show provider-specific guidance and preserve the backu
     assert.equal(a.host.secret.has(credentials), true)
     assert.equal(g.commits.length, 0)
   })
+})
+
+function accountPC(db, id, fetcher) {
+  const host = memory()
+  host.testAccount = 'A'
+  host.testDevice = id
+  return device(db, host, fetcher)
+}
+
+test('session costs are one read and write per claim, one read per backup, and zero on idle flushes', async () => {
+  const db = fakeFirestore(), a = accountPC(db, 'desktop'), b = accountPC(db, 'laptop')
+  const reads = () => db.calls.filter(({init}) => JSON.parse(init.body).documents?.some(n => n.endsWith('/sessions/A'))).length
+  const cost = () => [reads(), db.sessionWrites.length]
+  await a.save.startup()
+  assert.deepEqual(cost(), [1, 1])
+  await a.save.write(game(1))
+  assert.deepEqual(cost(), [1, 1])
+  await a.save.uploadChanged()
+  await a.save.uploadChanged()
+  assert.deepEqual(cost(), [2, 1])
+  assert.deepEqual(await b.save.startup(), game(1))
+  await b.save.write(game(2))
+  await b.save.uploadChanged()
+  assert.deepEqual(cost(), [4, 2])
+  await a.save.syncNow()
+  assert.equal(a.save.currentStatus.message, '다른 PC에서 플레이를 이어 가고 있어요.')
+  assert.equal(a.save.currentStatus.conflict, undefined)
+  assert.equal(a.save.progressPaused, true)
+  await a.save.syncNow()
+  await a.save.uploadChanged()
+  assert.deepEqual(cost(), [5, 2])
+  assert.deepEqual(await a.save.startup(), game(2))
+  assert.deepEqual(cost(), [6, 3])
+  assert.equal(a.save.progressPaused, false)
+  const epochs = db.sessionWrites.map(w => Number(w[0].update.fields.epoch.integerValue))
+  assert.deepEqual(epochs, [1, 2, 3])
+  await a.save.startup()
+  assert.equal(Number(db.sessionWrites.at(-1)[0].update.fields.epoch.integerValue), 3)
+})
+
+test('takeover during an upload preserves dirty local progress and keeps it frozen through restart and conflict choice', async () => {
+  const db = fakeFirestore(), barrier = gate()
+  let delay = false
+  const a = accountPC(db, 'desktop', async (url, init) => {
+    if (delay && url.endsWith(':commit') && JSON.parse(init.body).transaction) await barrier.hold()
+    return db.fetch(url, init)
+  }), b = accountPC(db, 'laptop')
+  await a.save.startup()
+  await a.save.write(game(1))
+  await a.save.syncNow()
+  await a.save.write(game(7))
+  delay = true
+  const uploading = a.save.uploadChanged()
+  await barrier.wait
+  assert.deepEqual(await b.save.startup(), game(1))
+  barrier.release()
+  await uploading
+  const status = a.save.currentStatus
+  assert.equal(status.status, 'displaced')
+  assert.equal(status.conflict.heads.length, 1)
+  assert.equal(status.conflict.localAvailable, true)
+  assert.equal(a.save.needsUpload(), false)
+  assert.deepEqual(db.game(), game(1))
+  assert.deepEqual(await a.save.load(), game(7))
+  await assert.rejects(a.save.write(game(8)))
+  await a.save.resolveConflict({ token: status.conflict.token, choice: 'local' })
+  assert.equal(db.commits.length, 1)
+  const resumed = device(db, a.host)
+  await resumed.save.startup()
+  assert.equal(resumed.save.currentStatus.status, 'conflict')
+  assert.equal(resumed.save.progressPaused, true)
+  // Repeat startup after the new claim already succeeded: the signed marker still wins.
+  const restarted = device(db, a.host)
+  await restarted.save.startup()
+  assert.equal(restarted.save.currentStatus.status, 'conflict')
+  const choice = restarted.save.currentStatus.conflict
+  await restarted.save.resolveConflict({ token: choice.token, choice: 'cloud', head: choice.heads[0].id })
+  assert.equal(restarted.save.progressPaused, false)
+  assert.deepEqual(await restarted.save.load(), game(1))
+  assert.deepEqual(db.game(), game(1))
+  assert.equal(db.commits.length, 1)
+  assert.ok([...a.host.data.keys()].some(k => k.includes('archive')))
+})
+
+test('choosing local after takeover uploads only after reclaim; sign-out releases a paused game to local play', async () => {
+  const db = fakeFirestore(), a = accountPC(db, 'desktop'), b = accountPC(db, 'laptop')
+  await a.save.startup()
+  await a.save.write(game(4))
+  await b.save.startup()
+  await a.save.uploadChanged()
+  assert.equal(a.save.currentStatus.conflict.heads.length, 0)
+  await a.save.startup()
+  const { token } = a.save.currentStatus.conflict
+  await a.save.resolveConflict({ token, choice: 'local' })
+  assert.deepEqual(db.game(), game(4))
+  assert.equal(a.save.progressPaused, false)
+  await b.save.syncNow()
+  assert.equal(b.save.progressPaused, true)
+  b.host.testAccount = null
+  const calls = db.calls.length
+  await b.save.startup()
+  await b.save.write(game(9))
+  await b.save.uploadChanged()
+  assert.equal(b.save.progressPaused, false)
+  assert.equal(b.save.currentStatus.status, 'local')
+  assert.equal(db.calls.length, calls)
+  assert.deepEqual(db.game(), game(4))
 })

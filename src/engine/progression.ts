@@ -106,14 +106,30 @@ export function dailyExp(rawExp: number) {
   return Math.floor(full + half + fifth)
 }
 
-export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number): number {
-  let earned = 0
+function sessionTotals(sessions: { id: string; total: number }[]) {
   // A repeated or reordered row in the same response represents one session.
   const totals = new Map<string, number>()
   for (const row of sessions) {
     if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) continue
     totals.set(row.id, Math.max(totals.get(row.id) ?? 0, row.total))
   }
+  return totals
+}
+
+// The first reading after reclaim is a baseline, including any still-running sessions.
+export function rebaseTokens(state: GameState, sessions: { id: string; total: number }[]): GameState {
+  const tokenBaseline: GameState['tokenBaseline'] = {}
+  for (const [id, total] of sessionTotals(sessions)) {
+    const old = state.tokenBaseline[id]
+    const peak = Array.isArray(old) ? old[1] ?? old[0] : old
+    tokenBaseline[id] = state.wallet && peak > total ? [total, peak] : total
+  }
+  return { ...state, tokenBaseline }
+}
+
+export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number): number {
+  let earned = 0
+  const totals = sessionTotals(sessions)
   if (!totals.size) return 0
   const today = localDay(now)
   if (state.buddy) ensureWallet(state, today)

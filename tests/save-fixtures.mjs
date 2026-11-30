@@ -23,7 +23,7 @@ export function memory() {
 
 export function device(env, backend = memory(), fetcher = env.fetch) {
   const provider = { projectId: 'test-project', uid: () => backend.testAccount ?? null, idToken: async () => 'token-' + backend.testAccount }
-  const connection = { provider, deviceId: () => 'test-device', fetch: fetcher }
+  const connection = { provider, deviceId: () => backend.testDevice ?? 'test-device', fetch: fetcher }
   return { host: backend, connection, save: createSave(backend, validateGame, connection) }
 }
 
@@ -54,6 +54,7 @@ export const config = { clientId: 'unit-desktop.apps.googleusercontent.com', cli
 export const appScope = 'https://www.googleapis.com/auth/drive.appdata'
 
 export async function connect(device, env, account = 'A') {
+  env.provision?.(account, device.connection.deviceId())
   device.host.testAccount = account
   return device
 }

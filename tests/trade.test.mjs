@@ -56,12 +56,22 @@ test('each side of a Karrablast and Shelmet exchange requires the other offered 
   }
 })
 
-test('trade preview excludes item and level branches and selects the lowest eligible target regardless of catalog order', () => {
+test('trade preview excludes item and level branches and uses the receipt seed for forks regardless of catalog order', () => {
   assert.equal(tradeEvolution(123, 1, dex), 212)
-  assert.equal(tradeEvolution(366, 1, dex), 367)
+  assert.equal(tradeEvolution(366, 1, dex), null)
+  assert.equal(tradeEvolution(79, 1, dex), 199)
+  assert.equal(tradeEvolution(61, 1, dex), 186)
   assert.equal(tradeEvolution(1, 1, dex), null)
   const clamperl = { ...dex[365], evolvesTo: [...dex[365].evolvesTo].reverse() }
-  assert.equal(tradeEvolution(366, 1, [clamperl, dex[367], dex[366]]), 367)
+  const choices = new Set()
+  for (const tradeId of ['swap-a', 'swap-b']) {
+    const chosen = tradeEvolution(366, 1, [clamperl, dex[367], dex[366]], tradeId)
+    choices.add(chosen)
+    const game = player(64)
+    const received = receiveTradedPokemon(game, { ...snapshot, speciesId: 366 }, partner, tradeId, now, dex)
+    assert.equal(received.box['p-' + game.nextId].speciesId, chosen)
+  }
+  assert.deepEqual(choices, new Set([367, 368]))
   const game = player(64)
   const kadabra = game.box[game.party[1]]
   kadabra.level = 20

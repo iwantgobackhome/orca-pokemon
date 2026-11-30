@@ -11,7 +11,9 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.verify` | Empty | Sends another verification email. |
 | `account.refresh` | Empty | Refreshes the verification claim after the user follows the email link. Returns the UID. |
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
-| `multiplayer.connect` | Empty | Explicitly opens the Lobby, including after a device takeover. |
+| `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
+| `sync.status` | Empty | Save status, including `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
+| `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
 | `profile.get`, `profile.create` | Empty / `{name}` | Own trainer profile. Get returns `null` before registration. |
 | `profile.update` | `{look, lines}` | Sets `look {job, variant}` and `lines {greeting, victory, defeat}`. |
 | `friends.lookup`, `friends.request` | `{code}` | Target UID. Only the request method sends a friend request. |
@@ -36,7 +38,11 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `trade.claim` | `{confirm: true}` | After explicit user confirmation, transfers outstanding claims to this active device and starts recovery. |
 | `records.get` | `{friendUid}` | Win/loss/draw totals for each rule and the most recent ten games with that friend. |
 
+Before confirmation a trade frame lists all eligible species IDs in `evolutionOptions`. A fork has `evolvesTo: null` until commit. The committed frame and local save choose the same sorted target using the trade ID, including Huntail or Gorebyss for Clamperl.
+
 ## Recovery
+
+Each startup, sign-in or explicit reclaim reads and writes the owner's `sessions/{uid}` once, then reads the cloud save. A backup checks ownership in its save transaction. The old installation can keep recording until its next upload attempt or a relay replacement notice. At that point Orca activity, timers, and player actions pause. Unuploaded progress opens the existing save picker and remains protected across restarts. Reclaiming fetches the latest choices before either copy can be replaced. Signed-out play uses local storage.
 
 A verified account with a trainer profile connects after save startup. On Lobby authentication the worker fetches pending trades. It joins each Room to obtain the current ledger and check device ownership. The original owner can identify the exact outgoing Pokémon through `offers.ally.sourceUid`. A legacy offer lacking this field requires a unique matching snapshot. A missing or ambiguous outgoing Pokémon, conflicting save owner, unresolved save choice, or failed local write leaves the trade pending.
 

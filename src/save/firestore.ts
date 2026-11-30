@@ -49,8 +49,10 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
   if (!/^[a-zA-Z0-9-]+$/.test(provider.projectId) || !uid || uid.includes('/')) throw new SaveError('저장 계정을 확인할 수 없습니다.')
   const database = 'projects/' + provider.projectId + '/databases/(default)/documents'
   const root = database + '/saves/' + uid
+  const sessionPath = database + '/sessions/' + uid
+  let transaction: string | undefined
   const endpoint = 'https://firestore.googleapis.com/v1/' + database
-  async function request(method: 'batchGet' | 'commit', body: object) {
+  async function request(method: 'batchGet' | 'commit' | 'rollback', body: object) {
     const token = await provider.idToken()
     signal.throwIfAborted()
     if (!token || provider.uid() !== uid) throw new SaveError('저장 계정이 바뀌었습니다. 다시 동기화해 주세요.')
@@ -63,6 +65,57 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     if (res.status === 401 || res.status === 403) throw new SaveError('클라우드 저장 권한을 확인할 수 없습니다. 로그인과 이메일 인증을 확인해 주세요.')
     if (res.status === 429) throw new SaveError('클라우드 요청 한도를 넘었습니다. 이 PC의 진행은 계속 저장됩니다.')
     throw new SaveError('클라우드에 연결할 수 없습니다. 이 PC의 진행은 계속 저장됩니다.')
+  }
+
+  async function sessionDocument(forUpload: boolean) {
+    const rows: (Row & { transaction?: string })[] = await request('batchGet', { documents: [sessionPath],
+      ...(forUpload && { newTransaction: { readWrite: {} } }) })
+    if (!Array.isArray(rows)) throw new SaveError(invalid)
+    if (forUpload) {
+      transaction = rows.find(row => row.transaction)?.transaction
+      if (!transaction) throw new SaveError(invalid)
+    }
+    const doc = rows.find(row => row.found?.name === sessionPath)?.found
+    if (!doc && rows.some(row => row.missing === sessionPath)) return null
+    const deviceId = doc?.fields.deviceId?.stringValue
+    const epoch = Number(doc?.fields.epoch?.integerValue)
+    if (!doc?.updateTime || !deviceId || !Number.isSafeInteger(epoch) || epoch < 1) throw new SaveError(invalid)
+    return { deviceId, epoch, updateTime: doc.updateTime }
+  }
+
+  async function claim(onTakeover: () => Promise<void>) {
+    const deviceId = await connection.deviceId()
+    if (!deviceId || deviceId.length > 64) throw new SaveError(invalid)
+    for (let attempt = 0; ; attempt++) {
+      const prior = await sessionDocument(false)
+      const takeover = !!prior && prior.deviceId !== deviceId
+      if (takeover) await onTakeover()
+      const epoch = prior ? prior.epoch + Number(takeover) : 1
+      try {
+        await request('commit', { writes: [{ update: { name: sessionPath, fields: { deviceId: str(deviceId), epoch: int(epoch) } },
+          updateTransforms: [{ fieldPath: 'claimedAt', setToServerValue: 'REQUEST_TIME' }],
+          currentDocument: prior ? { updateTime: prior.updateTime } : { exists: false } }] })
+        return { deviceId, epoch, takeover }
+      } catch (error) {
+        if (!(error instanceof RemoteChanged) || attempt >= 2) throw error
+      }
+    }
+  }
+
+  async function checkSession(epoch?: number) {
+    const id = await connection.deviceId()
+    const holder = await sessionDocument(true)
+    if (holder && holder.deviceId === id && (epoch === undefined || epoch === holder.epoch)) return true
+    await release()
+    return false
+  }
+
+  async function release() {
+    if (!transaction) return
+    const token = transaction
+    transaction = undefined
+    // A read-only sync, conflict or failed commit can leave the session read locked.
+    await request('rollback', { transaction: token }).catch(() => {})
   }
 
   async function read(): Promise<RemoteSave | null> {
@@ -138,10 +191,12 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     // One atomic commit prevents a losing writer from damaging numbered chunks belonging to the winner.
     writes.push({ update: { name: root, fields }, currentDocument: prior ? { updateTime: prior.updateTime } : { exists: false } })
     for (let i = chunks; i < (prior?.chunks ?? 0); i++) writes.push({ delete: root + '/chunks/' + i })
-    const reply = await request('commit', { writes })
+    if (!transaction) throw new SaveError('저장 전에 활성 PC를 확인해 주세요.')
+    const reply = await request('commit', { writes, transaction })
+    transaction = undefined
     const updateTime = reply?.writeResults?.[chunks]?.updateTime
     if (typeof updateTime !== 'string' || !updateTime) throw new SaveError('클라우드 저장 결과를 확인할 수 없습니다.')
     return { game, digest: checksum, updateTime, chunks }
   }
-  return { read, write }
+  return { read, write, claim, checkSession, release }
 }

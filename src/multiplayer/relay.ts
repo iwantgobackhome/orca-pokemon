@@ -107,7 +107,8 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
     ws.onclose = event => {
       if (!current()) return
       if (event.code === 4001 && room === null) {
-        listener(null, { type: 'session.replaced' }, signal)
+        // Another socket on this installation can reconnect without taking the game to a new PC.
+        if (event.reason !== 'Session reconnected') listener(null, { type: 'session.replaced' }, signal)
         replaced()
       } else retry()
     }

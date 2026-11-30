@@ -231,12 +231,15 @@ export class Room extends SocketObject {
     } catch (e) { return Response.json(failure(e), { status: 400 }) }
     finally { await this.settle() }
   }
-  protected async authorize(_ws: WebSocket, who: Identity, token: string, deviceId: string, msg: Wire) {
-    const session = await this.checkSession(who.uid, { deviceId, sessionEpoch: msg.sessionEpoch as number | undefined })
+  protected async authorize(ws: WebSocket, who: Identity, token: string, deviceId: string, msg: Wire) {
+    const joined = this.session(ws).session
+    if (joined) requireValue(joined.deviceId === deviceId &&
+      (msg.sessionEpoch === undefined || joined.sessionEpoch === msg.sessionEpoch), 'session_replaced')
+    const session = joined ?? await this.checkSession(who.uid, { deviceId, sessionEpoch: msg.sessionEpoch as number | undefined })
     const r = this.read()
     requireValue(r?.status === 'accepted', 'invite_unavailable')
     this.allowed(r, this.side(r, who.uid), session)
-    if (r.match?.phase === 'team') {
+    if (!joined && r.match?.phase === 'team') {
       const player = await this.services.directory.profile(this.env.FIREBASE_PROJECT_ID, who.uid, token)
       this.mutate(current => {
         if (current.match?.phase === 'team') current.players[this.side(current, who.uid)] = player
@@ -259,15 +262,8 @@ export class Room extends SocketObject {
     await this.settle()
   }
   protected async message(ws: WebSocket, uid: string, msg: Wire) {
-    const session = await this.checkSession(uid, this.session(ws).session!)
+    const session = this.session(ws).session!
     requireValue(msg.sessionEpoch === undefined || msg.sessionEpoch === session.sessionEpoch, 'session_replaced')
-    if (msg.type === 'trade.confirm') {
-      const r = this.read()!
-      if (r.kind === 'trade' && this.ledger.row.status === 'offered') {
-        const peer = other(this.side(r, uid))
-        await this.checkSession(r.players[peer].uid, r.sessions[peer]!)
-      }
-    }
     const now = this.now()
     this.advance(now)
     try {

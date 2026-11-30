@@ -13,7 +13,7 @@ const ballEffects = { ball:'기본 포획률', greatBall:'기본 포획률의 1.
   quickBall:'첫 투구 3배 · 이후 1배', masterBall:'모든 야생 포켓몬 포획률 100%' };
 const ballIcon = (key,label) => '<i class="pokeball '+escapeHtml(key)+'" '+
   (label ? 'role="img" aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'"' : 'aria-hidden="true"')+'></i>';
-const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', error:'저장 확인' };
+const syncNames = { local:'로컬 저장', connecting:'인증 대기', synced:'동기화 완료', pending:'동기화 대기', conflict:'저장본 선택', displaced:'진행 일시정지', error:'저장 확인' };
 const recordNames = { caught:'잡음', seen:'발견' };
 const starters = [1,4,7];
 const pageSize = 20;
@@ -165,12 +165,13 @@ function renderStatus() {
   const code = sync?.status;
   const conflict = sync?.conflict;
   const choices = conflict ? '<div class="card stack"><h3>이어갈 저장본 선택</h3><p class="muted">선택한 진행을 이 PC와 클라우드에 적용해요.</p>' +
-    (conflict.localAvailable ? btn('이 PC의 진행 선택','resolve',attr('choice','local')) : '') +
-    conflict.heads.map((head,index) => btn('클라우드 · '+head.label,'resolve',attr('choice','cloud')+attr('index',index))).join('') + '</div>' : '';
+    (conflict.localAvailable ? btn('이 PC의 진행 선택','resolve',attr('choice','local'),'',pendingSync || !!sync.canReclaim) : '') +
+    conflict.heads.map((head,index) => btn('클라우드 · '+head.label,'resolve',attr('choice','cloud')+attr('index',index),'',pendingSync || !!sync.canReclaim)).join('') + '</div>' : '';
   replace('sync-state','<div class="card stack"><div class="row-between"><h3>진행 저장</h3>' +
     badge(syncNames[code] ?? '확인 중') + '</div><p>' + escapeHtml(sync?.message ?? '저장 상태를 확인하고 있어요.') +
     '</p><p class="minor">최근 동기화 · ' + (last ? new Date(last).toLocaleString('ko-KR') : '기록 없음') +
-    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !code || code==='local' || code==='connecting' || code==='conflict' || !!sync?.driveImport) +
+    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !!sync?.canReclaim || !code || code==='local' || code==='connecting' || code==='conflict' || !!sync?.driveImport) +
+    (sync?.canReclaim ? btn('이 PC에서 계속','sync-reclaim','','primary',pendingSync) : '') +
     btn('상태 새로고침','sync-status') + '</div></div>' + choices +
     (sync?.driveImport ? '<div class="card stack"><h3>Drive 백업 가져오기</h3><p>이전에 연결한 Drive 백업을 이 계정으로 옮길 수 있어요. 선택을 마치면 Drive 연결을 해제해요.</p><div class="actions">' +
       btn('Drive 백업 가져오기','import-drive','','',pendingSync) + btn('가져오지 않기','skip-drive','','',pendingSync) + '</div></div>' : ''));
@@ -1480,7 +1481,10 @@ function setSnapshot(result, fromAction = false) {
     // The visible home view replaces its cards below, preserving the focused control.
     if (page!=='home') replace('home','');
   }
+  const openConflict=result.sync?.conflict && (result.sync.status==='displaced' || result.sync.progressPaused) &&
+    (!sync?.conflict || sync.conflict.token!==result.sync.conflict.token);
   game=result; sync=result.sync;
+  if (openConflict && !(page==='trainer' && trainerSection==='sync')) navigate('sync');
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
   const id=result.state.encounter?.id ?? null;
   if (id!==wildId) { wildId=id; ball='ball'; ringStart=performance.now(); lastPointerThrow=-Infinity; }
@@ -1853,6 +1857,7 @@ document.addEventListener('click',event => {
     case 'dex-retry': void loadDex(); break;
     case 'box-prev': case 'box-next': boxOffset+=action==='box-next' ? boxSize : -boxSize; renderBoxPage(); break;
     case 'sync-status': void refreshSync(); break;
+    case 'sync-reclaim': void syncAction('sync.reclaim'); break;
     case 'sync-now': void syncAction('sync.now'); break;
     case 'import-drive': void syncAction('sync.importDrive',sync?.driveImport); break;
     case 'skip-drive': confirmModal('Drive 백업 가져오기를 건너뛸까요?','이 PC에서 Drive 연결을 해제해요. 기존 Drive 백업은 보관돼요.',

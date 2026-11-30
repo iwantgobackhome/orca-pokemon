@@ -2,8 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
+import { rebaseTokens } from '../engine/progression.ts'
 import { migrateLegacyHostages } from '../engine/validate.ts'
-import { GameValidationError } from '../save/format.ts'
+import { GameValidationError, SaveError } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
 import { applyCommittedTrade } from '../multiplayer/trades.ts'
 import type { LevelRule, TradeState } from '../multiplayer/protocol.ts'
@@ -11,13 +12,16 @@ import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest } from './requests.ts'
 
-type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'>
+type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'> &
+  Partial<Pick<ReturnType<typeof createSave>, 'currentStatus' | 'progressPaused' | 'takeoverGeneration' | 'acknowledgeBaseline'>>
 type Evolution = { id: string; changes: { uid: string; from: number; to: number }[] }
 type ThrowPlayback = { id: string; encounterId: string; ball: Ball; timing: number; result: 'caught' | 'missed' | 'fled'; source: 'auto' | 'desk' | 'panel' }
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
 export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean, events?: BattleEvent[]) => void,
     clock: () => number = Date.now, rng: () => number = Math.random) {
+  const pausedError = () => new SaveError(save.currentStatus?.status === 'displaced' ? save.currentStatus.message : '활성 PC와 저장본을 확인해 주세요.')
+  let tokenGeneration = 0
   let game: GameState | null = null
   let evolution: Evolution | null = null
   let lastThrow: ThrowPlayback | null = null
@@ -61,6 +65,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       const migrated=migrateLegacyHostages(original)
       if (migrated===original) return original
       if (!validateGame(migrated)) throw new GameValidationError(original)
+      if (save.progressPaused) return migrated
       try { await save.write(migrated,original); return migrated }
       catch (error) { if (attempt) throw error }
     }
@@ -93,6 +98,10 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     }
     if (!validateGame(previous)) previous = await recover(previous)
     for (let attempt = 0; ;) {
+      if (save.progressPaused) {
+        if (fromHost || event.type === 'tick') return previous
+        throw pausedError()
+      }
       // A fresh PC must remain eligible for automatic restore until a starter is chosen.
       if (fromHost && !previous.buddy) return previous
       if (valid && !valid()) return previous
@@ -101,13 +110,21 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         const settings = previous.settings?.weather
         if (settings?.mode !== 'real' || settings.city?.lat !== expectedCity.lat || settings.city?.lon !== expectedCity.lon) return previous
       }
-      const { state: next, events } = transitionWithEvents(previous, event, catalog, now, rng)
+      // Orca reports cumulative usage. After a takeover the first sample establishes
+      // this installation's baseline without paying out activity from a paused PC.
+      const generation = save.takeoverGeneration ?? 0
+      const rebase = event.type === 'tokens' && tokenGeneration !== generation
+      const { state: next, events } = rebase ? { state: rebaseTokens(previous, event.sessions), events: [] } :
+        transitionWithEvents(previous, event, catalog, now, rng)
       if (previous === next) return previous
       if (!validateGame(next)) {
         previous = await recover(next)
         continue
       }
-      if (isDeepStrictEqual(previous, next)) return previous
+      if (isDeepStrictEqual(previous, next)) {
+        if (rebase) { await save.acknowledgeBaseline?.(generation); tokenGeneration = generation }
+        return previous
+      }
       // Feedback for a rejected/repeated player action belongs to this response.
       // In particular, it must not turn a fresh PC into a nonempty cloud save.
       if (!fromHost && event.type !== 'tick' && isDeepStrictEqual(previous, { ...next, lastResult: previous.lastResult })) return next
@@ -133,6 +150,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
         attempt++
         continue
       }
+      if (rebase) { await save.acknowledgeBaseline?.(generation); tokenGeneration = generation }
       committedEvents?.push(...events)
       return use(next, event, events)
     }
@@ -143,6 +161,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     return serial(async () => {
       const previous = await loadGame()
       signal.throwIfAborted()
+      if (save.progressPaused) throw pausedError()
       if (!previous) throw new Error('게임 저장을 확인해 주세요.')
       const next = change(previous)
       await save.write(next, previous, account)

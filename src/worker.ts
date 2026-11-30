@@ -25,6 +25,12 @@ let saveTriggers: { accountChanged(): Promise<SyncStatus>, priority(): Promise<S
 export function refreshSaveAccount() { return saveTriggers?.accountChanged() }
 export function prioritySave() { return saveTriggers?.priority() }
 
+declare module 'orca' {
+  interface PluginRequests {
+    'sync.reclaim': { input: null | undefined; output: SyncStatus }
+  }
+}
+
 type DeskLink = typeof import('../desk/bridge/link.mjs')
 
 export default function activate(orca: OrcaWorkerApi) {
@@ -43,6 +49,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   const save = createSave(orca, validateGame, connection ?? { provider: client.provider, deviceId: client.deviceId })
   let syncState: SyncStatus = await save.status()
   let closed = false
+  let wasPaused = false
   let hasBuddy = false
   let publishedState: GameState | undefined
   const desk = deskBattleFeed(catalog)
@@ -64,13 +71,32 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }, 100).unref()
   }
 
+  function suspendActivity() {
+    wasPaused = true
+    cancelAutoCatch()
+    clearTimeout(expiry)
+    completions.dispose()
+    multiplayer.suspend()
+  }
+
   async function updateStatus() {
     const next = await save.status()
     if (!isDeepStrictEqual(next, syncState)) {
       syncState = next
       notify()
     }
-    if (!closed) policy.refresh(save.needsUpload(), next.lastSyncedAt)
+    if (!closed) {
+      policy.refresh(save.needsUpload(), next.lastSyncedAt)
+      if (save.progressPaused && !wasPaused) {
+        suspendActivity()
+      } else if (!save.progressPaused && wasPaused && publishedState) {
+        scheduleBoundary(publishedState)
+        scheduleAutoCatch(publishedState)
+        multiplayer.start()
+        void pollHostUpdates()
+      }
+      wasPaused = save.progressPaused
+    }
     return next
   }
 
@@ -108,7 +134,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     const readingExpiry = game.settings?.weather?.mode === 'real' && game.realWeather ? game.realWeather.at + REAL_WEATHER_MAX_AGE + 1 : 0
     const boundary = Math.min(...[game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil,
       game.bigTaskBoostUntil ?? 0, readingExpiry, nextHour].filter(t => t > now))
-    if (closed || !Number.isFinite(boundary)) return
+    if (closed || save.progressPaused || !Number.isFinite(boundary)) return
     expiry = setTimeout(() => background('시간 경계 진행 조회', session.get().then(state => {
       scheduleBoundary(state)
       notify()
@@ -122,6 +148,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   }
 
   function scheduleAutoCatch(game: GameState) {
+    if (save.progressPaused) return
     const plan = autoCatchPlan(game, catalog, Date.now())
     const wild = game.encounter
     const count = throwCount(game)
@@ -131,7 +158,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (wild && plan.status === 'ready' && !closed) {
       catchAttempt = key
       const generation = catchGeneration
-      const valid = () => !closed && generation === catchGeneration
+      const valid = () => !closed && !save.progressPaused && generation === catchGeneration
       catchTimer = setTimeout(() => {
         background('자동 포획', session.autoThrow({ type: 'throw', source: 'auto', encounterId: wild.id,
           expectedThrows: count, ball: plan.ball, timing: 1 }, valid).catch(error => {
@@ -179,24 +206,29 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   const panes = deskPanes(orca.host)
 
   async function refreshWeather(game: GameState) {
+    if (save.progressPaused) return
+    const generation = save.takeoverGeneration
     const city = game.settings?.weather?.city
     const event = await pollWeather(game, Date.now())
-    if (!closed && event && city) await session.weather(event, city)
+    if (!closed && !save.progressPaused && generation === save.takeoverGeneration && event && city) await session.weather(event, city)
   }
 
   async function runSync(operation: () => Promise<GameState | null>) {
     try {
-      if (await operation() && !closed) await session.reload()
+      const result = operation()
+      if (!closed && save.progressPaused && !wasPaused) suspendActivity()
+      if (await result && !closed) await session.reload()
     } finally { await updateStatus() }
     return syncState
   }
 
   async function pollHostUpdates() {
-    if (closed) return
+    if (closed || save.progressPaused) return
+    const generation = save.takeoverGeneration
     let phase = '정기 진행 조회'
     try {
       const state = await session.get()
-      if (closed) return
+      if (closed || save.progressPaused || generation !== save.takeoverGeneration) return
       background('날씨 갱신', refreshWeather(state))
       if (!state.buddy || pollingTokens) return
       pollingTokens = true
@@ -204,7 +236,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
         phase = '에이전트 사용량 조회'
         const result = await orca.host.call('agent.listSessions', {limit: 200})
         phase = '토큰 반영'
-        if (!closed) await session.action(tokensEvent(result.sessions), true)
+        if (!closed && !save.progressPaused && generation === save.takeoverGeneration) await session.action(tokensEvent(result.sessions), true)
       } finally { pollingTokens = false }
     } catch (error) { backgroundError(phase, error) }
   }
@@ -282,6 +314,13 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   })
   handle('sync.status', updateStatus)
   handle('sync.now', () => runSync(save.syncNow))
+  handle('sync.reclaim', async input => {
+    if (input != null && (typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length)) return invalidRequest()
+    if (!(connection?.provider ?? client.provider).uid() || !save.currentStatus.canReclaim) return invalidRequest()
+    const state = await runSync(save.startup)
+    if (save.claimed) multiplayer.start()
+    return state
+  })
   handle('sync.resolve', input => runSync(() => save.resolveConflict(conflictChoice(input))))
   handle('sync.importDrive', input => {
     if (typeof input !== 'string') return invalidRequest()
@@ -294,13 +333,16 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   saveTriggers = { accountChanged: () => runSync(save.startup), priority: () => runSync(save.uploadChanged) }
 
   const multiplayer = multiplayerPanel(client, session, {
+    replaced: () => background('활성 PC 확인', save.relayReplaced().finally(updateStatus)),
+    canPlay: () => save.claimed,
+    refreshAccount: async () => { if (save.needsFirstClaim) await refreshSaveAccount() },
     accountChanged: async () => refreshSaveAccount(), prioritySave: async () => prioritySave(), changed: notify,
   }, multiplayerOptions.transport)
   for (const [name, handler] of Object.entries(multiplayer.handlers)) handle(name, handler.handle)
   if (restoreError) multiplayer.problem(restoreError)
 
   function observe(event: GameEvent | null) {
-    if (event && !closed) return session.action(event, true).then(() => {}, async error => {
+    if (event && !closed && !save.progressPaused) return session.action(event, true).then(() => {}, async error => {
       await updateStatus()
       throw error
     })
@@ -310,7 +352,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   const completions = completionEvents(event => background('작업 완료 반영', Promise.resolve(observe(event))))
   orca.events.on('agent.status.changed', event => {
     if (!closed) panes.observe(event)
-    if (!closed) return observe(completions.observe(event, hasBuddy))
+    if (!closed && !save.progressPaused) return observe(completions.observe(event, hasBuddy))
   })
   const timer = setInterval(() => void pollHostUpdates(), 60000).unref()
   let device: { stop(): Promise<void>, status(): Promise<{connected: boolean}> } | undefined
@@ -335,12 +377,17 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   try {
     // Publish the signed save immediately. A startup tick can change yesterday's
     // clean save, so reconcile it before polling time, weather or usage.
-    await session.open()
-    if (syncState.status === 'local') void pollHostUpdates()
-    else background('클라우드 저장 확인', runSync(save.startup).then(() => {
-      if (!closed) multiplayer.start()
-      return pollHostUpdates()
-    }))
+    if ((connection?.provider ?? client.provider).uid()) {
+      background('클라우드 저장 확인', runSync(save.startup).then(async () => {
+        if (closed) return
+        await session.open()
+        multiplayer.start()
+        await pollHostUpdates()
+      }))
+    } else {
+      await session.open()
+      void pollHostUpdates()
+    }
   } catch { await updateStatus() }
   if (!closed && loadLink) {
     try {

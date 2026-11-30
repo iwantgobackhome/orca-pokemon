@@ -116,13 +116,18 @@ export class Lobby extends SocketObject {
   }
   private async revoke() {
     for (const rev of this.sql.exec<{ room: string; epoch: number }>('SELECT room,epoch FROM revoked').toArray()) {
-      await internal(stub(this.env.ROOM, rev.room), 'replaced', { uid: this.profile().uid, epoch: rev.epoch })
-      this.sql.exec('DELETE FROM revoked WHERE room=? AND epoch=?', rev.room, rev.epoch)
+      try {
+        await internal(stub(this.env.ROOM, rev.room), 'replaced', { uid: this.profile().uid, epoch: rev.epoch })
+        this.sql.exec('DELETE FROM revoked WHERE room=? AND epoch=?', rev.room, rev.epoch)
+      } catch {
+        // Keep this notice durable while delivering the remaining Rooms' notices.
+        continue
+      }
     }
   }
   async alarm() {
-    try { await this.revoke() }
-    catch { await this.ctx.storage.setAlarm(Date.now() + 5000) }
+    await this.revoke()
+    if (this.sql.exec('SELECT 1 FROM revoked LIMIT 1').toArray().length) await this.ctx.storage.setAlarm(Date.now() + 5000)
   }
   protected async message(ws: WebSocket, id: string, msg: Wire) {
     const session = this.session(ws).session!

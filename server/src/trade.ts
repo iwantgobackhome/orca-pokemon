@@ -1,7 +1,7 @@
 import { GRACE } from './match'
 import { pair, other, requireValue, type Offer, type TradeState, type Pair, type Player, type Side, type Wire } from './protocol'
 import { offer } from './validation'
-import { tradeEvolution } from './engine-adapter'
+import { evolutionPreview } from './engine-adapter'
 
 type Status = 'open' | 'offered' | 'confirmed' | 'committed' | 'cancelled'
 type Row = { status: Status; trade_id: string | null; deadline: number; committed_at: number | null; revision: number;
@@ -59,10 +59,9 @@ export class TradeLedger {
     // Only the owner needs its save key for recovery and explicit device claims.
     if (peer) delete peer.sourceUid
     const theirs = peer
-    const evolvesTo = theirs ? tradeEvolution(theirs.speciesId, own?.speciesId) : null
     return { type: 'trade.state', roomId, status: row.status, tradeId: row.trade_id, revision: row.revision,
       offers: pair(own, theirs), confirmed: pair(!!row[`${side}_confirmed`], !!row[`${enemy}_confirmed`]),
-      applied: !!row[`${side}_applied`], deadline: this.next(), evolvesTo,
+      applied: !!row[`${side}_applied`], deadline: this.next(), ...evolutionPreview(theirs?.speciesId, own?.speciesId, row.trade_id),
       received: row.status === 'committed' && theirs ? { ...theirs,
         friendship: 70, origin: { trainer: players[enemy].name, tradedAt: row.committed_at! } } : null }
   }

@@ -715,3 +715,71 @@ test('a fresh PC restores, stays responsive during backup, and flushes changed p
   assert.equal(env.commits.length, writes + 1)
   assert.equal(env.game().counters.tools, 2)
 })
+
+test('a displaced installation freezes host activity, timers, panel and desk actions until explicit reclaim and choice', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: incidentTime })
+  t.mock.method(Math, 'random', () => 0)
+  const db = fakeFirestore(), pc = device(db), other = device(db)
+  other.host.testDevice = 'other'
+  await connect(pc, db)
+  await connect(other, db)
+  const catalog = await readCatalog(), initial = createGame(incidentTime)
+  const started = transition(initial, { type:'starter', speciesId:4 }, catalog, incidentTime, () => .5)
+  started.settings = { autoCatch: { ...defaultAutoCatch, enabled:true } }
+  await pc.save.write(started)
+  const usage = { agent:'codex', hostId:'local', sessionId:'activity', totalTokens:1000, title:'',
+    workspaceId:null, branch:null, createdAt:null, updatedAt:incidentTime, messageCount:1, running:true }
+  const host = mockHost({ storage:Object.fromEntries(pc.host.data), secrets:Object.fromEntries(pc.host.secret),
+    results:{ 'agent.listSessions':{ sessions:[usage], truncated:false } } })
+  let usb!: (method: string, input?: unknown) => Promise<any>
+  const worker = await mountWorker({ deactivate:main.deactivate, default:orca => main.activateWorker(orca, async () => ({
+    startLink(options) {
+      usb = options.request
+      return { stop:async () => {}, status:async () => ({ connected:true, protocol:3, firmwareVersion:'0.6.0' }) }
+    },
+  }), pc.connection) }, { host })
+  t.after(() => worker.deactivate())
+  const durable = () => JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game
+  await t.waitFor(() => assert.ok(Object.values(durable().tokenBaseline).includes(1000)))
+  await worker.request('sync.now')
+  const tool = () => worker.hooks.fire('agent.tool.after', { agent:'codex', tool:'read', workspaceId:null, input:{} })
+  await tool()
+  const frozen = durable(), wild = frozen.encounter
+  assert.ok(wild)
+  await other.save.startup()
+  const status = await main.prioritySave()
+  assert.equal(status?.message, '다른 PC에서 플레이를 이어 가고 있어요.')
+  assert.ok(status?.canReclaim && status.conflict?.localAvailable)
+  const throws = { type:'throw', encounterId:wild.id, ball:'ball', timing:1 }
+  await assert.rejects(usb('game.action', throws), /다른 PC/)
+  await assert.rejects(worker.request('game.action', throws), /다른 PC/)
+  await assert.rejects(worker.request('weather.set', { mode:'game' }), /다른 PC/)
+  await tool()
+  await worker.emit('workspace.created', { workspaceId:'paused',kind:'worktree',path:'test',branch:'test' })
+  await worker.emit('agent.status.changed', { workspaceId:null, paneKey:'paused', state:'done', receivedAt:Date.now(),
+    mainAgent:{ state:'done', outcome:'success', stateStartedAt:Date.now() } })
+  const calls = db.calls.length, polls = host.callsOf('agent.listSessions').length
+  host.respond('agent.listSessions', { sessions:[{ ...usage, totalTokens:501000 }], truncated:false })
+  t.mock.timers.tick(120000)
+  await worker.request('game.get')
+  assert.deepEqual(durable(), frozen)
+  assert.equal(db.calls.length, calls)
+  assert.equal(host.callsOf('agent.listSessions').length, polls)
+  const choice = await worker.request('sync.reclaim')
+  assert.equal(choice.status, 'conflict')
+  await tool()
+  assert.deepEqual(durable(), frozen)
+  await worker.request('sync.resolve', { token:choice.conflict.token, choice:'local' })
+  await t.waitFor(() => assert.ok(Object.values(durable().tokenBaseline).includes(501000)))
+  const resumed = durable()
+  assert.deepEqual(resumed.box, frozen.box)
+  assert.deepEqual(resumed.eggs, frozen.eggs)
+  assert.deepEqual(resumed.wallet, frozen.wallet)
+  assert.deepEqual(resumed.gauge, frozen.gauge)
+  assert.deepEqual(resumed.counters, frozen.counters)
+  await tool()
+  assert.equal(durable().counters.tools, frozen.counters.tools + 1)
+  host.respond('agent.listSessions', { sessions:[{ ...usage, totalTokens:502000 }], truncated:false })
+  t.mock.timers.tick(60000)
+  await t.waitFor(() => assert.equal(durable().daily.rawExp, frozen.daily.rawExp + 1))
+})

@@ -1,3 +1,4 @@
+import { seedFor } from './battle/random.ts'
 import type { GameState, Pokemon, Species } from './types.ts'
 import { recordJournal } from './journal.ts'
 import { registerCaught } from './dex.ts'
@@ -60,15 +61,20 @@ export function evolutionOptions(state: GameState, uid: string, catalog: Species
   return [...new Set(rules.filter(rule => byId.has(rule.to) && eligible(member, rule)).map(rule => rule.to))]
 }
 
-/** The lowest eligible national number wins a fork, including Clamperl's two trade evolutions. */
-export function tradeEvolution(speciesId: number, partnerSpeciesId: number, catalog: Species[]): number | null {
+export function tradeEvolutionTargets(speciesId: number, partnerSpeciesId: number, catalog: Species[]): number[] {
   const { byId } = speciesIndex(catalog)
-  let target: number | null = null
-  for (const rule of byId.get(speciesId)?.evolvesTo ?? []) {
-    if (rule.trade && (rule.tradeWith === undefined || rule.tradeWith === partnerSpeciesId) &&
-        byId.has(rule.to) && (target === null || rule.to < target)) target = rule.to
-  }
-  return target
+  const rules = byId.get(speciesId)?.evolvesTo ?? []
+  return [...new Set(rules.filter(rule => rule.trade && (rule.tradeWith === undefined || rule.tradeWith === partnerSpeciesId) &&
+    byId.has(rule.to)).map(rule => rule.to))].sort((a, b) => a - b)
+}
+
+export function chooseTradeEvolution(targets: number[], tradeId?: string | null): number | null {
+  if (targets.length <= 1) return targets[0] ?? null
+  return tradeId ? targets[seedFor(tradeId) % targets.length] : null
+}
+
+export function tradeEvolution(speciesId: number, partnerSpeciesId: number, catalog: Species[], tradeId?: string): number | null {
+  return chooseTradeEvolution(tradeEvolutionTargets(speciesId, partnerSpeciesId, catalog), tradeId)
 }
 
 export function changeSpecies(state: GameState, member: Pokemon, target: Species, now: number) {

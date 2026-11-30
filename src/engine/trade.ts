@@ -28,7 +28,7 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
   state.nextId++
   state.box[uid] = member
   registerCaught(state, member)
-  const target = tradeEvolution(speciesId, partner.speciesId, catalog)
+  const target = tradeEvolution(speciesId, partner.speciesId, catalog, tradeId)
   if (target !== null) changeSpecies(state, member, byId.get(target)!, now)
   state.multiplayer = { levelRule: 'free', ...game.multiplayer, appliedTrades: [...applied, tradeId].slice(-APPLIED_TRADE_LIMIT) }
   return state

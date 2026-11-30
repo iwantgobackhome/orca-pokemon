@@ -1,5 +1,5 @@
 import { applyReplacement, applyTurn, startBattle, toBattleView } from '../../src/engine/battle/combat'
-import { speciesIndex, tradeEvolution as evolve } from '../../src/engine/evolution'
+import { speciesIndex, tradeEvolutionTargets, chooseTradeEvolution } from '../../src/engine/evolution'
 import dex from '../../data/pokedex.json' with { type: 'json' }
 import { nextLevelExp } from '../../src/engine/progression'
 import type { Species } from '../../src/engine/types'
@@ -15,8 +15,9 @@ const catalog = dex as Species[]
 export const speciesById = speciesIndex(catalog).byId
 export const maxExperience = (level: number) => level === 100 ? 0 : nextLevelExp(level) - 1
 
-export function tradeEvolution(speciesId: number, partnerSpeciesId?: number) {
-  return evolve(speciesId, partnerSpeciesId ?? 0, catalog)
+export function evolutionPreview(speciesId: number | undefined, partnerSpeciesId: number | undefined, tradeId: string | null) {
+  const evolutionOptions = speciesId ? tradeEvolutionTargets(speciesId, partnerSpeciesId ?? 0, catalog) : []
+  return { evolutionOptions, evolvesTo: chooseTradeEvolution(evolutionOptions, tradeId) }
 }
 export type Event = { kind: string; side?: Side; [key: string]: unknown }
 export type Step = { state: BattleState; events: Event[] }

@@ -10,7 +10,7 @@ import { fields, identifier, boundedInt, battleMove, invalidRequest } from './re
 
 type Client = ReturnType<typeof createMultiplayer>
 type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
-type Hooks = { accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
+type Hooks = { replaced?(): void; canPlay?(): boolean; refreshAccount?(): Promise<unknown>; accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
 type Problem = { code: string; roomId: string | null }
 const offline = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
 
@@ -66,7 +66,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const applying = new Map<string, Promise<void>>()
   let accounts = Promise.resolve()
   const active = () => {
-    if (!relay || relay.signal.aborted) throw offline()
+    if (hooks.canPlay?.() === false || !relay || relay.signal.aborted) throw offline()
     return relay
   }
   function problem(error: unknown, roomId: string | null = null) {
@@ -105,6 +105,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
         break
       case 'session.replaced':
         replaced = true
+        hooks.replaced?.()
         presence = []
         break
       case 'presence':
@@ -164,6 +165,10 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   }
   function start(explicit = false) {
     if (closed || !client.provider.uid()) return
+    if (hooks.canPlay?.() === false) {
+      if (explicit) throw offline()
+      return
+    }
     if (!(options.baseUrl ?? relayBaseUrl)) {
       if (explicit) throw new MultiplayerError('RELAY_CONFIG', '멀티플레이 중계 서버 주소를 입력해 주세요.')
       return
@@ -176,10 +181,16 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     const job = accounts.then(async () => {
       reset()
       await Promise.all(applying.values())
-      try { return await operation() }
+      const prior = client.provider.uid()
+      let succeeded = false
+      try {
+        const result = await operation()
+        succeeded = true
+        return result
+      }
       finally {
         if (!closed) {
-          await hooks.accountChanged()
+          if (succeeded || prior !== client.provider.uid()) await hooks.accountChanged()
           start()
           hooks.changed()
         }
@@ -203,8 +214,8 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'account.verify': request(empty, () => client.sendVerificationEmail()),
     'account.refresh': request(empty, async () => {
       const { uid } = await client.refreshIdToken()
-      await hooks.accountChanged()
-      if (!replaced && (options.baseUrl ?? relayBaseUrl)) {
+      await hooks.refreshAccount?.()
+      if (hooks.canPlay?.() !== false && !replaced && (options.baseUrl ?? relayBaseUrl)) {
         if (relay?.online) await relay.refreshLobby()
         else start(true)
       }
@@ -286,6 +297,11 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'records.get': request(key('friendUid'), uid => active().records(uid)),
   }
   return { handlers, start, problem,
+    suspend() {
+      const wasReplaced = replaced
+      reset()
+      replaced = wasReplaced
+    },
     async close() { closed = true; reset(); await accounts; await Promise.all(applying.values()) },
   }
 }
