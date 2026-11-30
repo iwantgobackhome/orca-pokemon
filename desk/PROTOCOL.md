@@ -17,7 +17,7 @@ The firmware caps incoming payloads at 180000 bytes and discards an unfinished f
 
 | Type | Direction | Payload and behavior |
 |---|---|---|
-| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock`, `read-only` or `maintenance`. The board reports its own `protocol` and `firmwareVersion` (e.g. `v0.6.0 (abc1234)`) with `device:"orca-desk"`, session and mode. A boot announcement has an empty session. A new session clears the previous view, pending gestures, throw and any PWM override. |
+| 1 HELLO | Both | Host sends `{protocol:3,session,mode,port}`. Session is a fresh UUID per exclusive port open or board boot. Mode is `live`, `mock`, `read-only` or `maintenance`. The board reports its own `protocol` and `firmwareVersion` (e.g. `v0.9.0 (abc1234)`) with `device:"orca-desk"`, session and mode. A boot announcement has an empty session. A new session clears the previous view, pending gestures, throw and any PWM override. |
 | 2 FULL | PC → board | `{session,v,base,view}` replaces the snapshot. Session and mode are established by HELLO. |
 | 3 PATCH | PC → board | Same envelope. Replace the supplied top-level fields when the session and base revision match. Revisions are uint16. |
 | 4 NEED | Board → PC | Little-endian uint16 key and uint8 motion row (0–8) of a missing visible sprite. Retried after 500 ms. |
