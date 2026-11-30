@@ -1,3 +1,4 @@
+import { tokenClaims } from './token.ts'
 import type { createMultiplayer } from './index.ts'
 import { relayBaseUrl } from './config.ts'
 import { MultiplayerError, badResponse } from './rest.ts'
@@ -164,8 +165,4 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
       return trades
     },
   }
-}
-
-export function tokenClaims(token: string): { exp?: number; email_verified?: boolean } | undefined {
-  try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) } catch { return undefined }
 }

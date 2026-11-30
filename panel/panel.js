@@ -171,7 +171,7 @@ function renderStatus() {
   replace('sync-state','<div class="card stack"><div class="row-between"><h3>진행 저장</h3>' +
     badge(syncNames[code] ?? '확인 중') + '</div><p>' + escapeHtml(sync?.message ?? '저장 상태를 확인하고 있어요.') +
     '</p><p class="minor">최근 동기화 · ' + (last ? new Date(last).toLocaleString('ko-KR') : '기록 없음') +
-    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !!sync?.canReclaim || !code || code==='local' || code==='connecting' || code==='conflict' || !!sync?.driveImport) +
+    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || code==='displaced' || !code || code==='local' || code==='conflict' || !!sync?.driveImport) +
     (sync?.canReclaim ? btn('이 PC에서 계속','sync-reclaim','','primary',pendingSync) : '') +
     btn('상태 새로고침','sync-status') + '</div></div>' + choices +
     (sync?.driveImport ? '<div class="card stack"><h3>Drive 백업 가져오기</h3><p>이전에 연결한 Drive 백업을 이 계정으로 옮길 수 있어요. 선택을 마치면 Drive 연결을 해제해요.</p><div class="actions">' +

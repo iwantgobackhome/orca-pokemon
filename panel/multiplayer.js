@@ -490,10 +490,11 @@ async function handleMultiplayer(button) {
     mp.battleId=null; stopBattlePlayback(); switching=false; renderBattle(); return;
   }
   if (action==='mp-trade-back') { mp.tradeId=null; renderMultiplayer(); return; }
-  if (mpUnavailable()) { showNotice(mpIsOffline() ? mpOffline : '저장 상태에서 이 PC의 진행을 확인해 주세요.'); return; }
+  if (mpIsOffline()) { showNotice(mpOffline); return; }
+  if (action==='mp-verify') { await mpCommand('account.verify',undefined,{message:'인증 메일을 다시 보냈어요.'}); return; }
+  if (action==='mp-verified') { await mpCommand('account.refresh',undefined,{directory:true,account:true}); return; }
+  if (mpUnavailable()) { showNotice('저장 상태에서 이 PC의 진행을 확인해 주세요.'); return; }
   switch (action) {
-    case 'mp-verify': await mpCommand('account.verify',undefined,{message:'인증 메일을 다시 보냈어요.'}); break;
-    case 'mp-verified': await mpCommand('account.refresh',undefined,{directory:true,account:true}); break;
     case 'mp-connect': await mpCommand('multiplayer.connect'); break;
     case 'mp-copy': await copyFriendCode(); break;
     case 'mp-look': snapshotDraft(); mp.editing.look.variant=Number(variant); renderMultiplayer(); break;

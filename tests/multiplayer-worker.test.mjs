@@ -9,7 +9,7 @@ import { createGame, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { device, memory } from './save-fixtures.mjs'
-import { fakeFirestore } from './firestore-fixture.mjs'
+import { fakeFirestore, testToken } from './firestore-fixture.mjs'
 import { mockGame } from '../desk/bridge/mock.mjs'
 
 function sockets(onSend = () => {}) {
@@ -37,8 +37,8 @@ const config = { apiKey: 'unit', projectId: 'test-project' }
 const roomId = 'b24b7726-ef26-4412-a0de-c02ecb8deb69'
 const battleId = '939128b8-ab41-4f49-b113-47c13ee894fe'
 const now = Date.now()
-const signed = { localId: 'A', idToken: 'token-A', refreshToken: 'refresh', expiresIn: '3600' }
-const restored = { user_id: 'A', id_token: 'token-A', refresh_token: 'rotated', expires_in: '3600' }
+const signed = { localId: 'A', idToken: testToken('A'), refreshToken: 'refresh', expiresIn: '3600' }
+const restored = { user_id: 'A', id_token: testToken('A'), refresh_token: 'rotated', expires_in: '3600' }
 const turn = { type: 'battle.turn', deadline: now + 30_000, seq: 3, view: { id: battleId } }
 async function fixture(t, withPending, outage = {}) {
   const db = fakeFirestore(), pc = device(db), catalog = await readCatalog()
@@ -81,10 +81,13 @@ async function fixture(t, withPending, outage = {}) {
       authCalls.push(url)
       if (url.includes('securetoken.')) {
         if (outage.auth === 'offline') throw new TypeError('network')
+        if (outage.auth === 'denied') return Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status: 403 })
         if (outage.auth === 'revoked') return Response.json({ error:{ message:'INVALID_REFRESH_TOKEN' } }, { status:400 })
-        return Response.json(restored)
+        return Response.json(outage.unverified ? { ...restored, id_token: testToken('A', false) } : restored)
       }
-      if (url.includes('signInWithPassword') || url.includes('signUp')) return Response.json(signed)
+      if (url.includes('signUp')) return Response.json({ ...signed, idToken: testToken('A', false),
+        ...(outage.shortToken && { expiresIn: '65' }) })
+      if (url.includes('signInWithPassword')) return Response.json(signed)
       if (url.includes('friendCodes')) return Response.json({ fields: { uid: { stringValue: 'B' } } })
       if (url.includes('/trainers/')) return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
       return Response.json({})
@@ -95,6 +98,7 @@ async function fixture(t, withPending, outage = {}) {
     } }
     return activateWorker({ ...orca, storage }, undefined, { provider: client.provider, deviceId: client.deviceId, fetch: (url, init) => {
       if (outage.save) { outage.attempts = (outage.attempts ?? 0) + 1; throw new TypeError('network') }
+      if (outage.denyClaim) return Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status: 403 })
       return db.fetch(url, init)
     } }, { client, transport })
   } }, { host })
@@ -107,6 +111,88 @@ async function fixture(t, withPending, outage = {}) {
   return { worker, wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
     markPending() { pending = true }, failWrites(value) { failWrite = value } }
 }
+
+test('unverified signup stays local; verification claims the session and uploads existing progress', async t => {
+  const account = { unverified: true }, f = await fixture(t, false, account)
+  await f.req('account.signUp', { email: 'new@example.test', password: 'password' })
+  assert.equal((await f.req('account.status')).verified, false)
+  await f.req('sync.now')
+  const status = await f.req('sync.status')
+  assert.equal(status.status, 'connecting')
+  assert.equal(status.message, '이메일 인증을 마치면 클라우드 동기화가 시작돼요.')
+  assert.ok(!status.progressPaused)
+  await f.worker.hooks.fire('agent.tool.after', { agent: 'codex', tool: 'read', workspaceId: null, input: {} })
+  const tools = (await f.req('game.get')).state.counters.tools
+  await prioritySave()
+  assert.equal(f.db.calls.length, 0)
+  assert.equal(f.wire.opened.length, 0)
+  account.unverified = false
+  await f.req('account.refresh')
+  assert.equal((await f.req('account.status')).verified, true)
+  assert.equal((await f.req('sync.status')).status, 'synced')
+  assert.equal(f.db.sessionWrites.length, 2)
+  assert.equal(f.db.game().counters.tools, tools)
+  await f.find('/lobby/A')
+})
+
+test('manual sync refreshes a cached unverified token and claims when verification is complete', async t => {
+  const f = await fixture(t, false)
+  await f.req('account.signUp', { email: 'new@example.test', password: 'password' })
+  assert.equal(f.db.calls.length, 0)
+  assert.equal((await f.req('sync.now')).status, 'synced')
+  assert.equal(f.db.sessionWrites.length, 2)
+  await f.find('/lobby/A')
+})
+
+test('a failed verification-token refresh before the first claim remains retryable', async t => {
+  const outage = {}, f = await fixture(t, false, outage)
+  await f.req('account.signUp', { email: 'new@example.test', password: 'password' })
+  outage.auth = 'denied'
+  assert.equal((await f.req('sync.now')).status, 'error')
+  assert.equal(f.db.calls.length, 0)
+  outage.auth = 'online'
+  await f.req('account.refresh')
+  assert.equal((await f.req('sync.status')).status, 'synced')
+  assert.equal(f.db.sessionWrites.length, 2)
+})
+
+test('an automatic token rotation that first sees verified starts the save without a panel confirmation', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const f = await fixture(t, false, { shortToken: true })
+  await f.req('account.signUp', { email: 'new@example.test', password: 'password' })
+  assert.equal(f.db.calls.length, 0)
+  t.mock.timers.tick(6000)
+  assert.equal((await f.req('account.status')).verified, true)
+  await f.find('/lobby/A')
+  assert.equal((await f.req('sync.status')).status, 'synced')
+  assert.equal(f.db.sessionWrites.length, 2)
+})
+
+for (const command of ['account.refresh', 'sync.now']) {
+  test(command + ' retries a 403 startup hold and uploads the signed progress', async t => {
+    const outage = { denyClaim: true }, f = await fixture(t, false, outage)
+    await f.req('account.signIn', { email: 'verified@example.test', password: 'password' })
+    assert.equal((await f.req('sync.status')).progressPaused, true)
+    assert.equal(f.db.commits.length, 0)
+    outage.denyClaim = false
+    await f.req(command)
+    const status = await f.req('sync.status')
+    assert.equal(status.status, 'synced')
+    assert.ok(!status.progressPaused)
+    assert.equal(f.db.commits.length, 1)
+  })
+}
+
+test('verification retries a denied backup even when the initial session claim already succeeded', async t => {
+  const outage = {}, f = await fixture(t, false, outage)
+  await f.req('account.signIn', { email: 'verified@example.test', password: 'password' })
+  outage.denyClaim = true
+  assert.equal((await f.req('sync.now')).status, 'error')
+  outage.denyClaim = false
+  await f.req('account.refresh')
+  assert.equal((await f.req('sync.status')).status, 'synced')
+  assert.equal(f.db.sessionWrites.length, 2, 'one claim and one upload touch')
+})
 
 test('cold offline token restoration keeps host activity and retries identity only on a backup', async t => {
   const outage = { auth:'offline' }, f = await fixture(t, true, outage)
@@ -195,7 +281,7 @@ test('restored account consumes a pending exchange, persists both halves before 
   const lobby = await f.find('/lobby/A'), room = await f.find('/room/' + roomId)
   assert.deepEqual(room.sent[0], { ...lobby.sent[0], sessionEpoch: 7 })
   assert.equal(f.httpCalls[0].init.headers['X-Device-Id'], lobby.sent[0].deviceId)
-  assert.equal(f.httpCalls[0].init.headers.Authorization, 'Bearer token-A')
+  assert.equal(f.httpCalls[0].init.headers.Authorization, 'Bearer ' + testToken('A'))
   const commits = f.db.commits.length
   room.emit(f.trade)
   await t.waitFor(() => assert.equal(f.acks.length, 2))
@@ -225,7 +311,7 @@ test('a relay takeover pauses the game without a Firestore read and token refres
   assert.equal(f.db.calls.length, calls)
   assert.equal((await f.req('account.status')).replaced, true)
   assert.equal((await f.req('sync.reclaim')).progressPaused, undefined)
-  assert.equal(f.db.sessionWrites.length, 3)
+  assert.equal(f.db.sessionWrites.length, 4)
 })
 
 test('mounted panel commands authenticate without returning tokens and consume lobby, battle and live trade messages', async t => {

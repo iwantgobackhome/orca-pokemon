@@ -16,7 +16,7 @@ export type { TrainerLook, TrainerLines } from './appearance.ts'
 
 export interface FirebaseAuthProvider {
   uid(): string | null
-  idToken(): Promise<string>
+  idToken(forceRefresh?: boolean): Promise<string>
   projectId: string
 }
 
@@ -30,7 +30,7 @@ export function createMultiplayer(host: MultiplayerHost, options: { config?: Fir
   const connection = multiplayerConnection(host.storage, auth.getSession)
   const provider: FirebaseAuthProvider = {
     uid: auth.uid,
-    idToken: async () => (await auth.getSession()).idToken,
+    idToken: async forceRefresh => (await (forceRefresh ? auth.refreshIdToken() : auth.getSession())).idToken,
     projectId: config.projectId,
   }
   return {

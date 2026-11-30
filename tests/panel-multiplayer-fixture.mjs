@@ -91,6 +91,10 @@ export function multiplayerFixture(model,catalog) {
     account.replaced=true; account.online=false
     model.sync={status:'displaced',canReclaim:true,progressPaused:true,message:'다른 PC에서 플레이를 이어 가고 있어요.',lastSyncedAt:null}
   }
+  if (scene==='mp-verify') {
+    profile=null
+    model.sync={status:'error',message:'클라우드 저장 권한을 확인할 수 없습니다.',progressPaused:true,canReclaim:true,lastSyncedAt:null}
+  }
   if (scene==='mp-offline') {
     account.online=false
     model.sync={status:'offline',offline:true,message:'오프라인으로 진행 중',lastSyncedAt:null}
@@ -105,7 +109,10 @@ export function multiplayerFixture(model,catalog) {
         if (!account.verified) profile=null
         return uid
       case 'account.verify': return null
-      case 'account.refresh': account.verified=true; return uid
+      case 'account.refresh':
+        account.verified=true
+        model.sync={status:'synced',message:'동기화 완료',lastSyncedAt:Date.now()}
+        return uid
       case 'account.signOut': Object.assign(account,{uid:null,verified:false,online:false}); return null
       case 'profile.get': return input?.uid && input.uid!==uid ? profiles.get(input.uid) ?? null : profile
       case 'profile.create': profile={uid,name:input.name,friendCode:'K7QM-2XPA',look:{job:'ios',variant:0},lines}; return profile

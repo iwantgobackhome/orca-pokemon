@@ -1,3 +1,4 @@
+import { tokenClaims } from './token.ts'
 import type { SaveHost } from '../save/local.ts'
 import { object } from '../save/format.ts'
 import type { FirebaseConfig } from './config.ts'
@@ -9,6 +10,7 @@ const secretKey = 'pokemon.multiplayer.refresh.v1'
 
 export function firebaseAuth(host: Pick<SaveHost, 'secrets'>, config: FirebaseConfig, request: Rest) {
   let session: (Session & { expiresAt: number }) | undefined
+  let onVerified: (() => void) | undefined
   let tail = Promise.resolve()
   // Serialize credentials changes, including restoration and rotation during an in-flight logout.
   function serial<T>(operation: () => Promise<T>) {
@@ -48,10 +50,15 @@ export function firebaseAuth(host: Pick<SaveHost, 'secrets'>, config: FirebaseCo
     const data = await request('https://securetoken.googleapis.com/v1/token' + key, {
       method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token }),
     })
-    return remember(data, true)
+    const prior = session
+    const refreshed = await remember(data, true)
+    if (!force && prior?.uid === refreshed.uid && tokenClaims(prior.idToken)?.email_verified !== true &&
+        tokenClaims(refreshed.idToken)?.email_verified === true) onVerified?.()
+    return refreshed
   }
   const verify = (idToken: string) => accounts('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken })
   return {
+    onEmailVerified(listener?: () => void) { onVerified = listener },
     uid: () => session?.uid ?? null,
     signUp: (email: string, password: string) => serial(async () => {
       const auth = await remember(await accounts('signUp', { email, password, returnSecureToken: true }), false)

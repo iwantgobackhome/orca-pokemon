@@ -1,3 +1,4 @@
+import { tokenClaims } from '../multiplayer/token.ts'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { deflateRaw, inflateRaw } from 'node:zlib'
@@ -6,7 +7,7 @@ import type { GameState, Validate } from './format.ts'
 
 export interface SaveProvider {
   uid(): string | null
-  idToken(): Promise<string>
+  idToken(forceRefresh?: boolean): Promise<string>
   projectId: string
 }
 
@@ -29,6 +30,13 @@ export interface RemoteSave {
   chunks: number
 }
 export class RemoteChanged extends Error {}
+export class EmailUnverified extends SaveError {
+  constructor() { super('이메일 인증을 마치면 클라우드 동기화가 시작돼요.') }
+}
+export function requireVerifiedEmail(token: string) {
+  if (tokenClaims(token)?.email_verified !== true) throw new EmailUnverified()
+}
+class SavePermissionError extends SaveError {}
 export class OtherDevice extends Error {}
 export class SaveNetworkError extends SaveError {
   constructor() { super('클라우드에 연결할 수 없습니다. 이 PC의 진행은 계속 저장됩니다.') }
@@ -52,6 +60,7 @@ const int = (n: number) => ({ integerValue: String(n) })
 interface Value { stringValue?: string, integerValue?: string, arrayValue?: { values?: Value[] } }
 type Fields = Record<string, Value>
 type Write = { update: { name: string, fields: Fields }, currentDocument?: { updateTime: string } | { exists: false } } | { delete: string }
+type SessionDoc = { deviceId: string; epoch: number; updateTime: string }
 type Row = { found?: { name: string, fields: Fields, updateTime: string }, missing?: string, readTime?: string }
 
 export function firestore(connection: SaveConnection, uid: string, fetcher: SaveFetch, signal: AbortSignal, validate: Validate) {
@@ -60,12 +69,13 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
   const database = 'projects/' + provider.projectId + '/databases/(default)/documents'
   const root = database + '/saves/' + uid
   const sessionPath = database + '/sessions/' + uid
-  let transaction: string | undefined
+  let checkedSession: SessionDoc | null = null
   const endpoint = 'https://firestore.googleapis.com/v1/' + database
-  async function request(method: 'batchGet' | 'commit' | 'rollback', body: object) {
+  async function request(method: 'batchGet' | 'commit', body: object) {
     const token = await provider.idToken()
     signal.throwIfAborted()
     if (!token || provider.uid() !== uid) throw new SaveError('저장 계정이 바뀌었습니다. 다시 동기화해 주세요.')
+    requireVerifiedEmail(token)
     let res: Response
     try {
       res = await fetcher(endpoint + ':' + method, { method: 'POST', signal, redirect: 'error',
@@ -81,19 +91,14 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     const error = await res.json().catch(() => null)
     if (method === 'commit' && (res.status === 409 || res.status === 412 ||
         ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED', 'NOT_FOUND'].includes(error?.error?.status))) throw new RemoteChanged()
-    if (res.status === 401 || res.status === 403) throw new SaveError('클라우드 저장 권한을 확인할 수 없습니다. 로그인과 이메일 인증을 확인해 주세요.')
+    if (res.status === 401 || res.status === 403) throw new SavePermissionError('클라우드 저장 권한을 확인할 수 없습니다. 로그인과 이메일 인증을 확인해 주세요.')
     if (res.status === 429) throw new SaveError('클라우드 요청 한도를 넘었습니다. 이 PC의 진행은 계속 저장됩니다.')
     throw new SaveError('클라우드에 연결할 수 없습니다. 이 PC의 진행은 계속 저장됩니다.')
   }
 
-  async function sessionDocument(forUpload: boolean) {
-    const rows: (Row & { transaction?: string })[] = await request('batchGet', { documents: [sessionPath],
-      ...(forUpload && { newTransaction: { readWrite: {} } }) })
+  async function sessionDocument(): Promise<SessionDoc | null> {
+    const rows: Row[] = await request('batchGet', { documents: [sessionPath] })
     if (!Array.isArray(rows)) throw new SaveError(invalid)
-    if (forUpload) {
-      transaction = rows.find(row => row.transaction)?.transaction
-      if (!transaction) throw new SaveError(invalid)
-    }
     const doc = rows.find(row => row.found?.name === sessionPath)?.found
     if (!doc && rows.some(row => row.missing === sessionPath)) return null
     const deviceId = doc?.fields.deviceId?.stringValue
@@ -102,11 +107,17 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     return { deviceId, epoch, updateTime: doc.updateTime }
   }
 
+  function sessionWrite(deviceId: string, epoch: number, prior: SessionDoc | null) {
+    return { update: { name: sessionPath, fields: { deviceId: str(deviceId), epoch: int(epoch) } },
+      updateTransforms: [{ fieldPath: 'claimedAt', setToServerValue: 'REQUEST_TIME' }],
+      currentDocument: prior ? { updateTime: prior.updateTime } : { exists: false } }
+  }
+
   async function claim(onTakeover?: () => Promise<void>) {
     const deviceId = await connection.deviceId()
     if (!deviceId || deviceId.length > 64) throw new SaveError(invalid)
+    let prior = await sessionDocument()
     for (let attempt = 0; ; attempt++) {
-      const prior = await sessionDocument(false)
       const takeover = !!prior && prior.deviceId !== deviceId
       if (takeover) {
         if (!onTakeover) throw new OtherDevice()
@@ -114,30 +125,22 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
       }
       const epoch = prior ? prior.epoch + Number(takeover) : 1
       try {
-        await request('commit', { writes: [{ update: { name: sessionPath, fields: { deviceId: str(deviceId), epoch: int(epoch) } },
-          updateTransforms: [{ fieldPath: 'claimedAt', setToServerValue: 'REQUEST_TIME' }],
-          currentDocument: prior ? { updateTime: prior.updateTime } : { exists: false } }] })
+        await request('commit', { writes: [sessionWrite(deviceId, epoch, prior)] })
         return { deviceId, epoch, takeover }
       } catch (error) {
-        if (!(error instanceof RemoteChanged) || attempt >= 2) throw error
+        if (attempt >= 2 || !(error instanceof RemoteChanged || error instanceof SavePermissionError)) throw error
+        const latest = await sessionDocument()
+        if (error instanceof SavePermissionError && latest?.updateTime === prior?.updateTime) throw error
+        prior = latest
       }
     }
   }
 
   async function checkSession(epoch?: number) {
     const id = await connection.deviceId()
-    const holder = await sessionDocument(true)
-    if (holder && holder.deviceId === id && (epoch === undefined || epoch === holder.epoch)) return true
-    await release()
-    return false
-  }
-
-  async function release() {
-    if (!transaction) return
-    const token = transaction
-    transaction = undefined
-    // A read-only sync, conflict or failed commit can leave the session read locked.
-    await request('rollback', { transaction: token }).catch(() => {})
+    const holder = await sessionDocument()
+    checkedSession = holder && holder.deviceId === id && (epoch === undefined || epoch === holder.epoch) ? holder : null
+    return checkedSession !== null
   }
 
   async function read(): Promise<RemoteSave | null> {
@@ -213,12 +216,26 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
     // One atomic commit prevents a losing writer from damaging numbered chunks belonging to the winner.
     writes.push({ update: { name: root, fields }, currentDocument: prior ? { updateTime: prior.updateTime } : { exists: false } })
     for (let i = chunks; i < (prior?.chunks ?? 0); i++) writes.push({ delete: root + '/chunks/' + i })
-    if (!transaction) throw new SaveError('저장 전에 활성 PC를 확인해 주세요.')
-    const reply = await request('commit', { writes, transaction })
-    transaction = undefined
+    let holder = checkedSession
+    checkedSession = null
+    if (!holder || holder.deviceId !== id) throw new SaveError('저장 전에 활성 PC를 확인해 주세요.')
+    let reply
+    for (let attempt = 0; ; attempt++) {
+      try {
+        reply = await request('commit', { writes: [...writes, sessionWrite(id, holder.epoch, holder)] })
+        break
+      } catch (error) {
+        if (!(error instanceof RemoteChanged || error instanceof SavePermissionError)) throw error
+        // Rules may reject a stale device/epoch before Firestore checks the updateTime.
+        const latest = await sessionDocument()
+        if (!latest || latest.deviceId !== id || latest.epoch !== holder.epoch) throw new RemoteChanged()
+        if (latest.updateTime === holder.updateTime || attempt >= 2) throw error
+        holder = latest
+      }
+    }
     const updateTime = reply?.writeResults?.[chunks]?.updateTime
     if (typeof updateTime !== 'string' || !updateTime) throw new SaveError('클라우드 저장 결과를 확인할 수 없습니다.')
     return { game, digest: checksum, updateTime, chunks }
   }
-  return { read, write, claim, checkSession, release }
+  return { read, write, claim, checkSession }
 }

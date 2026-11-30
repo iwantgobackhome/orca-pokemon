@@ -1,7 +1,8 @@
 import type { createMultiplayer, TrainerLook, TrainerLines } from '../multiplayer/index.ts'
 import { validLook, validLines } from '../multiplayer/appearance.ts'
 import { relayBaseUrl } from '../multiplayer/config.ts'
-import { connectRelay, tokenClaims, type TransportOptions, type RelayListener } from '../multiplayer/relay.ts'
+import { tokenClaims } from '../multiplayer/token.ts'
+import { connectRelay, type TransportOptions, type RelayListener } from '../multiplayer/relay.ts'
 import { MultiplayerError } from '../multiplayer/rest.ts'
 import { outgoingUid, teamMember, tradeOffer } from '../multiplayer/trades.ts'
 import type { BattleFrame, Invite, LevelRule, Move, TradeState } from '../multiplayer/protocol.ts'
@@ -223,8 +224,8 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'account.signOut': request(empty, () => accountChange(client.signOut)),
     'account.verify': request(empty, () => client.sendVerificationEmail()),
     'account.refresh': request(empty, async () => {
-      const { uid } = await client.refreshIdToken()
-      await hooks.refreshAccount?.()
+      const { uid, idToken } = await client.refreshIdToken()
+      if (tokenClaims(idToken)?.email_verified === true) await hooks.refreshAccount?.()
       if (hooks.canPlay?.() !== false && !replaced && (options.baseUrl ?? relayBaseUrl)) {
         if (relay?.online) await relay.refreshLobby()
         else start(true)

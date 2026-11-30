@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { testToken } from './firestore-fixture.mjs'
 import { digest } from '../src/save/format.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createSave } from '../src/save/index.ts'
@@ -22,7 +23,7 @@ export function memory() {
 }
 
 export function device(env, backend = memory(), fetcher = env.fetch) {
-  const provider = { projectId: 'test-project', uid: () => backend.testAccount ?? null, idToken: async () => 'token-' + backend.testAccount }
+  const provider = { projectId: 'test-project', uid: () => backend.testAccount ?? null, idToken: async () => testToken(backend.testAccount) }
   const connection = { provider, deviceId: () => backend.testDevice ?? 'test-device', fetch: fetcher }
   return { host: backend, connection, save: createSave(backend, validateGame, connection) }
 }

@@ -82,6 +82,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   }
 
   async function updateStatus() {
+    const waitingForVerification = syncState.status === 'connecting'
     const next = await save.status()
     if (!isDeepStrictEqual(next, syncState)) {
       syncState = next
@@ -90,7 +91,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (!closed) {
       policy.refresh(save.needsUpload(), next.lastSyncedAt)
       if (next.offline && !wasOffline) multiplayer.suspend()
-      if (wasOffline && !next.offline && save.claimed) multiplayer.start()
+      if ((wasOffline || waitingForVerification) && save.claimed) multiplayer.start()
       wasOffline = !!next.offline
       if (save.progressPaused && !wasPaused) {
         suspendActivity()
@@ -341,7 +342,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     desk,
     replaced: () => background('활성 PC 확인', save.relayReplaced().finally(updateStatus)),
     canPlay: () => save.claimed,
-    refreshAccount: async () => { if (save.needsFirstClaim) await refreshSaveAccount() },
+    refreshAccount: () => runSync(save.resumeVerified),
     accountChanged: async () => refreshSaveAccount(), prioritySave: async () => prioritySave(), changed: notify,
   }, multiplayerOptions.transport)
   for (const [name, handler] of Object.entries(multiplayer.handlers)) handle(name, async input => {
@@ -356,6 +357,9 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }
     return handler.handle(input)
   })
+  client.onEmailVerified(() => background('이메일 인증 확인', runSync(save.resumeVerified).then(() => {
+    if (!closed && save.claimed) multiplayer.start()
+  })))
   if (restoreError) multiplayer.problem(restoreError)
 
   function observe(event: GameEvent | null) {
@@ -376,6 +380,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   handle('desk.device', () => device?.status() ?? { connected: false })
   stop = async () => {
     closed = true
+    client.onEmailVerified()
     policy.clear()
     cancelAutoCatch()
     completions.dispose()

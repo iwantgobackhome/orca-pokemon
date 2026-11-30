@@ -8,7 +8,7 @@ import { beginChallenge, playBattleAction } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
-import { fakeFirestore } from './firestore-fixture.mjs'
+import { fakeFirestore, testToken } from './firestore-fixture.mjs'
 import { digest } from '../src/save/format.ts'
 import { uploadInterval, uploadPolicy } from '../src/save/policy.ts'
 import { assertCaught } from './capture-assertions.mjs'
@@ -453,7 +453,7 @@ test('fresh seeds produce no empty cloud file, and a second device restores, val
     const key = d.host.secret.get(signing)
     assert.ok(key.length === 64)
     const locallyVisible = JSON.stringify([...d.host.data]) + JSON.stringify(await d.save.status())
-    for (const hidden of [config.clientSecret,'token-A','unit-refresh-A',key]) {
+    for (const hidden of [config.clientSecret,testToken('A'),'unit-refresh-A',key]) {
       assert.ok(!locallyVisible.includes(hidden))
       assert.ok(!remote.includes(hidden))
     }
@@ -745,7 +745,10 @@ test('a losing numbered-chunk update leaves the winner intact, restores at one r
   assert.equal(f.layout.stringValue, 'chunks')
   assert.ok(Number(f.size.integerValue) > 675000)
   assert.equal(f.payload, undefined)
-  assert.ok(f.chunks.arrayValue.values.length >= 2)
+  const chunkCount = f.chunks.arrayValue.values.length
+  assert.ok(chunkCount >= 2)
+  const paths = g.commits.at(-1).map(w => w.update.name.split('/documents/')[1])
+  assert.deepEqual(paths, [...Array.from({ length: chunkCount }, (_, i) => 'saves/A/chunks/' + i), 'saves/A', 'sessions/A'])
   assert.equal(g.doc('A/chunks/0').fields.data.stringValue.length, 900000)
   const choice = (await a.save.status()).conflict
   assert.equal(choice.heads.length, 1)
@@ -931,7 +934,7 @@ function accountPC(db, id, fetcher) {
   return device(db, host, fetcher)
 }
 
-test('session costs are one read and write per claim, one read per backup, and zero on idle flushes', async () => {
+test('session costs are one read and write per claim, one read and write per backup, and zero on idle flushes', async () => {
   const db = fakeFirestore(), a = accountPC(db, 'desktop'), b = accountPC(db, 'laptop')
   const reads = () => db.calls.filter(({init}) => JSON.parse(init.body).documents?.some(n => n.endsWith('/sessions/A'))).length
   const cost = () => [reads(), db.sessionWrites.length]
@@ -941,32 +944,58 @@ test('session costs are one read and write per claim, one read per backup, and z
   assert.deepEqual(cost(), [1, 1])
   await a.save.uploadChanged()
   await a.save.uploadChanged()
-  assert.deepEqual(cost(), [2, 1])
+  assert.deepEqual(cost(), [2, 2])
   assert.deepEqual(await b.save.startup(), game(1))
   await b.save.write(game(2))
   await b.save.uploadChanged()
-  assert.deepEqual(cost(), [4, 2])
+  assert.deepEqual(cost(), [4, 4])
   await a.save.syncNow()
   assert.equal(a.save.currentStatus.message, '다른 PC에서 플레이를 이어 가고 있어요.')
   assert.equal(a.save.currentStatus.conflict, undefined)
   assert.equal(a.save.progressPaused, true)
   await a.save.syncNow()
   await a.save.uploadChanged()
-  assert.deepEqual(cost(), [5, 2])
+  assert.deepEqual(cost(), [5, 4])
   assert.deepEqual(await a.save.startup(), game(2))
-  assert.deepEqual(cost(), [6, 3])
+  assert.deepEqual(cost(), [6, 5])
   assert.equal(a.save.progressPaused, false)
-  const epochs = db.sessionWrites.map(w => Number(w[0].update.fields.epoch.integerValue))
-  assert.deepEqual(epochs, [1, 2, 3])
+  const epochs = db.sessionWrites.map(w => Number(w.update.fields.epoch.integerValue))
+  assert.deepEqual(epochs, [1, 1, 2, 2, 3])
   await a.save.startup()
-  assert.equal(Number(db.sessionWrites.at(-1)[0].update.fields.epoch.integerValue), 3)
+  assert.equal(Number(db.sessionWrites.at(-1).update.fields.epoch.integerValue), 3)
+})
+
+test('production-compatible upload uses plain reads and retries a concurrent same-device session touch', async () => {
+  const db = fakeFirestore(), sameDevice = accountPC(db, 'desktop')
+  let touch = false
+  const pc = accountPC(db, 'desktop', async (url, init) => {
+    const body = JSON.parse(init.body)
+    if (touch && body.writes?.some(w => w.update?.name.endsWith('/saves/A'))) {
+      touch = false
+      await sameDevice.save.startup()
+    }
+    return db.fetch(url, init)
+  })
+  await pc.save.startup()
+  await pc.save.write(game(12))
+  touch = true
+  await pc.save.syncNow()
+  assert.deepEqual(db.game(), game(12))
+  assert.equal(pc.save.currentStatus.status, 'synced')
+  assert.equal(db.commits.length, 1)
+  const bodies = db.calls.map(c => JSON.parse(c.init.body))
+  assert.ok(bodies.every(b => !b.newTransaction?.readWrite && !b.transaction))
+  const attempts = bodies.filter(b => b.writes?.some(w => w.update?.name.endsWith('/saves/A')))
+  assert.equal(attempts.length, 2)
+  assert.deepEqual(attempts[0].writes[0], attempts[1].writes[0])
+  assert.notDeepEqual(attempts[0].writes.at(-1).currentDocument, attempts[1].writes.at(-1).currentDocument)
 })
 
 test('takeover during an upload preserves dirty local progress and keeps it frozen through restart and conflict choice', async () => {
   const db = fakeFirestore(), barrier = gate()
   let delay = false
   const a = accountPC(db, 'desktop', async (url, init) => {
-    if (delay && url.endsWith(':commit') && JSON.parse(init.body).transaction) await barrier.hold()
+    if (delay && url.endsWith(':commit') && JSON.parse(init.body).writes.some(w => w.update?.name.endsWith('/saves/A'))) await barrier.hold()
     return db.fetch(url, init)
   }), b = accountPC(db, 'laptop')
   await a.save.startup()
@@ -1065,7 +1094,7 @@ test('offline startup records locally and contacts Firestore only at upload poin
   assert.equal(restarted.save.claimed, true)
   assert.equal(restarted.save.currentStatus.offline, undefined)
   assert.deepEqual(db.game(), game(10))
-  assert.equal(db.sessionWrites.length, 1)
+  assert.equal(db.sessionWrites.length, 2)
   assert.equal(db.commits.length, 1)
 })
 
@@ -1093,7 +1122,7 @@ test('a failed startup cloud read retains the session epoch and cloud head; reco
   await restarted.save.uploadChanged()
   assert.deepEqual(db.game(), game(2))
   assert.equal(restarted.save.currentStatus.status, 'synced')
-  assert.equal(db.sessionWrites.at(-1)[0].update.fields.epoch.integerValue, '1')
+  assert.equal(db.sessionWrites.at(-1).update.fields.epoch.integerValue, '1')
 })
 
 test('reconnection preserves offline work in the signed picker when another installation took ownership', async () => {

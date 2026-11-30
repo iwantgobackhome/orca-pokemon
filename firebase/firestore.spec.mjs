@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { after, before, beforeEach, test } from 'node:test'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import { createMockUserToken } from '@firebase/util'
-import { firestore as saveStore } from '../src/save/firestore.ts'
+import { firestore as saveStore, RemoteChanged } from '../src/save/firestore.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createMultiplayer } from '../src/multiplayer/index.ts'
 import {
@@ -124,6 +124,23 @@ const hash = 'ab'.repeat(32)
 const save = { format: 'orca-pokemon/save/v1', layout: 'inline', digest: hash, deviceId: 'test-pc',
   savedAt: 1700000000000, size: 3, payload: 'QUJD' }
 const chunk = { index: 0, hash, data: 'QUJD' }
+
+test('owner can touch the active session atomically with a save; invalid lease changes reject both writes', async () => {
+  const db = dbFor('alice'), session = doc(db, 'sessions/alice'), head = doc(db, 'saves/alice')
+  await setDoc(session, { deviceId: 'pc', epoch: 1, claimedAt: serverTimestamp() })
+  function backup(deviceId, epoch, savedAt) {
+    const batch = writeBatch(db)
+    batch.update(session, { deviceId, epoch, claimedAt: serverTimestamp() })
+    batch.set(head, { ...save, deviceId, savedAt })
+    return batch.commit()
+  }
+  await assertSucceeds(backup('pc', 1, 100))
+  for (const [deviceId, epoch] of [['pc', 2], ['other', 1], ['other', 3]]) {
+    await assertFails(backup(deviceId, epoch, 200))
+  }
+  assert.equal((await getDoc(head)).data().savedAt, 100)
+  assert.equal((await getDoc(session)).data().epoch, 1)
+})
 
 test('saves and chunks allow only verified owner reads, writes and cleanup', async () => {
   const alice = dbFor('alice')
@@ -260,10 +277,13 @@ test('the multiplayer provider and installation ID can round-trip a save under t
   const saved = await getDoc(doc(dbFor('save-trainer'), 'saves/save-trainer'))
   assert.equal(saved.data().deviceId, await client.deviceId())
   assert.equal(saved.data().digest, written.digest)
+  assert.equal(await store.checkSession(1), true)
   const laptop = await clientFor('save-trainer')
   const second = saveStore(laptop, 'save-trainer', emulatorFetch, new AbortController().signal, validateGame)
   assert.deepEqual(await second.claim(async () => {}), { deviceId: await laptop.deviceId(), epoch: 2, takeover: true })
+  const stale = structuredClone(game)
+  stale.counters.tools++
+  await assert.rejects(store.write(stale, written), RemoteChanged)
   assert.equal(await store.checkSession(1), false)
-  await store.release()
   assert.deepEqual((await second.read()).game, game)
 })
