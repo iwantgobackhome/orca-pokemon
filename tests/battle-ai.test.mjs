@@ -4,6 +4,7 @@ import { aiMove, aiTier } from '../src/engine/battle/ai.ts'
 import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
 import { randomStream } from '../src/engine/battle/random.ts'
 import { battleDex } from '../src/engine/battle/stats.ts'
+import { roundRobin } from '../scripts/battle-ai-benchmark.mjs'
 
 const mon = speciesId => ({speciesId, level:40, ivs:Array(6).fill(15)})
 function match(ally, foes, mode = 'elite', difficulty = 'normal') {
@@ -40,18 +41,20 @@ test('easy picks a uniform own type on 20% of attacks, including attacks after t
 })
 
 test('replacement is free, reveals the slot, and follows the controller of the fainted side', () => {
-  for (const [side,mode,action,expected] of [
+  for (const [side,mode,action,expected,tiers] of [
     ['foe','gym','attack',2], ['foe','trainer','attack',1], ['foe','legend','auto',1],
-    ['ally','legend','attack',1], ['ally','legend','auto',2]
+    ['ally','legend','attack',1], ['ally','legend','auto',2],
+    ['ally','gym','auto',1,{ally:'master',foe:'standard'}], ['foe','legend','auto',2,{ally:'master',foe:'standard'}]
   ]) {
-    const roster = [4,9,3], opponents = [9,6]
+    const roster = [4,31,3], opponents = [3,6]
     const b = side === 'ally' ? match(roster,opponents,mode,'easy') : match(opponents,roster,mode,'easy')
-    // Standard counters the active Blastoise. Master also accounts for the revealed Charizard.
+    // Standard chooses Venusaur against the active Venusaur. Master also considers Charizard.
     b[side].seen = [0,1]
     b.turns = b.seq = 50
     b[side].members[0].hp = 1
     b[side].guardsLeft = 0
-    const r = applyAction(b, action === 'auto' ? auto : {type:'attack',moveType:b.ally.members[0].types[0]})
+    const move = action === 'auto' ? auto : {type:'attack',moveType:b.ally.members[0].types[0]}
+    const r = applyAction(b, move, battleDex, undefined, tiers)
     assert.deepEqual(r.events.slice(-2).map(e => e.kind), ['faint','switch'])
     assert.equal(r.state[side].active, expected)
     assert.equal(r.state[side].members[expected].hp, b[side].members[expected].hp)
@@ -113,8 +116,8 @@ test('after 30 turns only an imminent KO permits a switch; after 50 even a rescu
 })
 
 test('master accounts for a revealed counter, cannot inspect a hidden reserve or use private opponent stats', () => {
-  const b = match([9,6],[4,3,9],'legend')
-  const alternative = match([9,200],[4,3,9],'legend')
+  const b = match([9,6],[4,3,130],'legend')
+  const alternative = match([9,200],[4,3,130],'legend')
   assert.deepEqual(choose(b), {type:'switch',slot:1})
   for (const roll of [0,0.1,0.5,0.99]) assert.deepEqual(aiMove(b,'foe',roll), aiMove(alternative,'foe',roll))
   b.foe.seen.push(1)
@@ -128,6 +131,27 @@ test('master accounts for a revealed counter, cannot inspect a hidden reserve or
   b.foe.seen = [0]
   Object.defineProperty(b.ally.members, 1, {get() { throw new Error('Read unseen slot') }})
   assert.deepEqual(choose(b), {type:'switch',slot:1})
+})
+
+test('master prices a revealed response for staying too, and can still take a strong immediate matchup', () => {
+  // Venusaur can stay in the mirror. A revealed Charizard makes leaving for Alakazam worthwhile.
+  const mirror = match([3,6],[3,65],'legend')
+  assert.equal(choose(mirror).type, 'attack')
+  mirror.foe.seen.push(1)
+  assert.deepEqual(choose(mirror), {type:'switch',slot:1})
+  // With only Blastoise as the alternative, Charizard on the bench does not outweigh
+  // Venusaur's advantage against the active Blastoise. The old worst-case rule passed it up.
+  const water = match([9,6],[4,3,9],'legend')
+  water.foe.seen.push(1)
+  assert.deepEqual(choose(water), {type:'switch',slot:1})
+})
+
+test('higher tiers win a majority on a fixed mirrored sample of the benchmark fixtures', () => {
+  const results = roundRobin(12, 'tier-regression')
+  for (const [pair, {all}] of Object.entries(results)) {
+    assert.equal(all.battles, 1080)
+    assert.ok(all.rate > 0.5, pair + ' won ' + all.wins + '/' + all.battles)
+  }
 })
 
 test('player auto chooses against the active foe and immediately spends a neutral charge', () => {

@@ -97,7 +97,7 @@ export function legendOpponents(day: string): Opponent[] {
   return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool }) => {
     const roll = randomStream(seedFor(day + '/' + id)).next
     const candidates = [...pool]
-    const party = [ace, draw(candidates, roll), draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100 }))
+    const party = [ace, draw(candidates, roll), draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
     return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party }
   })
 }

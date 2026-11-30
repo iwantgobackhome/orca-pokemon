@@ -1,4 +1,5 @@
 // Run with Node 24+. The same rosters and battle seeds can be used on either engine revision.
+import { pathToFileURL } from 'node:url'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
 import { candidates, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
@@ -29,12 +30,12 @@ function sampleTeam(level, seed) {
   }))
 }
 
-function fight(ally, opponent, seed, gauge = 0) {
+function fight(ally, opponent, seed, gauge = 0, tiers) {
   let state = startBattle({id:'sim', ally, opponent, seed, gauge}, dex)
   let switches = 0, replacements = 0
   while (state.phase === 'intro' || state.phase === 'turn') {
     if (state.seq >= 500) throw new Error(opponent.id + ' exceeded the turn cap, seed ' + seed)
-    const result = applyAction(state, {type:'auto'}, dex)
+    const result = applyAction(state, {type:'auto'}, dex, undefined, tiers)
     state = result.state
     for (const event of result.events) {
       if (event.kind !== 'switch') continue
@@ -55,7 +56,7 @@ function record(label, result, battles = 1) {
   totals.set(label, row)
 }
 
-for (let i = 0; i < count; i++) {
+function recordBalanceSeed(i) {
   record('neutral', fight(neutral.party, neutral, i))
   const teamSeed = seedFor('team/' + i)
   const trainerTeam = sampleTeam(30, teamSeed)
@@ -89,4 +90,66 @@ for (let i = 0; i < count; i++) {
     }
   }
 }
-console.log(JSON.stringify(Object.fromEntries(totals), null, 2))
+
+// Each fixture/seed is one observation. Keep the parties, side-specific rules, and PRNG
+// identical on the return leg and exchange controllers (including KO replacements).
+function* fixtures(i, namespace) {
+  for (let week = 0; week < 5; week++) {
+    for (const opponent of legends[week * 7 + i % 7]) {
+      for (const {name, party} of legendTeams) {
+        yield {group:'legend', id:opponent.id + '/' + name, party, opponent}
+      }
+    }
+  }
+  for (const opponent of league.filter(row => row.mode !== 'gym')) {
+    const party = sampleTeam(75, seedFor(namespace + '/party/' + opponent.id + '/' + i))
+    yield {group:'league', id:opponent.id, party, opponent:{...opponent,
+      party:opponent.party.map(member => ({...member, level:75}))}}
+  }
+}
+
+function interval(rows) {
+  let pairs = 0, wins = 0, variance = 0
+  for (const {n, sum, sumSquares} of rows) {
+    pairs += n
+    wins += 2 * sum
+    // n times the within-fixture sample variance of the paired win fraction (0, 1/2, 1).
+    variance += (n * sumSquares - sum * sum) / (n - 1)
+  }
+  const rate = wins / (2 * pairs), halfWidth = 1.96 * Math.sqrt(variance) / pairs
+  return {battles:2 * pairs, wins, rate, lower95:Math.max(0, rate - halfWidth), upper95:Math.min(1, rate + halfWidth)}
+}
+
+export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
+  if (!Number.isSafeInteger(seeds) || seeds < 2) throw new RangeError('At least two mirrored seeds per fixture are required.')
+  const results = {}
+  for (const [higher, lower] of [['expert','standard'], ['master','expert'], ['master','standard']]) {
+    const rows = new Map()
+    for (let i = 0; i < seeds; i++) {
+      for (const {group, id, party, opponent} of fixtures(i, namespace)) {
+        const seed = seedFor(namespace + '/battle/' + id + '/' + i)
+        const home = fight(party, opponent, seed, 0, {ally:higher, foe:lower})
+        const away = fight(party, opponent, seed, 0, {ally:lower, foe:higher})
+        const fraction = (Number(home.won) + Number(!away.won)) / 2
+        const row = rows.get(id) ?? {group, n:0, sum:0, sumSquares:0}
+        row.n++
+        row.sum += fraction
+        row.sumSquares += fraction * fraction
+        rows.set(id, row)
+      }
+    }
+    const all = [...rows.values()]
+    results[higher + '/' + lower] = {all:interval(all), legend:interval(all.filter(row => row.group === 'legend')),
+      league:interval(all.filter(row => row.group === 'league'))}
+  }
+  return results
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === '--head-to-head') {
+    console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
+  } else {
+    for (let i = 0; i < count; i++) recordBalanceSeed(i)
+    console.log(JSON.stringify(Object.fromEntries(totals), null, 2))
+  }
+}

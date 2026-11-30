@@ -4,7 +4,7 @@ import { typeWeights } from '../odds.ts'
 import type { GameState, Species, StatSpread } from '../types.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
-import { aiMove, completedTurns, replacementSlot, seenSlots } from './ai.ts'
+import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
 import { randomStream } from './random.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, damageFor, endureChance } from './rules.ts'
@@ -154,7 +154,8 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   if (dealt > 0 && !hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
 }
 
-export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box']): { state: BattleState; events: BattleEvent[] } {
+export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
+    tiers?: Record<Side, Tier>): { state: BattleState; events: BattleEvent[] } {
   const events: BattleEvent[] = []
   if (previous.phase === 'won' || previous.phase === 'lost' || !allowed(previous.ally, action)) return { state: previous, events }
   if (action.type === 'setAuto') return { state: previous.auto === action.enabled ? previous :
@@ -170,8 +171,8 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
     }
   }
   const rng = randomStream(state.rng)
-  const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next(), catalog) : action,
-    foe: aiMove(state, 'foe', rng.next(), catalog) }
+  const moves = { ally: action.type === 'auto' ? aiMove(state, 'ally', rng.next(), catalog, tiers?.ally) : action,
+    foe: aiMove(state, 'foe', rng.next(), catalog, tiers?.foe) }
   // Switches resolve before guards, and guards before attacks; speed only breaks ties.
   const allyPriority = PRIORITY[moves.ally.type] ?? 0, foePriority = PRIORITY[moves.foe.type] ?? 0
   const allySpeed = current(state.ally).stats![5], foeSpeed = current(state.foe).stats![5]
@@ -191,7 +192,7 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
     else delete team.heldTurns
     team.gauge = Math.min(100, team.gauge + 5 + (moves[side].type === 'guard' ? 10 : 0))
     if (current(team).hp > 0) continue
-    const next = replacementSlot(state, side, action.type === 'auto', catalog)
+    const next = replacementSlot(state, side, action.type === 'auto', catalog, tiers?.[side])
     if (next !== -1) {
       events.push(sendOut(state, next, side, ', 출전!'))
     }

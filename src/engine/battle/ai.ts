@@ -6,7 +6,7 @@ import { damageFor } from './rules.ts'
 import { battleDex, opponentIvs } from './stats.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
-type Tier = 'basic' | 'standard' | 'expert' | 'master'
+export type Tier = 'basic' | 'standard' | 'expert' | 'master'
 const neutralIvs: StatSpread = [15,15,15,15,15,15]
 
 export function aiTier(opponent: Pick<Opponent, 'mode' | 'difficulty'>, side: Side): Tier {
@@ -25,20 +25,20 @@ export function seenSlots(observer: Team, opposing: Team) {
   return observer.seen ?? opposing.members.flatMap((fighter, i) => i === opposing.active || fighter.hp < fighter.maxHp ? [i] : [])
 }
 
-type Fighter = CombatTypes & { level: number; hp: number; stats: StatSpread; physical: boolean }
+type Fighter = CombatTypes & { level: number; hp: number; maxHp: number; stats: StatSpread; physical: boolean }
 
 // Only public species information, type pool, level and HP cross this boundary.
 function visibleFighter(team: Team, slot: number, catalog: Species[]): Fighter {
-  const { speciesId, level, hp } = team.members[slot]
+  const { speciesId, level, hp, maxHp } = team.members[slot]
   const species = speciesIndex(catalog).byId.get(speciesId)!
-  return { ...combatTypes(team, slot), level, hp, stats: statsFor(species, level, neutralIvs),
+  return { ...combatTypes(team, slot), level, hp, maxHp, stats: statsFor(species, level, neutralIvs),
     physical: attackCategory(species) === 'physical' }
 }
 
 function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Species[]): Fighter {
   const team = battle[side], member = team.members[slot]
   const species = speciesIndex(catalog).byId.get(member.speciesId)!
-  return { ...combatTypes(team, slot), level: member.level, hp: member.hp,
+  return { ...combatTypes(team, slot), level: member.level, hp: member.hp, maxHp: member.maxHp,
     stats: member.stats ?? statsFor(species, member.level, member.ivs ?? (side === 'foe' ? opponentIvs(battle.opponent, slot) : neutralIvs)),
     physical: (member.category ?? attackCategory(species)) === 'physical' }
 }
@@ -83,47 +83,76 @@ function basicMove(team: Team, opposing: Team, roll: number): Move {
   return { type: 'attack', moveType: choice.moveType }
 }
 
-function bestBench(battle: BattleState, side: Side, tier: Tier, target: Fighter, catalog: Species[],
-    incomingType?: string) {
+function revealedCounters(battle: BattleState, side: Side, tier: Tier, catalog: Species[]) {
+  if (tier !== 'master') return undefined
   const team = battle[side], opposing = side === 'ally' ? battle.foe : battle.ally
-  const nextTurn = completedTurns(battle) + 1
-  const counters = tier === 'master' ? seenSlots(team, opposing)
+  return seenSlots(team, opposing)
     .filter(slot => slot !== opposing.active && opposing.members[slot].hp > 0)
-    .map(slot => visibleFighter(opposing, slot, catalog)) : []
-  let best: {slot: number; margin: number} | undefined
+    .map(slot => visibleFighter(opposing, slot, catalog))
+}
+
+// Net fraction of each fighter's full HP traded until the first KO. A slower fighter
+// does not land its last hit, and an immunity cannot earn more than a whole KO.
+function trade(actor: Fighter, target: Fighter, matchup: ReturnType<typeof exchange>, entryDamage = 0) {
+  const {hit, reply, speed, toFall, toKO} = matchup
+  if (!hit.damage && !reply.damage) return -entryDamage / actor.maxHp
+  function netDamage(first: boolean) {
+    const attacks = Math.min(toKO, first ? toFall : toFall - 1)
+    const replies = Math.min(toFall, first ? toKO - 1 : toKO)
+    const dealt = Math.min(target.hp, attacks * hit.damage)
+    const lost = Math.min(actor.hp, entryDamage + replies * reply.damage)
+    return dealt / target.maxHp - lost / actor.maxHp
+  }
+  return speed === 0 ? (netDamage(true) + netDamage(false)) / 2 : netDamage(speed > 0)
+}
+
+function masterScore(actor: Fighter, target: Fighter, matchup: ReturnType<typeof exchange>, counters: Fighter[], entryDamage?: number) {
+  const stay = trade(actor, target, matchup, entryDamage)
+  let worst = stay
+  for (const counter of counters) {
+    // If both sides switch, neither takes an entry hit. A staying fighter (or free
+    // replacement already on the field) lands its intended attack on the counter.
+    const damage = entryDamage !== undefined ? 0 :
+      forecast(actor, counter, resolveAttack(actor, counter, matchup.hit.moveType, false)).damage
+    if (damage >= counter.hp) continue
+    const after = {...counter, hp:counter.hp - damage}
+    const response = damage / counter.maxHp + trade(actor, after, exchange(actor, after))
+    worst = Math.min(worst, response)
+  }
+  return (3 * stay + worst) / 4
+}
+
+function bestBench(battle: BattleState, side: Side, target: Fighter, catalog: Species[], counters: Fighter[] | undefined,
+    incomingType?: string) {
+  const team = battle[side], nextTurn = completedTurns(battle) + 1
+  let best: {slot: number; score: number} | undefined
   for (const [slot, member] of team.members.entries()) {
     if (slot === team.active || !member.hp) continue
     const left = team.switchedOutOn?.[slot]
     if (incomingType !== undefined && left && nextTurn - left <= 2) continue
     const candidate = ownFighter(battle, side, slot, catalog)
     // Predict the move chosen against the outgoing fighter. Judgment can change type on entry.
-    const entry = incomingType === undefined ? 0 :
+    const entry = incomingType === undefined ? undefined :
       forecast(target, candidate, resolveAttack(target, candidate, incomingType, false)).damage
-    if (entry >= candidate.hp) continue
-    candidate.hp -= entry
-    const matchup = exchange(candidate, target)
-    let margin = matchup.margin
-    for (const counter of counters) {
-      // A revealed counter must spend a turn switching in and take our predicted attack.
-      const damage = forecast(candidate, counter, resolveAttack(candidate, counter, matchup.hit.moveType, false)).damage
-      if (damage < counter.hp) margin = Math.min(margin, -exchange(counter, candidate, damage).margin)
-    }
-    if (!best || margin > best.margin) best = {slot, margin}
+    if (entry !== undefined && entry >= candidate.hp) continue
+    const matchup = exchange(candidate, target, entry)
+    const score = counters ? masterScore(candidate, target, matchup, counters, entry) : matchup.margin
+    if (!best || score > best.score) best = {slot, score}
   }
   return best
 }
 
-export function replacementSlot(battle: BattleState, side: Side, auto: boolean, catalog: Species[]) {
-  const team = battle[side], tier = aiTier(battle.opponent, side)
+export function replacementSlot(battle: BattleState, side: Side, auto: boolean, catalog: Species[], tier = aiTier(battle.opponent, side)) {
+  const team = battle[side]
   if ((side === 'ally' && !auto) || tier === 'basic') return team.members.findIndex(member => member.hp > 0)
   const opposing = side === 'ally' ? battle.foe : battle.ally
-  return bestBench(battle, side, tier, visibleFighter(opposing, opposing.active, catalog), catalog)?.slot ?? -1
+  return bestBench(battle, side, visibleFighter(opposing, opposing.active, catalog), catalog,
+    revealedCounters(battle, side, tier, catalog))?.slot ?? -1
 }
 
 // The caller supplies one decision roll. Neither previews nor matchup estimates advance the cursor.
-export function aiMove(battle: BattleState, side: Side, roll: number, catalog = battleDex): Move {
+export function aiMove(battle: BattleState, side: Side, roll: number, catalog = battleDex, tier = aiTier(battle.opponent, side)): Move {
   const team = battle[side], opposing = side === 'ally' ? battle.foe : battle.ally
-  const tier = aiTier(battle.opponent, side)
   if (tier === 'basic') return basicMove(team, opposing, roll)
   const actor = ownFighter(battle, side, team.active, catalog), target = visibleFighter(opposing, opposing.active, catalog)
   const current = exchange(actor, target)
@@ -140,8 +169,10 @@ export function aiMove(battle: BattleState, side: Side, roll: number, catalog = 
   const turns = completedTurns(battle)
   if (!finishesFirst && turns < 50 && (turns < 30 || threatened) &&
       !(turns > 0 && team.switchedOutOn?.includes(turns)) && (tier !== 'standard' || current.margin < 0)) {
-    const bench = bestBench(battle, side, tier, target, catalog, current.reply.moveType)
-    if (bench && (tier === 'standard' ? bench.margin > 0 : bench.margin >= current.margin + 2)) {
+    const counters = revealedCounters(battle, side, tier, catalog)
+    const bench = bestBench(battle, side, target, catalog, counters, current.reply.moveType)
+    const threshold = counters ? masterScore(actor, target, current, counters) + 0.2 : current.margin + 2
+    if (bench && (tier === 'standard' ? bench.score > 0 : bench.score >= threshold)) {
       return { type: 'switch', slot: bench.slot }
     }
   }

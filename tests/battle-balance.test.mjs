@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { applyAction, startBattle, typeEffectiveness } from '../src/engine/battle/index.ts'
-import { candidates } from '../src/engine/battle/opponents.ts'
+import { candidates, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
 import { randomStream } from '../src/engine/battle/random.ts'
 
 // Mixed teams supplement the identical-species controls in battle-combat.
@@ -10,6 +10,19 @@ import { randomStream } from '../src/engine/battle/random.ts'
 const opponent = { id:'bench', mode:'trainer', difficulty:'normal', name:'연습 상대', className:'트레이너',
   title:'연습', theme:'normal', lines:{greeting:'시작', victory:'승리', defeat:'패배'} }
 const bestMove = (s, target) => Math.max(...s.types.map(type => typeEffectiveness(type, target.types)))
+
+test('only the ten legends enter with max friendship, across all seven daily rosters', () => {
+  const opponents = [...leagueOpponents(), ...generateTrainers('2025-12-29',[30,30,30],dex)]
+  for (let i = 0; i < 35; i++) {
+    const day = new Date(Date.UTC(2025,11,29+i)).toISOString().slice(0,10)
+    opponents.push(...legendOpponents(day))
+  }
+  for (const opponent of opponents) {
+    const battle = startBattle({id:'friendship', seed:0, ally:[{speciesId:1,level:30}], opponent},dex)
+    const expected = opponent.mode === 'legend' ? 255 : 0
+    assert.deepEqual(battle.foe.members.map(member => member.friendship),[expected,expected,expected],opponent.id)
+  }
+})
 
 for (const level of [30,50]) test('mixed 3v3 AI balance at level '+level+' over 4,096 reproducible teams', t => {
   const pool = candidates(dex, level).filter(s => {

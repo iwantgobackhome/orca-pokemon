@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { candyFor, transition, walletView } from '../src/engine/index.ts'
 import { researchSnapshot } from '../src/engine/research.ts'
+import { beginChallenge, playBattleAction } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
@@ -64,6 +65,26 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   assert.equal(await restarted.save.syncNow(), null)
   assert.equal((await restarted.save.status()).status, 'synced')
   assert.equal(files.length, 1)
+})
+
+test('active legend battles signed with zero or max friendship resume from the saved odds', async () => {
+  const at = new Date(2026,0,5,9).getTime()
+  const advance = state => playBattleAction(state,state.battle.id,state.battle.seq,{type:'auto'},catalog,at)
+  for (const friendship of [0,255]) {
+    const env = fakeGoogle(), pc = legacyDevice(env), old = await pc.save.load()
+    const game = {...old, league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
+    const started = beginChallenge(game,'legend-turing',catalog,at,123)
+    if (friendship === 0) {
+      for (const member of started.battle.foe.members) member.friendship = 0
+    }
+    const turn = advance(started).state
+    assert.equal(turn.battle.phase,'turn')
+    await pc.save.write(turn,old)
+    const restored = await device(env,pc.host).save.load()
+    assert.deepEqual(restored.battle.foe.members.map(member => member.friendship),[friendship,friendship,friendship])
+    assert.deepEqual(restored,turn)
+    assert.deepEqual(advance(restored),advance(turn))
+  }
 })
 
 test('a signed level 50 save round-trips unchanged and resumes growth on the next action', async () => {
