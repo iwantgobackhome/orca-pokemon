@@ -71,7 +71,8 @@ export type BattleEvent = {
   effectiveness?: number
 } & (ExpEvent | { kind: 'coinsLost'; side: 'ally'; amount: number } |
   { kind: 'shift'; type: string } |
-  { kind: 'attack' | 'ultimate' | 'guard' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
+  { kind: 'guard'; heal: number; hp: number } |
+  { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }
 export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string }

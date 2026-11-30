@@ -302,8 +302,21 @@ def check_battle_presentation(page, base):
     assert page.evaluate("window.playedLines") == [e["line"] for e in turn["battleEvents"]]
     expect(board.locator(".fx-layer > *")).to_have_count(0)
 
-    action("guard")
+    page.set_viewport_size({"width":320,"height":730})
+    initial_hp=turn["battle"]["ally"]["hp"]
+    guarded=action("guard")
+    guard=next(e for e in guarded["battleEvents"] if e["kind"]=="guard" and e["side"]=="ally")
+    assert guard["heal"]>0 and initial_hp+guard["heal"]==guard["hp"]
+    until(".fx-heal")
+    expect(board.locator(".fx-heal")).to_have_text(f"+{guard['heal']}")
+    expect(board.locator(".caption-text")).to_have_text(guard["line"])
+    expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuenow",str(guard["hp"]))
+    expect(board.locator(".battle-moves button").first).to_be_disabled()
+    page.clock.run_for(380)
+    check_width(page)
+    frame("battle-guard-heal")
     until('.battle-moves button:enabled')
+    page.set_viewport_size({"width":360,"height":730})
     turn=action("ultimate")
     until('.ultimate-cut')
     page.clock.run_for(315)
@@ -607,6 +620,8 @@ def check_trainer_battle(page, base):
     assert game_snapshot(page)["battle"]["seq"] == guarded["seq"]
     expect(board).not_to_have_attribute("aria-busy","true")
     assert [e["kind"] for e in changed["battleEvents"]].count("guard") == 1
+    full_guard=next(e for e in changed["battleEvents"] if e["kind"]=="guard")
+    assert full_guard["heal"]==0 and "HP" not in full_guard["line"]
     assert guarded["seq"] == start["seq"] + 1 and guarded["gauge"] == 100
     ally=board.locator(".fighter-art.ally").bounding_box()
     foe=board.locator(".fighter-art.foe").bounding_box()
@@ -651,33 +666,28 @@ def check_trainer_battle(page, base):
     assert click_action("dismiss")["battle"] is None
     expect(board.locator(".opponent-row").first).to_be_disabled()
     board.locator(".opponent-row").last.click()
-    # Use three Lv.8 reserves for this loss. Squirtle can weaken the rock lead
-    # while the two guards charge a finishing ultimate for the last reserve.
+    # Let Pikachu weaken the lead, then send Squirtle in to earn KO experience.
     choices.nth(0).click()
     choices.nth(3).click()
     lost = click_action("start")["battle"]
     assert [p["speciesId"] for p in lost["members"]] == [25,133,7]
-    board.locator('[data-action="battle-switch"]').click()
-    lost = click_action("slot", slot=2)["battle"]
-    picked_replacement = False
+    click_action("attack",move="electric")
+    click_action("attack",move="electric")
+    click_action("replace",slot=2)
+    click_action("attack",move="water")
+    click_action("guard")
+    lost = click_action("attack",move="water")["battle"]
+    assert lost["foeRemaining"]==2
     for _ in range(70):
         if lost["phase"] in ("won", "lost"):
             break
         if lost.get("replacementChoices"):
             chosen = lost["replacementChoices"][0]
             lost = click_action("replace", slot=chosen["slot"])["battle"]
-            picked_replacement = True
             continue
-        # Earn KO experience first, then yield turns to exercise the loss recap.
+        # Yield turns to exercise the loss recap.
         reserve = next((i for i, member in enumerate(lost["members"]) if member["hp"] and i != lost["active"]), None)
-        if lost["guardsLeft"]:
-            turn = click_action("guard")
-        elif lost["foeRemaining"] == 3 and lost["gauge"] == 100:
-            turn = click_action("ultimate")
-        elif lost["foeRemaining"] == 3:
-            move = max(lost["ally"]["types"], key=lambda t: lost["moveHints"].get(t, 1))
-            turn = click_action("attack", move=move)
-        elif reserve is not None:
+        if reserve is not None:
             board.locator('[data-action="battle-switch"]').click()
             turn = click_action("slot", slot=reserve)
         else:
@@ -685,7 +695,6 @@ def check_trainer_battle(page, base):
             turn = click_action("attack", move=move)
         lost = turn["battle"]
     assert lost["phase"] == "lost", (lost["phase"], lost["seq"])
-    assert picked_replacement
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
@@ -2878,9 +2887,26 @@ def check_multiplayer(page, base):
         act("team").click()
         expect(page.locator(".battle-arena")).to_be_visible()
         expect(page.locator("#battle")).not_to_have_attribute("aria-busy", "true", timeout=10000)
+        # Replay the first full-HP guards from a relay running the previous engine.
+        if theme=="light":
+            page.evaluate("""() => {
+              window.legacyGuards=0;
+              const request=orca.plugin.request;
+              orca.plugin.request=async(...args)=>{
+                const frame=await request(...args);
+                if(args[0]==='battle.current') for(const e of frame?.events ?? []) {
+                  if(e.kind==='guard') { delete e.heal; delete e.hp; window.legacyGuards++; }
+                }
+                return frame;
+              };
+            }""")
         page.locator('[data-action=battle-guard]').click()
         expect(page.locator("#battle .mp-clock")).to_have_class(re.compile("urgent"))
         deadline("#battle .mp-clock", 10)
+        if theme=="light":
+            assert page.evaluate("window.legacyGuards>=2")
+            for track in page.locator("#battle .hp-track").all():
+                assert track.get_attribute("aria-valuenow")==track.get_attribute("aria-valuemax")
         expect(page.locator(".battle-log li").filter(has_text="상대 · 시간 초과")).to_have_count(1)
         opponent = page.locator(".battle-heading>span")
         expect(opponent).to_have_attribute("title", "솔바람")

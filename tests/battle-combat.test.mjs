@@ -149,12 +149,12 @@ test('critical hits, one endurance per side, and AI guard probability at low HP'
   notLow.foe.members[0].hp = 1
   assert.equal(aiMove(notLow, 'foe', 0.29).type, 'guard')
   assert.equal(aiMove(notLow, 'foe', 0.30).type, 'attack')
-  notLow.foe.members[0].hp = 0.3 * notLow.foe.members[0].maxHp
+  notLow.foe.members[0].hp = notLow.foe.members[0].maxHp
   assert.equal(aiMove(notLow, 'foe', 0).type, 'attack')
   let critical = 0, endured = 0
   for (let rng = 0; rng < 2000; rng++) {
     const guarded = applyAction({ ...b, rng }, { type: 'guard' })
-    assert.equal(guarded.state.ally.members[0].hp, 1)
+    assert.equal(guarded.state.ally.members[0].hp, 1 + Math.floor(b.ally.members[0].maxHp / 4))
     assert.ok(!guarded.events.some(e => e.kind === 'endure' || e.kind === 'faint'))
     const result = applyAction({ ...b, rng }, attack)
     if (result.events.find(e => e.side === 'foe' && e.kind === 'attack').critical) critical++
@@ -321,7 +321,8 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
     // The slower counter now spends threatened turns guarding or switching. It still wins at least 9/10.
     { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 90, max: 100 },
     { label: 'level +20 neutral 3v3', ally: mon(52, 50), foe: mon(52), min: 95, max: 100 },
-    { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 58, max: 70 },
+    // Healing can recover part of the opening ultimate. A full gauge still gives a clear advantage.
+    { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 55, max: 70 },
   ]
   for (const { label, size = 3, ally, foe, gauge = 0, min, max } of scenarios) {
     await t.test(label, t => {
@@ -340,7 +341,7 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
       t.diagnostic(label + ' mean turns=' + meanTurns.toFixed(3) + ' ally wins=' + wins + '/' + count + ' (' + winRate.toFixed(2) + '%)')
       assert.ok(winRate >= min && winRate <= max, 'win rate ' + winRate + ' outside ' + min + '–' + max + '%')
       if (size === 1) {
-        // Standard auto guards only against a faster foe. Equal-speed Meowth average 2.98 turns.
+        // Equal-speed Meowth still average 2.98 turns in a single duel.
         assert.ok(meanTurns >= 2.9 && meanTurns <= 5, 'individual turns ' + meanTurns)
       } else assert.ok(meanTurns <= 15, 'team turns ' + meanTurns)
     })

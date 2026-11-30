@@ -243,6 +243,7 @@
 [data-type=electric] .type-particle,[data-type=fairy] .type-particle,[data-type=normal] .type-particle {border-radius:0;clip-path:polygon(50% 0,62% 35%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 35%)}
 .fx-damage,.fx-message,.fx-endure {transform:translate(-50%,-50%);white-space:nowrap;color:white;text-shadow:1px 2px #203033,-1px -1px #263437,1px -1px #263437,-1px 1px #263437}
 .fx-damage {margin-top:-22px;font:bold italic 2.2rem/1 ui-monospace,Consolas,monospace}
+.fx-heal {margin-left:.7em;color:#abffd7}
 .fx-message,.fx-endure {background:#263d42ed;padding:3px 7px;border-radius:3px;font-weight:900;font-size:.86rem}
 .fx-message.effective {margin-top:22px;background:#ffe397;color:#493524;text-shadow:none;box-shadow:3px 3px 0 #493524;rotate:-4deg}
 .fx-message.resisted {margin-top:22px;font-size:.72rem;color:#d5dce2}

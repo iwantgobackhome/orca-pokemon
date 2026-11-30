@@ -79,6 +79,27 @@ test('explicit moves on both sides consume only resolution rolls and reject ille
   assert.equal(switched.state.rng, base.rng)
 })
 
+test('guard heals immediately even without an incoming attack, capped at the missing HP', () => {
+  const b = match()
+  Object.assign(b.ally.members[0], {hp:10,maxHp:67})
+  Object.assign(b.foe.members[0], {hp:65,maxHp:67})
+  const both = applyTurn(b, {ally:guard,foe:guard})
+  for (const [side,heal,hp] of [['ally',16,26], ['foe',2,67]]) {
+    assert.deepEqual(both.events.find(e => e.side === side), {kind:'guard',side,heal,hp,line:'나옹의 방어! HP +'+heal})
+    assert.equal(both.state[side].members[0].hp,hp)
+    assert.equal(both.state[side].gauge,15)
+    assert.equal(both.state[side].guardsLeft,1)
+  }
+  const full = applyTurn(both.state, {ally:attack,foe:guard})
+  assert.deepEqual(full.events[0], {kind:'guard',side:'foe',heal:0,hp:67,line:'나옹의 방어!'})
+  assert.equal(full.events[1].damage,0)
+  Object.assign(b.ally.members[0], {hp:1,maxHp:3})
+  b.foe.gauge = 100
+  const small = applyTurn(b, {ally:guard,foe:{type:'ultimate'}})
+  assert.deepEqual(small.events[0], {kind:'guard',side:'ally',heal:1,hp:2,line:'나옹의 방어! HP +1'})
+  assert.deepEqual([small.events[1].kind,small.events[1].damage,small.state.ally.members[0].hp], ['ultimate',0,2])
+})
+
 test('either player chooses a reserve after a KO, and a single surviving reserve enters immediately', () => {
   for (const side of ['ally','foe']) {
     const other = side === 'ally' ? 'foe' : 'ally'

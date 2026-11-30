@@ -141,6 +141,10 @@ test('only the committed action reply carries ordered, JSON-safe presentation ev
 test('desk plays the final allowed guard and an exhausted guard produces no new turn', async () => {
   const started=beginChallenge(player(),'gym-spout',dex,at,7)
   started.battle.ally.guardsLeft=1
+  started.battle.phase='turn'
+  const actor=started.battle.ally.members[started.battle.ally.active]
+  actor.hp=1
+  const heal=Math.floor(actor.maxHp/4)
   const desk=deskBattleFeed(dex)
   const session=gameSession({load:async()=>started,write:async()=>{}},dex,
     (state,event,previous,_evolution,events)=>desk.publish(state,previous,!event,events),()=>at)
@@ -148,8 +152,10 @@ test('desk plays the final allowed guard and an exhausted guard produces no new 
   const {state}=await session.battleTurn(guard)
   const view=desk.snapshot(state,[])
   assert.equal(view.battle.guardsLeft,0)
-  const turn=projection()(view).battle.turn
-  assert.equal(turn.events.filter(e=>e.kind==='guard' && e.side==='ally').length,1)
+  const wire=projection()(view).battle, turn=wire.turn
+  assert.equal(wire.ally.hp,1+heal)
+  assert.deepEqual(turn.events.filter(e=>e.kind==='guard' && e.side==='ally'),
+    [{kind:'guard',side:'ally',hp:wire.ally.hp,line:actor.name+'의 방어! HP +'+heal}])
   const rejected=await session.battleTurn({...guard,seq:turn.seq})
   assert.deepEqual(rejected.events,[])
   assert.deepEqual(projection()(desk.snapshot(rejected.state,[])).battle.turn,turn)

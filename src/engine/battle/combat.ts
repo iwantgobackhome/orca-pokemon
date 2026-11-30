@@ -8,7 +8,7 @@ import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
 import { randomStream } from './random.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
-import { criticalChance, damageFor, endureChance } from './rules.ts'
+import { criticalChance, damageFor, endureChance, guardHeal } from './rules.ts'
 import { attackOptions, bestAttack, initializeTypePools, resolveAttack, typePoolFor } from './matchup.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
@@ -140,7 +140,9 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     return
   }
   if (move.type === 'guard') {
-    events.push({ kind: 'guard', side, line: actor.name + '의 방어!' })
+    const heal = guardHeal(actor.hp, actor.maxHp)
+    actor.hp += heal
+    events.push({ kind: 'guard', side, heal, hp: actor.hp, line: actor.name + '의 방어!' + (heal ? ' HP +' + heal : '') })
     return
   }
   const ultimate = move.type === 'ultimate'

@@ -28,7 +28,8 @@ function battleEvent(e) {
       return {...base,side:e.side,moveType:displayLine(e.moveType,12),damage:bounded(e.damage,0,65535),
         effectiveness:Number.isFinite(e.effectiveness)?e.effectiveness:1,critical:!!e.critical}
     case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming)}:base
-    case 'guard': case 'endure': case 'faint': case 'won': case 'lost': return {...base,side:e.side}
+    case 'guard': return {...base,side:e.side,...(Number.isFinite(e.hp) && {hp:bounded(e.hp,0,65535)})}
+    case 'endure': case 'faint': case 'won': case 'lost': return {...base,side:e.side}
     default: return base
   }
 }

@@ -225,6 +225,25 @@ test('guard beats lethal speed; expert can guard into a useful ultimate and hold
   assert.equal(choose(ko).type,'ultimate')
 })
 
+test('all tiers can guard to catch up in the damage race without spending a forecast roll', () => {
+  const b = match([52],[52])
+  // Both Meowth deal an estimated 31. At 44 HP a guard restores 22 and buys a third hit.
+  b.foe.members[0].hp = 44
+  b.ally.members[0].hp = 63
+  const original = structuredClone(b)
+  for (const tier of ['basic','standard','expert','master']) {
+    assert.deepEqual(aiMove(b,'foe',0.29,battleDex,tier), {type:'guard'})
+    assert.deepEqual(b,original)
+    const even = structuredClone(b)
+    even.ally.members[0].hp = 62 // Already within two hits.
+    assert.equal(aiMove(even,'foe',0.29,battleDex,tier).type,'attack')
+    const short = structuredClone(b)
+    short.foe.members[0].hp = 35 // Healing to 57 still leaves a two-hit KO.
+    assert.equal(aiMove(short,'foe',0.29,battleDex,tier).type,'attack')
+  }
+  assert.equal(aiMove(b,'foe',0.30,battleDex,'basic').type,'attack')
+})
+
 test('auto vs each tier terminates and serialized replays reproduce every event and saved cursor', t => {
   const pool = [3,6,9,25,26,31,46,52,65,68,76,94,113,130,143,149,200,212,282,493]
   for (const [mode,difficulty] of [['trainer','easy'],['gym'],['elite'],['legend']]) {

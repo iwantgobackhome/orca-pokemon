@@ -186,6 +186,20 @@ test('only a matching turn travels, with ordered events, bounded text and incomi
   assert.ok(!('turn' in project(game).battle))
 })
 
+test('a guard carries the healed fighter HP and an older relay can omit it',()=>{
+  const raw=mockGame('battle-won').snapshot(0), project=projection()
+  const b=raw.battle
+  b.foe.hp=42
+  const healed={kind:'guard',side:'foe',hp:42,line:'이브이의 방어! HP +17'}
+  b.turn={seq:b.seq,events:[healed]}
+  assert.deepEqual(project(raw).battle.turn.events,[healed])
+  const legacy={kind:'guard',side:'foe',line:'이브이의 방어!'}
+  b.turn.events=[legacy]
+  const wire=project(raw).battle
+  assert.deepEqual(wire.turn.events,[legacy])
+  assert.equal(wire.foe.hp,42)
+})
+
 test('each event can be replayed in the window and clock with its full event ID',()=>{
   const expected={winter:['christmas','new-year','seollal'],spring:['cherry-blossom'],
     summer:['summer-sea','chilseok'],autumn:['halloween','chuseok']}

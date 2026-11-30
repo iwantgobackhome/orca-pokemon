@@ -2,7 +2,7 @@ import { speciesIndex } from '../evolution.ts'
 import { attackCategory, statsFor } from '../stats.ts'
 import type { Species, StatSpread } from '../types.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, type CombatTypes } from './matchup.ts'
-import { damageFor } from './rules.ts'
+import { damageFor, guardHeal } from './rules.ts'
 import { battleDex, opponentIvs } from './stats.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
@@ -72,10 +72,10 @@ function exchange(actor: Fighter, target: Fighter, entryDamage = 0) {
   return { hit, reply, margin, speed, toKO, toFall }
 }
 
-function basicMove(team: Team, opposing: Team, roll: number): Move {
+function basicMove(team: Team, opposing: Team, roll: number, healExtendsSurvival: boolean): Move {
   if (team.gauge === 100) return { type: 'ultimate' }
   const actor = team.members[team.active]
-  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && actor.hp < 0.3 * actor.maxHp) {
+  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && (actor.hp < 0.3 * actor.maxHp || healExtendsSurvival)) {
     if (roll < 0.3) return { type: 'guard' }
     roll = (roll - 0.3) / 0.7
   }
@@ -154,9 +154,12 @@ export function replacementSlot(battle: BattleState, side: Side, auto: boolean, 
 // The caller supplies one decision roll. Neither previews nor matchup estimates advance the cursor.
 export function aiMove(battle: BattleState, side: Side, roll: number, catalog = battleDex, tier = aiTier(battle.opponent, side)): Move {
   const team = battle[side], opposing = side === 'ally' ? battle.foe : battle.ally
-  if (tier === 'basic') return basicMove(team, opposing, roll)
   const actor = ownFighter(battle, side, team.active, catalog), target = visibleFighter(opposing, opposing.active, catalog)
   const current = exchange(actor, target)
+  // Spend a guard if the heal lets the active fighter catch up in the damage race.
+  const healExtendsSurvival = actor.hp <= actor.maxHp / 2 && current.toFall < current.toKO &&
+    turnsToKO(actor.hp + guardHeal(actor.hp, actor.maxHp), current.reply.damage) >= current.toKO
+  if (tier === 'basic') return basicMove(team, opposing, roll, healExtendsSurvival)
   let chargeGuard = false
   if (team.gauge >= 85) {
     const type = (side === 'ally' && battle.toolType) || actor.types[0]
@@ -178,6 +181,6 @@ export function aiMove(battle: BattleState, side: Side, roll: number, catalog = 
     }
   }
   if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && !finishesFirst &&
-      (chargeGuard || (threatened && (tier !== 'standard' || current.speed < 0)))) return { type: 'guard' }
+      (healExtendsSurvival || chargeGuard || (threatened && (tier !== 'standard' || current.speed < 0)))) return { type: 'guard' }
   return { type: 'attack', moveType: current.hit.moveType }
 }

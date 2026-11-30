@@ -30,6 +30,10 @@ export function typeEffectiveness(attack: string, defending: readonly string[], 
 }
 
 export const MOVE_POWER = 50
+export function guardHeal(hp: number, maxHp: number): number {
+  return Math.min(maxHp - hp, Math.max(1, Math.floor(maxHp / 4)))
+}
+
 export function damageFor(level: number, attack: number, defense: number, effectiveness: number,
   variance: number, critical = false, guarded = false, ultimate = false): number {
   if (guarded || effectiveness === 0) return 0

@@ -48,7 +48,7 @@ function mockBattle(outcome, id, elapsed) {
     [],
     [attack('ally','electric',45,'피카츄의 전기 공격! 급소에 맞았다!',1,true),
       attack('foe','normal',24,'이브이의 몸통박치기!')],
-    [{kind:'guard',side:'foe',line:'이브이의 방어!'},attack('ally','electric',25,'피카츄의 공격!'),
+    [attack('ally','electric',25,'피카츄의 공격!'),
       {kind:'faint',side:'foe',line:'이브이, 쓰러졌어요.'},replacement('foe',foes[2])],
     [attack('foe','fire',42,'파이리의 불꽃 공격!'),{kind:'faint',side:'ally',line:'피카츄, 쓰러졌어요.'},
       replacement('ally',allies[2])],

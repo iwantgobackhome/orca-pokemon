@@ -39,6 +39,7 @@ function lastTurn(game, win, now = at) {
   side.active = 2
   b[win ? 'ally' : 'foe'].seen = [0,1,2]
   side.members[2].hp = 1
+  side.guardsLeft = 0 // Exercise settlement with a finishing hit.
   side.endured = true
   b.phase = 'turn'
   let result = { state: { ...game, battle: b } }

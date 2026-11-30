@@ -94,7 +94,8 @@ function deskEvent(e: BattleEvent) {
       const { speciesId, name, level, hp, maxHp, shiny, hostage } = e.incoming
       return { ...base, side: e.side, incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(hostage && { hostage }) } }
     }
-    case 'guard': case 'endure': case 'faint': case 'won': case 'lost':
+    case 'guard': return { ...base, side: e.side, hp: e.hp }
+    case 'endure': case 'faint': case 'won': case 'lost':
       return { ...base, side: e.side }
     default: return base
   }

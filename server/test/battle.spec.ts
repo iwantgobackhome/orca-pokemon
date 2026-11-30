@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MatchController, newMatch, GRACE, MATCH, REPLACE, TURN } from '../src/match'
-import { hpWinner } from '../src/engine-adapter'
+import { engine, hpWinner } from '../src/engine-adapter'
 import type { Side, Wire } from '../src/protocol'
 import { team, players, fake } from './fixtures'
 
@@ -38,6 +38,19 @@ describe('battle deadlines on the server clock', () => {
     expect(messages.at(-1)?.[1].events).toContainEqual({ kind: 'timeout', side: 'ally' })
     expect(m.deadline).toBe(2 * TURN)
     expect(() => c.action('ally', { type: 'battle.move', seq: 0, move: { type: 'guard' } }, TURN)).toThrow('invalid_seq')
+  })
+  it('sends the guard heal and resulting HP from each trainer’s perspective', () => {
+    const { m, act, messages } = setup(true, engine)
+    const fighter = m.battle!.ally.members[0]
+    fighter.hp = 1
+    const heal = Math.floor(fighter.maxHp / 4)
+    act('ally', 1)
+    act('foe', 2)
+    for (const [recipient, frame] of messages.slice(-2)) {
+      const side = recipient === 'ally' ? 'ally' : 'foe'
+      expect(frame).toMatchObject({ type: 'battle.turn', view: { [side]: { hp: 1 + heal } } })
+      expect(frame.events).toContainEqual({ kind: 'guard', side, heal, hp: 1 + heal, line: fighter.name + '의 방어! HP +' + heal })
+    }
   })
   it('resets the streak on manual action, and forfeits on the third consecutive missed turn', () => {
     const { m, c, act } = setup()

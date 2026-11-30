@@ -161,6 +161,11 @@ function updateHp(s,fighter,side) {
   track.setAttribute('aria-valuenow',fighter.hp); track.style.setProperty('--hp',fighter.hp/fighter.maxHp);
   track.dataset.color=hpColor(fighter.hp,fighter.maxHp); plate.querySelector('.hp-number b').textContent=fighter.hp;
 }
+function hpNumber(s,side,change) {
+  const pop=s.at(side,change>0 ? 'fx-damage fx-heal' : 'fx-damage',(change>0 ? '+' : '−')+Math.abs(change));
+  s.animate(pop,[{translate:'0 9px',scale:'.65'},{translate:'0 -4px',scale:'1.18',offset:.35},{translate:'0 -8px',scale:'1'}],340);
+  return pop;
+}
 async function attackEffect(s,event,fighters) {
   const {side,moveType,damage,effectiveness,critical}=event, target=side==='foe' ? 'ally' : 'foe';
   const ultimate=event.kind==='ultimate', dir=side==='ally' ? 1 : -1;
@@ -180,8 +185,7 @@ async function attackEffect(s,event,fighters) {
   if (effectiveness>0) s.animate(victim,[{filter:'brightness(3)',transform:'translateX(-5px)'},{filter:'none',transform:'translateX(6px)'},
     {filter:'brightness(2.5)',transform:'translateX(-4px)'},{filter:'none',transform:'none'}],260);
   if (effectiveness>1 || ultimate) shake(s,s.arena,ultimate ? 6 : 3,300);
-  const pop=effectiveness===0 ? null : s.at(target,'fx-damage','−'+damage);
-  s.animate(pop,[{translate:'0 9px',scale:'.65'},{translate:'0 -4px',scale:'1.18',offset:.35},{translate:'0 -8px',scale:'1'}],340);
+  const pop=effectiveness===0 ? null : hpNumber(s,target,-damage);
   const callouts=[];
   if (effectiveness===0) callouts.push(badgeEffect(s,target,'resisted','효과가 없어요'));
   else if (effectiveness>1) callouts.push(badgeEffect(s,target,'effective','효과가 굉장했다!'));
@@ -264,7 +268,14 @@ async function playEvent(s,e,fighters,remaining,after) {
   if (kind==='guard' || kind==='endure') {
     const effect=s.at(side,kind==='guard' ? 'fx-shield' : 'fx-endure',kind==='guard' ? '⬡' : 'HP 1 · 버티기!');
     s.animate(effect,[{scale:'.65',opacity:.25},{scale:'1',opacity:1,offset:.3},{scale:'1.08',opacity:.8}],450);
-    await s.pause(480); effect.remove(); return;
+    let pop;
+    if (kind==='guard' && Number.isInteger(e.heal) && e.heal>0) {
+      const fighter=fighters[side];
+      fighter.hp=Math.min(fighter.maxHp,fighter.hp+e.heal);
+      updateHp(s,fighter,side);
+      pop=hpNumber(s,side,e.heal);
+    }
+    await s.pause(480); effect.remove(); pop?.remove(); return;
   }
   if (kind==='won' || kind==='lost') {
     const opponent=after.opponent;
