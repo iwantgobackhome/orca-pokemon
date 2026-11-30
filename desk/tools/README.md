@@ -12,7 +12,7 @@ node desk/tools/battle-preview/frames.mjs export
 
 모의 시계로 배틀을 진행하면서 중복 수신, 턴 건너뛰기, 재연결, 승패 유지 시간, 새 이벤트의 한글 자막과 장면 정리를 검사한다. 480 × 480 중간 프레임은 `desk/screenshots/preview-battle-*.png`, 100 ms 간격의 240 × 240 GIF는 `desk/media/battle-turn.gif`에 저장된다.
 
-`node desk/tools/battle-preview/frames.mjs export-anonymous`는 같은 렌더 실행에서 얻은 습격 알림, 요원 등장, 인질 출전 프레임을 `desk/screenshots/preview-anonymous-*.png`로 내보낸다.
+`node desk/tools/battle-preview/frames.mjs export-anonymous`는 습격 알림·요원 등장·상대 이름표·복호화 자막을 `desk/screenshots/preview-anonymous-*.png`로, 암호화된 동행을 `desk/screenshots/preview-encrypted-buddy.png`로 내보낸다.
 
 ## 장치에서 캡처한 프레임
 

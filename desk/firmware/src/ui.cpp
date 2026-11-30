@@ -1,6 +1,7 @@
 #include "desk.h"
 #include "desk_settings.h"
 #include "battle_fx.h"
+#include "locked_pixels.h"
 #include "desk_version.h"
 #include <math.h>
 #include <time.h>
@@ -245,16 +246,8 @@ static const lv_image_dsc_t *lockedFrame(Actor &a,const lv_image_dsc_t &src){
     lv_image_cache_drop(&a.distorted);free(a.pixels);a.pixels=next;a.capacity=n*3;
   }
   lv_image_cache_drop(&a.distorted);
-  auto *out=(uint16_t*)a.pixels;auto *in=(const uint16_t*)src.data;
-  for(int y=0;y<h;y++){
-    const int band=(a.lockSeed+(y/5)*13u)%7,dy=min(h-1,(y/3)*3+1);
-    for(int x=0;x<w;x++){
-      const int dx=(x/3)*3+1+(band==0?-3:band==2?3:0),at=y*w+x;
-      const int sample=dy*w+constrain(dx,0,w-1);
-      out[at]=in[sample]^(band==2?0xeff7:0);
-      a.pixels[2*n+at]=dx<0||dx>=w?0:src.data[2*n+sample];
-    }
-  }
+  locked_pixels::draw(reinterpret_cast<const uint16_t*>(src.data),src.data+2*n,
+                      reinterpret_cast<uint16_t*>(a.pixels),a.pixels+2*n,w,h,a.lockSeed);
   a.distorted=src;a.distorted.data=a.pixels;return &a.distorted;
 }
 static uint32_t lockSeed(JsonVariantConst p){return (p["encrypted"]|false)?(p["seed"]|1u):0u;}

@@ -288,7 +288,7 @@
 .ambush-reason {margin-top:6px}
 .hostage-list small,.ambush-roster small,.hostage-owner {display:block}
 .hostage-list > div,.ambush-roster li { display:flex; align-items:center; gap:6px; }
-.hostage-list > div > span { flex:1; }
+.hostage-list > div > span:not(.encrypted-art) { flex:1; }
 .hostage-list img,.ambush-roster img { width:40px; height:40px; object-fit:contain; }
 .ambush-roster { list-style:none; padding:0; margin:8px 0; }
 .coordinate-count { font-weight:600; margin:4px 0; }

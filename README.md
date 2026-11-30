@@ -106,7 +106,17 @@ PC의 현지 날짜에 맞춰 탐험 배경, 동행 대사, 조우 가중치, �
 
 파티·보관함의 상세 화면이나 배틀 탭에서 **복호화 키**를 사서 한 마리씩 풀 수도 있습니다. 키 가격은 **(100 + 레벨 × 5) × min(3, 1 + 0.25 × 보유 일수)**를 반올림한 값이며 이로치는 그 두 배입니다. 보유 일수는 파일이 잠긴 시각부터 지난 24시간 단위로 셉니다. 키를 사용하면 친밀도가 10 내려갑니다(최소 0). 해당 포켓몬이 상대 팀에서 배틀 중이면 승부가 끝난 뒤 키를 쓸 수 있습니다.
 
-포케데스크 미리보기 · [습격 알림](desk/screenshots/preview-anonymous-alert.png) · [요원 등장](desk/screenshots/preview-anonymous-intro.png) · [상대 팀으로 출전한 내 포켓몬](desk/screenshots/preview-anonymous-hostage.png)
+| 탐험의 습격 알림 | 배틀 탭의 복호화 키 |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/anonymous-ambush-dark.png"><img src="docs/media/preview/anonymous-ambush-light.png" alt="요원 Null의 습격 남은 시간과 맞서기 버튼" width="290"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/anonymous-key-dark.png"><img src="docs/media/preview/anonymous-key-light.png" alt="잠긴 포켓몬의 경과 일수와 320P 복호화 키" width="290"></picture> |
+
+| 내 파티의 암호화된 자리 | 동행의 깨진 모습과 잡음 | 상대편의 원래 트레이너 이름표 |
+| --- | --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/anonymous-party-dark.png"><img src="docs/media/preview/anonymous-party-light.png" alt="파티에 자리를 유지한 암호화된 동행과 정상 동료" width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/anonymous-buddy-dark.png"><img src="docs/media/preview/anonymous-buddy-light.png" alt="필드에서 이름과 모습이 깨지고 레벨이 가려진 동행" width="240"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/anonymous-opponent-dark.png"><img src="docs/media/preview/anonymous-opponent-light.png" alt="상대편 메테노에 표시된 원래 트레이너 이름표" width="240"></picture> |
+
+상대 팀으로 나온 내 포켓몬은 이름표에 **(원래 트레이너: 나)**가 붙습니다. [가면 세 외형의 대기·던지기·패배 시트](docs/media/preview/trainers-anonymous.png)
+
+포케데스크 미리보기 · [습격 알림](desk/screenshots/preview-anonymous-alert.png) · [요원 등장](desk/screenshots/preview-anonymous-intro.png) · [암호화된 동행과 복호화 자막](desk/README.md#어나니머스-습격과-복호화)
 
 ### 전설의 트레이너
 

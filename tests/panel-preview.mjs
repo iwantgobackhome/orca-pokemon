@@ -34,7 +34,7 @@ const fields={
 }
 function sceneTime(scene,params,wallTime) {
   if (scene==='battle-legend') return new Date(2026,0,3,12).getTime()
-  if (scene==='battle' || scene==='battle-fire') return new Date(2026,10,21,14,0).getTime()
+  if (['battle','battle-fire','anonymous'].includes(scene)) return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
     return date ? previewDate(new Date(wallTime).setHours(18,0,0,0),date) : wallTime

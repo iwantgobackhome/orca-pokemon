@@ -71,11 +71,11 @@ int main(int argc,char**argv){
   uiState(view("encrypted-buddy"));advance(1000);scene("desk");
   for(int i=0;i<20 && stats()["missing"].as<int>();i++)advance(100);
   assert(hasLabel(lv_screen_active(),"Lv.??"));shot("encrypted-buddy");
-  auto recovered=view("encrypted-buddy");
-  recovered["lead"].remove("encrypted");recovered["lead"]["name"]="피카츄";
-  recovered["keyReceipt"]["id"]="123/25";
-  recovered["keyReceipt"]["line"]="복호화 완료! 피카츄가 돌아왔다!";
-  uiState(recovered);advance(100);assert(hasLabel(lv_screen_active(),"복호화 완료! 피카츄가 돌아왔다!"));
+  auto recovered=view("anonymous-decrypted");
+  uiState(recovered);advance(100);
+  assert(hasLabel(lv_screen_active(),recovered["keyReceipt"]["line"].as<const char*>()));
+  shot("anonymous-decrypted");
+  advance(3500); // Finish the key receipt before starting the separate raid preview.
   uiSleep();
   uiState(view("anonymous-alert"));advance(400);scene("ambush");
   assert(hasLabel(lv_screen_active(),"어나니머스가 나타났다!"));shot("anonymous-alert");

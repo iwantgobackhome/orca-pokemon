@@ -71,6 +71,20 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 <p align="center"><img src="screenshots/preview-battle-attack.png" width="150" alt="피카츄의 전기 공격"> <img src="screenshots/preview-battle-super.png" width="150" alt="효과가 굉장한 물 공격과 HP 잔상"> <img src="screenshots/preview-battle-ultimate.png" width="150" alt="꼬부기의 필살기 컷인"></p>
 <p align="center"><img src="screenshots/preview-battle-faint.png" width="150" alt="가라앉는 파이리"> <img src="screenshots/preview-battle-won.png" width="150" alt="승리 색종이"> <img src="screenshots/preview-battle-lost.png" width="150" alt="패배 결과"></p>
 
+### 어나니머스 습격과 복호화
+
+습격 알림에 요원과 남은 시간이 나타납니다. PC에서 **맞서기**를 선택하면 데스크에 요원의 대기·던지기 포즈가 이어지고, 승리하면 요원의 패배 포즈가 나옵니다. 상대 팀으로 나온 내 포켓몬은 원래 모습과 이름을 쓰며 **원래 트레이너: 나** 이름표가 붙습니다.
+
+| 습격 알림 | 요원 등장 | 상대 팀의 내 포켓몬 |
+| --- | --- | --- |
+| <img src="screenshots/preview-anonymous-alert.png" alt="습격 알림의 요원과 남은 시간" width="156"> | <img src="screenshots/preview-anonymous-intro.png" alt="요원이 배틀을 시작하는 포즈" width="156"> | <img src="screenshots/preview-anonymous-hostage.png" alt="상대 포켓몬에 붙은 원래 트레이너 이름표" width="156"> |
+
+암호화된 동행은 원래 스프라이트가 큰 색 블록으로 갈라지고, 말풍선에는 잡음이 뜹니다. 재대결에서 이기거나 PC에서 복호화 키를 사면 색과 모습이 돌아옵니다. 키를 샀을 때는 지불한 가격과 돌아온 포켓몬의 이름도 표시합니다.
+
+| 암호화된 동행 | 복호화한 동행과 영수증 |
+| --- | --- |
+| <img src="screenshots/preview-encrypted-buddy.png" alt="블록 색과 위치가 깨진 동행" width="200"> | <img src="screenshots/preview-anonymous-decrypted.png" alt="복호화 키 190P 영수증과 원래 모습의 피카츄" width="200"> |
+
 ### 시즌 장식
 
 창가와 시계 마루에는 봄꽃, 해바라기, 단풍잎, 눈송이가 계절에 맞춰 나타납니다. 이벤트 기간에는 같은 방에 명절 장식이 더해집니다. 아래는 PC에서 펌웨어의 LVGL 화면을 렌더링한 미리보기입니다. [시즌 이벤트 달력](../README.md#시즌-이벤트)
@@ -144,9 +158,9 @@ node desk/bridge/flash.mjs --upload-port COMx
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
-v0.7.0 빌드의 `firmware.bin`은 4,829,344바이트입니다(v0.6.0은 4,554,496바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나가 6,553,600바이트(6.25MiB)이므로 그 슬롯의 **약 73.7%**를 씁니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
+암호화 화면을 포함한 v0.7.0 빌드의 `firmware.bin`은 4,921,888바이트입니다. 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
-직업 36종의 외형 세 가지, 리그 상대 13명, 전설의 트레이너 10명의 포즈는 2,784,896바이트의 RGB565A8 아틀라스에 담겨 있습니다. 펌웨어가 플래시에서 현재 포즈를 직접 읽고, 장면이 바뀌면 LVGL의 이미지 캐시 참조를 해제합니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md)
+RGB565A8 트레이너 아틀라스에는 294프레임이 들어 있으며 크기는 2,871,760바이트입니다. 0~284번은 직업·리그·전설의 트레이너가 씁니다. 마지막 86,864바이트인 285~293번에는 어나니머스 세 외형의 대기·던지기·패배 포즈가 들어 있습니다. 펌웨어는 플래시에서 현재 포즈를 읽습니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md) · [요원 9포즈 시트](../docs/media/preview/trainers-anonymous.png)
 
 | 연결 | GPIO |
 |---|---|

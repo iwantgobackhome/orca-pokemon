@@ -38,6 +38,21 @@ def game_snapshot(page):
 
 
 def check_anonymous(page, base):
+    def preview(name, target):
+        if not SHOTS:
+            return
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        viewport=page.viewport_size
+        dark=page.locator("html").evaluate("e=>e.classList.contains('dark')")
+        try:
+            page.set_viewport_size({"width":390,"height":800})
+            for theme in ("light","dark"):
+                page.evaluate("d=>document.documentElement.classList.toggle('dark',d)", theme=="dark")
+                target.screenshot(path=SHOTS/f"anonymous-{name}-{theme}.png", animations="disabled")
+        finally:
+            page.evaluate("d=>document.documentElement.classList.toggle('dark',d)", dark)
+            page.set_viewport_size(viewport)
+
     page.set_viewport_size({"width":320,"height":780})
     page.emulate_media(reduced_motion="no-preference")
     page.goto(base+"?scene=anonymous&poor=1")
@@ -46,16 +61,19 @@ def check_anonymous(page, base):
     expect(card.locator("img")).to_have_js_property("complete",True)
     check_width(page)
     screenshot(page,"anonymous-explore")
+    preview("ambush",card)
     expect(page.locator("#buddy-art .encrypted-art")).to_have_attribute("data-ready","1")
     expect(page.locator("#buddy-level")).to_contain_text("Lv.??")
     canvas=page.locator("#buddy-art canvas")
     assert canvas.evaluate("""c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3 && v>100)""")
     screenshot(page,"encrypted-buddy")
+    preview("buddy",page.locator("#home-hero"))
     page.locator('[data-nav="party"]').first.click()
     locked=page.locator("#party-roster .encrypted-member")
     expect(locked).to_contain_text("Lv.??")
     expect(locked.locator(".encrypted-art")).to_have_attribute("data-ready","1")
     screenshot(page,"encrypted-party")
+    preview("party",page.locator("#party-roster"))
     locked.click()
     expect(page.locator("#detail")).to_contain_text("능력치 ??")
     page.locator("#detail summary",has_text="Orca 동행 펫으로 가져오기").click()
@@ -92,10 +110,15 @@ def check_anonymous(page, base):
     expect(page.locator(".fighter-plate.foe")).to_contain_text("(원래 트레이너: 나)")
     assert not game_snapshot(page)["battle"]["auto"]
     screenshot(page,"anonymous-hostage")
+    preview("opponent",page.locator("#battle .battle-arena"))
     check_width(page)
     page.goto(base+"?scene=anonymous")
     page.locator('[data-nav="battle"]').first.click()
     expect(page.locator(".hostage-list button")).to_be_enabled()
+    icon=page.locator(".hostage-list .encrypted-art")
+    expect(icon).to_have_attribute("data-ready","1")
+    assert icon.evaluate("e=>e.offsetWidth===e.offsetHeight && e.querySelector('canvas').offsetHeight<=e.offsetHeight")
+    preview("key",page.locator(".hostage-list"))
     page.locator(".hostage-list button").click()
     expect(page.locator(".hostage-list")).to_have_count(0)
     state=game_snapshot(page)

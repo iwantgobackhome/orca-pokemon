@@ -6,6 +6,7 @@ import { mockGame } from '../../bridge/mock.mjs'
 import { projection } from '../../bridge/view.mjs'
 import { trainerSnapshot } from '../../bridge/trainer-art.mjs'
 import roster from '../../../data/anonymous.json' with { type:'json' }
+import { ANONYMOUS, ransomPrice } from '../../../src/engine/battle/anonymous.ts'
 import { screenshot } from '../../bridge/protocol.mjs'
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
@@ -20,10 +21,16 @@ if(process.argv[2]==='prepare'){
   writeFileSync(path.join(out,'wild.json'),JSON.stringify(wildView))
   const caught=projectWild({...wild,wild:null,lastThrow:{id:'auto-1',encounterId:wild.wild.id,source:'auto',ball:'greatBall',result:'caught'}})
   writeFileSync(path.join(out,'caught.json'),JSON.stringify(caught))
+  const room={...wild,agents:[],wild:null}
   const lockedLead={...wild.lead,uid:'p-42',encrypted:true,name:'?#@'}
-  const locked=projection()({...wild,agents:[],wild:null,lead:lockedLead,party:[lockedLead],line:'…01001…'})
+  const locked=projection()({...room,lead:lockedLead,party:[lockedLead],line:'…01001…'})
   keys.add(locked.lead.art)
   writeFileSync(path.join(out,'encrypted-buddy.json'),JSON.stringify(locked))
+  const lead={...wild.lead,affection:Math.max(0,wild.lead.affection-ANONYMOUS.friendshipChange)}
+  const price=ransomPrice({...lead,encrypted:{takenAt:0}},0)
+  const keyReceipt={id:'123/25',line:`복호화 키 ${price}P를 지불했어요. 복호화 완료! 피카츄가 돌아왔다!`}
+  const recovered=projection()({...room,lead,party:[lead],keyReceipt})
+  writeFileSync(path.join(out,'anonymous-decrypted.json'),JSON.stringify(recovered))
   const opponent={...roster.agents[0],className:roster.className,id:'anonymous/ambush-1',mode:'anonymous'}
   const raw=mockGame('battle-won').snapshot(0), time=Date.now()
   raw.battle={...raw.battle,id:'battle-raid',mode:'anonymous',title:roster.title,
@@ -52,8 +59,7 @@ if(process.argv[2]==='prepare'){
     }
   }
 }else if(process.argv[2]==='export-anonymous'){
-  for(const stage of ['alert','intro','hostage']){
-    const name='anonymous-'+stage
+  for(const name of ['anonymous-alert','anonymous-intro','anonymous-hostage','encrypted-buddy','anonymous-decrypted']){
     writeFileSync(path.join(desk,'screenshots','preview-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
 }else if(process.argv[2]==='export'){
