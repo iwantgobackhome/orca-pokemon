@@ -1,6 +1,6 @@
 # 트레이너 아트
 
-패널은 128×192 셀 일러스트, desk는 64×96 픽셀아트를 쓴다. 직업 36개의 외형 3종에 대기·던지기 216장, 관장 8명·사천왕 4명·챔피언의 대기·던지기·패배 39장, 전설의 개발자 10명의 대기·던지기·패배 30장이 있다. 마스터·패널·desk는 각각 총 285장이다. 이름 48개와 이전 저장 데이터의 직업명 24개도 같은 조회 경로를 이용한다.
+패널은 128×192 셀 일러스트, desk는 64×96 픽셀아트를 쓴다. 직업 36개의 외형 3종에 대기·던지기 216장, 관장 8명·사천왕 4명·챔피언의 대기·던지기·패배 39장, 전설의 트레이너 10명의 대기·던지기·패배 30장이 있다. 마스터·패널·desk는 각각 총 285장이다. 이름 48개와 이전 저장 데이터의 직업명 24개도 같은 조회 경로를 이용한다.
 
 [직업 대표 36명](../../docs/media/preview/trainers-sheet.png) · [리그 13명](../../docs/media/preview/trainers-league.png) · [desk에서 2배로 보이는 크기](../../docs/media/preview/trainers-desk-sheet.png) · [밝은 패널 인트로](../../docs/media/preview/battle-intro-light.png) · [어두운 패널 인트로](../../docs/media/preview/battle-intro-dark.png) · [직업별 타입·대사](../../docs/trainer-roster-proposal.md)
 
@@ -37,7 +37,7 @@ py -3 tests/trainer-images.py
 - **PNG 입력**. 패널의 상대 경로 앞에 매니페스트의 `desk.base`를 붙이면 공통 캔버스의 RGBA PNG가 된다. 알파는 0 또는 255다. [통합 매니페스트](../../data/trainer-art.json)
 - **플래시 입력**. `sprites/trainers/desk/trainers.bin`은 기존 장식 아틀라스와 같은 레코드 형식이다. `desk.frames[상대경로].offset`부터 4바이트 너비·높이·0·0, 행 우선 리틀엔디언 RGB565 평면, A8 평면, 4바이트 정렬 패딩이 이어진다. 포즈별 투명 바깥 여백을 잘랐다. `x`, `y`가 64×96 캔버스에서 잘린 그림의 왼쪽 위 좌표다. 표시 시 이 좌표에도 같은 배율을 곱한다. 동료 포켓몬의 전송 캐시는 최대 80×80을 허용하므로 64×96 전체 레코드를 보내는 경로에는 별도의 처리 선택이 필요하다. 이번 작업의 아틀라스는 정적 장식 형식에 맞췄다. [장식 인코더](../../desk/firmware/tools/ornaments.py) · [펌웨어의 RGB565A8 해석](../../desk/firmware/src/assets.cpp)
 
-## 전설의 개발자
+## 전설의 트레이너
 
 10명의 이름, 소품과 의상 설명은 게임에서 읽는 명단의 `design`에 있다. 대기 포즈는 샘주 관장의 승인된 대기 이미지를 화풍 참조로 썼다. 각 인물의 던지기와 패배는 새로 생성한 해당 인물의 대기를 참조한다. 사토시 나카모토는 세 포즈 모두 후드 속 얼굴을 그리지 않았다. [인물별 디자인](../../data/legends.json) · [생성 기록](legend-production-log.json) · [10명 미리보기](../../docs/media/preview/trainers-legends.png)
 

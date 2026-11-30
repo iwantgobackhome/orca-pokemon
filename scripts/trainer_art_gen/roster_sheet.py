@@ -41,8 +41,8 @@ def draw_sheet(group, regular, bold):
     title, subtitle, filename = {
         "league": ("리그 트레이너", "체육관 관장 8명   /   사천왕 4명   /   챔피언", "trainers-league.png"),
         "jobs": ("오늘의 트레이너", "36개 직업의 대표 외형   /   셀 일러스트", "trainers-sheet.png"),
-        "legends": ("전설의 개발자", "주간 대전   /   왼쪽부터 1~5조 · 같은 열의 두 사람이 함께 등장", "trainers-legends.png"),
-        "desk": ("데스크 트레이너", "직업 대표 36명 · 리그 13명 · 전설의 개발자 10명   /   64 × 96 도트 · 2배 표시", "trainers-desk-sheet.png")
+        "legends": ("전설의 트레이너", "주간 대전   /   왼쪽부터 1~5조 · 같은 열의 두 사람이 함께 등장", "trainers-legends.png"),
+        "desk": ("데스크 트레이너", "직업 대표 36명 · 리그 13명 · 전설의 트레이너 10명   /   64 × 96 도트 · 2배 표시", "trainers-desk-sheet.png")
     }[group]
     cols = 5 if group in ("league", "legends") else 7 if desk else 6
     row_count = (len(rows) + cols - 1) // cols

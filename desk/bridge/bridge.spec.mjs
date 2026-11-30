@@ -83,7 +83,7 @@ test('285 flash frame indexes agree with resident atlas offsets, including old c
   raw.battle.trainer=trainerSnapshot(legend,'won')
   const wire=projection()(raw).battle
   assert.equal(wire.mode,'legend')
-  assert.equal(wire.trainer.challengeLine,'전설의 개발자 앨런 튜링이 승부를 걸어왔다!')
+  assert.equal(wire.trainer.challengeLine,'전설의 트레이너 앨런 튜링이 승부를 걸어왔다!')
   assert.equal(wire.trainer.resultLine,legend.lines.defeat)
   assert.ok(wire.trainer.idle>254 && wire.trainer.result>wire.trainer.throw)
   const base={id:'day1',mode:'trainer',name:'보리',className:'테스트 장인',lines:{defeat:'졌다',victory:'이겼다'}}

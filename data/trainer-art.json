@@ -673,7 +673,7 @@
   "legends": {
     "legend-torvalds": {
       "name": "리누스 토발즈",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "water",
       "files": {
         "idle": "legends/legend-torvalds/idle.png",
@@ -683,7 +683,7 @@
     },
     "legend-hopper": {
       "name": "그레이스 호퍼",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "bug",
       "files": {
         "idle": "legends/legend-hopper/idle.png",
@@ -693,7 +693,7 @@
     },
     "legend-turing": {
       "name": "앨런 튜링",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "psychic",
       "files": {
         "idle": "legends/legend-turing/idle.png",
@@ -703,7 +703,7 @@
     },
     "legend-carmack": {
       "name": "존 카맥",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "ghost",
       "files": {
         "idle": "legends/legend-carmack/idle.png",
@@ -713,7 +713,7 @@
     },
     "legend-hinton": {
       "name": "제프리 힌턴",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "psychic",
       "files": {
         "idle": "legends/legend-hinton/idle.png",
@@ -723,7 +723,7 @@
     },
     "legend-lovelace": {
       "name": "에이다 러브레이스",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "fairy",
       "files": {
         "idle": "legends/legend-lovelace/idle.png",
@@ -733,7 +733,7 @@
     },
     "legend-zuckerberg": {
       "name": "마크 저커버그",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "flying",
       "files": {
         "idle": "legends/legend-zuckerberg/idle.png",
@@ -743,7 +743,7 @@
     },
     "legend-satoshi": {
       "name": "사토시 나카모토",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "dark",
       "files": {
         "idle": "legends/legend-satoshi/idle.png",
@@ -753,7 +753,7 @@
     },
     "legend-gates": {
       "name": "빌 게이츠",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "steel",
       "files": {
         "idle": "legends/legend-gates/idle.png",
@@ -763,7 +763,7 @@
     },
     "legend-ritchie": {
       "name": "데니스 리치",
-      "className": "전설의 개발자",
+      "className": "전설의 트레이너",
       "theme": "normal",
       "files": {
         "idle": "legends/legend-ritchie/idle.png",

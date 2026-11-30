@@ -315,7 +315,7 @@ def check_legend_board(page, base):
         page.locator('.tabs [data-nav="battle"]').click()
         section = page.locator(".legend-section")
         cards = section.locator(".legend-card")
-        expect(section.get_by_text("전설의 개발자", exact=True)).to_be_visible()
+        expect(section.get_by_text("전설의 트레이너", exact=True)).to_be_visible()
         expect(section.get_by_text("이번 주", exact=True)).to_be_visible()
         expect(cards).to_have_count(2)
         expect(cards.first).to_contain_text("리누스 토발즈")
