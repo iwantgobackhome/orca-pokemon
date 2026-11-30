@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function owner(uid) {
+      return verified() && request.auth.uid == uid;
+    }
+    function trainer(uid) {
+      return /databases/$(database)/documents/trainers/$(uid);
+    }
+    function friend(ownerUid, friendUid) {
+      return /databases/$(database)/documents/trainers/$(ownerUid)/friends/$(friendUid);
+    }
+    function invitation(from, to) {
+      let id = from + '_' + to;
+      return /databases/$(database)/documents/friendRequests/$(id);
+    }
+    function validCode(code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$');
+    }
+    function validLook(look) {
+      return look is map && look.keys().hasOnly(['job', 'variant'])
+        && look.variant is int && look.variant in [0, 1, 2]
+        && look.job in ['frontend', 'ios', 'android', 'game-client', 'firmware', 'accessibility', 'audio', 'keyboard',
+          'backend', 'fullstack', 'compiler', 'kernel', 'database', 'sre', 'devops', 'cloud', 'network', 'data-engineer',
+          'ml', 'security', 'bug-hunter', 'qa', 'maintainer', 'reviewer', 'tech-lead', 'cto', 'founder', 'legacy',
+          'refactor', 'intern', 'bootcamp', 'contest', 'hackathon', 'blogger', 'designer', 'pm'];
+    }
+    function validLine(line) {
+      return line is string && line.size() >= 1 && line.size() <= 30;
+    }
+    function validLines(lines) {
+      return lines is map && lines.keys().hasOnly(['greeting', 'victory', 'defeat'])
+        && validLine(lines.greeting) && validLine(lines.victory) && validLine(lines.defeat);
+    }
+    function validProfile(data) {
+      return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 12
+        && validCode(data.friendCode) && data.createdAt is timestamp
+        && data.showcase is list && data.showcase.size() <= 3 && validLook(data.look) && validLines(data.lines);
+    }
+    match /trainers/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid;
+      allow update: if owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines']);
+    }
+    match /friendCodes/{code} {
+      allow get: if verified();
+      allow create: if verified() && validCode(code)
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && getAfter(trainer(request.auth.uid)).data.friendCode == code;
+    }
+    match /friendRequests/{id} {
+      function newRequest(data) {
+        return data.keys().hasOnly(['from', 'to', 'createdAt', 'status'])
+          && data.from == request.auth.uid && data.to is string && data.to != data.from
+          && id == data.from + '_' + data.to && data.status == 'pending' && data.createdAt == request.time
+          && exists(trainer(data.from)) && exists(trainer(data.to))
+          && !exists(friend(data.from, data.to))
+          && (!exists(invitation(data.to, data.from)) || get(invitation(data.to, data.from)).data.status != 'pending');
+      }
+      function bothFriends(data) {
+        return getAfter(friend(data.from, data.to)).data.since == request.time
+          && getAfter(friend(data.to, data.from)).data.since == request.time;
+      }
+      allow read: if verified() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create: if verified() && newRequest(request.resource.data);
+      allow update: if owner(resource.data.to) && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (request.resource.data.status == 'declined' ||
+            (request.resource.data.status == 'accepted' && bothFriends(resource.data)));
+    }
+    match /trainers/{uid}/friends/{friendUid} {
+      // The recipient commits the pending decision and both edges together.
+      function accepting() {
+        let to = request.auth.uid;
+        let from = uid == to ? friendUid : uid;
+        let path = invitation(from, to);
+        let accepted = getAfter(path).data;
+        return (uid == to || friendUid == to) && uid != friendUid
+          && get(path).data.status == 'pending'
+          && accepted.from == from && accepted.to == to && accepted.status == 'accepted';
+      }
+      allow read: if owner(uid);
+      allow create: if verified() && request.resource.data.keys().hasOnly(['since'])
+        && request.resource.data.since == request.time && accepting();
+    }
+    function digest(hash) {
+      return hash is string && hash.matches('^[0-9a-f]{64}$');
+    }
+    function base64Payload(data) {
+      // ASCII makes the character limit a byte limit. The remaining fixed fields
+      // and document name fit comfortably within the 1 MiB Firestore limit.
+      return data is string && data.size() > 0 && data.size() <= 900000
+        && data.matches('^[A-Za-z0-9+/]+={0,2}$');
+    }
+    function optionalHash(list, i) {
+      return list.size() <= i || digest(list[i]);
+    }
+    function validHashes(list) {
+      return list is list && list.size() >= 1 && list.size() <= 8 && digest(list[0])
+        && optionalHash(list, 1) && optionalHash(list, 2) && optionalHash(list, 3)
+        && optionalHash(list, 4) && optionalHash(list, 5) && optionalHash(list, 6) && optionalHash(list, 7);
+    }
+    match /saves/{uid} {
+      function validSave(d) {
+        return d.format == 'orca-pokemon/save/v1' && digest(d.digest)
+          && d.deviceId is string && d.deviceId.size() >= 1 && d.deviceId.size() <= 64
+          && d.savedAt is int && d.size is int && d.size >= 1 && d.size <= 4194304
+          && ((d.layout == 'inline' && d.keys().hasOnly(['format', 'layout', 'digest', 'deviceId', 'savedAt', 'size', 'payload'])
+                && base64Payload(d.payload)) ||
+              (d.layout == 'chunks' && d.keys().hasOnly(['format', 'layout', 'digest', 'deviceId', 'savedAt', 'size', 'chunks'])
+                && validHashes(d.chunks)));
+      }
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && validSave(request.resource.data);
+      match /chunks/{n} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && n.matches('^[0-7]$')
+          && request.resource.data.keys().hasOnly(['index', 'hash', 'data'])
+          && request.resource.data.index is int && request.resource.data.index == int(n)
+          && digest(request.resource.data.hash) && base64Payload(request.resource.data.data);
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "orca-pokemon-firestore-rules",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-orca-pokemon \"node --test firestore.spec.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "@firebase/util": "1.15.3",
+    "firebase": "12.19.0",
+    "firebase-tools": "15.37.0"
+  }
+}
