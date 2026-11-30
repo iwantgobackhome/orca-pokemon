@@ -14,6 +14,12 @@ const require=createRequire(import.meta.url)
 const {SerialPort}=process.platform==='win32' && process.arch==='x64'
   ?require('./runtime/serialport.cjs'):require('serialport')
 const protocol=3
+// Plugin logs omit absolute paths (MIDNIGHT.md), so keep the reason but reduce paths to file names.
+export function artFailure(e){
+  const reason=e?.syscall && e?.code ? e.syscall+' '+e.code : String(e?.message ?? e)
+  const hint=/^spawn /.test(e?.syscall||'') ? ' · Python을 실행하지 못했습니다. DESK_PYTHON에 python.exe 경로를 지정하세요.' : ''
+  return reason.replace(/[A-Za-z]:[\\/][^\s'"]*|\/(?:[^\s'"/]+\/)+[^\s'"]*/g,m=>path.basename(m)).slice(0,200)+hint
+}
 export function localSeconds(date=new Date()){
   return Math.floor(date.getTime()/1000)-date.getTimezoneOffset()*60
 }
@@ -110,7 +116,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
         [path.join(root,'desk','bridge','sprites.py'),String(key),String(row)],{signal:conversions.signal,windowsHide:true,stdio:['pipe','pipe','pipe']})
       const parts=[],errors=[]
       p.stdout.on('data',d=>parts.push(d));p.stderr.on('data',d=>errors.push(d))
-      p.on('error',reject);p.on('close',c=>c?reject(Error('그림 변환 실패 · '+Buffer.concat(errors).toString().split('\n').slice(-2).join(' '))):resolve(Buffer.concat(parts)))
+      p.on('error',reject);p.on('close',c=>c?reject(Error('Python 종료 코드 '+c+' · '+(Buffer.concat(errors).toString().split(/\r?\n/).filter(l=>l.trim()).at(-1)||'오류 출력 없음'))):resolve(Buffer.concat(parts)))
       p.stdin.on('error',()=>{});p.stdin.end(bytes)
     })
   }
@@ -191,7 +197,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       }
       if(!ready){handled.clear();if(managed)log('포케데스크 USB 연결됨 · '+port.path)}
       ready=true;previous=null;lastClock=0;void poll(true)
-    } else if (ready && type===T.NEED && data.length===3) void serve(data.readUInt16LE(),data[2]).catch(()=>{if(!stopping)log('동행 그림 준비 실패 · '+(data.readUInt16LE()&2047)+'번 · 동작 '+data[2])})
+    } else if (ready && type===T.NEED && data.length===3) void serve(data.readUInt16LE(),data[2]).catch(e=>{if(!stopping)log('동행 그림 준비 실패 · '+(data.readUInt16LE()&2047)+'번 · 동작 '+data[2]+' · '+artFailure(e))})
     else if (ready && type===T.THROW) {
       let body
       try{body=JSON.parse(data)}catch{return}
