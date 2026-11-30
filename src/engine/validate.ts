@@ -19,6 +19,7 @@ import { oldHpMultiplier } from './battle/stats.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
+import { speciesAbility } from './battle/abilities.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -313,6 +314,13 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     const p = path + '.members[' + i + ']'
     if (!record(member)) return p
     if (!speciesId(member.speciesId)) return p + '.speciesId'
+    if ('ability' in member && member.ability !== speciesAbility(member.speciesId)) return p + '.ability'
+    for (const key of ['attackStage','speedStage']) {
+      if (key in member && !integer(member[key], -6, 6)) return p + '.' + key
+    }
+    for (const key of ['flashFire','absorbUsed']) {
+      if (key in member && typeof member[key] !== 'boolean') return p + '.' + key
+    }
     if (!integer(member.level, 1, MAX_LEVEL)) return p + '.level'
     if (!integer(member.friendship, 0, 255)) return p + '.friendship'
     if (!validShiny(member)) return p + '.shiny'

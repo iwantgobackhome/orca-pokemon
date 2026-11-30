@@ -104,9 +104,8 @@ function deskTurn(battle: BattleState, events: BattleEvent[]) {
   const active = battle.ally.members[battle.ally.active].uid
   const rows = events.map(e => deskEvent(e, active))
   const limit = battle.opponent.mode === 'anonymous' ? 24 : 16
-  const compact = events.some(e => e.kind === 'evolve') &&
-    rows.length + events.filter(e => e.kind === 'exp' && e.levelLine).length > limit
-  // Keep every evolution animation on firmware with a fixed turn buffer.
+  const compact = rows.length + events.filter(e => e.kind === 'exp' && e.levelLine).length > limit
+  // Reserve space for ability captions and evolution animations in the fixed firmware buffer.
   let expSlots = limit - rows.filter(e => e.kind !== 'exp').length
   return { id: battle.id, seq: battle.seq, events: events.flatMap((e, i) => {
     const entry = rows[i]

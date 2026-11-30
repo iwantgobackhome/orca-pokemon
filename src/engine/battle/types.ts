@@ -26,6 +26,7 @@ export type Opponent = {
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
   typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
+  ability?: string; abilityName?: string
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
@@ -36,6 +37,7 @@ export type BattleView = {
   replacementChoices?: (Fighter & { slot: number })[]
 }
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
+  attackStage?: number; speedStage?: number; flashFire?: boolean; absorbUsed?: boolean
   multiplier?: number; legacyHpLevel?: number; legacyHpSpeciesId?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
@@ -73,6 +75,7 @@ export type BattleEvent = {
   { kind: 'coinsLost'; side: 'ally'; amount: number } |
   { kind: 'shift'; type: string } |
   { kind: 'guard'; heal: number; hp: number } |
+  { kind: 'ability'; ability: string; heal?: number; hp?: number } |
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }

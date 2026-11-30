@@ -10,6 +10,7 @@ import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
 import { anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
+import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { journalText } from '../engine/journal.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
@@ -203,6 +204,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const pokemon = Object.fromEntries(Object.values(box).map(p => {
     const ivs = p.ivs ?? legacyIvs(p)
     const row = catalog[p.speciesId - 1]
+    const ability = speciesAbility(p.speciesId)
     if (!party.includes(p.uid) && !boxSpecies[row.id]) {
       boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
         baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
@@ -215,6 +217,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
       caughtAt: p.caughtAt, ball: p.ball ?? 'ball', shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
       ivs: [...ivs], stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
+      ...(ability && { abilityName: abilityName(ability) }),
     }]
   }))
   const buddyView = buddy && buddySpecies ? {

@@ -306,10 +306,15 @@ test('a KO level-up evolves the finisher on the same saved turn and the evolved 
   const gains = events.filter(e => e.kind === 'exp')
   assert.deepEqual(gains.map(e => [e.uid,e.amount,e.leveledUp]), [[lead,167,true],[reserve,83,false]])
   const evolution = events[events.indexOf(gains[0]) + 1]
-  assert.deepEqual(events.slice(events.findIndex(e => e.kind === 'faint') + 1, -1), [gains[0],evolution,gains[1]])
+  const sentOut = events.findIndex(e => e.kind === 'switch')
+  assert.deepEqual(events.slice(events.findIndex(e => e.kind === 'faint') + 1, sentOut), [gains[0],evolution,gains[1]])
   assert.deepEqual([evolution.kind,evolution.side,evolution.uid,evolution.from,evolution.line],
     ['evolve','ally',lead,'이상해씨','오잉!? 이상해씨가 이상해풀로 진화했다!'])
-  assert.equal(events.at(-1).kind,'switch')
+  assert.equal(events[sentOut+1].ability,'intimidate')
+  const desk = deskBattleFeed(dex)
+  desk.publish(state,started,false,events)
+  const wire = projection()(desk.snapshot(state,[]),at).battle.turn.events
+  assert.deepEqual(wire.at(-1),{kind:'ability',line:events[sentOut+1].line})
   assert.equal(gains[0].level,16)
   assert.equal(gains[0].exp,166)
   assert.equal(gains[0].nextLevelExp,nextLevelExp(16))
@@ -318,14 +323,15 @@ test('a KO level-up evolves the finisher on the same saved turn and the evolved 
   const fighter = state.battle.ally.members[1]
   assert.deepEqual(fighter.stats, statsFor(dex[1], 16, game.box[lead].ivs))
   assert.deepEqual([fighter.speciesId,fighter.name,fighter.types,fighter.category], [2,'이상해풀',dex[1].types,attackCategory(dex[1])])
-  assert.deepEqual(evolution.incoming,{speciesId:2,name:'이상해풀',types:dex[1].types,level:16,hp:fighter.hp,maxHp:fighter.maxHp})
+  assert.deepEqual(evolution.incoming,{speciesId:2,name:'이상해풀',types:dex[1].types,level:16,hp:fighter.hp,maxHp:fighter.maxHp,
+    ability:'overgrow',abilityName:'심록'})
   assert.equal(fighter.maxHp, fighter.stats[0])
   const damage = events.filter(e => e.side === 'foe').reduce((sum,e) => sum + (e.damage ?? 0), 0)
   assert.equal(fighter.hp, b.ally.members[1].hp - damage + fighter.maxHp - b.ally.members[1].maxHp)
   assert.equal(state.box[lead].speciesId,2)
   assert.equal(state.dex[2],'caught')
   assert.deepEqual(state.research.tasks.map(t=>t.progress),[1,1,0])
-  assert.deepEqual(state.battle.log.slice(-5),[gains[0].line,gains[0].levelLine,evolution.line,gains[1].line,events.at(-1).line])
+  assert.deepEqual(state.battle.log.slice(-6),[gains[0].line,gains[0].levelLine,evolution.line,gains[1].line,events[sentOut].line,events[sentOut+1].line])
   assert.ok(act(state,{type:'attack',moveType:'grass'}).events.some(e => e.kind === 'attack' && e.line.startsWith('이상해풀의 공격!')))
   assert.deepEqual(state.box[down],game.box[down])
   assert.deepEqual(state.box[outside],game.box[outside])
@@ -717,7 +723,8 @@ test('three daily invitations, one rematch per loss, independent wallet and part
 
 test('second loss exhausts only that invitation, and a midnight finish belongs to its starting day', () => {
   let g = finish(player(), trainer('easy'), false)
-  const retry = beginChallenge(g, trainer('easy'), dex, at, 1)
+  // Meowth is the last survivor so a pinch-boosted attack cannot earn a KO the next day.
+  const retry = beginChallenge(g, trainer('easy'), dex, at, 1, [g.party[0],g.party[2],g.party[1]])
   g = lastTurn(retry, false, nextDay).state
   assert.deepEqual(g.trainerDay, { date: day, results: { easy: 'exhausted' } })
   assert.equal(beginChallenge(g, trainer('easy'), dex, at, 2), g)
@@ -882,11 +889,21 @@ test('old and active signed saves round-trip, resume exact outcomes and reject i
   const restored = await device(env, pc.host).save.load()
   assert.deepEqual(restored, g)
   assert.deepEqual(act(restored, { type: 'auto' }), act(g, { type: 'auto' }))
+  const oldBattle = structuredClone(g)
+  for (const team of [oldBattle.battle.ally,oldBattle.battle.foe]) {
+    for (const member of team.members) delete member.ability
+  }
+  await pc.save.write(oldBattle, g)
+  const legacy = await device(env, pc.host).save.load()
+  assert.deepEqual(legacy,oldBattle)
+  assert.deepEqual(act(legacy,{type:'auto'}),act(restored,{type:'auto'}))
   const beforePanel = structuredClone(g)
   delete beforePanel.battle.log
   assert.ok(validateGame(beforePanel))
   assert.equal(act(beforePanel, {type:'guard'}).state.battle.log[0], beforePanel.battle.lastLine)
   for (const mutate of [
+    x => { x.battle.ally.members[0].ability = 'fake' }, x => { x.battle.ally.members[0].speedStage = 7 },
+    x => { x.battle.ally.members[0].attackStage = -7 }, x => { x.battle.foe.members[0].absorbUsed = 1 },
     x => { x.battle.ally.active = 3 }, x => { x.battle.foe.members[1].hp = -1 },
     x => { x.battle.ally.members[0].multiplier = 0 }, x => { x.battle.ally.members[0].types.push('rock') },
     x => { x.battle.ally.members[0].stats[5]++ }, x => { x.battle.foe.members[0].ivs[3] = 32 },

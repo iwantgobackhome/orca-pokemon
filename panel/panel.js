@@ -1067,7 +1067,8 @@ function statDetails(base, member) {
   const appraisal = rating ? '<div class="iv-appraisal"><span>개체치 평가</span><span class="iv-stars" role="img" aria-label="별 3개 중 '+
     rating.stars+'개">'+'★'.repeat(rating.stars)+'☆'.repeat(3-rating.stars)+'</span><strong>'+
     ratingNames[rating.stars]+' · '+num(rating.percent)+'%</strong></div>' : '';
-  return '<section class="stat-detail">'+titleRow(title,summary)+
+  const ability = member ? '<span class="stat-total">특성 <b>'+escapeHtml(member.abilityName ?? '없음')+'</b></span>' : '';
+  return '<section class="stat-detail">'+titleRow(title,ability || summary)+
     '<table class="stat-table" aria-label="'+title+'"><thead><tr><th scope="col">항목</th>'+
     (member ? '<th scope="col">실능력치</th>' : '')+'<th scope="col">종족치</th>'+
     (member ? '<th scope="col">개체치 / 31</th>' : '')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'+appraisal+'</section>';

@@ -1,4 +1,4 @@
-import { typeEffectiveness } from './rules.ts'
+import { effectivenessFor, speciesAbility } from './abilities.ts'
 import type { AttackHint, Battler, Team } from './types.ts'
 
 export const ARCEUS_ID = 493
@@ -21,20 +21,20 @@ export function initializeTypePools(team: Team) {
   }
 }
 
-export type CombatTypes = Pick<Battler, 'types' | 'typePool'>
+export type CombatTypes = Pick<Battler, 'types' | 'typePool' | 'ability'>
 type Matchup = AttackHint & { defenseType?: string }
 
 export function combatTypes(team: Team, slot = team.active): CombatTypes {
   const fighter = team.members[slot]
-  return { types: fighter.types, typePool: typePoolFor(team, slot) }
+  return { types: fighter.types, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId) }
 }
 
-export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean): Matchup {
+export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string): Matchup {
   const pool = target.typePool
-  if (!pool) return { moveType, effectiveness: typeEffectiveness(moveType, target.types, ultimate) }
+  if (!pool) return { moveType, effectiveness: effectivenessFor(moveType, target.types, ultimate, ability, target.ability) }
   let effectiveness = Infinity, defenseType = pool[0]
   for (const type of pool) {
-    const factor = typeEffectiveness(moveType, [type], ultimate)
+    const factor = effectivenessFor(moveType, [type], ultimate, ability, target.ability)
     if (factor < effectiveness) {
       effectiveness = factor
       defenseType = type
@@ -46,13 +46,14 @@ export function attackMatchup(moveType: string, target: CombatTypes, ultimate: b
 export function attackOptions(team: Team, target: Team, ultimate = false) {
   const types = typePoolFor(team) ?? team.members[team.active].types
   const defender = combatTypes(target)
-  return types.map(moveType => attackMatchup(moveType, defender, ultimate))
+  const actor = team.members[team.active]
+  return types.map(moveType => attackMatchup(moveType, defender, ultimate, actor.ability ?? speciesAbility(actor.speciesId)))
 }
 
 // Judgment chooses again at execution, including after a priority switch.
 export function resolveAttack(actor: CombatTypes, target: CombatTypes, requestedType: string, ultimate: boolean) {
-  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, ultimate))) :
-    attackMatchup(requestedType, target, ultimate)
+  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, ultimate, actor.ability))) :
+    attackMatchup(requestedType, target, ultimate, actor.ability)
 }
 
 // Pools start with normal. Strict comparisons preserve that priority and teammate order on ties.

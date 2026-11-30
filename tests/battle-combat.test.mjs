@@ -318,8 +318,8 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
     { label: 'type advantage 3v3', ally: mon(7), foe: mon(4), min: 70, max: 100 },
     { label: 'level +5 neutral 3v3', ally: mon(52, 35), foe: mon(52), min: 75, max: 100 },
     { label: 'level +10 neutral 3v3', ally: mon(52, 40), foe: mon(52), min: 90, max: 100 },
-    // The slower counter now spends threatened turns guarding or switching. It still wins at least 9/10.
-    { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 90, max: 100 },
+    // Both starters gain pinch boosts. The faster Charmander can finish before Torrent fires.
+    { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 83, max: 100 },
     { label: 'level +20 neutral 3v3', ally: mon(52, 50), foe: mon(52), min: 95, max: 100 },
     // Healing can recover part of the opening ultimate. A full gauge still gives a clear advantage.
     { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 55, max: 70 },

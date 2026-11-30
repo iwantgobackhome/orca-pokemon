@@ -173,12 +173,15 @@ def check_stats(page, base):
     check_bars(".stat-iv progress", [31,24,18,30,29,26], 31)
     expect(dialog.get_by_role("img", name="별 3개 중 3개")).to_be_visible()
     expect(dialog.locator(".iv-appraisal")).to_contain_text("최고 · 85%")
+    expect(dialog.locator(".stat-total")).to_have_text("특성 심록")
     themes("party")
     page.keyboard.press("Escape")
     page.locator('.box-grid .member').filter(has_text="이브이").click()
     expect(table.locator("tbody tr")).to_have_count(6)
     check_bars(".stat-iv progress", [0,1,7,12,17,22], 31)
     expect(dialog.locator(".iv-appraisal")).to_contain_text("평범 · 32%")
+    expect(dialog.locator(".stat-total")).to_have_text("특성 적응력")
+    themes("box")
     page.keyboard.press("Escape")
     tabs.get_by_role("button", name="도감").click()
     page.locator('.dex-item[data-id="1"]').click()
@@ -188,6 +191,31 @@ def check_stats(page, base):
     themes("dex")
     page.keyboard.press("Escape")
     print("PASS: Actual stats, species bases and appraisal bars on party, box and Pokédex details at 360px in both themes.")
+
+
+def check_ability_cards(page, base):
+    page.set_viewport_size({"width":320, "height":760})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(base+"?scene=battle-ability")
+    page.locator('.tabs [data-nav="battle"]').click()
+    board = page.locator("#battle")
+    plates = board.locator(".fighter-plate")
+    expect(plates.locator(".plate-ability")).to_have_text(["특성 타오르는불꽃"] * 2)
+    caption_height = board.locator(".battle-caption").bounding_box()["height"]
+    move = board.locator('[data-action="battle-attack"]').first
+    move.focus()
+    page.keyboard.press("Enter")
+    log = board.locator(".battle-log")
+    expect(log.locator("li").filter(has_text="타오르는불꽃!")).to_have_count(2)
+    log.locator("summary").click()
+    for theme in ("light","dark"):
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        check_width(page)
+        assert plates.evaluate_all("els=>els.every(el=>el.scrollWidth<=el.clientWidth)")
+        assert board.locator(".caption-text").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        assert board.locator(".battle-caption").bounding_box()["height"] == caption_height
+        screenshot(page,"battle-ability-"+theme)
+    page.emulate_media(reduced_motion="no-preference")
 
 
 def check_battle_presentation(page, base):
@@ -282,6 +310,7 @@ def check_battle_presentation(page, base):
     until('.battle-arena[data-intro="ally"]')
     expect_entrants("foe","ally")
     until('.battle-moves button:enabled')
+    expect(arena.locator(".fighter-plate.ally .plate-ability")).to_have_text("특성 맹화")
     expect(board.locator('.typed-move')).to_contain_text("효과 굉장 ×1.6")
     page.evaluate("""() => {
       window.playedLines=[];
@@ -3285,6 +3314,7 @@ if __name__ == "__main__":
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_stats(field, url)
+                check_ability_cards(field, url)
                 check_season(field, url)
                 check_explore_journal(field, url)
                 check_auto_catch(field, url)

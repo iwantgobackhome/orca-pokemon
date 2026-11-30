@@ -1,6 +1,7 @@
 import type { Ball, StatSpread } from '../engine/types.ts'
 import type { BattleView, Move, Side, Dialogue } from '../engine/battle/types.ts'
 
+// BattleView adds optional fighter ability/abilityName fields to protocol 1.
 export const protocol = 1
 export const maxBytes = 16 * 1024
 export type { Move, Side }

@@ -242,6 +242,7 @@ async function evolutionEffect(s,e,ally,remaining) {
   if (chip) chip.innerHTML=art(member.speciesId,'',member.shiny);
   if (active) {
     // Keep the EXP bar at the preceding level-up, even on a turn with two grants.
+    delete ally.abilityName;
     Object.assign(ally,e.incoming);
     if (!e.incoming.form) delete ally.form;
     s.art('ally').innerHTML=battleSprite(ally);
@@ -257,6 +258,14 @@ async function playEvent(s,e,fighters,remaining,after) {
   const {side,kind}=e, unit=s.art(side);
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
   if (kind==='evolve') return evolutionEffect(s,e,fighters.ally,remaining);
+  if (kind==='ability') {
+    if (e.heal>0) {
+      const fighter=fighters[side];
+      fighter.hp=e.hp ?? Math.min(fighter.maxHp,fighter.hp+e.heal);
+      updateHp(s,fighter,side);
+    }
+    return s.pause(650);
+  }
   if (kind==='rescued') { s.animate(s.art('foe'),[{filter:'contrast(2) invert(.7)'},{filter:'none'}],480); return s.pause(650); }
   if (['coinsLost','hesitate','coin','stolen','coordinates'].includes(kind)) return s.pause(800);
   if (kind==='attack' || kind==='ultimate') return attackEffect(s,e,fighters);

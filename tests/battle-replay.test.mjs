@@ -29,9 +29,9 @@ test('256 seeded single-player battles replay byte-for-byte', () => {
   // Odd seeds mix manual and auto moves and choose the last eligible replacement after a manual KO.
   const expected = {
     trainer: '169a8ac37804bc233e7ddc3f189df09534b8ae3da2b55cec2a4c736b09c49295',
-    gym: '97130c39f4875ef0b36050593a041c1eb3491475de606950ad7bbaebfe544ff3',
-    legend: '3055bc6645c62af3ec7d35e2133a48e6c827684ad8ac7672a29b83f95d658ed6',
-    anonymous: 'e5b4aa7b8dff925daf48297c402b0c0e39559bf2b61d294811625efe634bf88c',
+    gym: 'b0952f17d14358faa2bcb89cbd3791acfbc73808e9f5b8ec242c52854e437e55',
+    legend: 'c346e568875c096ff744aa5400fd65e71461c58f0c3545b07380a6f94bb90c36',
+    anonymous: '1a8c2b852a0521699f9408b1498af050243ff3a9bd3dc37f6a64bc08f8e91e1c',
   }
   const actual = {}
   for (const { mode, ally, party } of scenarios) {

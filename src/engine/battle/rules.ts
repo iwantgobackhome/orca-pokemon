@@ -35,11 +35,11 @@ export function guardHeal(hp: number, maxHp: number): number {
 }
 
 export function damageFor(level: number, attack: number, defense: number, effectiveness: number,
-  variance: number, critical = false, guarded = false, ultimate = false): number {
+  variance: number, critical = false, guarded = false, ultimate = false, stab = 1.5, critMultiplier = 1.5): number {
   if (guarded || effectiveness === 0) return 0
   const scaled = Math.floor(Math.floor(2 * level / 5 + 2) * MOVE_POWER * attack / defense)
   const base = Math.floor(scaled / 50) + 2
-  return Math.max(1, Math.floor(base * 1.5 * effectiveness * variance * (critical ? 1.5 : 1) * (ultimate ? 1.7 : 1)))
+  return Math.max(1, Math.floor(base * stab * effectiveness * variance * (critical ? critMultiplier : 1) * (ultimate ? 1.7 : 1)))
 }
 
 export function criticalChance(friendship: number): number {

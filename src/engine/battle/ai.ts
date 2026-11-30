@@ -2,7 +2,8 @@ import { speciesIndex } from '../evolution.ts'
 import { attackCategory, statsFor } from '../stats.ts'
 import type { Species, StatSpread } from '../types.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, type CombatTypes } from './matchup.ts'
-import { damageFor, guardHeal } from './rules.ts'
+import { abilityHit, changeStage, effectiveSpeed } from './abilities.ts'
+import { guardHeal } from './rules.ts'
 import { battleDex, opponentIvs } from './stats.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
@@ -25,13 +26,14 @@ export function seenSlots(observer: Team, opposing: Team) {
   return observer.seen ?? opposing.members.flatMap((fighter, i) => i === opposing.active || fighter.hp < fighter.maxHp ? [i] : [])
 }
 
-type Fighter = CombatTypes & { level: number; hp: number; maxHp: number; stats: StatSpread; physical: boolean }
+type Fighter = CombatTypes & { level: number; hp: number; maxHp: number; stats: StatSpread; physical: boolean
+  attackStage?: number; speedStage?: number; flashFire?: boolean; absorbUsed?: boolean }
 
-// Only public species information, type pool, level and HP cross this boundary.
+// The opposing stats are estimated from the species. Stages and on-field activations are public.
 function visibleFighter(team: Team, slot: number, catalog: Species[]): Fighter {
-  const { speciesId, level, hp, maxHp } = team.members[slot]
+  const { speciesId, level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed } = team.members[slot]
   const species = speciesIndex(catalog).byId.get(speciesId)!
-  return { ...combatTypes(team, slot), level, hp, maxHp, stats: statsFor(species, level, neutralIvs),
+  return { ...combatTypes(team, slot), level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed, stats: statsFor(species, level, neutralIvs),
     physical: attackCategory(species) === 'physical' }
 }
 
@@ -39,33 +41,37 @@ function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Spec
   const team = battle[side], member = team.members[slot]
   const species = speciesIndex(catalog).byId.get(member.speciesId)!
   return { ...combatTypes(team, slot), level: member.level, hp: member.hp, maxHp: member.maxHp,
+    attackStage: member.attackStage, speedStage: member.speedStage, flashFire: member.flashFire, absorbUsed: member.absorbUsed,
     stats: member.stats ?? statsFor(species, member.level, member.ivs ??
       (side === 'foe' && battle.opponent.mode !== 'friend' ? opponentIvs(battle.opponent, slot) : neutralIvs)),
     physical: (member.category ?? attackCategory(species)) === 'physical' }
 }
 
 function forecast(actor: Fighter, target: Fighter, matchup: ReturnType<typeof attackMatchup>, ultimate = false) {
-  const damage = damageFor(actor.level, actor.stats[actor.physical ? 1 : 3], target.stats[actor.physical ? 2 : 4],
-    matchup.effectiveness, 0.925, false, false, ultimate)
-  return { ...matchup, damage }
+  const hit = (critical: boolean) => abilityHit(actor, target, actor.physical, actor.stats[actor.physical ? 1 : 3],
+    target.stats[actor.physical ? 2 : 4], matchup.moveType, matchup.effectiveness, 0.925, critical, false, ultimate)
+  const normal = hit(false)
+  // Price Sniper's occasional critical without reading the opposing friendship or rolling the PRNG.
+  const damage = actor.ability === 'sniper' ? normal.damage + 0.1 * (hit(true).damage - normal.damage) : normal.damage
+  return { ...matchup, damage, heal: normal.heal }
 }
 
 function strongestHit(actor: Fighter, target: Fighter) {
   const types = actor.typePool ?? actor.types
-  const options = types.map(type => attackMatchup(type, target, false))
+  const options = types.map(type => attackMatchup(type, target, false, actor.ability))
   if (actor.typePool) return forecast(actor, target, bestAttack(options))
   const hits = options.map(option => forecast(actor, target, option))
-  return hits.reduce((best, hit) => hit.damage > best.damage ? hit : best)
+  return hits.reduce((best, hit) => hit.damage - hit.heal > best.damage - best.heal ? hit : best)
 }
 
 function turnsToKO(hp: number, damage: number) {
   return damage === 0 ? Infinity : Math.ceil(hp / damage)
 }
 
-function exchange(actor: Fighter, target: Fighter, entryDamage = 0) {
+function exchange(actor: Fighter, target: Fighter) {
   const hit = strongestHit(actor, target), reply = strongestHit(target, actor)
-  const toKO = turnsToKO(target.hp, hit.damage), toFall = turnsToKO(actor.hp - entryDamage, reply.damage)
-  const speed = Math.sign(actor.stats[5] - target.stats[5])
+  const toKO = turnsToKO(target.hp, hit.damage), toFall = turnsToKO(actor.hp, reply.damage)
+  const speed = Math.sign(effectiveSpeed(actor.stats[5], actor) - effectiveSpeed(target.stats[5], target))
   // One unit is one full attack. Speed settles equal KO clocks; mutual immunity is an even exchange.
   const margin = toFall === toKO ? (toKO === Infinity ? 0 : speed / 2) :
     Math.max(-20, Math.min(20, toFall - toKO)) + speed / 2
@@ -73,13 +79,14 @@ function exchange(actor: Fighter, target: Fighter, entryDamage = 0) {
 }
 
 function basicMove(team: Team, opposing: Team, roll: number, healExtendsSurvival: boolean): Move {
-  if (team.gauge === 100) return { type: 'ultimate' }
   const actor = team.members[team.active]
   if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && (actor.hp < 0.3 * actor.maxHp || healExtendsSurvival)) {
     if (roll < 0.3) return { type: 'guard' }
     roll = (roll - 0.3) / 0.7
   }
-  const options = attackOptions(team, opposing)
+  const all = attackOptions(team, opposing)
+  const usable = all.filter(option => option.effectiveness > 0)
+  const options = usable.length ? usable : all
   const choice = roll < 0.2 ? options[Math.floor(roll / 0.2 * options.length)] : bestAttack(options)
   return { type: 'attack', moveType: choice.moveType }
 }
@@ -113,14 +120,19 @@ function masterScore(actor: Fighter, target: Fighter, matchup: ReturnType<typeof
   for (const counter of counters) {
     // If both sides switch, neither takes an entry hit. A staying fighter (or free
     // replacement already on the field) lands its intended attack on the counter.
-    const damage = entryDamage !== undefined ? 0 :
-      forecast(actor, counter, resolveAttack(actor, counter, matchup.hit.moveType, false)).damage
+    const enteringActor = onEntry(counter, actor)
+    const incoming = forecast(enteringActor, counter, resolveAttack(enteringActor, counter, matchup.hit.moveType, false))
+    const damage = entryDamage !== undefined ? 0 : incoming.damage - incoming.heal
     if (damage >= counter.hp) continue
     const after = {...counter, hp:counter.hp - damage}
-    const response = damage / counter.maxHp + trade(actor, after, exchange(actor, after))
+    const response = damage / counter.maxHp + trade(enteringActor, after, exchange(enteringActor, after))
     worst = Math.min(worst, response)
   }
   return (3 * stay + worst) / 4
+}
+
+function onEntry(entrant: Fighter, opponent: Fighter): Fighter {
+  return entrant.ability === 'intimidate' ? {...opponent, attackStage: changeStage(opponent.attackStage, -1)} : opponent
 }
 
 function bestBench(battle: BattleState, side: Side, target: Fighter, catalog: Species[], counters: Fighter[] | undefined,
@@ -133,11 +145,14 @@ function bestBench(battle: BattleState, side: Side, target: Fighter, catalog: Sp
     if (incomingType !== undefined && left && nextTurn - left <= 2) continue
     const candidate = ownFighter(battle, side, slot, catalog)
     // Predict the move chosen against the outgoing fighter. Judgment can change type on entry.
-    const entry = incomingType === undefined ? undefined :
-      forecast(target, candidate, resolveAttack(target, candidate, incomingType, false)).damage
+    const opponent = onEntry(candidate, target)
+    const incoming = incomingType === undefined ? undefined :
+      forecast(opponent, candidate, resolveAttack(opponent, candidate, incomingType, false))
+    const entry = incoming && incoming.damage - incoming.heal
     if (entry !== undefined && entry >= candidate.hp) continue
-    const matchup = exchange(candidate, target, entry)
-    const score = counters ? masterScore(candidate, target, matchup, counters, entry) : matchup.margin
+    const arrived = entry ? {...candidate, hp: candidate.hp - entry} : candidate
+    const matchup = exchange(arrived, opponent)
+    const score = counters ? masterScore(candidate, opponent, matchup, counters, entry) : matchup.margin
     if (!best || score > best.score) best = {slot, score}
   }
   return best
@@ -159,15 +174,15 @@ export function aiMove(battle: BattleState, side: Side, roll: number, catalog = 
   // Spend a guard if the heal lets the active fighter catch up in the damage race.
   const healExtendsSurvival = actor.hp <= actor.maxHp / 2 && current.toFall < current.toKO &&
     turnsToKO(actor.hp + guardHeal(actor.hp, actor.maxHp), current.reply.damage) >= current.toKO
-  if (tier === 'basic') return basicMove(team, opposing, roll, healExtendsSurvival)
   let chargeGuard = false
   if (team.gauge >= 85) {
     const type = (side === 'ally' && battle.toolType) || actor.types[0]
     const ultimate = forecast(actor, target, resolveAttack(actor, target, type, true), true)
-    const useful = ultimate.damage >= target.hp || ultimate.effectiveness > 1 || current.hit.damage === 0
-    if (team.gauge === 100 && (tier === 'standard' || useful || (team.heldTurns ?? 0) >= 2)) return { type: 'ultimate' }
+    const useful = ultimate.damage > 0 && (ultimate.damage >= target.hp || ultimate.effectiveness > 1 || current.hit.damage === 0)
+    if (team.gauge === 100 && ultimate.damage > 0 && (tier === 'basic' || tier === 'standard' || useful || (team.heldTurns ?? 0) >= 2)) return { type: 'ultimate' }
     chargeGuard = tier !== 'standard' && team.gauge < 100 && useful && current.reply.damage > 0
   }
+  if (tier === 'basic') return basicMove(team, opposing, roll, healExtendsSurvival)
   const finishesFirst = current.toKO === 1 && current.speed > 0
   const threatened = current.toFall === 1 && !finishesFirst
   const turns = completedTurns(battle)

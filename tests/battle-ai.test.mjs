@@ -254,7 +254,7 @@ test('auto vs each tier terminates and serialized replays reproduce every event 
       let b = match(party(),party(),mode,difficulty)
       b.rng = seed
       // At seed 134, Chansey faces two Misdreavus and needs multiple charged ultimates.
-      const turnLimit = seed === 134 ? 150 : 120
+      const turnLimit = seed === 134 ? 185 : 120
       while (b.phase === 'intro' || b.phase === 'turn') {
         const restored = seed < 8 ? JSON.parse(JSON.stringify(b)) : null
         const result = applyAction(b,auto)

@@ -109,15 +109,18 @@ function* fixtures(i, namespace) {
 }
 
 function interval(rows) {
-  let pairs = 0, wins = 0, variance = 0
-  for (const {n, sum, sumSquares} of rows) {
+  let pairs = 0, wins = 0, variance = 0, turns = 0, maxTurns = 0
+  for (const {n, sum, sumSquares, turnSum, longest} of rows) {
+    turns += turnSum
+    maxTurns = Math.max(maxTurns, longest)
     pairs += n
     wins += 2 * sum
     // n times the within-fixture sample variance of the paired win fraction (0, 1/2, 1).
     variance += (n * sumSquares - sum * sum) / (n - 1)
   }
   const rate = wins / (2 * pairs), halfWidth = 1.96 * Math.sqrt(variance) / pairs
-  return {battles:2 * pairs, wins, rate, lower95:Math.max(0, rate - halfWidth), upper95:Math.min(1, rate + halfWidth)}
+  return {battles:2 * pairs, wins, rate, lower95:Math.max(0, rate - halfWidth), upper95:Math.min(1, rate + halfWidth),
+    meanTurns:turns / (2 * pairs), maxTurns}
 }
 
 export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
@@ -131,7 +134,9 @@ export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
         const home = fight(party, opponent, seed, 0, {ally:higher, foe:lower})
         const away = fight(party, opponent, seed, 0, {ally:lower, foe:higher})
         const fraction = (Number(home.won) + Number(!away.won)) / 2
-        const row = rows.get(id) ?? {group, n:0, sum:0, sumSquares:0}
+        const row = rows.get(id) ?? {group, n:0, sum:0, sumSquares:0, turnSum:0, longest:0}
+        row.turnSum += home.turns + away.turns
+        row.longest = Math.max(row.longest, home.turns, away.turns)
         row.n++
         row.sum += fraction
         row.sumSquares += fraction * fraction

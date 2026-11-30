@@ -8,6 +8,7 @@ import { isoWeek } from '../weekly.ts'
 import { applyAction, displayFighter, logBattleTurn, startBattle } from './combat.ts'
 import { grantBattleExp, koBase, koExp, syncBattleStats, winBonusExp } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
+import { resolveAbility } from './abilities.ts'
 import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState, Battler } from './types.ts'
 export type { BattleReward } from './types.ts'
@@ -35,6 +36,8 @@ function evolveBattler(game: GameState, battle: BattleState, fighter: Battler, c
     if (fighter.legacyHpLevel !== undefined) fighter.legacyHpSpeciesId ??= fighter.speciesId
     syncBattleStats(fighter, target, member.level)
     Object.assign(fighter, { speciesId: target.id, name: target.name, types: [...target.types], category: attackCategory(target) })
+    resolveAbility(fighter)
+    if (fighter.ability !== 'flash-fire') delete fighter.flashFire
     if (member.form) fighter.form = member.form
     else delete fighter.form
     initializeTypePools(battle.ally)

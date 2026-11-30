@@ -6,13 +6,15 @@
 
 특별 무리는 자료의 준전설·전설·환상 표시 중 하나라도 있으면 포함한다. 준전설로 기록된 울트라비스트도 포함한다. 종 자료와 대조해 지역 자료에 표시가 빠진 멜메탈·자루도·자시안·자마젠타·무한다이노·레이스포스·버드렉스를 보완했다. 총 105종이다. 히스이에서 추가된 899~904번의 포획 수치는 사용자가 제공한 지역 자료 값을 사용한다.
 
-`source/`의 여섯 CSV는 PokeAPI 커밋 `7764ee08de86ac11031ae2b883b598599af2b960`의 사본이다. 종별 진화 자료에서 484개 진화 관계를 가져왔다. 이브이의 8개 갈래, 스라크의 핫삼·사마자르, 코스모움의 솔가레오·루나아라도 선택할 수 있다. [종 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_species.csv) · [진화 조건 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_evolution.csv)
+`source/`의 아홉 CSV는 PokeAPI 커밋 `7764ee08de86ac11031ae2b883b598599af2b960`의 사본이다. 종별 진화 자료에서 484개 진화 관계를 가져왔다. 이브이의 8개 갈래, 스라크의 핫삼·사마자르, 코스모움의 솔가레오·루나아라도 선택할 수 있다. [종 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_species.csv) · [진화 조건 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_evolution.csv)
 
 종족치는 도감 번호 1~1025 각각에 대해 `pokemon.csv`에서 기본 폼(`is_default=1`)을 고르고, 그 폼의 ID로 `pokemon_stats.csv`의 여섯 값을 찾았다. `stats`의 순서는 HP·공격·방어·특수공격·특수방어·스피드다. 메테노처럼 만난 모습에 따라 포획 수치가 달라도 종족치는 기본 폼을 따른다. 기존 도감의 종족치만 다시 생성하려면 `python scripts/import-pokedex.py --stats-only`를 실행한다. [기본 폼 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon.csv) · [종족치 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_stats.csv)
 
 원자료로 다시 만들 때는 `scripts/import-pokedex.py`를 사용한다. 입력 위치와 출력 위치는 각각 `--downloads`, `--output`으로 지정할 수 있다. 기본 변환에는 Python과 Pillow가 필요하며, `--original-images`는 Python 표준 라이브러리만으로 원본 PNG를 복사한다. 생성한 도감과 PNG 모두 오프라인에서 바로 쓸 수 있다.
 
 [알 그룹 이름](source/egg_groups.csv)과 [종별 알 그룹](source/pokemon_egg_groups.csv)도 같은 커밋에서 고정했다. `py -3 scripts/import-egg-groups.py`로 [1,025종의 그룹표](egg-groups.json)를 다시 만들 수 있다.
+
+특성은 같은 PokeAPI 커밋의 기본 폼(`pokemon.csv`의 `is_default=1`)을 기준으로 한다. 각 종의 모든 슬롯과 숨겨진 특성 여부를 보존한다. 배틀에서는 지원하는 일반 특성 중 가장 앞선 슬롯을 쓰고, 일반 슬롯에 후보가 없으면 지원하는 숨겨진 특성을 쓴다. 후보가 없으면 특성 효과 없이 싸운다. 한국어 이름은 언어 번호 3에서 읽는다. 전국도감 1,025종 중 431종이 지원 특성을 받는다. `python scripts/import-abilities.py`로 오프라인에서 다시 생성할 수 있다. [종별 슬롯](source/pokemon_abilities.csv) · [특성 식별자](source/abilities.csv) · [특성 이름](source/ability_names.csv) · [이용 조건](source/LICENSE.md) · [생성된 특성표](abilities.json)
 
 ## 조우와 포획
 

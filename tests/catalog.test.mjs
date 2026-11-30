@@ -7,10 +7,39 @@ import { captureChance, createGame, speciesCaptureChance, transition } from '../
 import { dexPage, snapshot } from '../src/host/catalog.ts'
 import { pageQuery, playerAction } from '../src/host/requests.ts'
 import { assertCaught } from './capture-assertions.mjs'
+import abilities from '../data/abilities.json' with { type: 'json' }
 
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
 const at = id => catalog[id - 1]
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, a + ' ≠ ' + b)
+
+test('all default species retain their original ability slots and choose the first supported ordinary or hidden slot', async () => {
+  const csv = async name => (await readFile(new URL('../data/source/'+name+'.csv',import.meta.url),'utf8'))
+    .trimEnd().split(/\r?\n/).slice(1).map(line=>line.split(','))
+  const defaults = new Map((await csv('pokemon')).filter(r=>r.at(-1)==='1').map(r=>[r[0],Number(r[2])]))
+  const keys = new Map((await csv('abilities')).map(([id,key])=>[id,key]))
+  const korean = new Map((await csv('ability_names')).filter(r=>r[1]==='3').map(([id,,name])=>[keys.get(id),name]))
+  const slots = new Map()
+  for (const [pokemon,id,hidden,slot] of await csv('pokemon_abilities')) {
+    const species = defaults.get(pokemon)
+    if (!species) continue
+    if (!slots.has(species)) slots.set(species,[])
+    slots.get(species).push({key:keys.get(id),hidden:hidden==='1',slot:Number(slot)})
+  }
+  assert.equal(Object.keys(abilities.names).length,30)
+  for (const [key,name] of Object.entries(abilities.names)) {
+    assert.equal(name,korean.get(key))
+    assert.match(name,/^[가-힣]+$/)
+  }
+  assert.deepEqual(Object.keys(abilities.species).map(Number),catalog.map(s=>s.id))
+  for (const {id} of catalog) {
+    const row = abilities.species[id]
+    assert.deepEqual(row.slots,slots.get(id).sort((a,b)=>a.slot-b.slot))
+    const supported = row.slots.filter(s=>Object.hasOwn(abilities.names,s.key))
+    assert.equal(row.battle,(supported.find(s=>!s.hidden) ?? supported[0])?.key ?? null)
+  }
+  assert.deepEqual(new Set(Object.values(abilities.species).map(s=>s.battle).filter(Boolean)),new Set(Object.keys(abilities.names)))
+})
 
 test('one complete Korean identity and validated local data row for every national number', () => {
   assert.equal(catalog.length, 1025)

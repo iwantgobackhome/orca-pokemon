@@ -7,8 +7,9 @@ import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
 import { randomStream } from './random.ts'
+import { abilityHeal, abilityHit, abilityName, changeStage, effectiveSpeed, resolveAbility, scrappyApplies, speciesAbility } from './abilities.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
-import { criticalChance, damageFor, endureChance, guardHeal } from './rules.ts'
+import { criticalChance, endureChance, guardHeal } from './rules.ts'
 import { attackOptions, bestAttack, initializeTypePools, resolveAttack, typePoolFor } from './matchup.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
@@ -35,7 +36,8 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, levelR
     const level = levelRule === 'fifty' ? 50 : member.level
     const spread = [...getIvs(member, slot)] as StatSpread
     const stats = statsFor(species, level, spread)
-    return { speciesId, level, friendship, name: species.name, types: [...species.types], ivs: spread,
+    const ability = speciesAbility(speciesId)
+    return { speciesId, level, friendship, name: species.name, types: [...species.types], ivs: spread, ...(ability && { ability }),
       stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }), ...(form && { form }) }
   })
@@ -52,10 +54,14 @@ export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState
   const friend = opponent.mode === 'friend'
   const gauge = friend ? 0 : setup.gauge ?? 0
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
-  return { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, setup.levelRule, allyIvs),
+  const state: BattleState = { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, setup.levelRule, allyIvs),
     foe: makeTeam(party, catalog, 0, setup.levelRule, friend ? allyIvs : (member, slot) => member.ivs ?? opponentIvs(opponent, slot)),
     toolType: friend ? null : dominantToolType(setup.recentTools ?? []),
     rng: setup.seed >>> 0, seq: 0, turns: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
+  for (const side of ['ally','foe'] as const) {
+    if (current(state[side]).ability === 'intimidate') current(state[other(side)]).attackStage = -1
+  }
+  return state
 }
 
 function current(team: Team): Battler {
@@ -74,9 +80,10 @@ function awaitingPlayerReplacement(state: BattleState) {
 export function displayFighter(team: Team, hostage: boolean, catalog?: Species[], slot = team.active): Fighter {
   const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = team.members[slot]
   const pool = typePoolFor(team, slot)
+  const ability = team.members[slot].ability ?? speciesAbility(speciesId)
   return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,
     types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
-    ...(form && { form }), ...(hostage && { hostage: true }) }
+    ...(form && { form }), ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
 }
 
 export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
@@ -115,15 +122,41 @@ function allowed(team: Team, move: Move): boolean {
 
 const PRIORITY: Partial<Record<Move['type'], number>> = { switch: 2, guard: 1 }
 
-function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, turn = completedTurns(battle) + 1): BattleEvent {
+function activate(fighter: Battler, side: Side, caption: string, heal?: number): BattleEvent {
+  return { kind: 'ability', side, ability: fighter.ability!, line: fighter.name + '의 ' + abilityName(fighter.ability) + '! ' + caption,
+    ...(heal && { heal, hp: fighter.hp }) }
+}
+
+function intimidate(battle: BattleState, side: Side, events: BattleEvent[], opening = false) {
+  const actor = current(battle[side]), target = current(battle[other(side)])
+  if (actor.ability !== 'intimidate' || !target.hp || target.attackStage === -6) return
+  // The opening stage is visible as soon as teams are sent out, including to relay autoMove.
+  target.attackStage = opening ? -1 : changeStage(target.attackStage, -1)
+  events.push(activate(actor, side, target.name + '의 공격이 떨어졌어요.'))
+}
+
+function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, events: BattleEvent[], turn = completedTurns(battle) + 1) {
   const team = battle[side], observer = battle[other(side)]
+  const outgoing = current(team)
+  if (outgoing.hp && outgoing.ability === 'regenerator') {
+    const heal = abilityHeal(outgoing, 3)
+    outgoing.hp += heal
+    if (heal) events.push(activate(outgoing, side, 'HP +' + heal, heal))
+  }
+  delete outgoing.attackStage
+  delete outgoing.speedStage
+  delete outgoing.flashFire
+  delete outgoing.absorbUsed
   const seen = observer.seen ??= seenSlots(observer, team)
   if (!seen.includes(slot)) seen.push(slot)
   team.switchedOutOn ??= team.members.map(() => 0)
   team.switchedOutOn[team.active] = turn
   team.active = slot
+  const entrant = current(team)
+  if (!entrant.ability) resolveAbility(entrant)
   const incoming = displayFighter(team, side === 'foe' && battle.opponent.mode === 'anonymous' && !!current(team).uid)
-  return { kind: 'switch', side, line: incoming.name + suffix, incoming }
+  events.push({ kind: 'switch', side, line: incoming.name + suffix, incoming })
+  intimidate(battle, side, events)
 }
 
 function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]) {
@@ -136,7 +169,7 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   const team = battle[side], targetTeam = battle[other(side)]
   const actor = current(team), target = current(targetTeam)
   if (move.type === 'switch') {
-    events.push(sendOut(battle, move.slot, side, ' 교대!'))
+    sendOut(battle, move.slot, side, ' 교대!', events)
     return
   }
   if (move.type === 'guard') {
@@ -158,7 +191,9 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   const critical = roll() < criticalChance(actor.friendship) && effectiveness > 0
   const physical = actor.category === 'physical'
   const attack = actor.stats![physical ? 1 : 3], defense = target.stats![physical ? 2 : 4]
-  const damage = damageFor(actor.level, attack, defense, effectiveness, (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate)
+  const hit = abilityHit(actor, target, physical, attack, defense, moveType, effectiveness,
+    (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate)
+  const damage = hit.damage
   const endure = damage > 0 && damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
@@ -167,11 +202,29 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     guarded ? target.name + ', 방어로 막아냈어요!' :
     target.name + ' HP −' + dealt + (critical ? ' · 급소!' : ''))
   events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
+  if (hit.immune && (hit.absorbs || target.ability === 'levitate' || (target.ability === 'flash-fire' && !target.flashFire))) {
+    if (hit.absorbs) target.absorbUsed = true
+    target.hp += hit.heal
+    if (target.ability === 'flash-fire') target.flashFire = true
+    const caption = hit.heal ? 'HP +' + hit.heal : target.ability === 'flash-fire' ? '불꽃 기술이 강해졌어요.' : '공격을 흘려냈어요.'
+    events.push(activate(target, other(side), caption, hit.heal))
+  }
+  if (hit.offense || (!ultimate && dealt && scrappyApplies(actor.ability, moveType, defenseType ? [defenseType] : target.types))) {
+    events.push(activate(actor, side, '공격에 힘을 실었어요.'))
+  }
+  if (hit.defense) events.push(activate(target, other(side), target.ability === 'dry-skin' ? '불꽃 피해가 커졌어요.' : '피해를 줄였어요.'))
+  if (hit.sturdy) events.push(activate(target, other(side), 'HP 1로 버텼어요!'))
   if (endure) {
     targetTeam.endured = true
     events.push({ kind: 'endure', side: other(side), line: target.name + ', 트레이너를 위해 HP 1로 버텼어요!' })
   }
-  if (dealt > 0 && !hp) events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
+  if (dealt > 0 && !hp) {
+    events.push({ kind: 'faint', side: other(side), line: target.name + ', 쓰러졌어요.' })
+    if (actor.ability === 'moxie' && actor.attackStage !== 6) {
+      actor.attackStage = changeStage(actor.attackStage, 1)
+      events.push(activate(actor, side, '공격이 올랐어요.'))
+    }
+  }
 }
 
 export type BattleTurnResult = { state: BattleState; events: BattleEvent[] }
@@ -215,25 +268,28 @@ export function applyTurn(previous: BattleState, moves: TurnMoves, catalog = bat
 
 function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState['box']) {
   const state = structuredClone(previous)
+  const events: BattleEvent[] = []
   for (const side of ['ally','foe'] as const) {
     state[side].seen ??= seenSlots(state[side], state[other(side)])
     initializeTypePools(state[side])
     for (const [slot, fighter] of state[side].members.entries()) {
+      if (!fighter.ability) resolveAbility(fighter)
       if (fighter.stats) continue
       const ivs = state.opponent.mode === 'friend' ? allyIvs(fighter) :
         side === 'foe' ? opponentIvs(state.opponent, slot) : allyIvs(box?.[fighter.uid!])
       resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!, ivs)
     }
   }
-  return { previous, state, rng: randomStream(state.rng) }
+  if (state.phase === 'intro') for (const side of ['ally','foe'] as const) intimidate(state, side, events, true)
+  return { previous, state, events, rng: randomStream(state.rng) }
 }
 
-function resolveTurn({ previous, state, rng }: ReturnType<typeof prepareTurn>, moves: TurnMoves,
+function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepareTurn>, moves: TurnMoves,
     catalog: Species[], tiers: Record<Side, Tier> | undefined, replacements: ReplacementPolicy): BattleTurnResult {
-  const events: BattleEvent[] = []
   // Switches resolve before guards, and guards before attacks; speed only breaks ties.
   const allyPriority = PRIORITY[moves.ally.type] ?? 0, foePriority = PRIORITY[moves.foe.type] ?? 0
-  const allySpeed = current(state.ally).stats![5], foeSpeed = current(state.foe).stats![5]
+  const speed = (team: Team) => effectiveSpeed(current(team).stats![5], current(team))
+  const allySpeed = speed(state.ally), foeSpeed = speed(state.foe)
   const first: Side = allyPriority !== foePriority ? (allyPriority > foePriority ? 'ally' : 'foe') :
     (allySpeed === foeSpeed ? rng.next() < 0.5 : allySpeed > foeSpeed) ? 'ally' : 'foe'
   const second = other(first)
@@ -249,12 +305,19 @@ function resolveTurn({ previous, state, rng }: ReturnType<typeof prepareTurn>, m
     if (team.gauge === 100) team.heldTurns = Math.min(2, (team.heldTurns ?? 0) + 1)
     else delete team.heldTurns
     team.gauge = Math.min(100, team.gauge + 5 + (moves[side].type === 'guard' ? 10 : 0))
-    if (current(team).hp > 0) continue
+    const active = current(team)
+    if (active.hp > 0) {
+      if (moves[side].type !== 'switch' && active.ability === 'speed-boost' && active.speedStage !== 6) {
+        active.speedStage = changeStage(active.speedStage, 1)
+        events.push(activate(active, side, '스피드가 올랐어요.'))
+      }
+      continue
+    }
     const defer = replacements === 'external' || (replacements === 'manual' && side === 'ally' && state.opponent.mode !== 'friend')
     if (defer && remaining(team) > 1) continue
     const next = replacementSlot(state, side, replacements === 'ai', catalog, tiers?.[side])
     if (next !== -1) {
-      events.push(sendOut(state, next, side, ', 출전!'))
+      sendOut(state, next, side, ', 출전!', events)
     }
   }
   state.turns = completedTurns(previous) + 1
@@ -277,7 +340,8 @@ export function applyReplacement(previous: BattleState, side: Side, slot: number
     return { state: previous, events: [] }
   }
   const state = structuredClone(previous)
-  const events = [sendOut(state, slot, side, ', 출전!', completedTurns(state))]
+  const events: BattleEvent[] = []
+  sendOut(state, slot, side, ', 출전!', events, completedTurns(state))
   logBattleTurn(previous, state, events)
   state.seq++
   return { state, events }

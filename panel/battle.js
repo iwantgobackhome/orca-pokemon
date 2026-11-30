@@ -193,7 +193,7 @@ function fighterPlate(p,remaining,side) {
     ${p.hostage ? '<small class="hostage-owner">(원래 트레이너: 나)</small>' : ''}
     <div class="fighter-types"><span class="fighter-affinity">${fighterAffinity(p)}</span><span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
     <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
-    <span class="hp-number">HP <b>${p.hp}</b> / <span>${p.maxHp}</span></span>${xp}</div>`;
+    <div class="plate-vitals">${p.abilityName ? '<span class="plate-ability" title="특성 · '+escapeHtml(p.abilityName)+'"><span class="sr-only">특성 </span>'+escapeHtml(p.abilityName)+'</span>' : ''}<span class="hp-number">HP <b>${p.hp}</b> / <span>${p.maxHp}</span></span></div>${xp}</div>`;
 }
 function battleLog(b) {
   return `<details class="battle-log" ${logExpanded ? 'open' : ''}><summary>배틀 기록 <small>${b.log.length}줄</small></summary>
