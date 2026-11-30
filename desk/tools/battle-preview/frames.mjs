@@ -41,6 +41,23 @@ if(process.argv[2]==='prepare'){
   raw.ambush={id:'ambush-1',agent:opponent.name,expiresAt:time+589000,trainer:raw.battle.trainer}
   raw.battle=null
   writeFileSync(path.join(out,'anonymous-alert.json'),JSON.stringify(projection()(raw,time)))
+  const friend={id:'friend-1',mode:'friend',name:'보리',className:'QA 엔지니어',look:{job:'qa',variant:2},
+    lines:{greeting:'오늘도 같이 힘내자!',defeat:'다음에 또 만나!',victory:'즐거운 배틀이었어!'}}
+  const match=mockGame('battle-won')
+  for(const [stage,seq] of [['intro',0],['turn',1],['replace',2],['won',5]]){
+    const raw=match.snapshot(seq*2200), b=raw.battle
+    Object.assign(b,{id:'friend-match',mode:'friend',title:'친구 배틀',opponentName:friend.name,opponentClass:friend.className,
+      gauge:seq*5,allyRemaining:3,foeRemaining:stage==='won'?0:stage==='replace'?2:3,
+      trainer:trainerSnapshot(friend,b.phase),selection:stage==='replace'?'replace':'turn',deadline:time+(stage==='replace'?15000:30000)})
+    if(stage==='intro')b.lastLine=friend.lines.greeting
+    if(stage==='turn')b.turn.events.unshift({kind:'timeout',line:'보리 · 시간 초과'})
+    if(stage==='replace'){
+      b.foe={...match.snapshot(2200).battle.foe,hp:0}
+      b.lastLine='이브이, 쓰러졌어요.'
+      b.turn.events=b.turn.events.filter(e=>e.kind!=='switch')
+    }
+    writeFileSync(path.join(out,'friend-'+stage+'.json'),JSON.stringify(projection()(raw,time)))
+  }
   for(const outcome of ['won','lost']){
     const mock=mockGame('battle-'+outcome),project=projection()
     for(let seq=0;seq<=5;seq++){
@@ -57,6 +74,13 @@ if(process.argv[2]==='prepare'){
       const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),String(motion)],{input:readFileSync(atlas)})
       writeFileSync(path.join(out,key+'-'+motion+'.bin'),row)
     }
+  }
+}else if(process.argv[2]==='export-friend'){
+  const shots=path.join(desk,'..','.orca','desk-shots')
+  mkdirSync(shots,{recursive:true})
+  for(const stage of ['intro','timeout','warning','replace','won']){
+    const name='friend-'+stage
+    writeFileSync(path.join(shots,name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
 }else if(process.argv[2]==='export-anonymous'){
   for(const name of ['anonymous-alert','anonymous-intro','anonymous-hostage','encrypted-buddy','anonymous-decrypted']){
@@ -85,4 +109,4 @@ if(process.argv[2]==='prepare'){
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
-}else throw Error('Use prepare, export or export-anonymous')
+}else throw Error('Use prepare, export, export-friend or export-anonymous')

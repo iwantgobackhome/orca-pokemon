@@ -59,6 +59,8 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 
 화면이 열리면 상대 트레이너가 도트 모습으로 등장해 승부를 걸고 볼을 던집니다. 상대와 내 포켓몬이 차례로 등장할 때 각자의 HP 명패가 따라옵니다. 승부가 끝나면 상대가 돌아와 결과에 맞는 대사를 합니다. 관장·사천왕·챔피언에게 이기면 상대의 패배 포즈도 볼 수 있습니다.
 
+친구 배틀에서는 친구가 고른 모습과 이름, 인사와 승패 대사가 나옵니다. 오른쪽 위 막대는 행동 선택 30초와 교체 선택 15초를 세며, 10초가 남으면 붉은색으로 바뀝니다. 시간이 초과되면 누구의 시간이 끝났는지 아래의 배틀 자막에 표시합니다.
+
 <p align="center"><img src="media/battle-intro.gif" width="240" alt="샘주 관장이 볼을 던지고 양쪽 포켓몬과 HP 명패가 차례로 등장하는 장면"> <img src="screenshots/preview-battle-trainer-win.png" width="240" alt="승부를 마치고 다시 등장해 대사를 하는 샘주 관장"></p>
 
 [정지 화면으로 트레이너 입장 보기](screenshots/preview-battle-intro.png)
@@ -158,7 +160,7 @@ node desk/bridge/flash.mjs --upload-port COMx
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
-v0.8.0 빌드의 `firmware.bin`은 4,921,888바이트입니다(v0.7.0 릴리스는 4,829,344바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
+친구 배틀을 추가한 빌드의 `firmware.bin`은 4,923,264바이트입니다(기존 v0.8.0 빌드는 4,921,888바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
 RGB565A8 트레이너 아틀라스에는 294프레임이 들어 있으며 크기는 2,871,760바이트입니다. 0~284번은 직업·리그·전설의 트레이너가 씁니다. 마지막 86,864바이트인 285~293번에는 어나니머스 세 외형의 대기·던지기·패배 포즈가 들어 있습니다. 펌웨어는 플래시에서 현재 포즈를 읽습니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md) · [요원 9포즈 시트](../docs/media/preview/trainers-anonymous.png)
 
@@ -228,6 +230,8 @@ node desk/bridge/main.mjs --capture-live
 ```
 
 `battle-won`과 `battle-lost`는 첫 조회부터 2.2초 간격으로 인트로, 네 번의 턴, 승패 결과를 재생합니다. 같은 장면을 다시 선택하면 처음부터 볼 수 있습니다.
+
+친구 배틀의 입장·시간 초과·10초 경고·교체·승리 화면은 [PC 미리보기](tools/README.md#배틀-펌웨어의-pc-미리보기)에서 렌더링한 뒤 `node desk/tools/battle-preview/frames.mjs export-friend`로 `.orca/desk-shots/`에 저장할 수 있습니다.
 
 이벤트 모의 장면은 `--scene idle-이벤트ID`로 창가를, `--scene clock-이벤트ID`로 시계 마루를 엽니다. 예를 들어 `idle-cherry-blossom`은 4월 5일 오후의 벚꽃을, `clock-new-year`는 12월 31일 자정 10초 전의 불꽃놀이를 보여 줍니다.
 

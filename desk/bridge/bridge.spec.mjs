@@ -116,6 +116,49 @@ test('294 flash frame indexes agree with resident atlas offsets, including maske
   assert.equal(trainerFrames({id:'missing'}),null)
 })
 
+test('friend snapshots use the chosen outfit, Korean name particle and opponent dialogue',()=>{
+  const raw=mockGame('battle-won').snapshot(0), project=projection()
+  const lines={greeting:'준비됐어?',victory:'또 도전해!',defeat:'다음에 또 만나!'}
+  for(const [name,particle] of [['보리','가'],['하늘','이']]){
+    for(const variant of [0,1,2]){
+      const look={job:'qa',variant}, opponent={id:'gym-spout',className:'QA 엔지니어',name,look,mode:'friend',lines}
+      for(const [phase,line] of [['intro',''],['won',lines.defeat],['lost',lines.victory]]){
+        Object.assign(raw.battle,{phase,mode:'friend',opponentName:name,lastLine:lines.greeting,trainer:trainerSnapshot(opponent,phase)})
+        const b=project(raw).battle
+        assert.equal(b.opponentName,name)
+        assert.equal(b.lastLine,lines.greeting)
+        assert.deepEqual(b.trainer,{...trainerFrames({id:'qa',variant,pose:'idle'}),
+          challengeLine:'QA 엔지니어 '+name+particle+' 승부를 걸어왔다!',resultLine:line})
+      }
+    }
+  }
+  for(const look of [undefined,{job:'gym-spout',variant:0},{job:'qa',variant:3}]){
+    assert.equal(trainerSnapshot({mode:'friend',className:'QA 엔지니어',look},'intro'),null)
+  }
+})
+
+test('friend timers follow the current server deadline across polls, expiry and replacement',()=>{
+  const match=mockGame('battle-won'), project=projection(), now=1800000000000
+  match.snapshot(0)
+  const raw=match.snapshot(2200)
+  const b=raw.battle
+  Object.assign(b,{mode:'friend',deadline:now+30000,selection:'turn'})
+  b.turn.events.unshift({kind:'timeout',side:'foe',line:'보리 · 시간 초과'})
+  for(const [elapsed,remainingSeconds] of [[-2000,30],[0,30],[19999,10.001],[20000,10],[30000,0],[40000,0]]){
+    const wire=project(raw,now+elapsed).battle
+    assert.deepEqual(wire.timer,{limitSeconds:30,remainingSeconds})
+    assert.equal(wire.seq,b.seq)
+    assert.deepEqual(wire.turn.events[0],{kind:'timeout',line:'보리 · 시간 초과'})
+    assert.ok(!('deadline' in wire))
+  }
+  Object.assign(b,{selection:'replace',deadline:now+15000})
+  assert.deepEqual(project(raw,now+2400).battle.timer,{limitSeconds:15,remainingSeconds:12.6})
+  for(const overrides of [{phase:'won'},{phase:'lost'},{phase:'draw'},{mode:'trainer'},
+    {selection:undefined},{deadline:undefined},{deadline:null},{deadline:NaN},{deadline:0}]){
+    assert.ok(!('timer' in project({...raw,battle:{...b,...overrides}},now).battle))
+  }
+})
+
 test('only a matching turn travels, with ordered events, bounded text and incoming art',()=>{
   const game=mockGame('battle-won').snapshot(0)
   const b=game.battle

@@ -68,6 +68,18 @@ int main(int argc,char**argv){
   lv_tick_set_cb(millis);auto*d=lv_display_create(240,240);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(d,buf,nullptr,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
   uiInit();uiClock(1798118640);int frame=0;
+  auto intro=view("friend-intro"),turn=view("friend-turn"),replace=view("friend-replace");
+  uiState(intro);advance(1000);scene("battle");
+  assert(hasLabel(lv_screen_active(),"QA 엔지니어 보리가 승부를 걸어왔다!"));shot("friend-intro");
+  advance(1400);assert(hasLabel(lv_screen_active(),"오늘도 같이 힘내자!"));
+  uiState(turn);advance(425);assert(hasLabel(lv_screen_active(),"보리 · 시간 초과"));shot("friend-timeout");
+  turn["battle"]["timer"]["remainingSeconds"]=10.5;
+  uiState(turn);advance(100);assert(hasLabel(lv_screen_active(),"선택 11초"));
+  uiState(turn);advance(500);assert(hasLabel(lv_screen_active(),"선택 10초"));shot("friend-warning");
+  advance(10000);assert(hasLabel(lv_screen_active(),"선택 0초"));
+  uiState(replace);advance(2900);assert(hasLabel(lv_screen_active(),"교체 13초"));shot("friend-replace");
+  uiState(view("friend-won"));advance(600);assert(hasLabel(lv_screen_active(),"다음에 또 만나!"));shot("friend-won");
+  uiSleep();
   uiState(view("encrypted-buddy"));advance(1000);scene("desk");
   for(int i=0;i<20 && stats()["missing"].as<int>();i++)advance(100);
   assert(hasLabel(lv_screen_active(),"Lv.??"));shot("encrypted-buddy");

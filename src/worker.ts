@@ -333,6 +333,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   saveTriggers = { accountChanged: () => runSync(save.startup), priority: () => runSync(save.uploadChanged) }
 
   const multiplayer = multiplayerPanel(client, session, {
+    desk,
     replaced: () => background('활성 PC 확인', save.relayReplaced().finally(updateStatus)),
     canPlay: () => save.claimed,
     refreshAccount: async () => { if (save.needsFirstClaim) await refreshSaveAccount() },

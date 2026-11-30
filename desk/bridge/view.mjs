@@ -32,14 +32,17 @@ function battleEvent(e) {
     default: return base
   }
 }
-function battleView(b) {
+function battleView(b, now) {
   if (!b?.id || !b.ally || !b.foe) return null
   const poses=trainerFrames(b.trainer)
+  const limit=b.selection==='replace'?15:b.selection==='turn'?30:0
+  const timed=b.mode==='friend' && (b.phase==='intro' || b.phase==='turn') && limit && Number.isFinite(b.deadline) && b.deadline>0
   return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
     title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
+    ...(timed && {timer:{limitSeconds:limit,remainingSeconds:bounded(b.deadline-now,0,limit*1000)/1000}}),
     ...(b.mode==='anonymous' && Array.isArray(b.outcome) && {outcome:displayLine(b.outcome.join(' '),96)}),
     ...(poses && {trainer:{...poses,challengeLine:displayLine(b.trainer.challengeLine,96),
       resultLine:displayLine(b.trainer.resultLine,96)}}),
@@ -92,7 +95,7 @@ export function projection() {
         hint:s.today?.nextEncounter?.kind==='cooldown'?'풀숲이 쉬는 중 · '+Math.ceil(s.today.nextEncounter.remainingMs/60000)+'분':
           s.today?.nextEncounter?.kind==='tokens'?'다음 발자국까지 '+Math.ceil((s.today.nextEncounter.target-s.today.nextEncounter.current)/1000)+'천 토큰':'작업할 때 풀숲을 살펴봐요.',
         news:s.today?.news?.[0]??''},
-      wild, battle:battleView(s.battle),
+      wild, battle:battleView(s.battle,now),
       ambush:raid ? {id:raid.id,agent:raid.agent,leftMs:bounded(raid.expiresAt-now,0,600000),
         idle:trainerFrames(raid.trainer)?.idle ?? -1} : null,
       coordinates:bounded(s.coordinates,0,5),

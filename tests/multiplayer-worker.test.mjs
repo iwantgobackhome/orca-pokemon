@@ -10,6 +10,7 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { device, memory } from './save-fixtures.mjs'
 import { fakeFirestore } from './firestore-fixture.mjs'
+import { mockGame } from '../desk/bridge/mock.mjs'
 
 function sockets(onSend = () => {}) {
   const opened = []
@@ -200,6 +201,40 @@ test('mounted panel commands authenticate without returning tokens and consume l
   assert.equal(lobby.readyState, 3)
   assert.equal((await f.req('sync.status')).status, 'local')
   assert.deepEqual(await f.req('multiplayer.rooms'), { battle: [], trade: [] })
+})
+
+test('desk.snapshot mirrors live room frames, preserves same-turn events and delivers the final result once', async t => {
+  const f = await fixture(t, false)
+  await f.req('account.signIn', { email: 'e@example.test', password: 'password' })
+  const lobby = await f.find('/lobby/A')
+  lobby.emit({ type: 'invite', status: 'accepted', kind: 'battle', roomId: battleId })
+  const room = await f.find('/room/' + battleId)
+  const read = async () => (await f.req('desk.snapshot')).battle
+  const opponent = { id: 'B', name: '보리', mode: 'friend', className: 'QA 엔지니어', look: { job: 'qa', variant: 2 },
+    lines: { greeting: '반가워!', victory: '또 도전해!', defeat: '잘했어!' }, party: [] }
+  const {trainer, ...fighters} = mockGame('battle-won').snapshot(0).battle
+  const view = { ...fighters, id: battleId, mode: 'friend', opponentName: opponent.name, opponentClass: opponent.className,
+    title: '친구 배틀', lastLine: opponent.lines.greeting }
+  const start = { type: 'battle.start', seq: 0, view, opponent, phase: 'turn', deadline: now+30000, events: [{kind:'intro'}] }
+  room.emit(start)
+  const intro = await read()
+  assert.deepEqual([intro.trainer.id, intro.trainer.variant, intro.lastLine, intro.deadline],
+    ['qa', 2, '반가워!', start.deadline])
+  assert.equal(intro.trainer.challengeLine, 'QA 엔지니어 보리가 승부를 걸어왔다!')
+  const next = { type: 'battle.turn', seq: 1, view: { ...view, phase: 'turn', seq: 1, lastLine: '교체할 차례!' },
+    phase: 'replace', deadline: now+15000, events: [{ kind: 'timeout', side: 'foe' }] }
+  room.emit(next)
+  room.emit({ ...next, events: [], submitted: true })
+  const replacement = await read()
+  assert.equal(replacement.deadline, next.deadline)
+  assert.equal(replacement.selection, 'replace')
+  assert.deepEqual(replacement.trainer, intro.trainer)
+  assert.deepEqual(replacement.turn.events, [{ kind:'timeout', line:'보리 · 시간 초과' }])
+  room.emit({ type: 'battle.end', result: 'win', reason: 'forfeit', opponent })
+  const final = await read()
+  assert.deepEqual([final.phase, final.seq, final.trainer.resultLine], ['won', 2, '잘했어!'])
+  assert.ok(!('deadline' in final))
+  assert.equal(await read(), null)
 })
 
 test('a failed or ambiguous local exchange stays pending without removing either twin', async t => {

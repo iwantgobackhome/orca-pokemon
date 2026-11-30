@@ -389,7 +389,27 @@ static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,
 struct FighterPlate { lv_obj_t *card,*name,*level,*balls[3],*fill,*trail,*hp,*owner; int value,maximum,lag; };
 static FighterPlate plates[2];
 static lv_obj_t *battleBadge,*battlePhase,*gaugeFill,*gaugeNumber;
+static lv_obj_t *timerTrack,*timerFill,*timerLabel;
+static uint32_t timerUntil;
+static int timerLimit,timerSample,shownSeconds;
 static int battleOffset;
+static void drawBattleTimer(uint32_t now){
+  if(!timerTrack)return;
+  int seconds=timerLimit?max(0,int32_t(timerUntil-now)+999)/1000:-1;
+  if(seconds==shownSeconds)return;
+  shownSeconds=seconds;
+  hide(timerTrack,seconds<0);
+  if(seconds<0){
+    lv_label_set_text(timerLabel,battleView["auto"]==true?"자동 전투":"수동 전투");
+    lv_obj_set_style_text_color(timerLabel,lv_color_hex(0xe6d6b6),0);
+    return;
+  }
+  int color=seconds<=10?0xff9684:0xa3d6ad;
+  lv_label_set_text_fmt(timerLabel,"%s %d초",timerLimit==15?"교체":"선택",seconds);
+  lv_obj_set_style_text_color(timerLabel,lv_color_hex(color),0);
+  lv_obj_set_style_bg_color(timerFill,lv_color_hex(color),0);
+  lv_obj_set_width(timerFill,max(1,74*seconds/timerLimit));hide(timerFill,!seconds);
+}
 static void fighterCard(int slot,int x,int y){
   auto &p=plates[slot];
   auto *card=box(root,x,y,137,49,paper,4);border(card,0x987c66);
@@ -437,7 +457,7 @@ void battle::status(JsonObjectConst b){
   auto phase=b["phase"];
   lv_obj_set_style_bg_color(battleBadge,lv_color_hex(phase=="lost"?0x935856:phase=="won"?0x47755f:0x596b62),0);
   bool intro=phase=="intro" && !battleView["turn"]["events"].size();
-  lv_label_set_text(battlePhase,phase=="lost"?"패배":phase=="won"?"승리":intro?"배틀 시작":"배틀 중");
+  lv_label_set_text(battlePhase,phase=="lost"?"패배":phase=="won"?"승리":phase=="draw"?"무승부":intro?"배틀 시작":"배틀 중");
   int gauge=constrain(b["gauge"]|0,0,100);
   lv_obj_set_width(gaugeFill,max(1,133*gauge/100));hide(gaugeFill,!gauge);
   lv_obj_set_style_bg_color(gaugeFill,lv_color_hex(gauge==100?0xd3a249:0x7493a0),0);
@@ -453,14 +473,24 @@ static void battleRoom(){
   auto b=battleView.as<JsonObjectConst>();
   auto *top=box(root,0,0,240,41,0x394c49);
   oneLine(top,8,3,138,b["title"]|"배틀",paper);
-  String opponent=b["opponentClass"]|"";
+  bool friendBattle=b["mode"]=="friend";
+  String opponent=friendBattle?"":(b["opponentClass"]|"");
   if(opponent.length())opponent+=" ";
   opponent+=b["opponentName"]|"";
-  oneLine(top,8,21,143,opponent,0xe5d4af);
+  auto *name=oneLine(top,8,21,143,opponent,0xe5d4af);
+  if(friendBattle)lv_label_set_long_mode(name,LV_LABEL_LONG_SCROLL_CIRCULAR);
   battleBadge=box(top,159,4,74,16,moss,3);
   battlePhase=oneLine(battleBadge,0,1,74,"",paper);
   lv_obj_set_style_text_align(battlePhase,LV_TEXT_ALIGN_CENTER,0);
-  center(text(top,0,0,b["auto"]==true?"자동 전투":"수동 전투",0xe6d6b6),196,22);
+  timerTrack=nullptr;
+  if(friendBattle){
+    timerLabel=oneLine(top,159,20,74,"",0xe6d6b6);
+    lv_obj_set_style_text_align(timerLabel,LV_TEXT_ALIGN_CENTER,0);
+    timerTrack=box(top,159,36,74,3,0x586963,1);
+    timerFill=box(timerTrack,0,0,74,3,moss,1);
+    shownSeconds=-2;
+    drawBattleTimer(uiNow());
+  }else center(text(top,0,0,b["auto"]==true?"자동 전투":"수동 전투",0xe6d6b6),196,22);
 
   count=2;
   actor(0,b["foe"]["art"]|0,187,104,"foe","");
@@ -847,14 +877,24 @@ static bool updateBattle(JsonObjectConst b){
   }
   if(id==finishedBattle)return false;
   bool fresh=id!=(battleView["id"]|"");
+  uint64_t seq=b["seq"].as<uint64_t>(),previousSeq=battleView["seq"].as<uint64_t>();
+  if(!fresh && seq<previousSeq)return false;
+  auto timer=b["timer"];
+  int limit=timer["limitSeconds"]|0;
+  if(b["mode"]!="friend" || (limit!=15 && limit!=30) || !timer["remainingSeconds"].is<float>())limit=0;
+  int sample=lroundf(constrain(timer["remainingSeconds"]|0.f,0.f,float(limit))*1000);
+  // Same-sequence clock samples refresh the bar without remounting the turn.
+  if(fresh || seq!=previousSeq || limit!=timerLimit || sample!=timerSample){
+    timerUntil=uiNow()+sample;
+    timerLimit=limit;timerSample=sample;
+  }
   if(fresh){
     if(scene!="battle")beforeBattle=dragging?fromScene:scene=="sleep"?desiredPage():scene;
     if(pressed)wakePress=true;
     pressed=swiped=dragging=snapping=false;slider=-1;
     wakeDisplay();
-  }else if(b["seq"].as<uint64_t>()<=battleView["seq"].as<uint64_t>())return false;
+  }else if(seq==previousSeq)return false;
   battleFrom.clear();
-  uint64_t seq=b["seq"].as<uint64_t>();
   if(!fresh && seq==battleView["seq"].as<uint64_t>()+1 && b["turn"]["seq"]==seq &&
      b["turn"]["events"].is<JsonArrayConst>() && b["turn"]["events"].size()<=(b["mode"]=="anonymous"?24U:16U)){
     for(const char *key:{"ally","foe","allyRemaining","foeRemaining","phase","gauge"})
@@ -863,7 +903,7 @@ static bool updateBattle(JsonObjectConst b){
   battleIntro=fresh && seq==0 && b["phase"]=="intro";
   lastAsk=millis()-501;
   battleView.set(b);
-  if(b["phase"]=="won" || b["phase"]=="lost"){
+  if(b["phase"]=="won" || b["phase"]=="lost" || b["phase"]=="draw"){
     finishedBattle=id;
     battleResultUntil=uiNow()+3500;
   }
@@ -1123,7 +1163,7 @@ void uiStep(){
     }
   }
   moveWeather(age);
-  if(scene=="battle")battle::step(now);
+  if(scene=="battle"){drawBattleTimer(now);battle::step(now);}
   driftPetals(age);
   if(colon[0])for(auto *c:colon)lv_obj_set_style_bg_opa(c,(age/500)%2?72:255,0);
   if(wipe){

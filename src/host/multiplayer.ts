@@ -6,11 +6,13 @@ import { MultiplayerError } from '../multiplayer/rest.ts'
 import { outgoingUid, teamMember, tradeOffer } from '../multiplayer/trades.ts'
 import type { BattleFrame, Invite, LevelRule, Move, TradeState } from '../multiplayer/protocol.ts'
 import type { gameSession } from './game.ts'
+import type { deskBattleFeed } from './desk.ts'
 import { fields, identifier, boundedInt, battleMove, invalidRequest } from './requests.ts'
 
 type Client = ReturnType<typeof createMultiplayer>
 type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
-type Hooks = { replaced?(): void; canPlay?(): boolean; refreshAccount?(): Promise<unknown>; accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
+type Hooks = { desk?: Pick<ReturnType<typeof deskBattleFeed>, 'friendBattle' | 'clearFriends'>;
+  replaced?(): void; canPlay?(): boolean; refreshAccount?(): Promise<unknown>; accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
 type Problem = { code: string; roomId: string | null }
 const offline = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
 
@@ -80,6 +82,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     pages = []
     invites.clear()
     battles.clear()
+    hooks.desk?.clearFriends()
     trades.clear()
     reserved.clear()
     replaced = false
@@ -105,6 +108,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
         break
       case 'session.replaced':
         replaced = true
+        hooks.desk?.clearFriends()
         hooks.replaced?.()
         presence = []
         break
@@ -127,6 +131,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
             msg.opponent ??= previous.opponent
           }
           battles.set(roomId, msg)
+          hooks.desk?.friendBattle(roomId, msg)
           if (msg.type === 'battle.end') relay?.leaveRoom(roomId)
         }
         break
