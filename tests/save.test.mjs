@@ -8,6 +8,9 @@ import { beginChallenge, playBattleAction } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
 import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
+import { fakeFirestore } from './firestore-fixture.mjs'
+import { digest } from '../src/save/format.ts'
+import { uploadInterval, uploadPolicy } from '../src/save/policy.ts'
 import { assertCaught } from './capture-assertions.mjs'
 
 const primary = 'pokemon.save.v1'
@@ -24,8 +27,8 @@ function catchDuplicate(state) {
   return caught
 }
 
-test('pre-candy v1 local signature and Drive revision restore on a fresh PC without retroactive candy', async () => {
-  const g = fakeGoogle(), a = legacyDevice(g)
+test('pre-candy v1 local signature and Firestore restore on a fresh PC without retroactive candy', async () => {
+  const g = fakeFirestore(), a = legacyDevice(g)
   const signed = a.host.data.get(primary)
   const expected = JSON.parse(signed).data.game
   assert.equal(Object.hasOwn(expected, 'candies'), false)
@@ -42,11 +45,8 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
 
   await connect(a, g)
   await a.save.syncNow()
-  // Pin the pre-feature Drive revision as well as the installation HMAC in the fixture.
-  const files = g.drive('A').files
-  assert.equal(files.length, 1)
-  assert.equal(files[0].name, 'orca-pokemon-v1-0184dbaf9df668f0967da2121bf2f41061f0eb9af679e10c4c317543e9887ab3')
-  assert.deepEqual(files[0].content.game, expected)
+  assert.equal(g.commits.length, 1)
+  assert.deepEqual(g.game(), expected)
   const b = await connect(device(g), g)
   assert.equal(await b.save.load(), null)
   assert.deepEqual(await b.save.syncNow(), expected)
@@ -64,14 +64,14 @@ test('pre-candy v1 local signature and Drive revision restore on a fresh PC with
   assert.equal(candyFor(attempt, restored.buddy, catalog).count, 0)
   assert.equal(await restarted.save.syncNow(), null)
   assert.equal((await restarted.save.status()).status, 'synced')
-  assert.equal(files.length, 1)
+  assert.equal(g.commits.length, 1)
 })
 
 test('active legend battles signed with zero or max friendship resume from the saved odds', async () => {
   const at = new Date(2026,0,5,9).getTime()
   const advance = state => playBattleAction(state,state.battle.id,state.battle.seq,{type:'auto'},catalog,at)
   for (const friendship of [0,255]) {
-    const env = fakeGoogle(), pc = legacyDevice(env), old = await pc.save.load()
+    const env = fakeFirestore(), pc = legacyDevice(env), old = await pc.save.load()
     const game = {...old, league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
     const started = beginChallenge(game,'legend-turing',catalog,at,123)
     if (friendship === 0) {
@@ -88,7 +88,7 @@ test('active legend battles signed with zero or max friendship resume from the s
 })
 
 test('a signed level 50 save round-trips unchanged and resumes growth on the next action', async () => {
-  const g = fakeGoogle(), pc = device(g)
+  const g = fakeFirestore(), pc = device(g)
   const at = 1700049600000
   const legacy = transition(game(0), { type: 'starter', speciesId: 1 }, catalog, at, () => 0)
   const uid = legacy.buddy
@@ -117,7 +117,7 @@ test('a signed level 50 save round-trips unchanged and resumes growth on the nex
 
 test('signed v1 encounters retain old items and progress, infer the first toss, and survive restart after use', async t => {
   for (const [kind, hasThrown] of [['encounter', false], ['missed', true], ['buddy', true]]) await t.test(kind, async () => {
-    const g = fakeGoogle(), a = legacyDevice(g)
+    const g = fakeFirestore(), a = legacyDevice(g)
     const original = await a.save.load(), now = original.cooldownUntil
     let legacy = transition(original, { type: 'tool', name: 'Read' }, catalog, now, () => 0)
     if (kind !== 'encounter') {
@@ -146,7 +146,7 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     const signed = a.host.data.get(primary)
     await connect(a, g)
     await a.save.syncNow()
-    assert.deepEqual(g.drive('A').files[0].content.game, legacy)
+    assert.deepEqual(g.game(), legacy)
     const b = await connect(device(g), g)
     assert.deepEqual(await b.save.syncNow(), legacy)
     const stored = b.host.data.get(primary)
@@ -180,7 +180,7 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
 })
 
 test('a signed pre-shop save starts at zero, earns a Master in 100 capped days and restores purchase and throw on fresh PCs', async () => {
-  const g = fakeGoogle(), a = legacyDevice(g)
+  const g = fakeFirestore(), a = legacyDevice(g)
   const originalBytes = a.host.data.get(primary)
   const legacy = await a.save.load()
   const at = new Date(2026, 0, 1, 12).getTime()
@@ -252,7 +252,7 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
 })
 
 test('adding even default ball counts to a signed legacy envelope fails authentication before migration', async () => {
-  const g = fakeGoogle(), a = legacyDevice(g)
+  const g = fakeFirestore(), a = legacyDevice(g)
   const envelope = JSON.parse(a.host.data.get(primary))
   Object.assign(envelope.data.game.items, { quickBall: 1, ultraBall: 0 })
   const tampered = JSON.stringify(envelope)
@@ -263,7 +263,7 @@ test('adding even default ball counts to a signed legacy envelope fails authenti
 })
 
 test('removing the used Quick Ball or changing its signed attempt flag cannot restore a first toss', async () => {
-  const g = fakeGoogle(), a = legacyDevice(g)
+  const g = fakeFirestore(), a = legacyDevice(g)
   const original = await a.save.load(), now = original.cooldownUntil
   const wild = transition(original, { type: 'tool', name: 'Read' }, catalog, now, () => 0)
   const missed = transition(wild, { type: 'throw', encounterId: wild.encounter.id, ball: 'quickBall', timing: 1 }, catalog, now, () => .99)
@@ -288,8 +288,8 @@ test('removing the used Quick Ball or changing its signed attempt flag cannot re
   }
 })
 
-test('shiny catches, family candy and the evolved individual survive local restarts and fresh Drive restores', async () => {
-  const g = fakeGoogle(), a = legacyDevice(g)
+test('shiny catches, family candy and the evolved individual survive local restarts and fresh Firestore restores', async () => {
+  const g = fakeFirestore(), a = legacyDevice(g)
   const original = await a.save.load()
   const earned = catchDuplicate(catchDuplicate(original))
   assert.equal(Object.keys(earned.box).length, Object.keys(original.box).length + 2)
@@ -324,7 +324,7 @@ test('shiny catches, family candy and the evolved individual survive local resta
 })
 
 test('changing a signed local candy balance to another valid count blocks load, write and upload', async () => {
-  const g = fakeGoogle(), a = await connect(legacyDevice(g), g)
+  const g = fakeFirestore(), a = await connect(legacyDevice(g), g)
   const original = await a.save.load()
   const earned = catchDuplicate(original)
   assert.deepEqual(earned.candies, { 1: 1 })
@@ -342,11 +342,11 @@ test('changing a signed local candy balance to another valid count blocks load, 
   assert.equal((await restarted.save.status()).status, 'error')
   assert.equal(g.calls.length, calls)
   assert.equal(a.host.data.get(primary), tampered)
-  assert.deepEqual(g.drive('A').files[0].content.game, earned)
+  assert.deepEqual(g.game(), earned)
 })
 
 test('offline local saves survive restart, have installation keys, and use a checked basis', async () => {
-  const g = fakeGoogle(), a = device(g), b = device(g)
+  const g = fakeFirestore(), a = device(g), b = device(g)
   assert.equal(await a.save.load(), null)
   await Promise.all([a.save.seed(game(0)), b.save.seed(game(0))])
   assert.notEqual(a.host.secret.get(signing), b.host.secret.get(signing))
@@ -369,7 +369,7 @@ test('modified game, altered cloud binding, invalid envelope, missing value and 
     ['lost key', h => h.secret.delete(signing)],
     ['locked key', h => { h.secrets.get = async () => { throw Error('private keyring detail') } }],
   ]) await t.test(name, async () => {
-    const g = fakeGoogle(), a = device(g)
+    const g = fakeFirestore(), a = device(g)
     await a.save.write(game(1))
     corrupt(a.host)
     const original = [...a.host.data], keys = [...a.host.secret]
@@ -387,7 +387,7 @@ test('modified game, altered cloud binding, invalid envelope, missing value and 
 })
 
 test('a failed first local write can retry with its original pending installation key', async () => {
-  const g = fakeGoogle(), a = device(g)
+  const g = fakeFirestore(), a = device(g)
   const set = a.host.storage.set
   a.host.storage.set = async () => { throw Error() }
   await assert.rejects(a.save.seed(game(0)))
@@ -400,7 +400,7 @@ test('a failed first local write can retry with its original pending installatio
 })
 
 test('large games survive the host value limit and interrupted publication; damaged chunks stop both local and cloud writes', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g)
+  const g = fakeFirestore(), a = await connect(device(g), g)
   const maxValue = 256 * 1024, maxTotal = 5 * 1024 * 1024
   const values = a.host.data
   let interrupt = false
@@ -438,40 +438,22 @@ test('large games survive the host value limit and interrupted publication; dama
   assert.equal(g.calls.length, requests)
 })
 
-test('desktop loopback rejects invalid state, consent denial discards a pending grant, disconnect closes the listener', async () => {
-  const g = fakeGoogle(), a = device(g)
-  const url = new URL((await a.save.connect(config)).url)
-  const cb = new URL(url.searchParams.get('redirect_uri'))
-  cb.search = '?state=wrong&code=unit-code-A'
-  assert.equal((await fetch(cb)).status, 400)
-  assert.equal((await a.save.status()).status, 'connecting')
-  assert.equal(g.grants.length, 0)
-  cb.search = new URLSearchParams({state:url.searchParams.get('state'), error:'access_denied'})
-  assert.equal((await fetch(cb)).status, 400)
-  assert.equal((await a.save.status()).status, 'error')
-  assert.equal(a.host.secret.size, 0)
-  const next = new URL((await a.save.connect(config)).url)
-  await a.save.disconnect()
-  await assert.rejects(fetch(next.searchParams.get('redirect_uri')))
-  assert.equal((await a.save.status()).status, 'local')
-})
-
 test('fresh seeds produce no empty cloud file, and a second device restores, validates and signs with its own key', async () => {
-  const g = fakeGoogle()
+  const g = fakeFirestore()
   const a = await connect(device(g), g), b = await connect(device(g), g)
   await Promise.all([a.save.seed(game(0)), b.save.seed(game(0))])
   await Promise.all([a.save.syncNow(), b.save.syncNow()])
-  assert.equal(g.drive('A').files.length, 0)
+  assert.equal(g.commits.length, 0)
   await a.save.write(game(6), game(0))
   assert.equal(await a.save.syncNow(), null)
   assert.deepEqual(await b.save.syncNow(), game(6))
   assert.equal((await b.save.status()).status, 'synced')
-  const remote = JSON.stringify(g.drive('A').files)
+  const remote = JSON.stringify(g.doc())
   for (const d of [a,b]) {
     const key = d.host.secret.get(signing)
     assert.ok(key.length === 64)
     const locallyVisible = JSON.stringify([...d.host.data]) + JSON.stringify(await d.save.status())
-    for (const hidden of [config.clientSecret,'unit-access-A','unit-refresh-A',key]) {
+    for (const hidden of [config.clientSecret,'token-A','unit-refresh-A',key]) {
       assert.ok(!locallyVisible.includes(hidden))
       assert.ok(!remote.includes(hidden))
     }
@@ -479,19 +461,20 @@ test('fresh seeds produce no empty cloud file, and a second device restores, val
     assert.equal(await d.save.syncNow(), null)
   }
   assert.notEqual(a.host.secret.get(signing), b.host.secret.get(signing))
-  assert.equal(g.drive('A').files.length, 1)
-  await b.save.disconnect()
+  assert.equal(g.commits.length, 1)
+  b.host.testAccount = null
+  await b.save.startup()
   assert.deepEqual(await b.save.load(), game(6))
   assert.ok(!b.host.secret.has(credentials))
   assert.ok(b.host.secret.has(signing))
   const restored = device(g, a.host)
   assert.equal((await restored.save.status()).status, 'pending')
   await restored.save.syncNow()
-  assert.equal(g.grants.at(-1).grant_type, 'refresh_token')
+  assert.equal((await restored.save.status()).status, 'synced')
 })
 
 test('offline sync and token-store errors preserve the local game and provider error text stays private', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g)
+  const g = fakeFirestore(), a = await connect(device(g), g)
   await a.save.write(game(1))
   const offline = device(g, a.host, async () => { throw Error('private provider details') })
   await offline.save.syncNow()
@@ -505,56 +488,10 @@ test('offline sync and token-store errors preserve the local game and provider e
   assert.equal((await a.save.status()).status, 'error')
   assert.deepEqual(await a.save.load(), game(2))
   assert.equal(a.host.secret.get(credentials), damaged)
-  assert.equal(g.drive('A').files.length, 0)
+  assert.equal(g.commits.length, 0)
 })
 
-test('Drive error reasons map to specific guidance without echoing provider text', async t => {
-  const body = (reason, extra = {}) => ({ error: { code: 403, message: 'private provider details', errors: [{ reason, message: 'private provider details' }], ...extra } })
-  for (const [name, status, payload, expected] of [
-    ['disabled Drive API', 403, body('accessNotConfigured', { status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] }), 'Drive API가 사용 설정되지 않았습니다'],
-    ['full storage', 403, body('storageQuotaExceeded'), '저장 공간이 가득 찼습니다'],
-    ['missing scope', 403, body('insufficientPermissions'), '앱 데이터 권한이 없습니다'],
-    ['rate limit', 429, body('rateLimitExceeded'), '요청 한도'],
-    ['server error', 503, {}, 'HTTP 503'],
-    ['unknown forbidden', 403, body('somethingElse'), 'HTTP 403'],
-  ]) await t.test(name, async () => {
-    const g = fakeGoogle(), a = await connect(device(g), g)
-    await a.save.write(game(1))
-    const failing = device(g, a.host, async (url, init) => url.includes('/drive/v3/about')
-      ? Response.json(payload, { status }) : g.fetch(url, init))
-    await failing.save.syncNow()
-    const result = await failing.save.status()
-    assert.equal(result.status, 'error')
-    assert.ok(result.message.includes(expected), result.message)
-    assert.ok(!result.message.includes('private'))
-    assert.deepEqual(await failing.save.load(), game(1))
-  })
-})
-
-test('idle sync reads only the Drive change feed after revision verification; changed media is checked again', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g)
-  await a.save.write(game(12))
-  await a.save.syncNow()
-  await a.save.syncNow()
-  const before = g.calls.length
-  await a.save.syncNow()
-  assert.equal(g.calls.length, before + 1)
-  assert.ok(g.calls.at(-1).raw.includes('/changes?'))
-  const file = g.drive('A').files[0]
-  g.mutate('A', file, f => { f.content.game.counters.tools = 999 })
-  await a.save.syncNow()
-  assert.equal((await a.save.status()).status, 'error')
-  await a.save.write(game(13), game(12))
-  await a.save.syncNow()
-  assert.equal(g.drive('A').files.length, 1)
-  const b = await connect(device(g), g)
-  await b.save.seed(game(0))
-  await b.save.syncNow()
-  assert.deepEqual(await b.save.load(), game(0))
-  assert.equal((await b.save.status()).status, 'error')
-})
-
-test('Drive refuses altered inventory or a malformed game with matching revision hashes', async t => {
+test('Firestore refuses altered inventory or a malformed game with matching revision hashes', async t => {
   const {digest} = await import('../src/save/format.ts')
   for (const [name, corrupt, rehash] of [
     ['valid count with stale digest', state => { state.candies = { 1: 8 } }, false],
@@ -569,39 +506,32 @@ test('Drive refuses altered inventory or a malformed game with matching revision
     ['fractional candy balance', state => { state.candies = { 1: 0.5 } }, true],
     ['evolved species as a family key', state => { state.candies = { 2: 1 } }, true],
   ]) await t.test(name, async () => {
-    const g = fakeGoogle(), a = await connect(legacyDevice(g), g)
+    const g = fakeFirestore(), a = await connect(legacyDevice(g), g)
     await a.save.syncNow()
-    const file = g.drive('A').files[0]
-    g.mutate('A', file, f => {
-      corrupt(f.content.game)
-      if (rehash) {
-        f.content.header.gameHash = digest(f.content.game)
-        f.description = JSON.stringify(f.content.header)
-        f.name = 'orca-pokemon-v1-' + digest(f.content.header)
-      }
-    })
+    g.corrupt(corrupt, rehash)
     const b = await connect(device(g), g)
     await b.save.syncNow()
     assert.equal((await b.save.status()).status, 'error')
     assert.equal(await b.save.load(), null)
     assert.ok(!b.host.secret.has(signing))
-    assert.equal(g.drive('A').files.length, 1)
+    assert.equal(g.commits.length, 1)
   })
 })
 
-test('account switching requires an explicit choice even for empty Drive; restoring archives the displaced local save', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g)
+test('account switching requires an explicit choice even for empty Firestore; restoring archives the displaced local save', async () => {
+  const g = fakeFirestore(), a = await connect(device(g), g)
   await a.save.write(game(1))
   await a.save.syncNow()
-  await a.save.disconnect()
+  a.host.testAccount = null
+  await a.save.startup()
   await connect(a, g, 'B')
   await a.save.syncNow()
   let status = await a.save.status()
   assert.equal(status.status, 'conflict')
   assert.equal(status.conflict.heads.length, 0)
-  assert.equal(g.drive('B').files.length, 0)
+  assert.equal(Number(!!g.doc('B')), 0)
   await a.save.resolveConflict({choice:'local',token:status.conflict.token})
-  assert.equal(g.drive('B').files.length, 1)
+  assert.equal(Number(!!g.doc('B')), 1)
   await a.save.write(game(8))
   await a.save.syncNow()
   await connect(a, g, 'A')
@@ -611,77 +541,50 @@ test('account switching requires an explicit choice even for empty Drive; restor
   assert.deepEqual(await a.save.resolveConflict({token,choice:'cloud',head:heads[0].id}), game(1))
   assert.deepEqual(await a.save.load(), game(1))
   assert.ok([...a.host.data].filter(([k]) => k.startsWith('pokemon.archive.')).some(([, v]) => JSON.parse(v).data.game.counters.tools === 8))
-  assert.equal(g.drive('A').files.length, 1)
+  assert.deepEqual(g.game('A'), game(1))
 })
 
 test('disconnecting before the first upload still protects the original account; an untouched seed can change accounts', async () => {
-  const g = fakeGoogle(), a = device(g)
+  const g = fakeFirestore(), a = device(g)
   await a.save.write(game(4))
   await connect(a,g)
-  await a.save.disconnect()
+  await a.save.startup()
+  a.host.testAccount = null
+  await a.save.startup()
   await connect(a,g,'B')
   await a.save.syncNow()
   assert.equal((await a.save.status()).status, 'conflict')
-  assert.equal(g.drive('B').files.length, 0)
+  assert.equal(Number(!!g.doc('B')), 0)
   const b = device(g)
   await b.save.seed(game(0))
   await connect(b,g)
-  await b.save.disconnect()
+  b.host.testAccount = null
+  await b.save.startup()
   await connect(b,g,'B')
   await b.save.syncNow()
   assert.equal((await b.save.status()).status, 'pending')
-  assert.equal(g.drive('B').files.length, 0)
+  assert.equal(Number(!!g.doc('B')), 0)
 })
 
 test('an uncertain upload acknowledgement is reconciled on retry without another cloud create', async () => {
-  const g = fakeGoogle()
+  const g = fakeFirestore()
   let interrupt = true
   const a = await connect(device(g, memory(), async (url, init) => {
     const response = await g.fetch(url, init)
-    if (interrupt && url.includes('/upload/')) { interrupt = false; throw Error('ambiguous reply') }
+    if (interrupt && url.endsWith(':commit')) { interrupt = false; throw Error('ambiguous reply') }
     return response
   }), g)
   await a.save.write(game(21))
   await a.save.syncNow()
   assert.equal((await a.save.status()).status, 'error')
-  assert.equal(g.drive('A').files.length, 1)
+  assert.equal(g.commits.length, 1)
   await a.save.syncNow()
   assert.equal((await a.save.status()).status, 'synced')
-  assert.equal(g.drive('A').files.length, 1)
-})
-
-test('expired change token rebuilds a complete paginated metadata index before cross-device restore', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g)
-  await a.save.write(game(2))
-  await a.save.syncNow()
-  await a.save.write(game(3))
-  await a.save.syncNow()
-  let invalidate = false, secondPage = 0
-  const b = await connect(device(g, memory(), async (url, init) => {
-    const parsed = new URL(url)
-    if (invalidate && parsed.pathname.endsWith('/changes')) {
-      invalidate = false
-      return Response.json({}, { status: 410 })
-    }
-    const response = await g.fetch(url, init)
-    if (!parsed.pathname.endsWith('/files')) return response
-    const page = await response.json()
-    if (parsed.searchParams.get('pageToken') === 'unit-second') {
-      secondPage++
-      return Response.json({files:page.files.slice(1)})
-    }
-    return Response.json({files:page.files.slice(0,1),nextPageToken:'unit-second'})
-  }), g)
-  assert.deepEqual(await b.save.syncNow(), game(3))
-  await a.save.write(game(4))
-  await a.save.syncNow()
-  invalidate = true
-  assert.deepEqual(await b.save.syncNow(), game(4))
-  assert.equal(secondPage, 2)
+  assert.equal(g.commits.length, 1)
 })
 
 test('divergent offline histories require confirmation; stale resolution is rejected and cloud restore archives the signed local progress', async () => {
-  const g = fakeGoogle(), a = await connect(device(g), g), b = await connect(device(g), g)
+  const g = fakeFirestore(), a = await connect(device(g), g), b = await connect(device(g), g)
   await a.save.write(game(1))
   await a.save.syncNow()
   await b.save.syncNow()
@@ -696,36 +599,37 @@ test('divergent offline histories require confirmation; stale resolution is reje
   const fresh = (await a.save.status()).conflict
   assert.notEqual(fresh.token, old.token)
   assert.deepEqual(await a.save.resolveConflict({choice:'cloud',token:fresh.token,head:fresh.heads[0].id}), game(3))
-  assert.equal(g.drive('A').files.length, 2)
+  assert.equal(g.commits.length, 2)
   assert.deepEqual(await a.save.load(), game(3))
 })
 
-test('racing clean devices retain two independent roots, explicit merge preserves both parents and restores other PCs', async () => {
-  const g = fakeGoogle(), gateA = gate(), gateB = gate()
-  const paused = barrier => async (u,i) => { if (u.includes('/upload/')) await barrier.hold(); return g.fetch(u,i) }
+test('concurrent creates preserve the winner and offer the loser an explicit choice', async () => {
+  const g = fakeFirestore(), gateA = gate(), gateB = gate()
+  const paused = barrier => async (u,i) => { if (u.endsWith(':commit')) await barrier.hold(); return g.fetch(u,i) }
   const a = await connect(device(g, memory(), paused(gateA)), g), b = await connect(device(g, memory(), paused(gateB)), g)
   await a.save.write(game(10))
   await b.save.write(game(20))
   const race = Promise.all([a.save.syncNow(), b.save.syncNow()])
   await Promise.all([gateA.wait,gateB.wait])
-  gateA.release(); gateB.release()
-  await race
-  assert.equal(g.drive('A').files.length, 2)
+  gateA.release()
   await a.save.syncNow()
-  const conflict = (await a.save.status()).conflict
-  assert.equal(conflict.heads.length, 2)
-  const chosen = conflict.heads.find(h => h.label.includes('20회'))
-  assert.deepEqual(await a.save.resolveConflict({choice:'cloud',head:chosen.id,token:conflict.token}), game(20))
-  assert.equal(g.drive('A').files.length, 3)
-  assert.deepEqual(g.drive('A').files.at(-1).content.header.parents, conflict.heads.map(h => h.id).sort())
-  assert.equal(await b.save.syncNow(), null)
-  assert.equal((await b.save.status()).status, 'synced')
+  gateB.release()
+  await race
+  assert.equal(g.commits.length, 1)
+  assert.deepEqual(g.game(), game(10))
+  const conflict = (await b.save.status()).conflict
+  assert.equal(conflict.heads.length, 1)
+  assert.deepEqual(await b.save.load(), game(20))
+  await b.save.resolveConflict({ choice: 'local', token: conflict.token })
+  assert.equal(g.commits.length, 2)
+  assert.deepEqual(g.game(), game(20))
+  assert.deepEqual(await a.save.startup(), game(20))
 })
 
 test('play can write during an upload; the next sync uses the uploaded revision as parent without losing the newer play', async () => {
-  const g = fakeGoogle(), pause = gate()
+  const g = fakeFirestore(), pause = gate()
   const a = await connect(device(g, memory(), async (u,i) => {
-    if (u.includes('/upload/')) await pause.hold()
+    if (u.endsWith(':commit')) await pause.hold()
     return g.fetch(u,i)
   }), g)
   await a.save.write(game(1))
@@ -738,16 +642,16 @@ test('play can write during an upload; the next sync uses the uploaded revision 
   assert.equal((await a.save.status()).status, 'pending')
   await a.save.syncNow()
   assert.equal((await a.save.status()).status, 'synced')
-  assert.deepEqual(g.drive('A').files.map(f => f.content.game.counters.tools), [1,2])
-  assert.equal(g.drive('A').files.at(-1).content.header.parents.length, 1)
+  assert.equal(g.commits.length, 2)
+  assert.equal(g.game().counters.tools, 2)
 })
 
 test('play can write while a remote restore is downloading; it is retained and divergence is surfaced', async () => {
-  const g = fakeGoogle(), pause = gate(), a = await connect(device(g), g)
+  const g = fakeFirestore(), pause = gate(), a = await connect(device(g), g)
   await a.save.write(game(5))
   await a.save.syncNow()
   const b = await connect(device(g, memory(), async (u,i) => {
-    if (u.includes('alt=media')) await pause.hold()
+    if (u.endsWith(':batchGet')) await pause.hold()
     return g.fetch(u,i)
   }), g)
   await b.save.seed(game(0))
@@ -759,13 +663,13 @@ test('play can write while a remote restore is downloading; it is retained and d
   assert.deepEqual(await b.save.load(), game(1))
   await b.save.syncNow()
   assert.equal((await b.save.status()).status, 'conflict')
-  assert.equal(g.drive('A').files.length, 1)
+  assert.equal(g.commits.length, 1)
 })
 
-test('dispose cancels in-flight Drive traffic without stopping local persistence', async () => {
-  const g = fakeGoogle(), pause = gate()
+test('dispose cancels in-flight Firestore traffic without stopping local persistence', async () => {
+  const g = fakeFirestore(), pause = gate()
   const a = await connect(device(g, memory(), async (u,i) => {
-    if (u.includes('startPageToken')) {
+    if (u.endsWith(':batchGet')) {
       const abort = new Promise((_,reject) => i.signal.addEventListener('abort', () => reject(Error()), {once:true}))
       await Promise.race([abort, pause.hold()])
     }
@@ -777,6 +681,242 @@ test('dispose cancels in-flight Drive traffic without stopping local persistence
   a.save.dispose()
   await sync
   pause.release()
-  assert.equal(g.drive('A').files.length, 0)
+  assert.equal(g.commits.length, 0)
   assert.deepEqual(await a.save.load(), game(3))
+})
+
+test('startup reads once, changed uploads use updateTime, and unchanged triggers issue no writes', async () => {
+  const g = fakeFirestore(), a = await connect(device(g), g)
+  await a.save.write(game(10))
+  await a.save.startup()
+  assert.equal(g.calls.length, 1)
+  assert.equal(g.commits.length, 0)
+  await a.save.uploadChanged()
+  const first = g.doc()
+  assert.deepEqual(g.commits[0][0].currentDocument, { exists: false })
+  assert.equal(first.fields.layout.stringValue, 'inline')
+  assert.equal(first.fields.digest.stringValue, digest(game(10)))
+  assert.equal(first.fields.deviceId.stringValue, 'test-device')
+  assert.equal(first.fields.format.stringValue, 'orca-pokemon/save/v1')
+  assert.ok(Number.isSafeInteger(Number(first.fields.savedAt.integerValue)))
+  const calls = g.calls.length
+  await a.save.uploadChanged()
+  assert.equal(g.calls.length, calls)
+  await a.save.syncNow()
+  assert.equal(g.commits.length, 1)
+  await a.save.write(game(11))
+  await a.save.syncNow()
+  assert.deepEqual(g.commits[1][0].currentDocument, { updateTime: first.updateTime })
+  const b = await connect(device(g), g)
+  await b.save.seed(game(0))
+  const reads = g.calls.length
+  assert.deepEqual(await b.save.startup(), game(11))
+  assert.equal(g.calls.length, reads + 1)
+  assert.equal(g.commits.length, 2)
+  await a.save.write(game(12))
+  await a.save.syncNow()
+  assert.deepEqual(await device(g, b.host).save.startup(), game(12))
+})
+
+test('a losing numbered-chunk update leaves the winner intact, restores at one readTime, and cleans up on shrink', async () => {
+  const g = fakeFirestore(), barrier = gate()
+  let pause = false
+  const a = await connect(device(g, memory(), async (url, init) => {
+    if (pause && url.endsWith(':commit')) await barrier.hold()
+    return g.fetch(url, init)
+  }), g)
+  const b = await connect(device(g), g)
+  await a.save.write(game(1))
+  await a.save.syncNow()
+  await b.save.startup()
+  const large = game(2)
+  large.rewardedDone = Array.from({ length: 24000 }, (_, i) => createHash('sha256').update('chunk-' + i).digest('hex'))
+  const loser = { ...large, rewardedDone: [...large.rewardedDone].reverse() }
+  await a.save.write(loser)
+  await b.save.write(large)
+  pause = true
+  const racing = a.save.syncNow()
+  await barrier.wait
+  try { await b.save.syncNow() } finally { barrier.release() }
+  await racing
+  const f = g.doc().fields
+  assert.equal(f.layout.stringValue, 'chunks')
+  assert.ok(Number(f.size.integerValue) > 675000)
+  assert.equal(f.payload, undefined)
+  assert.ok(f.chunks.arrayValue.values.length >= 2)
+  assert.equal(g.doc('A/chunks/0').fields.data.stringValue.length, 900000)
+  const choice = (await a.save.status()).conflict
+  assert.equal(choice.heads.length, 1)
+  assert.deepEqual(await a.save.load(), loser)
+  assert.deepEqual(g.game(), large)
+  assert.equal(g.commits.length, 2)
+  assert.deepEqual(await a.save.resolveConflict({ choice: 'cloud', head: choice.heads[0].id, token: choice.token }), large)
+  assert.ok(JSON.parse(g.calls.at(-1).init.body).readTime)
+  const chunk = g.doc('A/chunks/0')
+  const original = chunk.fields.data.stringValue
+  chunk.fields.data.stringValue = 'bad'
+  const fresh = await connect(device(g), g)
+  await fresh.save.startup()
+  assert.equal((await fresh.save.status()).status, 'error')
+  assert.equal(await fresh.save.load(), null)
+  chunk.fields.data.stringValue = original
+  await a.save.write(game(3))
+  await a.save.uploadChanged()
+  assert.equal(g.doc('A/chunks/0'), undefined)
+  assert.equal(g.doc('A/chunks/1'), undefined)
+  assert.deepEqual(g.game(), game(3))
+})
+
+test('30-minute timer runs only while dirty, keeps the original deadline and resets after a priority/manual upload', t => {
+  const start = 1_700_000_000_000
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: start })
+  const runs = []
+  const policy = uploadPolicy(() => runs.push(Date.now()))
+  policy.refresh(false, null)
+  t.mock.timers.tick(uploadInterval)
+  assert.deepEqual(runs, [])
+  policy.refresh(true, null)
+  t.mock.timers.tick(2500)
+  policy.refresh(true, null)
+  t.mock.timers.tick(uploadInterval - 2501)
+  assert.deepEqual(runs, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(runs, [start + uploadInterval * 2])
+  policy.refresh(false, Date.now())
+  const previousUpload = Date.now()
+  t.mock.timers.tick(60_000)
+  policy.refresh(true, previousUpload)
+  t.mock.timers.tick(uploadInterval - 60_001)
+  assert.equal(runs.length, 1)
+  const manual = Date.now()
+  policy.refresh(false, manual)
+  t.mock.timers.tick(2)
+  assert.equal(runs.length, 1)
+  policy.refresh(true, manual)
+  t.mock.timers.tick(uploadInterval - 2)
+  assert.deepEqual(runs, [start + uploadInterval * 2, manual + uploadInterval])
+  policy.clear()
+})
+
+function migrationDevice(g, drive, backend = memory()) {
+  backend.secret.set(credentials, JSON.stringify({ ...config, owner: digest([config.clientId, 'unit-owner-A']), refreshToken: 'unit-refresh-A' }))
+  return device(g, backend, (url, init) => url.startsWith('https://firestore.googleapis.com/') ? g.fetch(url, init) : drive.fetch(url, init))
+}
+
+test('Drive import is offered only on sign-in, imports a verified legacy revision once and disconnects', async () => {
+  const g = fakeFirestore(), drive = fakeGoogle()
+  const state = await legacyDevice(drive).save.load()
+  assert.equal(drive.backup(state), '0184dbaf9df668f0967da2121bf2f41061f0eb9af679e10c4c317543e9887ab3')
+  const a = migrationDevice(g, drive)
+  await a.save.startup()
+  assert.equal((await a.save.status()).driveImport, undefined)
+  await connect(a, g)
+  await a.save.startup()
+  const offer = (await a.save.status()).driveImport
+  assert.ok(offer)
+  assert.equal(drive.calls.length, 0)
+  assert.equal(g.commits.length, 0)
+  assert.deepEqual(await a.save.importDrive(offer), state)
+  assert.deepEqual(g.game(), state)
+  assert.equal(a.host.secret.has(credentials), false)
+  assert.equal((await a.save.status()).driveImport, undefined)
+  const restart = device(g, a.host)
+  await restart.save.startup()
+  assert.equal((await restart.save.status()).driveImport, undefined)
+  await assert.rejects(restart.save.importDrive(offer), /다시 선택/)
+  assert.equal(g.commits.length, 1)
+})
+
+test('declining Drive import is durable and a failed or conflicting import retains the source credentials', async () => {
+  const g = fakeFirestore(), drive = fakeGoogle()
+  drive.backup(game(1))
+  const b = await connect(migrationDevice(g, drive), g)
+  await b.save.startup()
+  await b.save.skipDrive((await b.save.status()).driveImport)
+  await device(g, b.host).save.startup()
+  assert.equal(b.host.secret.has(credentials), false)
+  assert.equal(drive.calls.length, 0)
+  assert.equal(g.commits.length, 0)
+  await b.save.write(game(2))
+  await b.save.syncNow()
+  const a = await connect(migrationDevice(g, drive), g)
+  await a.save.startup()
+  const offer = (await a.save.status()).driveImport
+  await a.save.importDrive(offer)
+  const c = (await a.save.status()).conflict
+  assert.equal(c.heads.length, 2)
+  assert.equal(g.commits.length, 1)
+  assert.equal(a.host.secret.has(credentials), true)
+  const selected = c.heads.find(h => h.label.startsWith('Drive'))
+  const file = drive.drive('A').files[0]
+  file.content.game = game(100)
+  await assert.rejects(a.save.resolveConflict({ token: c.token, choice: 'cloud', head: selected.id }), /해시/)
+  assert.equal(a.host.secret.has(credentials), true)
+  assert.deepEqual(g.game(), game(2))
+  file.content.game = game(1)
+  await a.save.importDrive(offer)
+  await a.save.resolveConflict({ token: (await a.save.status()).conflict.token, choice: 'cloud', head: selected.id })
+  assert.deepEqual(g.game(), game(1))
+  assert.equal(a.host.secret.has(credentials), false)
+})
+
+test('a starter chosen during the initial missing-document read retains its upload deadline', async () => {
+  const g = fakeFirestore(), pause = gate()
+  const a = await connect(device(g, memory(), async (url, init) => {
+    if (url.endsWith(':batchGet')) await pause.hold()
+    return g.fetch(url, init)
+  }), g)
+  await a.save.seed(game(0))
+  const checking = a.save.startup()
+  await pause.wait
+  await a.save.write(game(1), game(0))
+  pause.release()
+  await checking
+  assert.equal(g.commits.length, 0)
+  assert.equal(a.save.needsUpload(), true)
+  await a.save.uploadChanged()
+  assert.deepEqual(g.game(), game(1))
+})
+
+test('a failed Drive disconnect still publishes the restored session and can retry without duplicating its Firestore write', async () => {
+  const g = fakeFirestore(), drive = fakeGoogle()
+  drive.backup(game(7))
+  const a = await connect(migrationDevice(g, drive), g)
+  await a.save.startup()
+  const offer = (await a.save.status()).driveImport
+  const erase = a.host.secrets.delete
+  a.host.secrets.delete = async () => { throw Error('keyring busy') }
+  assert.deepEqual(await a.save.importDrive(offer), game(7))
+  assert.deepEqual(await a.save.load(), game(7))
+  assert.equal((await a.save.status()).status, 'error')
+  assert.equal(a.host.secret.has(credentials), true)
+  a.host.secrets.delete = erase
+  await a.save.importDrive(offer)
+  assert.equal((await a.save.status()).status, 'synced')
+  assert.equal(a.host.secret.has(credentials), false)
+  assert.equal(g.commits.length, 1)
+})
+
+test('Drive import errors show provider-specific guidance and preserve the backup and original credentials', async t => {
+  for (const [reason, code, expected] of [
+    ['accessNotConfigured', 403, 'Drive API가 사용 설정되지 않았습니다'],
+    ['storageQuotaExceeded', 403, '저장 공간이 가득 찼습니다'],
+    ['insufficientPermissions', 403, '앱 데이터 권한이 없습니다'],
+    ['rateLimitExceeded', 429, '요청 한도'],
+    ['internalError', 503, 'HTTP 503']
+  ]) await t.test(reason, async () => {
+    const g = fakeFirestore(), drive = fakeGoogle(), original = drive.fetch
+    drive.fetch = (url, init) => url.includes('/drive/v3/about') ? Response.json({
+      error: { message: 'private provider text', errors: [{ reason }] }
+    }, { status: code }) : original(url, init)
+    const a = await connect(migrationDevice(g, drive), g)
+    await a.save.startup()
+    await assert.rejects(a.save.importDrive((await a.save.status()).driveImport))
+    const status = await a.save.status()
+    assert.ok(status.message.includes(expected))
+    assert.ok(!status.message.includes('private'))
+    assert.ok(status.driveImport)
+    assert.equal(a.host.secret.has(credentials), true)
+    assert.equal(g.commits.length, 0)
+  })
 })

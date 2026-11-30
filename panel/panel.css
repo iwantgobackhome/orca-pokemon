@@ -531,7 +531,6 @@ html.dark .dex-item[data-record="unknown"] {--silhouette-filter:brightness(0) in
 progress {display:block;width:100%;height:7px;accent-color:var(--red);margin-top:6px}
 #sync label {display:grid;gap:5px;font-size:.85rem;font-weight:700}
 #sync input {width:100%;padding:4px 8px}
-#account-form,#sign-in {margin-top:10px}
 .trainer-pass {background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .trainer-identity {display:flex;align-items:center;gap:13px;padding:17px;background:radial-gradient(circle at 92% 15%,transparent 0 21px,#ffffff12 22px 30px,transparent 31px 67px,#ffffff12 68px 84px,transparent 85px),linear-gradient(110deg,#204849,#3c6f67);color:white}
 .trainer-identity .art {width:64px;height:64px;background:#ffffff23;border:1px solid #ffffff4d;border-radius:14px}

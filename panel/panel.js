@@ -27,7 +27,7 @@ let game = null, sync = null, page = 'home', ball = 'ball', wildId = null;
 let buddyArtwork = null;
 let snapshotSeq = 0, dexSeq = 0, detailSeq = 0, pendingAction = false, pendingSync = false;
 let dexOffset = 0, boxOffset = 0, searchTimer = 0, refreshTimer = 0, dueTimer = 0;
-let authUrl = '', modal = null, returnTo = null, ringStart = 0, animation = 0, lastTiming = 1;
+let modal = null, returnTo = null, ringStart = 0, animation = 0, lastTiming = 1;
 let freezeTiming = false;
 let pendingThrow = null, cancelCapture = null;
 let lastPointerThrow = -Infinity;
@@ -170,12 +170,10 @@ function renderStatus() {
   replace('sync-state','<div class="card stack"><div class="row-between"><h3>진행 저장</h3>' +
     badge(syncNames[code] ?? '확인 중') + '</div><p>' + escapeHtml(sync?.message ?? '저장 상태를 확인하고 있어요.') +
     '</p><p class="minor">최근 동기화 · ' + (last ? new Date(last).toLocaleString('ko-KR') : '기록 없음') +
-    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !code || code==='local' || code==='connecting' || code==='conflict') +
-    (code && code!=='local' ? btn('연결 해제','disconnect','','',pendingSync) : '') + btn('상태 새로고침','sync-status') +
-    '</div></div>' + choices);
-  $('account-form').hidden = code && !['local','error','connecting'].includes(code);
-  $('sign-in').hidden = !authUrl || code !== 'connecting';
-  $('account-form').querySelector('[data-action=connect]').disabled = pendingSync;
+    '</p><div class="actions">' + btn('지금 동기화','sync-now','','',pendingSync || !code || code==='local' || code==='connecting' || code==='conflict' || !!sync?.driveImport) +
+    btn('상태 새로고침','sync-status') + '</div></div>' + choices +
+    (sync?.driveImport ? '<div class="card stack"><h3>Drive 백업 가져오기</h3><p>이전에 연결한 Drive 백업을 이 계정으로 옮길 수 있어요. 선택을 마치면 Drive 연결을 해제해요.</p><div class="actions">' +
+      btn('Drive 백업 가져오기','import-drive','','',pendingSync) + btn('가져오지 않기','skip-drive','','',pendingSync) + '</div></div>' : ''));
 }
 
 function encryptedArt(p, buddy = false) {
@@ -317,7 +315,7 @@ function starterView() {
     '<h2 class="hero-title">첫 파트너를 골라요</h2><p class="subline">함께 일하며 전국도감을 채워 보세요.</p></div></div>'+
     '<div class="start-grid block">' + starters.map((id,index) => '<button type="button" class="starter"' +
       attr('action','starter')+attr('id',id)+'>' + art(id) + '<strong>' + names[index] + '</strong>' + tagList([types[index]]) + '</button>').join('') +
-    '</div><div class="card stack block"><h3>다른 PC에서 이어 하기</h3><p class="minor">첫 파트너를 고르기 전에 기존 Google 백업을 연결하면 저장한 모험을 복원할 수 있어요.</p>' +
+    '</div><div class="card stack block"><h3>다른 PC에서 이어 하기</h3><p class="minor">첫 파트너를 고르기 전에 기존 트레이너 계정에 로그인하면 저장한 모험을 복원할 수 있어요.</p>' +
     nav('저장 및 계정','sync') + '</div>';
 }
 
@@ -1484,7 +1482,6 @@ function setSnapshot(result, fromAction = false) {
   }
   game=result; sync=result.sync;
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
-  if (sync?.status!=='connecting') authUrl='';
   const id=result.state.encounter?.id ?? null;
   if (id!==wildId) { wildId=id; ball='ball'; ringStart=performance.now(); lastPointerThrow=-Infinity; }
   if (!result.state.items[ball]) ball=Object.keys(ballNames).find(key=>key!=='masterBall' && result.state.items[key]>0) ?? null;
@@ -1725,7 +1722,6 @@ async function refreshSync() {
     const result=await request('sync.status');
     if (seq!==syncSeq) return;
     sync=result;
-    if (sync.status!=='connecting') authUrl='';
     renderStatus();
   } catch {
     if (page==='trainer' && trainerSection==='sync' && seq===syncSeq) showNotice('저장 상태를 불러오지 못했어요. 상태 새로고침을 눌러 주세요.');
@@ -1735,28 +1731,15 @@ async function syncAction(action,input) {
   if (pendingSync) return;
   pendingSync=true; syncSeq++; renderStatus();
   try {
-    const result=await request(action,input);
-    if (action==='sync.connect') {
-      const parsed=new URL(result.url);
-      if (parsed.origin!=='https://accounts.google.com' || parsed.username || parsed.password) throw new Error();
-      authUrl=result.url;
-      sync=await request('sync.status');
-    } else { sync=result; authUrl=''; }
+    sync=await request(action,input);
     showNotice('');
     closeModal();
-    if (action==='sync.now' || action==='sync.resolve') await refresh();
+    await refresh();
   } catch {
     closeModal();
-    showNotice(action==='sync.connect' ? '연결을 준비하지 못했어요. 데스크톱 앱의 클라이언트 설정과 Orca 보안 저장소를 확인해 주세요.' :
-      '저장 요청을 완료하지 못했어요. 최신 저장 상태를 확인하고 다시 시도해 주세요.');
+    showNotice('저장 요청을 완료하지 못했어요. 최신 저장 상태를 확인하고 다시 시도해 주세요.');
     await refreshSync();
   } finally { pendingSync=false; renderStatus(); }
-}
-async function openExternal(url) {
-  try {
-    const result=await window.orca.shell.openExternal(url);
-    if (!result?.opened) showNotice('브라우저가 열리지 않았어요. Orca 창에서 다시 눌러 주세요.');
-  } catch { showNotice('기본 브라우저를 열지 못했어요. Orca 창에서 다시 눌러 주세요.'); }
 }
 function selectConflict(choice,index) {
   const c=sync?.conflict;
@@ -1871,15 +1854,10 @@ document.addEventListener('click',event => {
     case 'box-prev': case 'box-next': boxOffset+=action==='box-next' ? boxSize : -boxSize; renderBoxPage(); break;
     case 'sync-status': void refreshSync(); break;
     case 'sync-now': void syncAction('sync.now'); break;
-    case 'connect': {
-      const input={clientId:$('client-id').value.trim(),clientSecret:$('client-secret').value.trim()};
-      $('client-secret').value=''; void syncAction('sync.connect',input); break;
-    }
-    case 'open-auth': if (authUrl) void openExternal(authUrl); break;
-    case 'cloud-console': void openExternal('https://console.cloud.google.com/auth/clients'); break;
-    case 'disconnect': confirmModal('이 PC의 연결을 해제할까요?','로컬 진행은 이 PC에 보관해요. Google 자동 백업은 연결을 다시 설정할 때까지 멈춰요.',
-      'confirm-disconnect','','연결 해제',{kind:'disconnect'}); break;
-    case 'confirm-disconnect': void syncAction('sync.disconnect'); break;
+    case 'import-drive': void syncAction('sync.importDrive',sync?.driveImport); break;
+    case 'skip-drive': confirmModal('Drive 백업 가져오기를 건너뛸까요?','이 PC에서 Drive 연결을 해제해요. 기존 Drive 백업은 보관돼요.',
+      'confirm-skip-drive','','가져오지 않기',{kind:'skip-drive',offer:sync?.driveImport}); break;
+    case 'confirm-skip-drive': if (modal?.kind==='skip-drive') void syncAction('sync.skipDrive',modal.offer); break;
     case 'resolve': selectConflict(choice,Number(index)); break;
     case 'confirm-resolve': if (modal?.kind==='conflict') void syncAction('sync.resolve',modal.selection); break;
   }

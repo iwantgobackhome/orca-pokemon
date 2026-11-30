@@ -149,6 +149,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       apply(event.type === 'battle.start' && !('seed' in event)
         ? { ...event, seed: Math.floor(rng() * 0x100000000) } : event, fromHost)),
     weather: (event: Extract<GameEvent, {type:'weather'}>, city: WeatherCity) => serial(() => apply(event, false, city)),
+    open: () => serial(current),
     get: () => serial(() => apply({type: 'tick'}, false)),
     // The restore result can already be older than a local action by this point.
     reload: () => serial(async () => {

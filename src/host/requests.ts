@@ -145,17 +145,6 @@ export function dexSpriteQuery(input: unknown) {
   return { id: spriteId(params), shiny: params.shiny === true }
 }
 
-export function connectParams(input: unknown) {
-  const { clientId, clientSecret } = fields(input ?? {}, ['clientId','clientSecret'])
-  const config: {clientId?: string; clientSecret?: string} = {}
-  for (const [key, value] of [['clientId', clientId], ['clientSecret', clientSecret]] as const) {
-    if (value === undefined || value === '') continue
-    if (typeof value !== 'string' || !value.trim() || value.length > 1024 || /[\s\x00-\x1f]/u.test(value)) invalidRequest()
-    config[key] = value
-  }
-  return config
-}
-
 export function conflictChoice(input: unknown) {
   const { token, choice, head } = fields(input, ['token','choice','head'])
   if (choice === 'local' && head === undefined) return { token: identifier(token), choice } as const

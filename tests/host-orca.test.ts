@@ -7,6 +7,7 @@ import * as main from '../src/worker.ts'
 import { captureChance, COIN_RULES, createGame, nextLevelExp, SHOP_PRICES, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
+import { fakeFirestore } from './firestore-fixture.mjs'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { assertCaught } from './capture-assertions.mjs'
 import { projection, spriteKey } from '../desk/bridge/view.mjs'
@@ -655,8 +656,8 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   assert.equal(chosen.candyByMember[boxed].count, 0)
 })
 
-test('a fresh PC restores, stays responsive during backup, and promptly backs up a host-triggered evolution', async t => {
-  const env = fakeGoogle()
+test('a fresh PC restores, stays responsive during backup, and flushes changed progress on trade and shutdown', async t => {
+  const env = fakeFirestore()
   const source = device(env), fresh = device(env)
   t.after(() => {source.save.dispose(); fresh.save.dispose()})
   const now = Date.now(), catalog = await readCatalog()
@@ -671,13 +672,14 @@ test('a fresh PC restores, stays responsive during backup, and promptly backs up
   await connect(fresh,env)
   const hold = Promise.withResolvers<void>(), reached = Promise.withResolvers<void>()
   let pause = false
-  t.mock.method(globalThis,'fetch',async (url,init) => {
+  const fetcher = async (url: string, init: RequestInit) => {
     if (pause) { reached.resolve(); await hold.promise }
     return env.fetch(url,init)
-  })
+  }
   const host = mockHost({storage:Object.fromEntries(fresh.host.data),secrets:Object.fromEntries(fresh.host.secret),
     results:{'agent.listSessions':{sessions:[],truncated:false}}})
-  const worker = await mountWorker(main,{host})
+  const worker = await mountWorker({ deactivate: main.deactivate, default: orca =>
+    main.activateWorker(orca, undefined, { ...fresh.connection, fetch: fetcher }) }, {host})
   t.after(async () => {hold.resolve(); await worker.deactivate()})
   let game = await worker.request('game.get')
   for (let i=0; i<100 && !game.state.buddy; i++) { await delay(10); game = await worker.request('game.get') }
@@ -702,7 +704,14 @@ test('a fresh PC restores, stays responsive during backup, and promptly backs up
   const evolved = await worker.request('game.get')
   assert.equal(evolved.buddySpecies.id, 8)
   assert.match(evolved.state.lastResult.message, /꼬부기.*어니부기/)
-  await t.waitFor(() => {
-    assert.equal(env.drive('A').files.at(-1).content.game.box[started.buddy!].speciesId, 8)
-  }, {timeout:8000, interval:50})
+  assert.equal(env.game().box[started.buddy!].speciesId, 7)
+  await main.prioritySave()
+  assert.equal(env.game().box[started.buddy!].speciesId, 8)
+  const writes = env.commits.length
+  await main.prioritySave()
+  assert.equal(env.commits.length, writes)
+  await worker.hooks.fire('agent.tool.after',{agent:'codex',tool:'exec_command',workspaceId:null,input:{}})
+  await worker.deactivate()
+  assert.equal(env.commits.length, writes + 1)
+  assert.equal(env.game().counters.tools, 2)
 })
