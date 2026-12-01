@@ -75,8 +75,9 @@ function updateBattleBadge() {
   node.parentElement.setAttribute('aria-label','배틀'+(b ? (value==='✓' ? ', 결과 보기' : ', 진행 중') : value ? ', 오늘 남은 도전 '+value+'명' : ''));
 }
 function opponentButton(row,body,css,label='') {
+  const description=[label,row.reason].filter(Boolean).join(' · ');
   return `<button type="button" class="${css}" data-action="battle-choose"${attr('id',row.id)}${attr('type',row.theme)}
-    ${label ? 'aria-label="'+escapeHtml(label)+'"' : ''} ${disabled(!row.available)} title="${escapeHtml(row.reason || label)}">${body}</button>`;
+    ${label ? 'aria-label="'+escapeHtml(description)+'"' : ''} ${disabled(!row.available)} title="${escapeHtml(description)}">${body}</button>`;
 }
 function lossNotice(row) { return '패배 시 최대 '+row.lossCap+'코인을 잃어요.'; }
 function ambushCard() {
@@ -102,27 +103,27 @@ function hostageCards() {
 }
 function trainerCard(row,result) {
   const stars={easy:1,normal:2,hard:3}[row.difficulty];
-  const status={won:'승리',lost:'패배',exhausted:'패배'}[result];
+  const status={won:'승리',lost:'재도전',exhausted:'패배'}[result];
+  const label=[row.className+' '+row.name,difficultyNames[row.difficulty],typeNames[row.theme]+' 타입',
+    '상대 Lv. '+row.levels.join(' / '),'상금 '+row.prize+'P',lossNotice(row),status].filter(Boolean).join(' · ');
   return opponentButton(row,`<span class="portrait-window">${portrait(row)}</span>
-    <span class="trainer-card-copy"><small>${escapeHtml(row.className)}</small><strong>${escapeHtml(row.name)}</strong>
-    <span class="trainer-rank"><i aria-hidden="true">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</i> ${difficultyNames[row.difficulty]} · ${typeNames[row.theme]}</span>
-    <small>Lv. ${row.levels.join(' / ')}</small><small>${lossNotice(row)}</small></span>
+    <span class="trainer-card-copy"><small>${escapeHtml(row.className)}</small><strong>${escapeHtml(row.name)}</strong></span>
+    ${status ? '<span class="card-status">'+status+'</span>' : ''}
     <span class="prize"><b>${row.prize}<small>P</small></b>
-    ${status ? '<em class="stamp '+(result==='won' ? 'win' : '')+'">'+status+'</em>' : ''}<small>${row.available ? (status ? '재도전 ›' : '도전 ›') : '도전 완료'}</small></span>`, 'opponent-row');
+    <span class="trainer-rank" aria-hidden="true"><i>${'★'.repeat(stars)}</i>${mark(row.theme)}</span></span>`, 'opponent-row',label);
 }
-function charge(value,summary=false) {
+function charge(value) {
   return `<div class="battle-charge ${value===100 ? 'ready' : ''}"><div><strong>ϟ 필살기 게이지</strong><b>${value}<small> / 100</small></b></div>
     <div class="charge-track" role="progressbar" aria-label="필살기 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}"><i style="width:${value}%"></i></div>
-    ${summary ? '<small>코딩할 때 도구 호출과 토큰 사용으로 충전돼요.</small>' : ''}</div>`;
+    <small>코딩할 때 도구 호출과 토큰 사용으로 충전돼요.</small></div>`;
 }
 function legendCard(row) {
-  const status=row.reason || '도전하기 ›';
-  const record=row.defeated ? '<b class="legend-stamp">격파</b>' : '';
+  const label=[row.title+' '+row.name,typeNames[row.theme]+' 타입',row.defeated && '격파',
+    !row.silhouette && 'Lv. '+row.level,!row.silhouette && '상금 '+row.prize+'P',!row.silhouette && lossNotice(row)].filter(Boolean).join(' · ');
   return opponentButton(row,`<span class="legend-art">${portrait(row)}</span>
-    <span class="legend-copy"><small>${escapeHtml(row.title)}</small><strong>${escapeHtml(row.name)} ${record}</strong>
-    <span class="legend-theme">${mark(row.theme)} ${typeNames[row.theme]}${row.silhouette ? '' : ' · Lv. 100 · '+row.prize+'P'}</span>
-    <span class="legend-status">${escapeHtml(status)}</span></span>`,
-    'legend-card'+(row.silhouette ? ' silhouette' : ''));
+    <span class="legend-copy"><small>${escapeHtml(row.title)}</small><strong>${escapeHtml(row.name)}</strong></span>
+    ${row.defeated ? '<span class="card-status">격파</span>' : ''}<span class="prize"><b>${row.silhouette ? '잠김' : row.prize+'<small>P</small>'}</b>
+    ${mark(row.theme)}</span>`, 'legend-card'+(row.silhouette ? ' silhouette' : ''),label);
 }
 function battleList(board) {
   const {opponents,league,results}=board;
@@ -136,14 +137,16 @@ function battleList(board) {
   const path=run.map((row,i)=>opponentButton(row,`<span class="league-face">${portrait(row)}</span><small>${escapeHtml(row.name)}</small>
     <b>${i<league.eliteWins ? '승리' : row.available ? '도전 ›' : 'Lv.'+row.level}</b>`,
     'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level+' · '+lossNotice(row))).join('');
-  return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge,true)}</header>
+  return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge)}</header>
     ${ambushCard()}${hostageCards()}${friendBattleLinks()}
     ${game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : ''}
     <section class="battle-block">${titleRow('오늘의 트레이너',countTag(remainingDaily(board)+'명 남음'))}
     <div class="trainer-deck">${trainers.map(r=>trainerCard(r,results[r.difficulty])).join('')}</div></section>
     <section class="battle-block">${titleRow('체육관 배지',countTag(league.badges+' / 8'))}
     <div class="badge-case">${medals}</div>
-    ${next ? opponentButton(next,`${portrait(next)}<span><small>다음 체육관 · ${typeNames[next.theme]}</small><strong>${escapeHtml(next.title)}</strong><small>관장 ${escapeHtml(next.name)} · Lv. ${next.level}</small><small>${lossNotice(next)}</small></span><b>›</b>`,'next-gym') : ''}</section>
+    ${next ? opponentButton(next,`<span class="portrait-window">${portrait(next)}</span><span class="trainer-card-copy"><small>다음 · ${escapeHtml(next.title)}</small><strong>관장 ${escapeHtml(next.name)}</strong></span>
+      <span class="prize"><b>${next.prize}<small>P</small></b>${mark(next.theme)}</span>`,'next-gym',
+      '다음 '+next.title+' · 관장 '+next.name+' · '+typeNames[next.theme]+' 타입 · Lv. '+next.level+' · 상금 '+next.prize+'P · '+lossNotice(next)) : ''}</section>
     <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
     <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
@@ -160,7 +163,7 @@ function teamPicker(row) {
     if(p.encrypted)return '<button class="team-choice" type="button" disabled>'+encryptedArt(p)+'<span>'+escapeHtml(p.encrypted.name)+'<small>Lv.?? · 암호화됨</small></span></button>';
     return `<button type="button" class="team-choice" data-action="battle-pick"${attr('uid',uid)} aria-pressed="${order>=0}"
       ${disabled(order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny)}
-      <span><strong>${escapeHtml(shinyName(sName(p.speciesId),p.shiny))}</strong><small>Lv. ${p.level}</small></span><b>${order<0 ? '＋' : order+1}</b></button>`;
+      <span><strong>${escapeHtml(sName(p.speciesId))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
   const levels=row.mode==='trainer' ? selectedTeam.map(uid=>Math.max(1,Math.min(100,game.state.box[uid].level+row.levelOffset))).sort((a,b)=>a-b) : row.levels;
   const preview=row.mode==='trainer' && selectedTeam.length<3 ? '3마리를 고르면 상대 레벨이 정해져요.' : '상대 Lv. '+levels.join(' / ');
@@ -189,11 +192,11 @@ function fighterAffinity(p) {
 }
 function fighterPlate(p,remaining,side) {
   const xp=side==='ally' && p.exp!==undefined ? `<div class="plate-exp"><span>EXP</span><div role="progressbar" aria-label="${escapeHtml(p.name)} 경험치" aria-valuemin="0" aria-valuemax="${p.nextLevelExp ?? 1}" aria-valuenow="${p.nextLevelExp ? p.exp : 1}" class="exp-track"><i style="transform:scaleX(${p.nextLevelExp ? p.exp/p.nextLevelExp : 1})"></i></div></div>` : '';
-  return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
+  return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong${p.abilityName ? ' title="특성 · '+escapeHtml(p.abilityName)+'"' : ''}>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
     ${p.hostage ? '<small class="hostage-owner">(원래 트레이너: 나)</small>' : ''}
     <div class="fighter-types"><span class="fighter-affinity">${fighterAffinity(p)}</span><span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
     <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
-    <div class="plate-vitals">${p.abilityName ? '<span class="plate-ability" title="특성 · '+escapeHtml(p.abilityName)+'"><span class="sr-only">특성 </span>'+escapeHtml(p.abilityName)+'</span>' : ''}<span class="hp-number">HP <b>${p.hp}</b> / <span>${p.maxHp}</span></span></div>${xp}</div>`;
+    ${side==='ally' ? '<span class="hp-number">HP <b>'+p.hp+'</b> / <span>'+p.maxHp+'</span></span>' : ''}${xp}</div>`;
 }
 function battleLog(b) {
   return `<details class="battle-log" ${logExpanded ? 'open' : ''}><summary>배틀 기록 <small>${b.log.length}줄</small></summary>
@@ -204,45 +207,51 @@ function battleResult(b) {
   const progress=b.mode==='gym' && won ? opponent.badge+' 보유 · 배지 '+league.badges+'/8' :
     ['elite','champion'].includes(b.mode) ? '리그 '+league.clears+'회 클리어 · 현재 '+league.eliteWins+'연승' : '';
   const stats=reward ? [['팀 경험치',reward.totalExp ?? reward.expPerMember*b.members.length,'','+'],
-    ...(reward.levelsGained===undefined ? [] : [['레벨 업',reward.levelsGained,'회','']]),['친밀도',reward.friendshipPerMember,'','+'],
-    ...(won && b.mode==='anonymous' ? [] : [won ? ['상금',reward.coins,'P','+'] : ['잃은 돈',reward.coinsLost ?? 0,'P','−']])] : [];
+    ['레벨 업',reward.levelsGained,'회',''],['친밀도',reward.friendshipPerMember,'','+'],
+    won ? ['상금',reward.coins,'P','+'] : ['잃은 돈',reward.coinsLost,'P','−']].filter(([,value])=>value>0) : [];
   const raidLines=b.outcome ?? [];
   return `<header class="battle-result ${b.phase}"><div class="result-emblem" aria-hidden="true">${won ? '✦' : '❖'}</div>
     <h2>${won ? '배틀 승리!' : '배틀 패배'}</h2><p>${escapeHtml(opponent.title)} · ${escapeHtml(opponent.name)}</p>
     <div class="result-team">${b.members.map(p=>game.state.box[p.uid]?.encrypted ? encryptedArt(game.state.box[p.uid]) : art(p.speciesId,'',p.shiny)).join('')}</div></header>
     ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle')}
     <section class="battle-payout">${titleRow(won ? '승리 보상' : '배틀 정산')}
-    <dl class="battle-rewards">${stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt>${k}</dt><dd>${v ? sign : ''}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')}</dl>
-    <small>${stats.length ? '경험치는 팀 합계예요. 친밀도는 참가한 3마리가 각각 얻었어요.' : escapeHtml(game.state.lastResult?.message)}</small>
+    ${stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt${k==='친밀도' ? ' title="참가한 포켓몬 한 마리당"' : ''}>${k}</dt><dd>${sign}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')+'</dl>' : '<small>'+escapeHtml(game.state.lastResult?.message ?? '획득한 보상이 없어요.')+'</small>'}
     ${raidLines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')}
     ${won && b.mode==='anonymous' ? '<p>상금 없음 · 탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
-function switchMember(p,active) {
-  return art(p.speciesId,'',p.shiny)+'<strong>'+escapeHtml(p.name)+'</strong><small>'+(active ? '출전 중 · ' : '')+'HP '+p.hp+'/'+p.maxHp+'</small>';
+function benchMember(p,choice) {
+  return art(p.speciesId,'',p.shiny)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong>'+
+    (p.shiny ? '<span class="shiny-chip">이로치</span>' : '')+(choice ? tagList(choice.types) : '')+
+    '<small>'+(choice ? 'Lv.'+choice.level+' · ' : '')+(p.hp ? 'HP '+p.hp+'/'+p.maxHp : '기절')+'</small></span>';
+}
+function battleBench(members,active,locked,choices) {
+  const cards=members.map((p,slot)=>{
+    if (slot===active) return '';
+    const choice=choices?.find(candidate=>candidate.slot===slot);
+    return `<button type="button" data-action="battle-${choices ? 'replace' : 'slot'}"${attr('slot',slot)}${disabled(locked || !p.hp || (choices && !choice))}>
+      ${benchMember(p,choice)}</button>`;
+  }).join('');
+  return `<div class="battle-bench${choices ? ' choosing' : ''}">
+    ${choices ? '<p class="battle-help" id="replacement-prompt" role="status">다음에 내보낼 포켓몬을 골라 주세요.</p>' : '<span class="bench-label" id="replacement-prompt">교체</span>'}
+    <div class="switch-team${choices ? ' replacement-team' : ''}" role="group" aria-labelledby="replacement-prompt">${cards}</div></div>`;
 }
 function battleControls(b,friend,locked) {
-  if (!friend && b.replacementChoices?.length) {
-    return '<p class="battle-help" id="replacement-prompt" role="status">다음에 내보낼 포켓몬을 골라 주세요.</p>'+
-      '<div class="switch-team replacement-team" role="group" aria-labelledby="replacement-prompt">'+b.replacementChoices.map(p=>
-        `<button type="button" data-action="battle-replace"${attr('slot',p.slot)}${disabled(locked)}>
-          ${art(p.speciesId,'',p.shiny)}<strong>${escapeHtml(shinyName(p.name,p.shiny))}</strong>${tagList(p.types)}
-          <small>Lv.${p.level} · HP ${p.hp}/${p.maxHp}</small></button>`).join('')+'</div>';
-  }
+  if (!friend && b.replacementChoices?.length) return battleBench(b.members,b.active,locked,b.replacementChoices);
   const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
   const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
     const factor=chosen?.effectiveness ?? b.moveHints?.[type] ?? 1;
-    const hint=factor===0 ? '효과 없음' : factor>1 ? '효과 굉장' : factor<1 ? '효과 별로' : '보통 효과';
+    const hint=factor===0 ? '없음' : factor>1 ? '굉장' : factor<1 ? '별로' : '보통';
     return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
-      ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}${hint} ×${Number(factor.toFixed(3))}</small></span>
+      ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}<span class="sr-only">효과 </span>${hint}</small></span>
       ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
-  const reserve=switching && !b.auto && !friend?.waiting ? `<div class="switch-team">${b.members.map((p,i)=>`<button type="button" data-action="battle-slot"${attr('slot',i)}${disabled(locked || i===b.active || !p.hp)}>${switchMember(p,i===b.active)}</button>`).join('')}</div>` : '';
   const guards=b.guardsLeft, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
   return `<div class="battle-moves">${moves}</div>
-    <div class="battle-support">${btn('✦ 필살기','battle-ultimate','',b.gauge===100 ? 'ready' : '',manual || b.gauge<100)}
-      <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <span aria-hidden="true" class="guard-shields">${[1,2].map(i=>'<i class="'+(i>guards ? 'spent' : '')+'">🛡</i>').join('')}</span></button>${btn('⇄ 교체','battle-switch','','',manual)}</div>${reserve}`;
+    <div class="battle-support"><button class="ultimate-button${b.gauge===100 ? ' ready' : ''}" type="button" data-action="battle-ultimate" style="--charge:${b.gauge}%" aria-label="필살기, 게이지 ${b.gauge}/100"${disabled(manual || b.gauge<100)}>필살기 <small>${b.gauge}/100</small></button>
+      <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <span aria-hidden="true" class="guard-shields">${[1,2].map(i=>'<i class="'+(i>guards ? 'spent' : '')+'">🛡</i>').join('')}</span></button></div>
+    ${battleBench(b.members,b.active,manual)}`;
 }
 function activeBattle(b,friend) {
   const locked=!!battlePlayback || pendingAction || !!friend?.locked;
@@ -252,9 +261,9 @@ function activeBattle(b,friend) {
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
-    ${charge(b.gauge)}<div class="battle-controls">${battleControls(b,friend,locked)}</div>
-    <div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
-    <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}`;
+    <div class="battle-controls">${battleControls(b,friend,locked)}</div>
+    <div class="battle-tools"><div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
+    <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}</div>`;
 }
 function renderBattle() {
   const board=game.battleBoard;
@@ -280,7 +289,7 @@ function handleBattleButton(button) {
   if (pendingAction || battlePlayback || !game?.battleBoard || button.disabled) return;
   const {action,id,uid,move,slot}=button.dataset;
   switch (action) {
-    case 'battle-choose': teamOpponent=id; selectedTeam=game.state.party.filter(uid=>!game.state.box[uid].encrypted).slice(0,3); switching=false; logExpanded=false;
+    case 'battle-choose': teamOpponent=id; selectedTeam=game.state.party.filter(uid=>!game.state.box[uid].encrypted).slice(0,3); logExpanded=false;
       navigate('battle'); $('battle').focus({preventScroll:true}); break;
     case 'battle-ransom': void act({type:'anonymous.ransom',uid,expectedPurchaseSeq:game.shop.purchaseSeq}); break;
     case 'battle-back': teamOpponent=null; renderBattle(); break;
@@ -293,10 +302,9 @@ function handleBattleButton(button) {
     case 'battle-attack': sendMove({type:'attack',moveType:move}); break;
     case 'battle-guard': sendMove({type:'guard'}); break;
     case 'battle-ultimate': sendMove({type:'ultimate'}); break;
-    case 'battle-switch': switching=!switching; renderBattle(); break;
-    case 'battle-slot': switching=false; sendMove({type:'switch',slot:Number(slot)}); break;
-    case 'battle-replace': switching=false; sendMove({type:'replace',slot:Number(slot)}); break;
-    case 'battle-toggle': switching=false; sendMove({type:'setAuto',enabled:!game.battle.auto}); break;
+    case 'battle-slot': sendMove({type:'switch',slot:Number(slot)}); break;
+    case 'battle-replace': sendMove({type:'replace',slot:Number(slot)}); break;
+    case 'battle-toggle': sendMove({type:'setAuto',enabled:!game.battle.auto}); break;
     case 'battle-speed':
       battleFast=!battleFast;
       try { localStorage.setItem('battle-speed',battleFast ? 'fast' : 'normal'); } catch {}
