@@ -356,6 +356,11 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.anonymous={wins:0,losses:1}
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
   }
+  if (scene==='achievements') {
+    for (let id=1; id<=112; id++) state.dex[id]='caught'
+    state.counters.successes=99
+    state.counters.tools=1320
+  }
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
   if (scene==='branch') model.alternateSave=structuredClone(state)
@@ -367,7 +372,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     seed:async next=>{model.state=next},
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
-  if (scene.startsWith('mp-')) model.multiplayer=multiplayerFixture(model,catalog)
+  if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
 }
@@ -414,7 +419,7 @@ function bridge(session,clockOffset) {
         const target=battleRoom ? 'battle' :
           scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
-          ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
+          ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer',achievements:'achievements','toast-buy':'shop'})[scene];
         if (target) navigate(target);
         // Deep-link into the same public controls a trainer uses, once the fake worker has replied.
         const steps=battleRoom ? ['#battle [data-action="mp-room"]'] :
@@ -519,7 +524,7 @@ async function run(model,name,input) {
       break
     }
     case 'fixture.done':
-      if (!['wild','branch','wartortle','growth','buddy-failure','toast-evolution','toast-research','toast-bigTask','toast-streak'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
+      if (!['achievements','wild','branch','wartortle','growth','buddy-failure','toast-evolution','toast-research','toast-bigTask','toast-streak'].includes(model.scene)) throw new Error('This scene does not simulate completed work')
       state=await model.session.action({type:'done',id:'done-'+model.state.counters.successes,outcome:'success'},true)
       break
     case 'fixture.tokens':

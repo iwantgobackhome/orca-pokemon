@@ -14,9 +14,10 @@ export interface TrainerProfile {
   createdAt: string
   showcase: unknown[]
   look: TrainerLook
+  title?: string
   lines: TrainerLines
 }
-type TrainerIdentity = { name: string; look: TrainerLook | null }
+type TrainerIdentity = { name: string; look: TrainerLook | null; title?: string }
 type FriendEdge = { uid: string; since: string }
 export type Friend = FriendEdge & TrainerIdentity
 type RequestRow = { from: string, to: string, createdAt: string, status: 'pending' | 'accepted' | 'declined' }
@@ -110,17 +111,18 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
   async function getProfile(db: Db, uid: string): Promise<TrainerProfile | null> {
     const doc = await db.find('trainers/' + userId(uid))
     if (doc === null) return null
-    const { name, friendCode, createdAt, showcase, look, lines } = fields(doc)
+    const { name, friendCode, createdAt, showcase, look, lines, title } = fields(doc)
     if (typeof name !== 'string' || typeof friendCode !== 'string' || typeof createdAt !== 'string' ||
         !Array.isArray(showcase) || !validLook(look) || !validLines(lines)) badResponse()
-    return { uid, name, friendCode, createdAt, showcase, look, lines }
+    if (title !== undefined && (typeof title !== 'string' || !title.trim() || [...title].length > 24)) badResponse()
+    return { uid, name, friendCode, createdAt, showcase, look, lines, ...(title !== undefined && { title }) }
   }
   async function withProfiles<T>(db: Db, rows: T[], trainerId: (row: T) => string): Promise<(T & TrainerIdentity)[]> {
     const result = []
     for (let index = 0; index < rows.length; index += 8) {
       const batch = await Promise.all(rows.slice(index, index + 8).map(async row => {
         const profile = await getProfile(db, trainerId(row))
-        return { ...row, name: profile?.name ?? '알 수 없는 트레이너', look: profile?.look ?? null }
+        return { ...row, name: profile?.name ?? '알 수 없는 트레이너', look: profile?.look ?? null, ...(profile?.title && { title: profile.title }) }
       }))
       result.push(...batch)
     }
@@ -195,6 +197,12 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
       const auth = await getSession(), db = database(auth)
       await db.commit([{ update: update('trainers/' + userId(auth.uid), values),
         updateMask: { fieldPaths: Object.keys(values) }, currentDocument: { exists: true } }])
+    },
+    async updateTitle(uid: string, title: string | undefined) {
+      const auth = await getSession()
+      if (uid !== auth.uid) throw new MultiplayerError('ACCOUNT_CHANGED', '트레이너 계정이 바뀌었어요.')
+      await database(auth).commit([{ update: update('trainers/' + userId(uid), title ? { title: str(title) } : {}),
+        updateMask: { fieldPaths: ['title'] }, currentDocument: { exists: true } }])
     },
     async sendFriendRequest(input: string) {
       const code = normalizeCode(input), auth = await getSession(), from = userId(auth.uid), db = database(auth)

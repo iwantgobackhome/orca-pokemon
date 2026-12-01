@@ -43,6 +43,7 @@ const turn = { type: 'battle.turn', deadline: now + 30_000, seq: 3, view: { id: 
 async function fixture(t, withPending, outage = {}) {
   const db = fakeFirestore(), pc = device(db), catalog = await readCatalog()
   const started = transition(createGame(now), { type: 'starter', speciesId: 1 }, catalog, now, () => .5)
+  if (outage.trainer) started.counters.tools = 1000
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const own = tradeOffer(started, outgoing.uid)
@@ -92,6 +93,10 @@ async function fixture(t, withPending, outage = {}) {
       if (url.includes('/trainers/')) return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
       return Response.json({})
     } })
+    if (outage.trainer) {
+      client.getProfile = async () => ({...outage.trainer})
+      client.updateTitle = async (uid, title) => { assert.equal(uid, 'A'); outage.trainer.title = title }
+    }
     const storage = { ...orca.storage, async set(key, value) {
       if (failWrite && key === 'pokemon.save.v1') throw new Error('disk unavailable')
       return orca.storage.set(key, value)
@@ -133,6 +138,18 @@ test('unverified signup stays local; verification claims the session and uploads
   assert.equal(f.db.sessionWrites.length, 2)
   assert.equal(f.db.game().counters.tools, tools)
   await f.find('/lobby/A')
+})
+
+test('selecting and clearing an unlocked local title publishes it to the signed-in trainer profile', async t => {
+  const trainer = {uid:'A', name:'봄날'}
+  const {req} = await fixture(t, false, {trainer})
+  await req('account.signIn', {email:'alice@example.test', password:'test-password'})
+  const select = id => req('game.action', {type:'title.select',id})
+  assert.equal((await select('tools-1000')).state.title, '자동화 장인')
+  await t.waitFor(() => assert.equal(trainer.title, '자동화 장인'))
+  assert.equal((await select('dex-500')).state.title, '자동화 장인')
+  assert.equal((await select(null)).state.title, null)
+  await t.waitFor(() => assert.equal(trainer.title, undefined))
 })
 
 test('manual sync refreshes a cached unverified token and claims when verification is complete', async t => {

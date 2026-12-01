@@ -62,7 +62,9 @@ async function accepted(kind: string, levelRule = 'fifty') {
   await r.b.wait('invite', { status: 'accepted' })
   const left = await join('alice', '/room/' + r.room), right = await join('bob', '/room/' + r.room)
   const type = kind === 'trade' ? 'trade.state' : 'team.state'
-  await left.wait(type); await right.wait(type)
+  await left.wait(type)
+  const peer = await right.wait(type)
+  if (kind === 'battle') expect(peer.opponent).toMatchObject({ name: 'alice', trainerTitle: '도감 연구원' })
   return { ...r, left, right }
 }
 async function advance(stub: DurableObjectStub, time: number) {
@@ -110,7 +112,8 @@ it('takes over the Lobby, refuses stale epochs and the new device in the old bat
   const start = await r.left.wait('battle.start')
   expect(start.opponent).toMatchObject({ name: 'bob', mode: 'friend', className: '안드로이드 개발자',
     look: { job: 'android', variant: 2 }, lines: { greeting: '안녕!' } })
-  expect((await r.right.wait('battle.start')).opponent).toMatchObject({ name: 'alice', look: { job: 'ios', variant: 2 } })
+  expect(start.opponent).not.toHaveProperty('trainerTitle')
+  expect((await r.right.wait('battle.start')).opponent).toMatchObject({ name: 'alice', trainerTitle: '도감 연구원', look: { job: 'ios', variant: 2 } })
   const take = await lobby('alice', 'laptop')
   await r.a.wait('session.replaced'); await r.left.wait('session.replaced')
   for (const [device, epoch] of [['alice-pc', 1], ['laptop', 1], ['laptop', 2]] as const) {

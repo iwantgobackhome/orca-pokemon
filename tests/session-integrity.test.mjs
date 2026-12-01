@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
+import { awardAchievements } from '../src/engine/achievements.ts'
 import { diagnoseGame, validateGame } from '../src/engine/index.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { deskBattleFeed } from '../src/host/desk.ts'
@@ -122,7 +123,8 @@ test('a repeatedly invalid proposal names its field after one reload and perform
   const durable = await replayGame(catalog)
   durable.counters.tools = Number.MAX_SAFE_INTEGER
   let reads = 0
-  const session = gameSession({load:async () => { reads++; return structuredClone(durable) },
+  const migrated = awardAchievements(durable, incidentTime)
+  const session = gameSession({load:async () => { reads++; return structuredClone(migrated) },
     write:() => assert.fail('invalid write'), seed:() => assert.fail('unexpected seed'),
   }, catalog, () => {}, () => incidentTime, () => .99)
   await assert.rejects(session.action(tool, true), /game\.counters\.tools/)

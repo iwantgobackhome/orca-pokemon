@@ -19,15 +19,17 @@ const mpProblem=error=>/[가-힣]/u.test(error?.message) ? error.message : '요�
 const mpIsOffline=()=>sync?.offline || mp.account?.error?.code==='OFFLINE';
 const mpUnavailable=()=>!!(mpIsOffline() || sync?.progressPaused || mp.account?.replaced);
 const mpName=(id,name)=>mp.peers.get(id)?.name || name || mpUnknown;
-function rememberPeer(state,uid,name,look) {
+const roomName=(name,title)=>title ? name+' ('+title+')' : name;
+function rememberPeer(state,uid,name,look,title) {
   if (!uid) return;
   const prior=state.peers.get(uid);
-  state.peers.set(uid,{name:name || prior?.name || mpUnknown,look:look===undefined ? prior?.look : look});
+  state.peers.set(uid,{name:name || prior?.name || mpUnknown,look:look===undefined ? prior?.look : look,
+    title:title===undefined ? prior?.title : title});
 }
 function peerLabel(uid,label=mpName(uid),status='') {
   const look=mp.peers.get(uid)?.look;
   const image=look ? portrait({mode:'friend',look,className:trainerJobs.get(look.job)}) : '';
-  return '<span class="mp-trainer">'+image+'<span class="mp-identity"><span>'+escapeHtml(label)+'</span>'+status+'</span></span>';
+  return '<span class="mp-trainer">'+image+'<span class="mp-identity"><span><span>'+escapeHtml(label)+'</span>'+trainerTitle(mp.peers.get(uid)?.title)+'</span>'+status+'</span></span>';
 }
 const mpPresence=(label,online)=>'<small class="mp-presence"'+attr('online',online)+'>'+label+'</small>';
 const mpHint=label=>' aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'"';
@@ -41,7 +43,7 @@ function loadRoomProfiles(state) {
     if (state.peers.get(uid)?.look!==undefined || state.loadingPeers.has(uid)) continue;
     state.loadingPeers.add(uid);
     void request('profile.get',{uid}).then(profile=>{
-      rememberPeer(state,uid,profile?.name,profile?.look ?? null);
+      rememberPeer(state,uid,profile?.name,profile?.look ?? null,profile?.title ?? null);
       if (mp===state) {
         renderInvites();
         if (mpHere()) renderMultiplayer();
@@ -129,7 +131,8 @@ async function readMultiplayer(readDirectory) {
   const selected=mp.battleId;
   const old=mp.battles.get(selected);
   mp.battles=battles; mp.trades=trades;
-  for (const f of battles.values()) if (f.opponent?.name) rememberPeer(mp,f.opponent.id,f.opponent.name,f.opponent.look);
+  for (const f of battles.values()) if (f.opponent?.name && !mp.peers.has(f.opponent.id))
+    rememberPeer(mp,f.opponent.id,f.opponent.name,f.opponent.look,f.opponent.trainerTitle);
   for (const f of trades.values()) if (f.peer?.name && !mp.peers.has(f.peer.uid)) rememberPeer(mp,f.peer.uid,f.peer.name);
   if (mp.waitingRoom?.until<Date.now()) mp.waitingRoom=null;
   if (mp.waitingRoom) {
@@ -152,7 +155,8 @@ async function readMultiplayer(readDirectory) {
     showNotice(messages[problem.code] ?? '멀티플레이 요청을 처리하지 못했어요. 연결과 현재 상태를 확인해 주세요.');
   }
   mp.lastProblem=key;
-  if (mpHere() && (readDirectory || mp.profile===undefined && !mp.directoryError && !mp.directoryJob)) loadFriendDirectory(mp);
+  if ((mpHere() || page==='trainer') && (readDirectory || mp.profile===undefined && !mp.directoryError && !mp.directoryJob))
+    loadFriendDirectory(mp,mpHere());
   loadRoomProfiles(mp);
   if (mpHere() && mp.section==='trade') {
     const f=trades.get(mp.tradeId);
@@ -161,15 +165,15 @@ async function readMultiplayer(readDirectory) {
   }
 }
 // Firestore reads can outlast a turn. Lobby and Room updates keep flowing while the list loads.
-function loadFriendDirectory(state) {
+function loadFriendDirectory(state,withFriends=true) {
   const load=(async()=>{
     try {
       const profile=await request('profile.get');
-      const [friends,incoming]=profile ? await Promise.all([request('friends.list'),request('friends.incoming')]) : [[],[]];
+      const [friends,incoming]=profile && withFriends ? await Promise.all([request('friends.list'),request('friends.incoming')]) : [state.friends,state.incoming];
       if (state.directoryJob===load) {
         Object.assign(state,{profile,friends,incoming,directoryError:''});
-        for (const f of friends) rememberPeer(state,f.uid,f.name,f.look);
-        for (const r of incoming) rememberPeer(state,r.from,r.name,r.look);
+        for (const f of friends) rememberPeer(state,f.uid,f.name,f.look,f.title ?? null);
+        for (const r of incoming) rememberPeer(state,r.from,r.name,r.look,r.title ?? null);
       }
     } catch (error) { if (state.directoryJob===load) state.directoryError=mpProblem(error); }
     finally {
@@ -179,6 +183,7 @@ function loadFriendDirectory(state) {
           loadRoomProfiles(state);
           renderInvites();
           if (mpHere()) renderMultiplayer();
+          if (page==='trainer' && game) trainerView();
         }
       }
     }
@@ -210,7 +215,7 @@ function accountView() {
   const state=mpIsOffline() ? '오프라인' : a.replaced ? '다른 PC에서 접속 중' : a.online ? '온라인' : '서버 연결 끊김';
   const look=mp.profile?.look;
   return '<div class="mp-account-bar">'+(look ? portrait({mode:'friend',look,className:trainerJobs.get(look.job)}) : '')+
-    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+'</strong>'+mpPresence(state,a.online&&!mpUnavailable())+'</div><div class="mp-account-actions">'+
+    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+trainerTitle(game?.state.title)+'</strong>'+mpPresence(state,a.online&&!mpUnavailable())+'</div><div class="mp-account-actions">'+
     (!a.online && mp.profile && !mpUnavailable() ? mpButton('다시 연결','connect') : '')+mpButton('로그아웃','signout','','text-button')+'</div></div>';
 }
 function renderMultiplayer() {
@@ -292,7 +297,7 @@ function openMpRoom(kind,id) {
 }
 function friendBattleLinks() {
   const links=[...mp.battles].reverse().filter(([id])=>!mp.dismissed.has(id)).map(([id,f])=>
-    mpButton((f.opponent?.name || '친구')+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id)));
+    mpButton(roomName(f.opponent?.name || '친구',f.opponent?.trainerTitle)+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id)));
   if (!links.length) return '';
   return '<section class="battle-block card mp-rooms">'+titleRow('친구 배틀')+'<div class="mp-room-links">'+links.join('')+'</div></section>';
 }
@@ -330,7 +335,8 @@ function tradeView() {
   const recovery='<section class="card stack"><h3>미수령 교환</h3><div class="mp-actions">'+
     mpButton('다시 확인','pending')+mpButton('이 기기에서 받기','claim',' title="완료한 교환을 이 기기의 보관함에서 받아요."')+'</div></section>';
   if (!f) {
-    const links=[...mp.trades].reverse().map(([room,frame])=>mpButton((frame.peer?.name || frame.received?.origin.trainer || '친구')+' · '+
+    const links=[...mp.trades].reverse().map(([room,frame])=>mpButton(roomName(frame.peer?.name || frame.received?.origin.trainer || '친구',
+      mp.peers.get(frame.peer?.uid)?.title)+' · '+
       (frame.status==='cancelled' ? '취소된 교환' : frame.status==='committed' ? '교환 결과' : '교환 이어가기'),'room',attr('kind','trade')+attr('room',room))).join('');
     return '<section class="card mp-rooms">'+titleRow('포켓몬 교환',mpButton('친구 목록','friends','','text-button'))+
       (links ? '<div class="mp-room-links">'+links+'</div>' : '<p class="minor">진행 중인 교환이 없어요.</p>')+'</section>'+recovery;
@@ -340,7 +346,8 @@ function tradeView() {
   if (f.status==='committed') {
     const p=f.received, target=f.evolvesTo || p?.speciesId;
     return '<div class="card mp-trade-result"><h3>'+(f.applied ? '교환을 마쳤어요!' : '교환이 확정됐어요')+'</h3>'+
-      (p ? art(target,'',p.shiny)+'<strong>'+escapeHtml(shinyName(mpSpecies(target),p.shiny))+'</strong><p>'+escapeHtml(p.origin.trainer)+' 님에게 받았어요.</p>' : '')+
+      (p ? art(target,'',p.shiny)+'<strong>'+escapeHtml(shinyName(mpSpecies(target),p.shiny))+'</strong><p>'+
+        trainerTitle(mp.peers.get(f.peer?.uid)?.title)+' '+escapeHtml(p.origin.trainer)+' 님에게 받았어요.</p>' : '')+
       (f.evolvesTo ? '<p>'+escapeHtml(mpSpecies(p.speciesId))+' → '+escapeHtml(mpSpecies(target))+' · 교환 진화</p>' : '')+
       '<p class="minor">'+(f.applied ? '보관함에서 만날 수 있어요.' : '이 기기에 저장하고 있어요.')+'</p>'+back+'</div>'+(!f.applied ? recovery : '');
   }
@@ -486,7 +493,7 @@ async function findFriend(code) {
     if (uid===state.account.uid) throw Error('자신에게는 친구 요청을 보낼 수 없습니다.');
     const profile=await request('profile.get',{uid});
     if (mp!==state || !mpHere() || mpUnavailable()) return;
-    rememberPeer(state,uid,profile?.name || mpUnknown,profile?.look ?? null);
+    rememberPeer(state,uid,profile?.name || mpUnknown,profile?.look ?? null,profile?.title ?? null);
     showModal('친구 요청', '<p>'+peerLabel(uid)+' 님에게 친구 요청을 보낼까요?</p>'+
       '<div class="actions">'+btn('취소','close')+mpButton('친구 요청 보내기','send-request','','primary')+'</div>',
       {kind:'mp-request',code});

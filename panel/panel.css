@@ -580,6 +580,20 @@ progress {display:block;width:100%;height:7px;accent-color:var(--red);margin-top
 .trainer-links [aria-pressed="true"] {background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:0 1px 3px var(--shadow-soft)}
 #research {margin-top:16px;scroll-margin-top:48px}
 .trainer-links button {white-space:nowrap;padding-inline:5px}
+.trainer-title {display:inline-block;vertical-align:middle;padding:2px 6px;border-radius:var(--r-sm);font-size:var(--fs-caption);font-weight:650;letter-spacing:0;line-height:1.45;color:var(--field-ink);background:var(--field-wash);white-space:normal;overflow-wrap:anywhere}
+.achievement-picker,.achievement-group {border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+.achievement-picker {display:grid;gap:7px;padding:14px}
+.achievement-picker label {font-weight:750;font-size:var(--fs-md)}
+.achievement-picker select {width:100%;padding-inline:8px}
+.achievement-group {margin-top:8px}
+.achievement-group summary {padding:12px 14px;font-weight:700}
+.achievement-group summary .counter {margin-left:4px}
+.achievement-group ul {list-style:none;padding:0 14px}
+.achievement-group li {padding:9px 0;border-top:1px solid var(--line)}
+.achievement-group li div {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
+.achievement-group li span,.achievement-group li small {font-size:var(--fs-caption);color:var(--secondary);font-variant-numeric:tabular-nums}
+.achievement-group li p {color:var(--secondary);font-size:var(--fs-sm)}
+.achievement-group .earned small,.achievement-group .earned div:last-child span {color:var(--field-ink);font-weight:700}
 .buddy-reaction {position:relative;flex-basis:100%;min-width:0;border:1px solid var(--line);border-radius:var(--r-md);padding:7px 12px;background:var(--surface);color:var(--ink);text-align:start}
 .buddy-reaction:empty {display:none}
 .buddy-reaction::before {content:"";position:absolute;top:-5px;right:21%;width:8px;height:8px;background:inherit;border:solid var(--line);border-width:1px 0 0 1px;transform:rotate(45deg)}

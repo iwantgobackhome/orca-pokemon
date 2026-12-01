@@ -37,6 +37,29 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_achievements(page, base):
+    for theme, width in (("light", 520), ("dark", 520), ("dark", 320)):
+        page.set_viewport_size({"width":width, "height":880})
+        page.goto(base+"?scene=achievements")
+        page.evaluate("d=>document.documentElement.classList.toggle('dark',d)", theme=="dark")
+        region=page.get_by_role("region",name="업적",exact=True)
+        picker=region.get_by_role("combobox",name="내 칭호")
+        expect(region.locator("summary")).to_have_count(4)
+        expect(region.get_by_text("113 / 300",exact=True)).to_be_visible()
+        expect(picker.locator("option[value='dex-300']")).to_have_count(0)
+        picker.select_option("dex-100")
+        expect(page.locator("#trainer-name")).to_have_text("단풍 도감 연구원")
+        expect(page.locator("#event-toast")).to_be_empty(timeout=10000)
+        check_width(page)
+        screenshot(page, f"achievements-{theme}-{width}")
+        picker.select_option("")
+        expect(page.locator("#trainer-name")).to_have_text("단풍")
+        page.evaluate("()=>window.orca.plugin.request('fixture.done')")
+        expect(page.locator("#event-toast")).to_contain_text("업적 달성 · 백 번의 완료", timeout=10000)
+        expect(picker.locator("option[value='successes-100']")).to_have_count(1)
+    print("PASS: Achievement progress, automatic unlock toast, title selection and clearing in light, dark and 320px panels.")
+
+
 def check_anonymous(page, base):
     def preview(name, target):
         if not SHOTS:
@@ -1873,7 +1896,7 @@ def check_tab_homes(page, base):
         expect(page.locator("#sync")).to_be_visible()
         expect(tabs.locator("[aria-current]")).to_have_text("트레이너")
         sections=page.locator(".trainer-links button")
-        expect(sections).to_have_text(["주간 리포트","저장 및 계정"])
+        expect(sections).to_have_text(["주간 리포트","업적","저장 및 계정"])
         expect(page.get_by_role("region",name="저장 및 계정")).to_be_visible()
         expect(page.locator("#sync").get_by_role("heading",name="저장 및 계정")).to_have_count(0)
         assert sections.evaluate_all("buttons=>new Set(buttons.map(b=>b.offsetTop)).size===1")
@@ -3101,6 +3124,8 @@ def check_multiplayer(page, base):
         expect(act("challenge").first).to_be_enabled()
         for name in ("솔바람", "여울", "봄꽃"):
             expect(page.locator(".mp-list").get_by_text(name, exact=True)).to_be_visible()
+        expect(page.locator(".mp-list li").filter(has_text="솔바람").locator(".trainer-title")).to_have_text("그린 빌더")
+        expect(page.locator(".mp-list li").filter(has_text="봄꽃").locator(".trainer-title")).to_have_text("관동 박사")
         expect(page.locator("#mp-content")).not_to_contain_text("trainer-")
         expect(page.locator(".mp-list .trainer-portrait img")).to_have_count(3)
         for row in page.locator(".mp-list li").filter(has=act("challenge")).all():
@@ -3173,6 +3198,7 @@ def check_multiplayer(page, base):
         expect(page.locator(".battle-log li").filter(has_text="상대 · 시간 초과")).to_have_count(1)
         opponent = page.locator(".battle-heading>span")
         expect(opponent).to_have_attribute("title", "솔바람")
+        expect(opponent.locator(".trainer-title")).to_have_text("그린 빌더")
         assert opponent.evaluate("""n => n.scrollWidth <= n.clientWidth &&
             n.getBoundingClientRect().right <= document.querySelector('#battle').getBoundingClientRect().right""")
         shot("arena", "#battle")
@@ -3273,6 +3299,7 @@ def check_multiplayer(page, base):
         expect(page.locator(".mp-offer").last).to_contain_text("확정 전")
         expect(page.locator("#mp-content h3").filter(has_text="교환")).to_contain_text("솔바람과 교환")
         expect(page.locator("#mp-content h3 .trainer-portrait img")).to_be_visible()
+        expect(page.locator("#mp-content h3 .trainer-title")).to_have_text("그린 빌더")
         shot("trade", "#multiplayer")
         frame("friend-confirm")
         expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
@@ -3537,6 +3564,7 @@ if __name__ == "__main__":
                 page = browser.new_page(locale="ko-KR")
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_achievements(page, url)
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_multiplayer(multiplayer, url)

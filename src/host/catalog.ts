@@ -12,6 +12,7 @@ import { anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostage
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { journalText } from '../engine/journal.ts'
+import { achievementView, selectedTitle } from '../engine/achievements.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
 import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, TRAINER_OFFSET } from '../engine/battle/index.ts'
@@ -259,6 +260,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
       today: journalToday(state, today, wallet.earnedToday),
+      achievements: achievementView(state), selectedTitleId: state.achievements?.selected ?? null, title: selectedTitle(state) ?? null,
       journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
       research: researchSnapshot(state.research, today),
       weeklyReport: weeklySnapshot(state, catalog, now),

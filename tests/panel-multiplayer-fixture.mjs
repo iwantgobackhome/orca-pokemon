@@ -9,16 +9,16 @@ function trainer(uid,name,friendCode,job,variant) {
   return {uid,name,friendCode,look:{job,variant},lines:{...lines},createdAt:'2026-11-01T09:00:00Z',showcase:[]}
 }
 const profiles=new Map([
-  trainer(peer,'솔바람','GHJK-LMNP','backend',2),
+  {...trainer(peer,'솔바람','GHJK-LMNP','backend',2),title:'그린 빌더'},
   trainer('trainer-rin','여울','PQRS-TUVW','ios',1),
-  trainer('trainer-bom','봄꽃','YZAB-CDEF','android',0),
+  {...trainer('trainer-bom','봄꽃','YZAB-CDEF','android',0),title:'관동 박사'},
   trainer('trainer-gaeul','가을빛','ABCD-EFGH','pm',1),
 ].map(profile=>[profile.uid,profile]))
 const friendRow=id=>{
-  const {name,look}=profiles.get(id)
-  return {uid:id,name,look,since:'2026-11-05T12:00:00Z'}
+  const {name,look,title}=profiles.get(id)
+  return {uid:id,name,look,title,since:'2026-11-05T12:00:00Z'}
 }
-const opponent={id:peer,name:profiles.get(peer).name,className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
+const opponent={id:peer,name:profiles.get(peer).name,trainerTitle:profiles.get(peer).title,className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
 const roomPair=(ally,foe)=>({ally,foe})
 const grace=()=>roomPair(null,null)
 export function multiplayerFixture(model,catalog) {
@@ -28,7 +28,7 @@ export function multiplayerFixture(model,catalog) {
   let profile=trainer(uid,'단풍','K7QM-2XPA','frontend',1)
   let friends=[friendRow(peer),friendRow('trainer-rin')]
   const sender=profiles.get('trainer-bom')
-  let incoming=[{from:sender.uid,to:uid,status:'pending',createdAt:'2026-11-30T08:00:00Z',name:sender.name,look:sender.look}]
+  let incoming=[{from:sender.uid,to:uid,status:'pending',createdAt:'2026-11-30T08:00:00Z',name:sender.name,look:sender.look,title:sender.title}]
   let requestSent=false
   let invites=[], battle=null, trade=null, match=null, claimed=false
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
