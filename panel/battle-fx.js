@@ -67,7 +67,8 @@ function scenePlayer(replay) {
     return el;
   }
   return {board,arena,layer,reduced,signal,animate,caption,pause,at,point,skip:()=>advance?.(),
-    party:replay.before.members.map(p=>({...p})),
+    active:replay.before.active,party:replay.before.members.map(p=>({...p})),
+    lastAllySwitch:replay.events.findLast(e=>e.kind==='switch' && e.side==='ally'),
     art:side=>arena.querySelector('.fighter-art.'+side)};
 }
 async function releaseFighter(s,side,thrower) {
@@ -160,7 +161,8 @@ function projectile(s,side,target,type,ultimate) {
 function updateHp(s,fighter,side) {
   const plate=s.arena.querySelector('.fighter-plate.'+side), track=plate.querySelector('.hp-track');
   track.setAttribute('aria-valuenow',fighter.hp); track.style.setProperty('--hp',fighter.hp/fighter.maxHp);
-  track.dataset.color=hpColor(fighter.hp,fighter.maxHp); plate.querySelector('.hp-number b').textContent=fighter.hp;
+  track.dataset.color=hpColor(fighter.hp,fighter.maxHp);
+  if (side==='ally') plate.querySelector('.hp-number b').textContent=fighter.hp;
 }
 function hpNumber(s,side,change) {
   const pop=s.at(side,change>0 ? 'fx-damage fx-heal' : 'fx-damage',(change>0 ? '+' : '−')+Math.abs(change));
@@ -222,6 +224,11 @@ async function experienceEffect(s,e,ally) {
       plate.querySelector('.hp-number span').textContent=e.maxHp;
       plate.querySelector('.hp-track').setAttribute('aria-valuemax',e.maxHp);
       updateHp(s,ally,'ally');
+    } else {
+      const slot=s.party.findIndex(p=>p.uid===e.uid);
+      Object.assign(s.party[slot],{hp:e.hp,maxHp:e.maxHp});
+      const strip=s.board.querySelector('.battle-bench [data-slot="'+slot+'"]');
+      if (strip) strip.innerHTML=benchMember(s.party[slot]);
     }
     const badge=badgeEffect(s,'ally','level-up',active ? '✦ 레벨 업!' : '✦ '+e.name+' 레벨 업!');
     if (active) s.animate(plate,[{boxShadow:'0 0 0 transparent'},{boxShadow:'0 0 14px 4px #f2d16b',offset:.4},{boxShadow:'0 0 0 transparent'}],650);
@@ -231,15 +238,13 @@ async function experienceEffect(s,e,ally) {
 }
 async function evolutionEffect(s,e,ally,remaining) {
   const slot=s.party.findIndex(p=>p.uid===e.uid), member=s.party[slot];
-  const active=ally.uid===e.uid, strip=s.board.querySelector('[data-action="battle-slot"][data-slot="'+slot+'"]');
-  const chip=active || strip ? null : fxNode(s.layer,'bench-evolution',art(member.speciesId,'',member.shiny));
-  const sprite=()=>active ? s.art('ally') : (strip ?? chip).querySelector('.art');
+  const active=ally.uid===e.uid, strip=s.board.querySelector('.battle-bench [data-slot="'+slot+'"]');
+  const sprite=()=>active ? s.art('ally') : strip?.querySelector('.art');
   strip?.setAttribute('data-evolving','');
   s.animate(sprite(),[{filter:'none',opacity:1},{filter:'brightness(3)',opacity:.2}],220);
   await s.pause(220);
   Object.assign(member,e.incoming);
-  if (strip) strip.innerHTML=switchMember(member,active);
-  if (chip) chip.innerHTML=art(member.speciesId,'',member.shiny);
+  if (strip) strip.innerHTML=benchMember(member);
   if (active) {
     // Keep the EXP bar at the preceding level-up, even on a turn with two grants.
     delete ally.abilityName;
@@ -251,7 +256,6 @@ async function evolutionEffect(s,e,ally,remaining) {
   s.animate(sprite(),[{filter:'brightness(3)',opacity:.3},{filter:'none',opacity:1}],340);
   await s.pause(1000);
   strip?.removeAttribute('data-evolving');
-  chip?.remove();
 }
 async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
@@ -281,10 +285,16 @@ async function playEvent(s,e,fighters,remaining,after) {
       s.animate(unit,[{transform:'scale(1)'},{transform:'scale(.06)',filter:'brightness(3)'}],210);
       const ball=s.at(side,'fx-ball',ballIcon('ball')); await s.pause(210); ball.remove();
     }
-    fighters[side]={...e.incoming};
     if (side==='ally') {
-      const {uid,exp,nextLevelExp}=after.members[after.active];
-      Object.assign(fighters.ally,{uid,exp,nextLevelExp});
+      Object.assign(s.party[s.active],fighters.ally);
+      // A voluntary switch can be followed by a forced switch in the same turn.
+      s.active=e===s.lastAllySwitch ? after.active : s.party.findIndex((p,i)=>
+        i!==s.active && p.hp>0 && after.members[i].hp===0 && p.speciesId===e.incoming.speciesId);
+      const {uid,exp,nextLevelExp}=s.party[s.active];
+      fighters.ally={...e.incoming,uid,exp,nextLevelExp};
+      s.board.querySelector('.battle-bench').outerHTML=battleBench(s.party,s.active,true);
+    } else {
+      fighters.foe={...e.incoming};
     }
     unit.innerHTML=battleSprite(e.incoming);
     if (e.incoming.activeType) unit.dataset.type=e.incoming.activeType;

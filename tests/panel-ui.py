@@ -200,20 +200,26 @@ def check_ability_cards(page, base):
     page.locator('.tabs [data-nav="battle"]').click()
     board = page.locator("#battle")
     plates = board.locator(".fighter-plate")
-    expect(plates.locator(".plate-ability")).to_have_text(["특성 타오르는불꽃"] * 2)
+    for plate in plates.all():
+        expect(plate.locator(".fighter-name strong")).to_have_attribute("title","특성 · 타오르는불꽃")
+        expect(plate).not_to_contain_text("타오르는불꽃")
     caption_height = board.locator(".battle-caption").bounding_box()["height"]
     move = board.locator('[data-action="battle-attack"]').first
     move.focus()
     page.keyboard.press("Enter")
     log = board.locator(".battle-log")
     expect(log.locator("li").filter(has_text="타오르는불꽃!")).to_have_count(2)
-    log.locator("summary").click()
+    log.locator("summary").press("Enter")
+    expect(log).to_have_attribute("open","")
     for theme in ("light","dark"):
         page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
         check_width(page)
         assert plates.evaluate_all("els=>els.every(el=>el.scrollWidth<=el.clientWidth)")
         assert board.locator(".caption-text").evaluate("el=>el.scrollWidth<=el.clientWidth")
         assert board.locator(".battle-caption").bounding_box()["height"] == caption_height
+        settings=board.locator(".battle-settings").bounding_box()
+        summary=log.locator("summary").bounding_box()
+        assert settings["x"]+settings["width"] <= summary["x"] and settings["y"]==summary["y"]
         screenshot(page,"battle-ability-"+theme)
     page.emulate_media(reduced_motion="no-preference")
 
@@ -310,8 +316,8 @@ def check_battle_presentation(page, base):
     until('.battle-arena[data-intro="ally"]')
     expect_entrants("foe","ally")
     until('.battle-moves button:enabled')
-    expect(arena.locator(".fighter-plate.ally .plate-ability")).to_have_text("특성 맹화")
-    expect(board.locator('.typed-move')).to_contain_text("효과 굉장 ×1.6")
+    expect(arena.locator(".fighter-plate.ally .fighter-name strong")).to_have_attribute("title","특성 · 맹화")
+    expect(board.locator('.typed-move small')).to_have_text("효과 굉장")
     page.evaluate("""() => {
       window.playedLines=[];
       new MutationObserver(records=>{
@@ -367,10 +373,10 @@ def check_battle_presentation(page, base):
     expect(board.locator(".fx-layer > *")).to_have_count(0)
     guard=board.locator('[data-action="battle-guard"]')
     expect(guard).to_be_disabled()
+    expect(guard).to_have_text("방어 0회 남음")
     expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
     page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size({"width":320,"height":730})
-    board.locator('[data-action="battle-switch"]').evaluate("el=>el.click()")
     turn=action("attack")
     # The low-HP opponent can spend its remaining guards before the finishing hit.
     for _ in range(turn["battle"]["foeGuardsLeft"]+1):
@@ -395,10 +401,13 @@ def check_battle_presentation(page, base):
     for stage in stages:
         p=stage["incoming"]
         slot=next(i for i,m in enumerate(turn["battle"]["members"]) if m["uid"]==stage["uid"])
-        row=board.locator(f'[data-action="battle-slot"][data-slot="{slot}"]')
-        until(f'[data-action="battle-slot"][data-slot="{slot}"] img[src$="/{p["speciesId"]}.png"]')
-        expect(row).to_contain_text(p["name"])
-        expect(row).to_be_disabled()
+        if slot==turn["battle"]["active"]:
+            until(f'.fighter-art.ally img[src$="/{p["speciesId"]}.png"]')
+        else:
+            row=board.locator(f'[data-action="battle-slot"][data-slot="{slot}"]')
+            until(f'[data-action="battle-slot"][data-slot="{slot}"] img[src$="/{p["speciesId"]}.png"]')
+            expect(row).to_contain_text(p["name"])
+            expect(row).to_be_disabled()
         expect(board.locator(".caption-text")).to_have_text(stage["line"])
         expect(board.locator(".battle-caption [role=status]")).to_have_text(stage["line"])
         expect(board.locator(".fighter-plate.ally .fighter-name")).to_have_text("리자드Lv.16")
@@ -411,7 +420,6 @@ def check_battle_presentation(page, base):
         check_width(page)
         frame("battle-evolve-"+("active" if slot==turn["battle"]["active"] else "reserve"))
     until('.battle-moves button:enabled')
-    board.locator('[data-action="battle-switch"]').evaluate("el=>el.click()")
     page.emulate_media(reduced_motion="reduce")
     for _ in range(40):
         if board.locator(".battle-result").count():
@@ -435,8 +443,8 @@ def check_battle_presentation(page, base):
         if any(e["kind"]=="evolve" for e in turn["battleEvents"]):
             break
         until('.battle-moves button:enabled')
-    until('.bench-evolution [data-sprite="26"]')
-    expect(board.locator(".switch-team")).to_have_count(0)
+    until('.switch-team [data-evolving] [data-sprite="26"]')
+    expect(board.locator(".switch-team button")).to_have_count(2)
     expect(board.locator(".fighter-plate.ally .fighter-name strong")).to_have_text("리자드")
     assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length")==0
     check_width(page)
@@ -466,6 +474,7 @@ def check_replacement_picker(page, base):
         expect(buttons).to_have_count(2)
         expect(board.locator(".battle-moves, .battle-support")).to_have_count(0)
         expect(toggle).to_be_enabled()
+        expect(buttons.first.locator(".shiny-chip")).to_have_text("이로치")
         for i, choice in enumerate(choices):
             expect(buttons.nth(i)).to_have_accessible_name(re.compile(choice["name"]))
             expect(buttons.nth(i)).to_contain_text(f'Lv.{choice["level"]} · HP {choice["hp"]}/{choice["maxHp"]}')
@@ -475,8 +484,19 @@ def check_replacement_picker(page, base):
             buttons.first.focus()
             page.keyboard.press("Tab")
             expect(buttons.last).to_be_focused()
+            assert buttons.last.evaluate("""el=>{
+                const probe=document.createElement('span');
+                probe.style.color='var(--red)'; el.append(probe);
+                const red=getComputedStyle(probe).color; probe.remove();
+                return getComputedStyle(el).outlineColor===red && el.matches(':focus-visible');
+            }""")
             check_width(page)
             assert buttons.evaluate_all("els=>els.every(b=>b.scrollWidth<=b.clientWidth)")
+            assert buttons.locator("small").evaluate_all("""els=>els.every(el=>{
+                const line=document.createRange(); line.selectNodeContents(el);
+                const rects=line.getClientRects(), card=el.closest('button').getBoundingClientRect();
+                return rects.length===1 && rects[0].left>=card.left && rects[0].right<=card.right;
+            })""")
             assert board.locator(".battle-controls").bounding_box()["height"] == controls_height
             screenshot(page, f"battle-replacement-{width}-{theme}")
         page.evaluate("""() => {
@@ -510,7 +530,7 @@ def check_arceus_battle(page, base):
     move=board.locator(".typed-move")
     expect(move).to_have_count(1)
     expect(move).to_contain_text("심판의 기술")
-    expect(move).to_contain_text("불꽃 · 효과 별로 ×0.625")
+    expect(move.locator("small")).to_have_text("불꽃 · 효과 별로")
     expect(move).to_have_attribute("data-type","fire")
     expect(move.locator(".pool-icon.selected")).to_have_attribute("data-type","fire")
     for side in ("ally","foe"):
@@ -548,11 +568,10 @@ def check_arceus_battle(page, base):
     assert art.evaluate("e=>getComputedStyle(e,'::before').backgroundColor!=='rgba(0, 0, 0, 0)'")
     page.emulate_media(reduced_motion="reduce")
     assert art.evaluate("e=>getComputedStyle(e,'::before').transitionDuration==='0s'")
-    board.locator('[data-action="battle-switch"]').click()
     board.locator('[data-action="battle-slot"][data-slot="1"]').click()
     expect(move).to_have_count(2)
     for option in move.all():
-        expect(option).to_contain_text("효과 없음 ×0")
+        expect(option.locator("small")).to_have_text("효과 없음")
     expect(art).not_to_have_attribute("data-type",re.compile(".+"))
     expect(board.locator(".fighter-plate.ally .type-pool")).to_have_count(0)
     move.first.click()
@@ -581,13 +600,14 @@ def check_legend_board(page, base):
             if not unlocked:
                 assert row["levels"] == [] and row["level"] is None
                 expect(card).to_be_disabled()
-                expect(card).to_contain_text("리그를 클리어하면 도전할 수 있어요.")
+                expect(card).to_contain_text("잠김")
+                expect(card).to_have_accessible_name(re.compile("리그를 클리어하면 도전할 수 있어요"))
             else:
                 expect(card).to_contain_text("격파")
         if unlocked:
             expect(cards.first).to_be_enabled()
             expect(cards.last).to_be_disabled()
-            expect(cards.last).to_contain_text("이번 주에 이미 이겼어요.")
+            expect(cards.last).to_have_accessible_name(re.compile("이번 주에 이미 이겼어요"))
         for width in (320, 420):
             page.set_viewport_size({"width": width, "height": 760})
             for theme in ("light", "dark"):
@@ -639,11 +659,14 @@ def check_trainer_battle(page, base):
     tab = page.locator('.tabs [data-nav="battle"]')
 
     def capture(name, full_page=False):
-        page.evaluate("window.scrollTo(0, 0)")
-        for theme in ("light", "dark"):
-            page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
-            check_width(page)
-            screenshot(page, name + "-" + theme, full_page=full_page)
+        for width in ((320,360) if name.startswith("battle-") else (360,)):
+            page.set_viewport_size({"width":width, "height":810})
+            page.evaluate("window.scrollTo(0, 0)")
+            for theme in ("light", "dark"):
+                page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+                check_width(page)
+                suffix=("-320-" if width==320 else "-")+theme
+                screenshot(page, name+suffix, full_page=full_page)
 
     def click_action(name, **fields):
         button = board.locator(f'[data-action="battle-{name}"]' + "".join(f'[data-{k}="{v}"]' for k,v in fields.items()))
@@ -660,7 +683,9 @@ def check_trainer_battle(page, base):
     capture("explore-trainers")
     tab.click()
     expect(board.locator(".opponent-row")).to_have_count(3)
-    expect(board.locator(".opponent-row").first).to_contain_text("패배 시 최대 30코인을 잃어요.")
+    first_card = board.locator(".opponent-row").first
+    expect(first_card).to_have_accessible_name(re.compile("패배 시 최대 30코인을 잃어요"))
+    expect(first_card).not_to_contain_text("패배 시 최대")
     for portrait in board.locator(".opponent-row .trainer-portrait img").all():
         expect(portrait).to_have_attribute("src",re.compile(r"^\.\./sprites/trainers/jobs/[a-z-]+/v[012]-idle\.png$"))
         expect(portrait).to_have_js_property("naturalWidth",TRAINER_WIDTH)
@@ -682,6 +707,26 @@ def check_trainer_battle(page, base):
     expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
     expect(board.locator(".fighter-art picture source")).to_have_count(2)
     expect(board.locator('.fighter-art img').first).to_have_js_property("currentSrc", base.rsplit("/panel/",1)[0]+f'/sprites/dex/{start["foe"]["speciesId"]}.png')
+    expect(board.locator(".fighter-plate.ally .hp-number")).to_be_visible()
+    expect(board.locator(".fighter-plate.foe .hp-number, .battle-charge")).to_have_count(0)
+    bench=board.get_by_role("group",name="대기 포켓몬")
+    expect(bench.get_by_role("button",name=re.compile("교체"))).to_have_count(2)
+    expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 2회 남음")
+    ultimate=board.locator('[data-action="battle-ultimate"]')
+    assert start["gauge"]==85
+    def luminance(rgb):
+        channels=[v/255 for v in rgb]
+        return sum(weight*(c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4)
+                   for weight,c in zip((0.2126,0.7152,0.0722),channels))
+
+    for theme in ("light","dark"):
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+        bar=Image.open(BytesIO(ultimate.screenshot())).convert("RGB")
+        scan=[bar.getpixel((x,5)) for x in range(bar.width)]
+        filled,empty=scan[8],scan[-9]
+        low,high=sorted([luminance(filled),luminance(empty)])
+        assert (high+0.05)/(low+0.05)>=3, (theme,filled,empty)
+        assert abs(scan.index(empty,8)-bar.width*start["gauge"]/100)<=2
     page.emulate_media(reduced_motion="no-preference")
     changed = click_action("guard")
     guarded = changed["battle"]
@@ -698,9 +743,13 @@ def check_trainer_battle(page, base):
     foe=board.locator(".fighter-art.foe").bounding_box()
     assert ally["x"] < foe["x"] and ally["y"] > foe["y"]
     assert board.locator(".hp-track").evaluate_all("els=>els.map(e=>Number(e.getAttribute('aria-valuenow')))") == [guarded["foe"]["hp"],guarded["ally"]["hp"]]
+    expect(ultimate).to_have_accessible_name("필살기 사용, 게이지 100/100")
+    expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 1회 남음")
     capture("battle-turn")
-    assert click_action("ultimate")["battle"]["gauge"] < 100
-    board.locator('[data-action="battle-switch"]').click()
+    gauge=click_action("ultimate")["battle"]["gauge"]
+    assert gauge < 100
+    expect(ultimate).to_have_accessible_name(f"필살기, 게이지 {gauge}/100")
+    expect(ultimate).to_be_disabled()
     assert click_action("slot", slot=1)["battle"]["active"] == 1
     click_action("attack", move="electric")
     # The host may broadcast the next snapshot while that turn is still on stage.
@@ -733,6 +782,7 @@ def check_trainer_battle(page, base):
     expect(board.locator(".battle-quote")).to_contain_text(won["opponent"]["lines"]["defeat"])
     expect(board.locator(".battle-quote img")).to_have_attribute("src",re.compile(r"/jobs/.+-idle\.png$"))
     expect(board.locator(".battle-payout")).to_contain_text("+30P")
+    expect(board.locator('.battle-rewards [data-total="0"]')).to_have_count(0)
     capture("battle-won")
     assert click_action("dismiss")["battle"] is None
     expect(board.locator(".opponent-row").first).to_be_disabled()
@@ -759,7 +809,6 @@ def check_trainer_battle(page, base):
         # Yield turns to exercise the loss recap.
         reserve = next((i for i, member in enumerate(lost["members"]) if member["hp"] and i != lost["active"]), None)
         if reserve is not None:
-            board.locator('[data-action="battle-switch"]').click()
             turn = click_action("slot", slot=reserve)
         else:
             move = min(lost["ally"]["types"], key=lambda t: lost["moveHints"].get(t, 1))
@@ -771,6 +820,7 @@ def check_trainer_battle(page, base):
     assert lost["reward"]["friendshipPerMember"] == 1
     assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22, lost["reward"]
     expect(board.locator(".loss-amount")).to_contain_text("−22P")
+    expect(board.locator('.battle-rewards [data-total="0"]')).to_have_count(0)
     capture("battle-lost")
     click_action("dismiss")
     expect(board.locator(".opponent-row").last).to_contain_text("재도전")
