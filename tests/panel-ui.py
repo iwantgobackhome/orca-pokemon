@@ -373,6 +373,7 @@ def check_battle_presentation(page, base):
     expect(board.locator(".fx-layer > *")).to_have_count(0)
     guard=board.locator('[data-action="battle-guard"]')
     expect(guard).to_be_disabled()
+    expect(guard).to_have_text("방어 0회 남음")
     expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
     page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size({"width":320,"height":730})
@@ -491,6 +492,11 @@ def check_replacement_picker(page, base):
             }""")
             check_width(page)
             assert buttons.evaluate_all("els=>els.every(b=>b.scrollWidth<=b.clientWidth)")
+            assert buttons.locator("small").evaluate_all("""els=>els.every(el=>{
+                const line=document.createRange(); line.selectNodeContents(el);
+                const rects=line.getClientRects(), card=el.closest('button').getBoundingClientRect();
+                return rects.length===1 && rects[0].left>=card.left && rects[0].right<=card.right;
+            })""")
             assert board.locator(".battle-controls").bounding_box()["height"] == controls_height
             screenshot(page, f"battle-replacement-{width}-{theme}")
         page.evaluate("""() => {
@@ -703,7 +709,24 @@ def check_trainer_battle(page, base):
     expect(board.locator('.fighter-art img').first).to_have_js_property("currentSrc", base.rsplit("/panel/",1)[0]+f'/sprites/dex/{start["foe"]["speciesId"]}.png')
     expect(board.locator(".fighter-plate.ally .hp-number")).to_be_visible()
     expect(board.locator(".fighter-plate.foe .hp-number, .battle-charge")).to_have_count(0)
-    expect(board.locator(".switch-team button")).to_have_count(2)
+    bench=board.get_by_role("group",name="대기 포켓몬")
+    expect(bench.get_by_role("button",name=re.compile("교체"))).to_have_count(2)
+    expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 2회 남음")
+    ultimate=board.locator('[data-action="battle-ultimate"]')
+    assert start["gauge"]==85
+    def luminance(rgb):
+        channels=[v/255 for v in rgb]
+        return sum(weight*(c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4)
+                   for weight,c in zip((0.2126,0.7152,0.0722),channels))
+
+    for theme in ("light","dark"):
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+        bar=Image.open(BytesIO(ultimate.screenshot())).convert("RGB")
+        scan=[bar.getpixel((x,5)) for x in range(bar.width)]
+        filled,empty=scan[8],scan[-9]
+        low,high=sorted([luminance(filled),luminance(empty)])
+        assert (high+0.05)/(low+0.05)>=3, (theme,filled,empty)
+        assert abs(scan.index(empty,8)-bar.width*start["gauge"]/100)<=2
     page.emulate_media(reduced_motion="no-preference")
     changed = click_action("guard")
     guarded = changed["battle"]
@@ -720,8 +743,8 @@ def check_trainer_battle(page, base):
     foe=board.locator(".fighter-art.foe").bounding_box()
     assert ally["x"] < foe["x"] and ally["y"] > foe["y"]
     assert board.locator(".hp-track").evaluate_all("els=>els.map(e=>Number(e.getAttribute('aria-valuenow')))") == [guarded["foe"]["hp"],guarded["ally"]["hp"]]
-    ultimate = board.locator('[data-action="battle-ultimate"]')
-    expect(ultimate).to_have_accessible_name("필살기, 게이지 100/100")
+    expect(ultimate).to_have_accessible_name("필살기 사용, 게이지 100/100")
+    expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 1회 남음")
     capture("battle-turn")
     gauge=click_action("ultimate")["battle"]["gauge"]
     assert gauge < 100
