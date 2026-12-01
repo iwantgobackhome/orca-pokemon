@@ -11,14 +11,14 @@
 .mp-banner,#sync-state>.card:has([data-action="resolve"]) {
   --mp-wash:var(--field-wash);--mp-accent:var(--field-ink);
   background:var(--mp-wash);border:1px solid var(--line);border-inline-start:3px solid var(--mp-accent);
-  border-radius:10px;padding:10px 12px;color:var(--ink)
+  border-radius:var(--r-md);padding:10px 12px;color:var(--ink)
 }
-.mp-banner {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
+.mp-banner {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs-sm)}
 .mp-banner p {margin:2px 0 0}
 .mp-warning,#sync-state>.card:has([data-action="resolve"]) {--mp-wash:var(--bonus-wash);--mp-accent:var(--bonus-ink)}
 #pc-banner,.mp-turn:has(.urgent) {--mp-wash:var(--red-wash);--mp-accent:var(--red-text)}
 #pc-banner,.mp-invite {margin-top:10px}
-#pc-banner button {flex:none;font-size:.85rem;padding-inline:8px}
+#pc-banner button {flex:none;font-size:var(--fs-sm);padding-inline:8px}
 .mp-turn,.mp-warning:has(.mp-clock) {margin-bottom:8px}
 .mp-invite {display:grid;gap:10px;justify-content:stretch}
 .mp-invite .mp-trainer {font-weight:700}
@@ -27,9 +27,9 @@
 
 .mp-form,.mp-form label,.mp-lines {display:grid;min-width:0;gap:5px}
 form.mp-form,.mp-lines,div.mp-form {gap:12px}
-.mp-form label,label.mp-form {color:var(--secondary);font-size:.85rem;font-weight:700}
+.mp-form label,label.mp-form {color:var(--secondary);font-size:var(--fs-sm);font-weight:700}
 .mp-form label small {float:right;font-variant-numeric:tabular-nums;font-weight:500}
-.mp-form input,.mp-form select {width:100%;min-width:0;height:38px;background:var(--plate);color:var(--ink);font-size:1rem;padding:6px 10px}
+.mp-form input,.mp-form select {width:100%;min-width:0;height:38px;background:var(--plate);color:var(--ink);font-size:var(--fs-body);padding:6px 10px}
 .mp-form input:focus,.mp-form select:focus {background:var(--surface)}
 .mp-select {position:relative;display:block;min-width:0}
 .mp-select select {appearance:none;padding-inline-end:30px;text-overflow:ellipsis}
@@ -38,18 +38,18 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
 #mp-login .primary {margin-top:2px}
 #mp-login .text-button {justify-self:center;margin-top:-6px;min-height:32px}
 .mp-verification .text-button,.mp-account-actions .text-button,.mp-directory .text-button,.mp-rooms .text-button {color:var(--secondary)}
-.mp-account-bar {display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.mp-account-bar {display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
 .mp-account-actions,.mp-row-actions {display:flex;align-items:center;gap:4px;flex:none}
 .mp-account-actions {margin-left:auto}
-.mp-account-actions button {font-size:.83rem;padding-inline:6px}
+.mp-account-actions button {font-size:var(--fs-sm);padding-inline:6px}
 .mp-menu {margin:0;flex-wrap:nowrap}
-.mp-menu button {flex:1;min-width:0;min-height:32px;padding:4px 6px;font-size:.9rem}
+.mp-menu button {flex:1;min-width:0;min-height:32px;padding:4px 6px;font-size:var(--fs-sm)}
 .mp-trainer {display:inline-flex;align-items:center;vertical-align:middle;gap:8px;min-width:0;max-width:100%}
-.mp-trainer .trainer-portrait,.mp-account-bar>.trainer-portrait {width:35px;height:38px;border-radius:8px;background:var(--field-wash)}
+.mp-trainer .trainer-portrait,.mp-account-bar>.trainer-portrait {width:35px;height:38px;border-radius:var(--r-md);background:var(--field-wash)}
 .mp-trainer .trainer-portrait img,.mp-account-bar>.trainer-portrait img {width:36px;height:54px}
 .mp-identity {display:grid;justify-items:start;align-content:center;min-width:0;line-height:1.3;gap:3px}
 .mp-list .mp-identity>span,.mp-account-bar strong {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp-presence {display:inline-flex;align-items:center;gap:4px;color:var(--secondary);font-size:.75rem;font-weight:600;white-space:nowrap}
+.mp-presence {display:inline-flex;align-items:center;gap:4px;color:var(--secondary);font-size:var(--fs-caption);font-weight:600;white-space:nowrap}
 .mp-presence:before {content:"";width:6px;height:6px;border-radius:50%;background:var(--edge)}
 .mp-presence[data-online=true]:before {background:var(--field-ink)}
 .mp-presence[data-online=true] {color:var(--field-ink)}
@@ -62,9 +62,9 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
 .mp-directory .section-head h3 {display:flex;align-items:center;gap:6px}
 .mp-directory .counter {letter-spacing:normal}
 .mp-directory .mp-divider .section-head {justify-content:flex-start;gap:6px}
-.mp-directory .mp-divider h3 {font-size:1rem}
-.mp-row-actions button {min-height:32px;padding-inline:7px;font-size:.83rem;white-space:nowrap}
-.mp-row-actions .mp-icon {width:32px;height:32px;padding:0;background:var(--plate);color:var(--secondary);font:700 1.16rem/1 system-ui}
+.mp-directory .mp-divider h3 {font-size:var(--fs-body)}
+.mp-row-actions button {min-height:32px;padding-inline:7px;font-size:var(--fs-sm);white-space:nowrap}
+.mp-row-actions .mp-icon {width:32px;height:32px;padding:0;background:var(--plate);color:var(--secondary);font:700 var(--fs-md)/1 system-ui}
 .mp-row-actions .mp-records-icon {display:grid;place-items:center;font-size:0}
 .mp-records-icon:before {
   content:"";width:14px;height:14px;
@@ -83,11 +83,11 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
 .mp-code-line {padding-bottom:10px;border-bottom:1px solid var(--line)}
 .mp-code-line small,.mp-code {display:block}
 .mp-code-line small {color:var(--secondary)}
-.mp-code {letter-spacing:.075em;font:700 1.14rem/1.5 ui-monospace,Consolas,monospace;user-select:all}
+.mp-code {letter-spacing:.075em;font:700 var(--fs-md)/1.5 ui-monospace,Consolas,monospace;user-select:all}
 .mp-lines {margin:0}
 .mp-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0;padding:9px 0;border-block:1px solid var(--line);text-align:center}
 .mp-totals>div+div {border-left:1px solid var(--line)}
-.mp-totals dt,.mp-history li>span {font-size:.83rem;color:var(--secondary)}
+.mp-totals dt,.mp-history li>span {font-size:var(--fs-sm);color:var(--secondary)}
 .mp-totals dd {font-weight:700;font-variant-numeric:tabular-nums}
 .mp-history {margin-top:4px}
 .mp-history .badge[data-result=win],.mp-offer [data-confirmed=true] {color:var(--field-ink);background:var(--field-wash)}
@@ -101,13 +101,13 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
 .mp-offers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--line);padding-block:12px}
 .mp-offer {display:grid;grid-template-rows:subgrid;grid-row:span 6;row-gap:4px;align-items:center;justify-items:center;text-align:center;min-width:0;padding-inline:5px}
 .mp-offer+.mp-offer {border-inline-start:1px solid var(--line)}
-.mp-offer>small,.mp-trade-result p {color:var(--secondary);font-size:.79rem}
+.mp-offer>small,.mp-trade-result p {color:var(--secondary);font-size:var(--fs-caption)}
 .mp-offer>small:first-child {font-weight:700}
 .mp-specimen {display:grid;place-items:center;width:70px;height:65px;background:radial-gradient(ellipse,var(--field-wash) 48%,transparent 70%)}
 .mp-specimen .art,.mp-trade-result .art {width:64px;height:64px}
 .mp-specimen .pokeball {filter:grayscale(1);opacity:.45}
-.mp-appraisal {display:inline-flex;gap:4px;align-items:center;font-size:.78rem;color:var(--secondary)}
-.mp-highlight {background:var(--bonus-wash);color:var(--bonus-ink);border-radius:7px;padding:5px 8px;font-size:.84rem}
+.mp-appraisal {display:inline-flex;gap:4px;align-items:center;font-size:var(--fs-caption);color:var(--secondary)}
+.mp-highlight {background:var(--bonus-wash);color:var(--bonus-ink);border-radius:var(--r-md);padding:5px 8px;font-size:var(--fs-sm)}
 .mp-trade-actions .mp-cancel {flex:0 0 auto;padding-inline:10px}
 .mp-trade-result {display:grid;justify-items:center;gap:8px;text-align:center}
 .mp-trade-result .art {width:80px;height:80px;background:radial-gradient(ellipse,var(--field-wash) 48%,transparent 70%)}
@@ -115,6 +115,6 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
   .mp-select select {appearance:auto}
   .mp-select:after {display:none}
   .mp-presence:before {border:1px solid currentColor}
-  .mp-row-actions .mp-records-icon {font-size:.83rem}
+  .mp-row-actions .mp-records-icon {font-size:var(--fs-sm)}
   .mp-records-icon:before {display:none}
 }
