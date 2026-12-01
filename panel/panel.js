@@ -55,6 +55,7 @@ const btn = (label, action, attrs = '', css = '', off = false) =>
   '<button type="button" class="' + css + '"' + attr('action',action) + attrs + disabled(off) + '>' + escapeHtml(label) + '</button>';
 const nav = (label,target) => '<button class="text-button" type="button"' + attr('nav',target) + '>' + escapeHtml(label) + ' ›</button>';
 const shinyName = (name, shiny) => shiny ? '✦ '+name : name;
+const trainerTitle = title => title ? ' <span class="trainer-title">'+escapeHtml(title)+'</span>' : '';
 const art = (id, css = '', shiny = false) => '<img class="art ' + css + (shiny ? ' shiny-fallback' : '') +
   '" alt="" draggable="false" src="../sprites/dex/' + Number(id) + '.png"' + attr('sprite', Number(id)) + (shiny ? ' data-shiny' : '') + '>';
 const tagList = types => '<span class="tags">' + (types ?? []).map(t =>
@@ -559,7 +560,7 @@ async function loadJournalReadState() {
 function journalRows(entries) {
   const counts=new Map();
   return entries.slice().reverse().map(entry=>{
-    const id=[entry.at,entry.kind,entry.speciesId || 0,Number(!!entry.shiny)].join('.');
+    const id=[entry.at,entry.kind,entry.achievementId || entry.speciesId || 0,Number(!!entry.shiny)].join('.');
     const count=(counts.get(id) || 0)+1;
     counts.set(id,count);
     return {...entry,key:id+'.'+count};
@@ -602,7 +603,7 @@ function walkingParty(state) {
 }
 
 const tokenFormat=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
-const journalIcons={research:'✓','research.auto':'✓',weekly:'▤'};
+const journalIcons={research:'✓','research.auto':'✓',weekly:'▤',achievement:'✦'};
 function journalItem(entry) {
   const date=new Date(entry.at), time=String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
   const icon=entry.speciesId ? art(entry.speciesId,'',entry.shiny) :
@@ -672,8 +673,8 @@ function researchView(research) {
 }
 function trainerSections() {
   const reportReady=!!game?.state.weeklyReport?.current;
-  if (game && !reportReady) trainerSection='sync';
-  for (const tab of document.querySelectorAll('.trainer-links button')) {
+  if (game && !reportReady && trainerSection==='report') trainerSection='sync';
+  for (const tab of document.querySelectorAll('#trainer .trainer-links button')) {
     const key=tab.dataset.nav;
     tab.hidden=key==='report' && !reportReady;
     tab.setAttribute('aria-pressed',String(key===trainerSection));
@@ -755,6 +756,7 @@ function reportView(view) {
 
 function trainerView() {
   const {state}=game, buddy=state.box[state.buddy], starter=state.starterId;
+  replace('trainer-name',escapeHtml(mp.profile?.name ?? '트레이너')+trainerTitle(state.title));
   const starterName=({1:'이상해씨',4:'파이리',7:'꼬부기'})[starter] ?? '선택 전';
   const caught=Object.values(state.dex).filter(value=>value==='caught').length;
   const metrics=[['도감 포획',num(caught)+' / 1,025'],['✦ 이로치 포획',num(state.shinyDex?.caught ?? 0)+'종'],
@@ -767,6 +769,29 @@ function trainerView() {
   replace('trainer-tier',tierMeter(buddy,state.buddyView?.tier));
   replace('trainer-metrics',metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join(''));
   if (trainerSection==='report') reportView(state.weeklyReport);
+  if (trainerSection==='achievements') achievementsView(state);
+}
+
+function achievementsView(state) {
+  const rows=state.achievements, earned=rows.filter(a=>a.unlockedAt!==null);
+  $('achievement-count').textContent=earned.length+' / '+rows.length+' 달성';
+  replace('title-picker','<option value="">칭호 없음</option>'+earned.map(a=>
+    '<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.title)+'</option>').join(''));
+  $('title-picker').value=state.selectedTitleId ?? '';
+  $('title-picker').disabled=!earned.length || pendingAction || !!sync?.progressPaused;
+  const categories=[...new Set(rows.map(a=>a.category))];
+  replace('achievement-groups',categories.map((c,i)=>'<details class="achievement-group"'+(i===0 ? ' open' : '')+
+    '><summary>'+escapeHtml(c)+' <span class="counter" id="ach-count-'+i+'"></span></summary><ul id="ach-list-'+i+'"></ul></details>').join(''));
+  categories.forEach((category,i)=>{
+    const group=rows.filter(a=>a.category===category);
+    $('ach-count-'+i).textContent=group.filter(a=>a.unlockedAt!==null).length+' / '+group.length;
+    replace('ach-list-'+i,group.map(a=>{
+      const done=a.unlockedAt!==null;
+      return '<li'+(done ? ' class="earned"' : '')+'><div><strong>'+escapeHtml(a.name)+'</strong><small>'+
+        (done ? '✓ 달성' : '미달성')+'</small></div><p>'+escapeHtml(a.description)+'</p><div><span>칭호 · '+
+        escapeHtml(a.title)+'</span>'+(!done && a.target>1 ? '<span>'+num(a.current)+' / '+num(a.target)+'</span>' : '')+'</div></li>';
+    }).join(''));
+  });
 }
 
 function clearCitySearch() {
@@ -1232,12 +1257,12 @@ function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 function navigate(target) {
-  const next=({report:'trainer',sync:'trainer',weather:'home',research:'home'})[target] ?? target;
+  const next=({report:'trainer',achievements:'trainer',sync:'trainer',weather:'home',research:'home'})[target] ?? target;
   if (!['home','shop','battle','multiplayer','party','dex','trainer'].includes(next)) return;
   if (page==='home' && next!=='home') {
     clearCitySearch(); editingRealWeather=false; $('explore-settings').open=false;
   }
-  if (target==='sync' || target==='report') trainerSection=target;
+  if (['sync','report','achievements'].includes(target)) trainerSection=target;
   if (page!==next) {
     if (page==='battle') stopBattlePlayback();
     cancelCapture?.(); clearEvolutionScene(); showNotice('');
@@ -1254,7 +1279,7 @@ function navigate(target) {
   renderPage();
   if (target==='weather') $('explore-settings').open=true;
   const destination=target==='weather' ? $('explore-settings').querySelector('summary') :
-    ['sync','report'].includes(target) ? document.querySelector('.trainer-links [data-nav="'+trainerSection+'"]') :
+    ['sync','report','achievements'].includes(target) ? document.querySelector('#trainer [data-nav="'+trainerSection+'"]') :
     ['shop','research','multiplayer'].includes(target) ? $(target) : null;
   if (destination && !destination.hidden) {
     destination.focus({preventScroll:true});
@@ -1262,6 +1287,7 @@ function navigate(target) {
   }
   if (page==='trainer' && trainerSection==='sync') void refreshSync();
   if (page==='multiplayer') void refreshMultiplayer(true);
+  if (page==='trainer' && mp.profile===undefined) void refreshMultiplayer();
 }
 function renderPage() {
   updateBattleBadge();
@@ -1546,6 +1572,12 @@ function setSnapshot(result, fromAction = false) {
   const priorToast=toastRevision;
   presentEvent(previous,result,fromAction);
   presentFieldEvents(previous?.state,result.state);
+  if (previous) {
+    const earned=new Set(previous.state.achievements.filter(a=>a.unlockedAt!==null).map(a=>a.id));
+    const fresh=result.state.achievements.filter(a=>a.unlockedAt!==null && !earned.has(a.id));
+    if (fresh.length) fieldToast('achievement','업적 달성 · '+fresh[0].name,
+      fresh.length===1 ? '새 칭호 · '+fresh[0].title : '칭호 '+fresh.length+'개를 얻었어요.');
+  }
   if (!evolved && (fromAction || newSpecies || lostEntries) && !pendingClaim && priorToast===toastRevision &&
       (page!=='home' || !last || last.kind==='ransom' || $('detail').open)) {
     showNotice(last?.message ?? '진행을 저장했어요.');
@@ -1725,7 +1757,9 @@ async function act(event) {
     else if (!isBattle && event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     if (isBattle && battleVisit===battleViewGeneration) prepareBattlePlayback(event,previousBattle,next);
-    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.'));
+    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.') && event.type!=='title.select');
+    if (event.type==='title.select') showNotice(next.state.selectedTitleId!==event.id ? '달성한 업적의 칭호를 골라 주세요.' :
+      event.id ? '칭호를 선택했어요.' : '칭호를 해제했어요.');
     if (isBattle && page==='battle') {
       showNotice(event.type==='battle.start' && !next.battle ? '도전 조건이나 파티가 바뀌었어요. 상대와 팀을 다시 확인해 주세요.' : '');
       if (event.type!=='battle.act') $('battle').focus({preventScroll:true});
@@ -1795,6 +1829,7 @@ document.addEventListener('keydown',event=>{
   if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy')) event.preventDefault();
 });
 document.addEventListener('change',event=>{
+  if (event.target.id==='title-picker') { void act({type:'title.select',id:event.target.value || null}); return; }
   if (!game?.state.settings?.autoCatch || pendingAction || !['auto-rare','auto-limit'].includes(event.target.id)) return;
   void act({type:'catch.settings',settings:{...game.state.settings.autoCatch,
     preferRare:$('auto-rare').checked,maxThrows:Number($('auto-limit').value)}});

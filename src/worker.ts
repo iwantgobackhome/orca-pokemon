@@ -91,7 +91,10 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (!closed) {
       policy.refresh(save.needsUpload(), next.lastSyncedAt)
       if (next.offline && !wasOffline) multiplayer.suspend()
-      if ((wasOffline || waitingForVerification) && save.claimed) multiplayer.start()
+      if ((wasOffline || waitingForVerification) && save.claimed) {
+        multiplayer.start()
+        multiplayer.syncTitle()
+      }
       wasOffline = !!next.offline
       if (save.progressPaused && !wasPaused) {
         suspendActivity()
@@ -185,6 +188,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (closed) return
     desk.publish(game, previous, !event, events)
     publishedState = game
+    if (!event && (game.achievements || previous?.achievements)) multiplayer.syncTitle()
     if (!event) cancelAutoCatch()
     const catchStatus = scheduleAutoCatch(game)
     hasBuddy = !!game.buddy
@@ -295,6 +299,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     try { state = await session.action(action) }
     finally { if (manual && publishedState && !closed) scheduleAutoCatch(publishedState) }
     if (event.type === 'starter' && state.buddy) void pollHostUpdates()
+    if (event.type === 'title.select' && (state.achievements?.selected ?? null) === event.id) multiplayer.syncTitle()
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   }
   handle('game.action', gameAction)

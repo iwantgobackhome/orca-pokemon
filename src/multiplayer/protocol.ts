@@ -26,7 +26,7 @@ export type RoomCommand =
   | { type: 'trade.applied'; tradeId: string }
 export type Invite = { type: 'invite'; roomId: string; from: string; fromName?: string; to: string; kind: Kind; rules: { levelRule: LevelRule };
   status: 'invited' | 'accepted' | 'declined' | 'expired'; deadline: number }
-export type Trainer = { id: string; name: string; className: string; mode: 'friend'; look: { job: string; variant: number }; lines: Dialogue }
+export type Trainer = { id: string; name: string; className: string; mode: 'friend'; look: { job: string; variant: number }; lines: Dialogue; trainerTitle?: string }
 export type BattleFrame =
   | { type: 'team.state'; submitted: boolean; deadline: number; reconnectDeadline: Pair<number | null>; opponent: Trainer; levelRule: LevelRule }
   | { type: 'battle.start' | 'battle.turn'; seq: number; phase: 'team' | 'turn' | 'replace' | 'end'; deadline: number;

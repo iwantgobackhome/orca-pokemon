@@ -36,7 +36,8 @@ service cloud.firestore {
         && validLine(lines.greeting) && validLine(lines.victory) && validLine(lines.defeat);
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines'])
+      return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines', 'title'])
+        && (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 24 && data.title.matches('.*\\S.*')))
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 12
         && validCode(data.friendCode) && data.createdAt is timestamp
         && data.showcase is list && data.showcase.size() <= 3 && validLook(data.look) && validLines(data.lines);
@@ -59,7 +60,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid;
       allow update: if owner(uid) && validProfile(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines', 'title']);
     }
     match /friendCodes/{code} {
       allow get: if verified();

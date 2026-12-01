@@ -19,6 +19,7 @@ import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
 import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
+import { awardAchievements } from './achievements.ts'
 import { migrateIvs } from './stats.ts'
 import { autoCatchPlan, throwCount, validAutoCatch } from './auto-catch.ts'
 
@@ -228,8 +229,15 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
 }
 
 export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
-  previous = migrateIvs(previous)
   let events: BattleEvent[] = []
+  if (event.type === 'title.select') {
+    const owned = previous.achievements
+    if (event.id !== null && !Object.hasOwn(owned?.unlocked ?? {}, event.id))
+      return { state: { ...previous, lastResult: { kind: 'invalid', message: '달성한 업적의 칭호를 골라 주세요.' } }, events }
+    return { state: !owned || event.id === owned.selected ? previous :
+      { ...previous, achievements: { ...owned, selected: event.id } }, events }
+  }
+  previous = migrateIvs(previous)
   const today = localDay(now)
   const week = isoWeek(today)
   const newWeek = previous.weekly && previous.weekly.week < week
@@ -408,5 +416,6 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   if (headline || newNotice) {
     rememberBuddyReaction(previous, state, catalog, now, { headline: !!headline, newNotice, evolved: !!evolution })
   }
-  return { state, events }
+  const collectionChanged = state.nextId !== previous.nextId || !!evolution || !!battleEvolution || actionResult?.kind === 'evolved'
+  return { state: awardAchievements(state, now, collectionChanged ? 'all' : 'activity'), events }
 }

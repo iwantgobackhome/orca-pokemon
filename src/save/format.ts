@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { GameState } from '../engine/index.ts'
-import { diagnoseGame, migrateLegacyHostages } from '../engine/validate.ts'
+import { diagnoseGame, migrateLegacyHostages, validateGame } from '../engine/validate.ts'
+import { awardAchievements } from '../engine/achievements.ts'
 
 export type { GameState }
 export type Validate = (value: unknown) => boolean
@@ -24,6 +25,13 @@ export function digest(value: unknown): string {
 }
 
 export class SaveError extends Error {}
+
+// Verify the signed v1 record in its original shape before deriving new fields.
+export function upgradeGame(game: GameState, now: number): GameState {
+  const migrated = migrateLegacyHostages(game)
+  if (!validateGame(migrated)) throw new GameValidationError(game)
+  return awardAchievements(migrated, now, 'restore')
+}
 
 export class GameValidationError extends SaveError {
   constructor(value: unknown, options?: ErrorOptions) {

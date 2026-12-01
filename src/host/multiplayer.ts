@@ -10,6 +10,7 @@ import type { gameSession } from './game.ts'
 import type { deskBattleFeed } from './desk.ts'
 import { fields, identifier, boundedInt, battleMove, invalidRequest } from './requests.ts'
 import { BATTLE_LOG_LIMIT } from '../engine/battle/types.ts'
+import { selectedTitle } from '../engine/achievements.ts'
 
 type Client = ReturnType<typeof createMultiplayer>
 type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
@@ -69,6 +70,26 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const reserved = new Map<string, string>()
   const applying = new Map<string, Promise<void>>()
   let accounts = Promise.resolve()
+  let titles = Promise.resolve()
+  function ownProfile() {
+    const uid = client.provider.uid()
+    const result = titles.then(async () => {
+      const profile = await client.getProfile()
+      if (!profile || !uid || profile.uid !== uid || closed || hooks.canPlay?.() === false) return profile
+      const title = selectedTitle(await game.open())
+      if (title === profile.title || uid !== client.provider.uid() || hooks.canPlay?.() === false) return profile
+      await client.updateTitle(uid, title)
+      await relay?.refreshLobby()
+      if (title) return { ...profile, title }
+      const { title: removed, ...cleared } = profile
+      return cleared
+    })
+    titles = result.then(() => {}, () => {})
+    return result
+  }
+  function syncTitle() {
+    if (client.provider.uid() && hooks.canPlay?.() !== false) void ownProfile().catch(error => problem(error))
+  }
   const active = () => {
     if (hooks.canPlay?.() === false || !relay || relay.signal.aborted) throw offline()
     return relay
@@ -236,11 +257,11 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'profile.get': request((input): { uid: string } | null | undefined => {
       const { uid } = fields(input ?? {}, ['uid'])
       return uid === undefined ? undefined : { uid: identifier(uid) }
-    }, p => client.getProfile(p?.uid)),
+    }, p => p ? client.getProfile(p.uid) : ownProfile()),
     'profile.create': request(key('name'), async name => {
       const profile = await client.createProfile(name)
       if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)
-      return profile
+      return (await game.open()).achievements?.selected ? ownProfile() : profile
     }),
     'profile.update': request(appearance, async p => {
       await client.updateAppearance(p.look, p.lines, p.name)
@@ -317,7 +338,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     }, () => recover(true)),
     'records.get': request(key('friendUid'), uid => active().records(uid)),
   }
-  return { handlers, start, problem,
+  return { handlers, start, syncTitle, problem,
     suspend() {
       const wasReplaced = replaced
       reset()

@@ -108,16 +108,25 @@
         <div id="mp-content"></div>
       </section>
       <section id="trainer" aria-label="트레이너" hidden>
-        <div class="section-head"><h2>트레이너</h2></div>
+        <div class="section-head"><h2 id="trainer-name">트레이너</h2></div>
         <div id="trainer-card"></div>
         <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
           <button type="button" data-nav="report" hidden>주간 리포트</button>
+          <button type="button" data-nav="achievements">업적</button>
           <button type="button" data-nav="sync">저장 및 계정</button>
         </div>
         <section id="report" aria-label="주간 리포트" hidden>
           <div id="report-current"></div>
           <details id="report-previous" hidden><summary>지난 주 리포트</summary><div id="report-last-card"></div></details>
           <div id="report-history"></div>
+        </section>
+        <section id="achievements" aria-label="업적" hidden>
+          <div class="achievement-picker">
+            <div class="section-head"><label for="title-picker">내 칭호</label><span id="achievement-count" class="counter"></span></div>
+            <select id="title-picker" aria-describedby="title-help"></select>
+            <p id="title-help" class="minor">선택한 칭호는 친구에게도 보여요.</p>
+          </div>
+          <div id="achievement-groups"></div>
         </section>
         <section id="sync" aria-label="저장 및 계정" hidden>
           <div id="sync-state"></div>

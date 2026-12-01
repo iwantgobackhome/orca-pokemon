@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { createGame, transitionWithEvents, validateGame, type GameEvent, type GameState, type Species } from '../engine/index.ts'
 import type { createSave } from '../save/index.ts'
 import { rebaseTokens } from '../engine/progression.ts'
-import { migrateLegacyHostages } from '../engine/validate.ts'
-import { GameValidationError, SaveError } from '../save/format.ts'
+import { awardAchievements } from '../engine/achievements.ts'
+import { GameValidationError, SaveError, upgradeGame } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
 import { applyCommittedTrade } from '../multiplayer/trades.ts'
 import type { LevelRule, TradeState } from '../multiplayer/protocol.ts'
@@ -23,6 +23,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   const pausedError = () => new SaveError(save.currentStatus?.status === 'displaced' ? save.currentStatus.message : '활성 PC와 저장본을 확인해 주세요.')
   let tokenGeneration = 0
   let game: GameState | null = null
+  let migrationPending = false
   let evolution: Evolution | null = null
   let lastThrow: ThrowPlayback | null = null
   let tail: Promise<void> = Promise.resolve()
@@ -62,7 +63,8 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     for (let attempt=0; ; attempt++) {
       const original=await save.load()
       if (!original) return null
-      const migrated=migrateLegacyHostages(original)
+      const migrated=upgradeGame(original,clock())
+      migrationPending = migrated !== original && !!save.progressPaused
       if (migrated===original) return original
       if (!validateGame(migrated)) throw new GameValidationError(original)
       if (save.progressPaused) return migrated
@@ -71,7 +73,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     }
   }
   async function current() {
-    if (game) return game
+    if (game && (!migrationPending || save.progressPaused)) return game
     const saved = await loadGame()
     if (saved !== null) return use(saved)
     const initial = createGame(clock())
@@ -163,7 +165,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       signal.throwIfAborted()
       if (save.progressPaused) throw pausedError()
       if (!previous) throw new Error('게임 저장을 확인해 주세요.')
-      const next = change(previous)
+      const next = awardAchievements(change(previous), clock())
       await save.write(next, previous, account)
       if (!isDeepStrictEqual(game, next)) use(next)
       if (next !== previous && trade?.received) {

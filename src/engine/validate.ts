@@ -6,6 +6,7 @@ import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
 import { APPLIED_TRADE_LIMIT, journalKinds } from './types.ts'
 import { JOURNAL_LIMIT } from './journal.ts'
+import { achievementById } from './achievements.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
@@ -156,7 +157,8 @@ function validJournal(value: unknown) {
         (Object.hasOwn(entry,'keyPrice') && (entry.kind !== 'decrypted' || !integer(entry.keyPrice,1,
           (ANONYMOUS.baseRansom + MAX_LEVEL * ANONYMOUS.perLevel) * ANONYMOUS.maxMultiplier * ANONYMOUS.shinyMultiplier))) ||
         (entry.kind === 'ambush.expired' ? !integer(entry.toll, 0, AMBUSH_TOLL_CAP) : Object.hasOwn(entry, 'toll')) ||
-        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice'].includes(k))) return false
+        (entry.kind === 'achievement' ? typeof entry.achievementId !== 'string' || !achievementById.has(entry.achievementId) : Object.hasOwn(entry, 'achievementId')) ||
+        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice', 'achievementId'].includes(k))) return false
   }
   return true
 }
@@ -499,6 +501,12 @@ function gameFieldIssue(value: unknown): string | null {
   if (!record(value)) return ''
   if (value.version !== 1) return 'version'
   if (!integer(value.nextId, 1)) return 'nextId'
+  if (Object.hasOwn(value, 'achievements')) {
+    const a = value.achievements
+    if (!record(a) || !record(a.unlocked) || Object.keys(a).some(k => k !== 'unlocked' && k !== 'selected')) return 'achievements'
+    if (Object.entries(a.unlocked).some(([id, at]) => !achievementById.has(id) || !integer(at, 0, MAX_DATE_MS))) return 'achievements.unlocked'
+    if (a.selected !== null && (typeof a.selected !== 'string' || !Object.hasOwn(a.unlocked, a.selected))) return 'achievements.selected'
+  }
   if (Object.hasOwn(value, 'multiplayer')) {
     const mp = value.multiplayer
     if (!record(mp)) return 'multiplayer'
@@ -561,7 +569,7 @@ function gameFieldIssue(value: unknown): string | null {
     if (!isWeather(w.kind)) return 'realWeather.kind'
     if (!integer(w.at)) return 'realWeather.at'
   }
-  for (const key of ['bigTaskBoostUntil', 'successStreak']) {
+  for (const key of ['bigTaskBoostUntil', 'successStreak', 'bestSuccessStreak']) {
     if (Object.hasOwn(value, key) && !integer(value[key])) return key
   }
   const tools = Number(value.counters.tools)

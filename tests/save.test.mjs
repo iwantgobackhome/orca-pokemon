@@ -153,7 +153,9 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     const session = gameSession(b.save, catalog, () => {}, () => now, () => .99)
     const read = await session.get()
     const view = snapshot(read, catalog, await b.save.status())
-    assert.deepEqual(read, legacy)
+    const unlocked = { achievementId: 'successes-10', kind: 'achievement', at: now }
+    assert.deepEqual(read, { ...legacy, achievements: { selected: null, unlocked: { 'successes-10': now } },
+      journal: [...legacy.journal, unlocked] })
     assert.deepEqual(view.state.shinyDex, {seen:0, caught:0})
     assert.equal(view.state.encounter.shiny, false)
     assert.equal(Object.hasOwn(view.state.encounter, 'weather'), false)
@@ -161,7 +163,8 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
     assert.deepEqual(view.state.settings.weather, { mode: 'game' })
     assert.equal(view.state.encounter.hasThrown, hasThrown)
     assert.deepEqual(view.state.items, { ...legacy.items, quickBall: 1, ultraBall: 0, masterBall: 0 })
-    assert.equal(b.host.data.get(primary), stored)
+    assert.notEqual(b.host.data.get(primary), stored)
+    assert.deepEqual(await b.save.load(), read)
     assert.deepEqual(JSON.parse(signed).data.game, legacy)
     const done = await session.action({ type: 'done', id: 'next-success', outcome: 'success' }, true)
     assert.deepEqual(done.items, { ...legacy.items, ball: legacy.items.ball + 1, quickBall: 1, ultraBall: 0, masterBall: 0 })

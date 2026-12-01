@@ -14,7 +14,7 @@ const services = {
     async profile(_project: string, id: string) {
       const name = id.split('-')[0]
       return { uid: id, name, ...appearance({ job: name === 'alice' ? 'ios' : 'android', variant: 2 },
-        { greeting: '안녕!', victory: '이겼다!', defeat: '다음에 또!' }) }
+        { greeting: '안녕!', victory: '이겼다!', defeat: '다음에 또!' }, name === 'alice' ? '도감 연구원' : undefined) }
     },
     async friends(_project: string, id: string) {
       if (id.startsWith('alice-')) return [id.replace('alice-', 'bob-')]

@@ -76,8 +76,8 @@ export type WeeklyStats = {
 }
 export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 'evolved',
-  'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted'] as const
-export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number }
+  'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted', 'achievement'] as const
+export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string }
 export type GameState = {
   version: 1
   starterId: number | null
@@ -111,6 +111,8 @@ export type GameState = {
   realWeather?: { kind: Weather; at: number }
   bigTaskBoostUntil?: number
   successStreak?: number
+  bestSuccessStreak?: number
+  achievements?: { unlocked: Record<string, number>; selected: string | null }
   toolsSinceCompletion?: number
   buddySince: number
   pickups?: { date: string; count: number }
@@ -130,6 +132,7 @@ export type GameState = {
 }
 
 export type GameEvent =
+  | { type: 'title.select'; id: string | null }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
   | { type: 'battle.act'; id: string; seq: number; action: BattleAction }

@@ -7,7 +7,7 @@ import { firestore as saveStore, RemoteChanged } from '../src/save/firestore.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createMultiplayer } from '../src/multiplayer/index.ts'
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 
@@ -107,6 +107,16 @@ test('verified users can get public profiles and codes by ID, and nobody can enu
   await assertSucceeds(getDoc(doc(bob, 'friendCodes', aliceCode)))
   await assertFails(getDocs(collection(bob, 'friendCodes')))
   await assertFails(getDoc(doc(dbFor('bob', false), 'friendCodes', aliceCode)))
+})
+
+test('a cosmetic title can be omitted, set or removed only by the owner', async () => {
+  const alice = dbFor('alice'), path = doc(alice, 'trainers/alice')
+  await assertSucceeds(register(alice, 'alice', aliceCode, '봄날', { title: '도감 연구원' }))
+  await assertSucceeds(updateDoc(path, { title: '가'.repeat(24) }))
+  for (const title of [25, null, '', '   ', '가'.repeat(25)]) await assertFails(updateDoc(path, { title }))
+  await assertFails(updateDoc(doc(dbFor('bob'), 'trainers/alice'), { title: '도구 탐험가' }))
+  await assertSucceeds(updateDoc(path, { title: deleteField() }))
+  assert.equal((await getDoc(path)).data().title, undefined)
 })
 
 test('appearance accepts every catalog job and checks outfit and all three lines', async () => {
@@ -252,10 +262,12 @@ async function clientFor(uid) {
 test('production REST requests register profiles, deliver an inbox request, and list the accepted friendship on each side', async () => {
   const alice = await clientFor('rest-alice'), bob = await clientFor('rest-bob')
   const [a, b] = await Promise.all([alice.createProfile('봄날'), bob.createProfile('여름')])
+  await alice.updateTitle(a.uid, '도감 연구원')
   assert.equal(await alice.sendFriendRequest(b.friendCode), b.uid)
   assert.equal((await bob.getProfile(a.uid)).name, '봄날')
   const [incoming] = await bob.listIncomingRequests()
   assert.deepEqual([incoming.from, incoming.name, incoming.look], [a.uid, a.name, a.look])
+  assert.equal(incoming.title, '도감 연구원')
   await bob.acceptFriendRequest(a.uid)
   await bob.acceptFriendRequest(a.uid)
   assert.deepEqual((await alice.listFriends()).map(f => [f.uid, f.name, f.look]), [[b.uid, b.name, b.look]])
@@ -263,6 +275,9 @@ test('production REST requests register profiles, deliver an inbox request, and 
   assert.deepEqual(await bob.listIncomingRequests(), [])
   await alice.updateAppearance({ job: 'pm', variant: 2 }, lines)
   assert.deepEqual((await alice.getProfile()).look, { job: 'pm', variant: 2 })
+  assert.equal((await bob.listFriends())[0].title, '도감 연구원')
+  await alice.updateTitle(a.uid, undefined)
+  assert.equal((await bob.listFriends())[0].title, undefined)
 })
 
 test('the multiplayer provider and installation ID can round-trip a save under the checked-in rules', async () => {

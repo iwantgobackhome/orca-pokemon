@@ -64,9 +64,12 @@ it('validates actual species, forms, IVs, levels, friendship, trade fields and U
 it('reads both nested appearance maps from the authenticated Firestore trainer document', async () => {
   const request = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ fields: {
     name: { stringValue: 'Alice' }, look: { mapValue: { fields: { job: { stringValue: 'ios' }, variant: { integerValue: '2' } } } },
+    title: { stringValue: '빌드 장인' },
     lines: { mapValue: { fields: { greeting: { stringValue: '안녕!' }, victory: { stringValue: 'a'.repeat(31) } } } },
   } }))
   const profile = await createDirectory(request).profile(project, 'alice', 'user-token')
+  expect(new URL(request.mock.calls[0][0]).searchParams.getAll('mask.fieldPaths')).toContain('title')
+  expect(profile.title).toBe('빌드 장인')
   expect(request.mock.calls[0][1]).toEqual({ headers: { Authorization: 'Bearer user-token' } })
   expect(profile).toMatchObject({ uid: 'alice', name: 'Alice', look: { job: 'ios', variant: 2 }, lines: { greeting: '안녕!' } })
   expect(profile.lines.victory.length).toBeLessThanOrEqual(30)

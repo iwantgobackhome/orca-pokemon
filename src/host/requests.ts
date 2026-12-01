@@ -48,6 +48,10 @@ export type BattleStartRequest = Omit<Extract<GameEvent, {type:'battle.start'}>,
 export function playerAction(input: unknown): GameEvent | BattleStartRequest {
   const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings'])
   switch (type) {
+    case 'title.select': {
+      const { id } = fields(input, ['type', 'id'])
+      return { type, id: id === null ? null : identifier(id) }
+    }
     case 'battle.start': {
       const { opponentId, uids } = fields(input, ['type','opponentId','uids'])
       if (uids !== undefined && (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3)) invalidRequest()

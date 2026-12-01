@@ -105,6 +105,7 @@
 .battle-heading {display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:9px}
 .battle-heading h2 {font-size:var(--fs-lg);min-width:0;overflow-wrap:anywhere}
 .battle-heading>span {color:var(--secondary);font-size:var(--fs-sm);font-weight:700;min-width:0;max-width:55%;padding-inline-end:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.battle-heading>span:has(.trainer-title) {white-space:normal;text-align:end}
 .battle-field {overflow:hidden;position:relative;border-radius:var(--r-lg);border:2px solid var(--banner-teal);box-shadow:0 3px 0 var(--shadow-raised)}
 .battle-arena.wild {position:relative;display:block;isolation:isolate;overflow:hidden;padding:0;height:clamp(228px,67vw,285px)}
 .battle-arena .landscape {z-index:-2}

@@ -69,7 +69,7 @@ test('midnight catch, two research completions and weekly report have stable ord
   assert.deepEqual(view(s,sunday).today, {catches:0, encounters:1, coins:102, coinsCap:500, capReached:false, tokens:123000})
   assert.equal(view(s,monday).today.tokens, 0)
   s = step(s, toss(s), monday)
-  assert.deepEqual(s.journal.slice(-4).map(e=>e.kind), ['caught','research','research','weekly'])
+  assert.deepEqual(s.journal.slice(-6).map(e=>e.achievementId ?? e.kind), ['caught','research','research','weekly','shiny-1','weeks-2'])
   assert.deepEqual(s.dailyStats, {date:localDay(monday), catches:1, encounters:0})
   const next = step(s, tick, monday + 86_400_000)
   assert.equal(next.journal.findLast(e=>e.kind==='research.auto').at, monday + 86_400_000)
