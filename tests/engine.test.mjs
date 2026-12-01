@@ -111,6 +111,22 @@ test('each sampled source interval produces that species at level 100 before the
   assert.equal(step(s, { type: 'tool', name: 'Write' }, now, sequence(.04)).encounter, null)
 })
 
+test('special-herd species flee less often after a failed throw', () => {
+  const s = start()
+  s.counters.tools = 500
+  const legend = meet(s, 150)
+  assert.equal(legend.encounter.speciesId, 150)
+  const stayed = step(legend, toss(legend), now, sequence(.99, .1))
+  assert.equal(stayed.lastResult.kind, 'missed')
+  assert.equal(stayed.encounter.id, legend.encounter.id)
+  const fled = step(stayed, toss(stayed), now, sequence(.99, .09999))
+  assert.equal(fled.lastResult.kind, 'fled')
+  assert.equal(fled.encounter, null)
+  const ordinary = meet(start(), 4)
+  assert.equal(step(ordinary, toss(ordinary), now, sequence(.99, .29999)).lastResult.kind, 'fled')
+  assert.equal(step(ordinary, toss(ordinary), now, sequence(.99, .3)).lastResult.kind, 'missed')
+})
+
 test('seeded encounters match expected 4% frequency and reproduce exactly', () => {
   const pool = [catalog[0], catalog[3], catalog[6], catalog[149]]
   const s = start()

@@ -14,7 +14,7 @@ import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
 import { ambushChance, AMBUSH_TOLL_CAP, AMBUSH_TOLL_RATE, ransomHostage, tollLine } from './battle/anonymous.ts'
-import { coordinatesApply } from './odds.ts'
+import { coordinatesApply, fleeChance } from './odds.ts'
 import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
 import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
@@ -153,7 +153,7 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
-  } else if (rng() < 0.3) {
+  } else if (rng() < fleeChance(byId.get(wild.speciesId))) {
     recordJournal(state, now, 'fled', wild)
     state.encounter = null
     state.lastResult = { kind: 'fled', message: '볼에서 빠져나와 도망갔어요.', ...roll }

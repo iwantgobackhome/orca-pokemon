@@ -9,6 +9,10 @@ export const ENCOUNTER_CHANCE = 0.04
 const FEATURED_SPECIAL_SHARE = 0.02
 export const FEATURED_CAPTURE_RATE = 45
 export const SHINY_ODDS = 1 / 512
+// A failed throw can end the encounter. Special-herd species are rare enough that losing one hurts more.
+export const FLEE_CHANCE = 0.3
+export const SPECIAL_FLEE_CHANCE = 0.1
+export const fleeChance = (species: Pick<Species, 'special'> | undefined) => species?.special ? SPECIAL_FLEE_CHANCE : FLEE_CHANCE
 export const COOLDOWN_MS = 180_000
 export const ENCOUNTER_MS = 600_000
 // Agents without tool hooks (Orca's chat UI) earn encounter rolls from tokens instead.

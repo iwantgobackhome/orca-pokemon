@@ -406,7 +406,7 @@ function catchView() {
     '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="throw-ball-label live-chance"' +
     (pendingThrow ? ' aria-disabled="true"' : '') + disabled(!ball || (pendingAction && !pendingThrow)) + '>' +
     (ball ? ballIcon(ball) : '')+'<strong id="throw-verb">'+(pendingThrow ? '던지는 중…' : '던지기')+'</strong></button>'+
-    '<details id="ball-guide"><summary>ⓘ 볼과 타이밍</summary><p>막대는 타이밍 1배의 포획률이에요. 링이 작을수록 최대 1.5배까지 올라요. 실패하면 30% 확률로 도망가요.</p>'+
+    '<details id="ball-guide"><summary>ⓘ 볼과 타이밍</summary><p>막대는 타이밍 1배의 포획률이에요. 링이 작을수록 최대 1.5배까지 올라요. 실패하면 '+(wild.special ? 10 : 30)+'% 확률로 도망가요.</p>'+
     '<p>퀵볼은 첫 투구 3배, 재시도 1배예요. 마스터볼은 언제나 확정 포획이에요.</p><p>현재 타이밍 <b id="live-timing"></b></p></details></div>';
 }
 
