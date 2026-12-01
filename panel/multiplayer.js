@@ -214,8 +214,10 @@ function accountView() {
     mpButton('인증했어요','verified','','primary')+mpButton('메일 다시 보내기','verify')+'</div></div>';
   const state=mpIsOffline() ? '오프라인' : a.replaced ? '다른 PC에서 접속 중' : a.online ? '온라인' : '서버 연결 끊김';
   const look=mp.profile?.look;
+  const title=game?.state.title===undefined ? mp.profile?.title : game.state.title;
   return '<div class="mp-account-bar">'+(look ? portrait({mode:'friend',look,className:trainerJobs.get(look.job)}) : '')+
-    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+trainerTitle(game?.state.title)+'</strong>'+mpPresence(state,a.online&&!mpUnavailable())+'</div><div class="mp-account-actions">'+
+    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+'</strong>'+trainerTitle(title)+
+    mpPresence(state,a.online&&!mpUnavailable())+'</div><div class="mp-account-actions">'+
     (!a.online && mp.profile && !mpUnavailable() ? mpButton('다시 연결','connect') : '')+mpButton('로그아웃','signout','','text-button')+'</div></div>';
 }
 function renderMultiplayer() {

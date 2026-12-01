@@ -372,6 +372,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     seed:async next=>{model.state=next},
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
+  if (scene==='mp-friends') await model.session.action({type:'title.select',id:'successes-10'})
   if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
