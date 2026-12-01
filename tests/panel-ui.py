@@ -1864,6 +1864,7 @@ def check_tab_homes(page, base):
         tabs.locator('[data-nav="battle"]').click()
         entry=page.locator(".friends-entry")
         expect(entry).to_be_visible()
+        expect(page.locator("#battle .mp-rooms")).to_have_count(0)
         shot("arena")
         entry.press("Enter")
         expect(page.locator("#mp-account")).to_be_visible()
@@ -1873,6 +1874,8 @@ def check_tab_homes(page, base):
         expect(tabs.locator("[aria-current]")).to_have_text("트레이너")
         sections=page.locator(".trainer-links button")
         expect(sections).to_have_text(["주간 리포트","저장 및 계정"])
+        expect(page.get_by_role("region",name="저장 및 계정")).to_be_visible()
+        expect(page.locator("#sync").get_by_role("heading",name="저장 및 계정")).to_have_count(0)
         assert sections.evaluate_all("buttons=>new Set(buttons.map(b=>b.offsetTop)).size===1")
         expect(page.locator("#trainer-metrics dt")).to_have_count(3)
         shot("trainer")
@@ -1897,6 +1900,8 @@ def check_tab_homes(page, base):
         page.locator(".party-grid .member").first.click()
         toast=dialog.locator("#event-toast")
         expect(toast).to_contain_text("사탕")
+        expect(toast.locator("p")).to_have_text(re.compile(r"몬스터볼$"),use_inner_text=True)
+        expect(toast.locator("p")).to_have_attribute("title",re.compile(r"타이밍 [\d.]+배 · 적용 확률 [\d.]+%"))
         assert toast.evaluate("""el=>{
           const close=document.querySelector('#detail [data-action=close]').getBoundingClientRect();
           const hit=document.elementFromPoint(close.x+close.width/2,close.y+close.height/2);
@@ -1908,7 +1913,11 @@ def check_tab_homes(page, base):
         visit("party-grid")
         tabs.locator('[data-nav="party"]').click()
         page.locator(".party-grid .member").first.click()
-        dialog.get_by_role("button",name="보관함으로 보내기").click()
+        remove=dialog.get_by_role("button",name="보관함으로 보내기")
+        buddy_hint="동행을 보관함으로 보내면 다음 파티원이 동행해요."
+        expect(remove).to_have_accessible_description(buddy_hint)
+        expect(dialog).not_to_contain_text(buddy_hint)
+        remove.click()
         expect(page.locator("#event-toast")).to_have_text("파티를 편성했어요.")
         expect(page.locator("#party")).to_be_visible()
         shot("party-confirmation")
@@ -2998,7 +3007,7 @@ def check_friendship_and_report(page, base):
 
 def check_multiplayer(page, base):
     scenarios = 0
-    for theme, width in (("light", 320), ("dark", 360)):
+    for theme, width in (("light", 320), ("dark", 320), ("dark", 360)):
         page.set_viewport_size({"width": width, "height": 780})
         page.emulate_media(reduced_motion="reduce")
 
@@ -3069,6 +3078,9 @@ def check_multiplayer(page, base):
         shot("profile", "#multiplayer")
         act("copy").click()
         expect(page.locator("#event-toast")).to_contain_text("친구 코드")
+        page.locator('#multiplayer [data-nav="battle"]').click()
+        page.locator(".friends-entry").click()
+        expect(page.locator(".mp-directory")).to_be_visible()
         act("signout").click()
         email.fill("player@example.test")
         password.fill("preview-password")
@@ -3165,11 +3177,19 @@ def check_multiplayer(page, base):
             n.getBoundingClientRect().right <= document.querySelector('#battle').getBoundingClientRect().right""")
         shot("arena", "#battle")
         frame("replace")
-        expect(act("replace")).to_have_count(2)
+        bench = page.locator("#battle .battle-bench")
+        replacements = bench.locator('[data-action="battle-replace"]')
+        expect(bench).to_have_count(1)
+        expect(replacements).to_have_count(2)
+        expect(replacements.locator("img")).to_have_count(2)
+        expect(page.locator("#battle .battle-moves")).to_have_count(0)
+        same_row(replacements)
         deadline("#battle .mp-turn .mp-clock", 15)
         shot("replacement", "#battle")
-        act("replace").last.click()
-        expect(act("replace")).to_have_count(0)
+        new_slot = replacements.last.get_attribute("data-slot")
+        replacements.last.click()
+        expect(replacements).to_have_count(0)
+        expect(bench.locator('[data-slot="'+new_slot+'"]')).to_have_count(0)
         frame("grace")
         expect(page.locator("#battle .mp-banner.mp-warning")).to_contain_text("재접속 유예")
         shot("grace", "#battle")
@@ -3180,17 +3200,41 @@ def check_multiplayer(page, base):
         shot("result", "#battle")
         act("battle-back").click()
         expect(page.locator(".board-head")).to_be_visible()
+        expect(page.locator("#battle .mp-rooms")).to_have_count(0)
         for reason, result, label in (("ko","win","상대 팀 전멸"), ("timeout","lose","시간 초과"),
                                       ("disconnect","win","연결 종료"), ("time","draw","제한 시간 종료")):
             visit("arena")
             expect(page.locator(".battle-arena")).to_be_visible()
             if reason == "ko":
                 act("battle-back").click()
-                room = act("room").filter(has_text="대전 이어가기")
+                rooms = page.locator("#battle .mp-rooms")
+                room = act("room",rooms).filter(has_text="대전 이어가기")
+                entry = page.locator("#battle-tab .friends-entry")
+                expect(entry).to_be_visible()
+                expect(rooms.get_by_role("heading",name="친구 배틀")).to_be_visible()
+                expect(rooms.get_by_role("button")).to_have_count(1)
                 expect(room).to_be_visible()
+                room_id = room.get_attribute("data-room")
                 shot("arena-list", "#battle .mp-rooms")
+                entry.scroll_into_view_if_needed()
+                assert entry.bounding_box()["y"] < rooms.bounding_box()["y"]
+                screenshot(page, f"mp-arena-entries-{theme}-{width}")
                 room.click()
                 expect(page.locator(".battle-arena")).to_be_visible()
+                battle = page.evaluate("id => orca.plugin.request('battle.current',{roomId:id})", room_id)
+                view = battle["view"]
+                for move, factor in view["moveHints"].items():
+                    hint = "없음" if factor == 0 else "별로" if factor < 1 else "굉장" if factor > 1 else "보통"
+                    expect(page.locator(f'.typed-move[data-move="{move}"] small')).to_have_text("효과 "+hint)
+                ultimate = page.locator("#battle .ultimate-button")
+                expect(ultimate.locator("small")).to_have_text(f'{view["gauge"]}/100')
+                expect(page.locator("#battle .battle-charge")).to_have_count(0)
+                reserves = bench.get_by_role("button")
+                expect(reserves).to_have_count(2)
+                same_row(reserves)
+                first_slot = reserves.first.get_attribute("data-slot")
+                reserves.first.click()
+                expect(bench.locator('[data-slot="'+first_slot+'"]')).to_have_count(0)
             frame("end", reason=reason, result=result)
             expect(page.locator(".battle-result")).to_contain_text(label + " · 보상 없음")
 

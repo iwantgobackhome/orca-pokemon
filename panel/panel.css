@@ -252,7 +252,6 @@ dialog .growth-meters {margin:12px 0}
 .friends-entry span {grid-column:1;font-size:.85rem}
 .friends-entry b {grid-column:2;grid-row:1/3;font-size:1.3rem}
 #battle-tab:has(#battle>:first-child:not(.board-head,.empty)) .friends-entry {order:1;margin:12px 0 0}
-#battle-tab:has(#battle [data-action="mp-friends"]) .friends-entry {display:none}
 .field-identity {min-width:0;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
 .field-identity button {font:inherit;font-weight:750;letter-spacing:inherit;line-height:inherit;color:white;background:transparent;border:0;padding:0;min-height:32px}
 .field-identity button:hover:enabled {color:white;background:transparent;text-decoration:underline}
@@ -706,6 +705,8 @@ html.dark {--field-ink:#9ad9c4;--field-wash:#233a37;--bonus-ink:#f4d18f;--bonus-
 #event-stack {display:grid;gap:6px;pointer-events:none}
 body > #event-stack {position:fixed;z-index:8;inset:auto 12px 12px;max-width:390px;margin:auto}
 dialog #event-stack:has(.event-toast:not(:empty),.evolution-scene:not([hidden])) {margin:0 0 10px}
+dialog .event-toast .catch-stats {display:none}
+dialog .event-toast p[title] {pointer-events:auto}
 .event-toast {display:flex;align-items:center;gap:11px;padding:12px 15px;border:1px solid var(--edge);border-radius:13px;box-shadow:0 6px 30px #10172336;background:var(--surface);color:var(--ink)}
 .event-toast .toast-icon {display:grid;place-items:center;flex:none;width:34px;height:34px;background:var(--red-wash);color:var(--red-text);border-radius:50%;font:800 1.35rem/1 system-ui}
 .event-toast p {font-size:.82rem;color:var(--secondary);margin-top:2px;line-height:1.4;white-space:pre-line}

@@ -1200,10 +1200,10 @@ function memberDialog(uid) {
     if (modal?.kind==='member' && modal.uid===uid && rows.every(Boolean)) memberDialog(uid);
   }).catch(()=>showNotice('포켓몬 상세 정보를 불러오지 못했어요.'));
   const data=attr('uid',uid);
+  const removeHint=buddy && state.party.length>1 ? ' title="동행을 보관함으로 보내면 다음 파티원이 동행해요."' : '';
   const actionButtons = (buddy ? '' : btn('동행으로 선택','buddy',data)) +
-    (inside ? btn('보관함으로 보내기','remove',data,'',state.party.length===1) : btn('파티에 넣기','add',data,'',full));
-  const hint = !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' :
-    (buddy && state.party.length>1 ? '동행을 보관함으로 보내면 다음 파티원이 동행해요.' : '');
+    (inside ? btn('보관함으로 보내기','remove',data+removeHint,'',state.party.length===1) : btn('파티에 넣기','add',data,'',full));
+  const hint = !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' : '';
   const evolutions = toIds.length ? '<h3>진화할 포켓몬 선택</h3><div class="actions">'+
     toIds.map(id=>btn(sName(id)+' 진화 보기','evolve-preview',data+attr('id',id))).join('')+'</div>' :
     (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');
@@ -1392,7 +1392,7 @@ function dismissToast() {
   $('event-toast').replaceChildren();
   if (fieldToastQueue.length) toast(...fieldToastQueue.shift());
 }
-function toast(kind,title,description='') {
+function toast(kind,title,description='',catchStats='') {
   toastRevision++;
   const node=$('event-toast');
   clearTimeout(toastTimer);
@@ -1403,7 +1403,8 @@ function toast(kind,title,description='') {
   const link=kind==='weekly' && game?.state.weeklyReport?.current ? btn('리포트 보기','weekly-open') :
     ['research','research.auto','bonus'].includes(kind) && game?.state.research ? nav('리서치 보기','research') : '';
   node.innerHTML=(icons[kind] ? '<span class="toast-icon" aria-hidden="true">'+icons[kind]+'</span>' : '')+
-    '<div><strong>'+escapeHtml(title)+'</strong>'+(description ? '<p>'+escapeHtml(description)+'</p>' : '')+'</div>'+link;
+    '<div><strong>'+escapeHtml(title)+'</strong>'+(description ? '<p'+(catchStats ? ' title="'+escapeHtml(catchStats)+'"' : '')+'>'+escapeHtml(description)+
+    (catchStats ? '<span class="catch-stats"> · '+escapeHtml(catchStats)+'</span>' : '')+'</p>' : '')+'</div>'+link;
   toastTimer=setTimeout(dismissToast,link ? 12000 : 3600);
 }
 $('event-toast').addEventListener('focusin',()=>clearTimeout(toastTimer));
@@ -1469,15 +1470,16 @@ function presentEvent(previous,result,fromAction) {
   if (!old) return;
   if (!roll) return;
   const outcome=throwOutcome(old,state);
-  const rollDetails=outcome ? '\n'+ballNames[roll.ball]+' · 타이밍 '+roll.timing.toFixed(2)+'배 · 적용 확률 '+percent(roll.chance) : '';
+  const throwStats=outcome ? '타이밍 '+roll.timing.toFixed(2)+'배 · 적용 확률 '+percent(roll.chance) : '';
   if (outcome==='caught') {
     const shiny=roll.shiny || old.encounter.shiny;
     const caught=roll.message.replace(/^잡았어요!\s*/,'');
-    toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',caught+rollDetails);
+    toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',caught+'\n'+ballNames[roll.ball],throwStats);
   } else if (outcome==='fled' || (outcome==='missed' && (fromAction || state.items[roll.ball]<old.items[roll.ball] || !old.encounter.hasThrown)) ||
     (old.encounter && !wild && (roll.kind==='expired' || old.encounter.expiresAt<=Date.now()))) {
     toast('fled',outcome==='missed' ? '볼에서 빠져나왔어요' : '야생 포켓몬이 떠났어요',
-      (previous.encounterSpecies?.name ?? '')+(outcome==='missed' ? ' · 다시 던질 수 있어요.' : '')+rollDetails);
+      (previous.encounterSpecies?.name ?? '')+(outcome==='missed' ? ' · 다시 던질 수 있어요.' : '')+
+      (outcome ? '\n'+ballNames[roll.ball]+' · '+throwStats : ''));
   } else if (hatch) {
     toast('hatch','알이 부화했어요!',hatch);
   } else if ((fromAction || roll.kind==='buy') && result.shop.purchaseSeq>previous.shop.purchaseSeq) {

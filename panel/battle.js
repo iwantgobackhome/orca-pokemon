@@ -1,6 +1,6 @@
 'use strict';
 
-let teamOpponent = null, selectedTeam = [], switching = false, logExpanded = false;
+let teamOpponent = null, selectedTeam = [], logExpanded = false;
 let autoTimer = 0, autoMatch = '';
 const difficultyNames = { easy:'쉬움', normal:'보통', hard:'어려움' };
 
@@ -139,8 +139,7 @@ function battleList(board) {
     'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level+' · '+lossNotice(row))).join('');
   return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge)}</header>
     ${ambushCard()}${hostageCards()}
-    ${[...mp.battles].reverse().filter(([id])=>!mp.dismissed.has(id)).map(([id,f])=>
-      mpButton((f.opponent?.name || '친구')+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id))).join('')}
+    ${friendBattleLinks()}
     ${game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : ''}
     <section class="battle-block">${titleRow('오늘의 트레이너',countTag(remainingDaily(board)+'명 남음'))}
     <div class="trainer-deck">${trainers.map(r=>trainerCard(r,results[r.difficulty])).join('')}</div></section>
@@ -239,7 +238,7 @@ function battleBench(members,active,locked,choices) {
     <div class="switch-team${choices ? ' replacement-team' : ''}" role="group" ${choices ? 'aria-labelledby="replacement-prompt"' : 'aria-label="대기 포켓몬"'}>${cards}</div></div>`;
 }
 function battleControls(b,friend,locked) {
-  if (!friend && b.replacementChoices?.length) return battleBench(b.members,b.active,locked,b.replacementChoices);
+  if (b.replacementChoices?.length) return battleBench(b.members,b.active,locked,b.replacementChoices);
   const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
   const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
@@ -278,7 +277,7 @@ function renderBattle() {
   const selected=board.opponents.find(row=>row.id===teamOpponent);
   if (!selected?.available || (b && !['won','lost'].includes(b.phase))) teamOpponent=null;
   replace('battle',teamOpponent ? teamPicker(selected) : b ? (['won','lost'].includes(b.phase) ? battleResult(b) : activeBattle(b))+
-    (replay ? '' : ambushCard()+hostageCards()+(mp.battles.size ? friendBattleLinks() : '')) : battleList(board));
+    (replay ? '' : ambushCard()+hostageCards()+friendBattleLinks()) : battleList(board));
   const log=$('battle').querySelector('.battle-log');
   if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
   if (replay) { replay.mounted=true; void playBattleSequence(replay); }

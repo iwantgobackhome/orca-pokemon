@@ -286,15 +286,15 @@ function recordCard(uid,r) {
 }
 function openMpRoom(kind,id) {
   if (kind==='battle') {
-    if (mp.battleId!==id) { stopBattlePlayback(); mp.picks=[]; switching=false; logExpanded=false; }
+    if (mp.battleId!==id) { stopBattlePlayback(); mp.picks=[]; logExpanded=false; }
     mp.battleId=id; mp.dismissed.delete(id); navigate('battle');
   } else { mp.tradeId=id; mp.section='trade'; navigate('multiplayer'); }
 }
 function friendBattleLinks() {
   const links=[...mp.battles].reverse().filter(([id])=>!mp.dismissed.has(id)).map(([id,f])=>
     mpButton((f.opponent?.name || '친구')+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id)));
-  return '<section class="battle-block card mp-rooms">'+titleRow('친구 배틀',mpButton('친구 목록','friends','','text-button'))+
-    (links.length ? '<div class="mp-room-links">'+links.join('')+'</div>' : '')+'</section>';
+  if (!links.length) return '';
+  return '<section class="battle-block card mp-rooms">'+titleRow('친구 배틀')+'<div class="mp-room-links">'+links.join('')+'</div></section>';
 }
 
 function memberLabel(p) {
@@ -358,7 +358,9 @@ function tradeView() {
     <div class="mp-actions mp-trade-actions">${mpTimed('제시하기','offer',attr('room',id))}${mpTimed('교환 확정','confirm-trade',attr('room',id)+attr('revision',f.revision),'primary',f.status!=='offered' || f.confirmed.ally)}${mpButton('취소','cancel-trade',attr('room',id)+mpHint('교환 취소'),'text-button mp-cancel')}</div></section>`;
 }
 function friendView(f) {
-  return {...f.view,opponent:f.opponent,active:f.active,members:f.members,log:f.log ?? [],auto:f.auto};
+  const replacementChoices=f.phase==='replace' ? f.replacementSlots.map(slot=>
+    f.view.replacementChoices?.find(choice=>choice.slot===slot) ?? {slot,level:f.members[slot].level}) : [];
+  return {...f.view,opponent:f.opponent,active:f.active,members:f.members,log:f.log ?? [],auto:f.auto,replacementChoices};
 }
 function prepareFriendPlayback(old,f) {
   if (!game || document.hidden || !f?.view || !f.opponent || !f.members) return;
@@ -406,14 +408,10 @@ function renderFriendBattle() {
   else if (f.view && f.opponent && f.members) {
     const b=battlePlayback?.before ?? friendView(f), replacePhase=f.phase==='replace';
     const unavailable=mpUnavailable() || !!f.reconnectDeadline?.ally;
-    const reserve=replacePhase && f.replacementSlots.length ? '<div class="switch-team">'+f.replacementSlots.map(i=>{
-      const p=f.members[i];
-      return mpTimed(p.name+' · HP '+p.hp+'/'+p.maxHp,'replace',attr('slot',i),'',unavailable);
-    }).join('')+'</div>' : '';
     const line=replacePhase ? f.replacementSlots.length ? '교체할 포켓몬 선택' : '친구의 교체 대기 중' :
       f.submitted ? '친구의 행동 대기 중' : f.auto ? '자동 전투 중' : '이번 턴의 행동 선택';
     html=graceNotice(f)+'<div class="mp-banner mp-turn"><strong>'+line+'</strong>'+mpClock(f.deadline,replacePhase ? '교체' : '턴')+'</div>'+
-      '<div'+attr('mp-until',f.deadline)+'>'+reserve+activeBattle(b,{waiting:f.submitted || replacePhase,locked:unavailable || Date.now()>=f.deadline})+'</div>'+
+      '<div'+attr('mp-until',f.deadline)+'>'+activeBattle(b,{waiting:f.submitted || replacePhase,locked:unavailable || Date.now()>=f.deadline})+'</div>'+
       '<div class="battle-footer">'+back+mpButton('기권','forfeit',attr('room',id),'',unavailable)+'</div>';
   } else html='<p class="empty">친구의 배틀 정보를 기다리고 있어요.</p>'+back;
   replace('battle',html);
@@ -459,11 +457,13 @@ async function friendBattleButton(button) {
   if (action==='battle-speed') { battleFast=!battleFast; renderBattle(); return; }
   if (Date.now()>=f.deadline) return;
   if (action==='battle-toggle') { await mpCommand('battle.auto',{roomId,enabled:!f.auto}); return; }
+  if (action==='battle-replace' && f.phase==='replace' && f.replacementSlots.includes(Number(slot))) {
+    await mpCommand('battle.replace',{roomId,slot:Number(slot)}); return;
+  }
   if (f.submitted || f.phase!=='turn' || f.auto) return;
-  if (action==='battle-switch') { switching=!switching; renderBattle(); return; }
   const chosen={'battle-attack':{type:'attack',moveType:move},'battle-slot':{type:'switch',slot:Number(slot)},
     'battle-guard':{type:'guard'},'battle-ultimate':{type:'ultimate'}}[action];
-  if (chosen) { switching=false; await mpCommand('battle.move',{roomId,seq:f.seq,move:chosen}); }
+  if (chosen) await mpCommand('battle.move',{roomId,seq:f.seq,move:chosen});
 }
 async function copyFriendCode() {
   const code=mp.profile.friendCode;
@@ -499,7 +499,7 @@ async function sendInvite(kind,uid,rule) {
   if (!ok) mp.waitingRoom=null;
 }
 async function handleMultiplayer(button) {
-  const {action,uid,room:roomId,kind,from,accept,section,variant,slot,revision}=button.dataset;
+  const {action,uid,room:roomId,kind,from,accept,section,variant,revision}=button.dataset;
   if (mp.busy) return;
   if (action==='mp-friends') { mp.section='friends'; navigate('multiplayer'); if (mpIsOffline()) showNotice(mpOffline); return; }
   if (action==='mp-section') { mp.section=section; renderMultiplayer(); if (section==='trade') await refreshMultiplayer(); return; }
@@ -507,7 +507,7 @@ async function handleMultiplayer(button) {
   if (action==='mp-signout') { await mpCommand('account.signOut',undefined,{account:true}); return; }
   if (action==='mp-battle-back') {
     if (mp.battles.get(mp.battleId)?.type==='battle.end') mp.dismissed.add(mp.battleId);
-    mp.battleId=null; stopBattlePlayback(); switching=false; renderBattle(); return;
+    mp.battleId=null; stopBattlePlayback(); renderBattle(); return;
   }
   if (action==='mp-trade-back') { mp.tradeId=null; renderMultiplayer(); return; }
   if (mpIsOffline()) { showNotice(mpOffline); return; }
@@ -550,7 +550,6 @@ async function handleMultiplayer(button) {
       else if (mp.picks.length<3) mp.picks.push(uid);
       renderBattle(); break;
     case 'mp-team': await mpCommand('battle.team',{roomId:mp.battleId,uids:[...mp.picks]}); break;
-    case 'mp-replace': await mpCommand('battle.replace',{roomId:mp.battleId,slot:Number(slot)}); break;
     case 'mp-forfeit': confirmModal('대전을 기권할까요?','기권패로 기록돼요.','mp-end',attr('room',roomId),'기권하기',{kind:'mp-forfeit'}); break;
     case 'mp-end': await mpCommand('battle.forfeit',{roomId},{close:true}); break;
     case 'mp-offer': {
