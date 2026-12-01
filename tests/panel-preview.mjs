@@ -415,7 +415,7 @@ function bridge(session,clockOffset) {
           scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
           ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer','toast-buy':'shop'})[scene];
-        if (target) document.querySelector('button[data-nav="'+target+'"]').click();
+        if (target) navigate(target);
         // Deep-link into the same public controls a trainer uses, once the fake worker has replied.
         const steps=battleRoom ? ['#battle [data-action="mp-room"]'] :
           scene==='mp-profile' ? ['[data-section="profile"]'] : scene==='mp-records' ? ['[data-action="mp-records"]'] :

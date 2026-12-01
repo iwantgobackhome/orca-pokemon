@@ -12,7 +12,7 @@ function multiplayerState() {
     dismissed:new Set(), busy:false, editing:null};
 }
 let mp=multiplayerState(), mpRefreshJob=null, mpRefreshAgain=false, mpDirectoryDue=false;
-const mpHere=()=>page==='trainer' && trainerSection==='multiplayer';
+const mpHere=()=>!$('multiplayer').hidden;
 const mpButton=(label,action,attrs='',css='',off=false)=>btn(label,'mp-'+action,attrs,css,off);
 const mpClock=(deadline,label)=>deadline ? '<span class="mp-clock"'+attr('deadline',deadline)+'>'+escapeHtml(label)+' <b></b></span>' : '';
 const mpProblem=error=>/[가-힣]/u.test(error?.message) ? error.message : '요청을 마치지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.';

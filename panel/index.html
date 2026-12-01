@@ -30,11 +30,57 @@
     <div id="pc-banner" class="mp-banner" hidden></div>
     <div id="mp-invites"></div>
     <button type="button" id="wild-link" class="wild-link" data-nav="home" hidden></button>
-    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
     <div id="journal-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <main>
-      <section id="home" aria-label="탐험"><p class="empty">모험 기록을 불러오는 중…</p></section>
-      <section id="battle" aria-label="포켓몬 배틀" tabindex="-1" hidden></section>
+      <section id="home" class="home-layout" aria-label="탐험">
+        <div id="home-start"><p class="empty">모험 기록을 불러오는 중…</p></div>
+        <div id="explore-tools" hidden>
+          <div class="catch-toolbar">
+            <button type="button" class="auto-switch" role="switch" aria-label="자동 포획" data-action="auto-toggle"><i aria-hidden="true"></i>자동</button>
+            <span id="auto-status" role="status"></span>
+            <button type="button" id="shop-entry" class="text-button" data-nav="shop">상점 ›</button>
+            <details class="auto-options" id="explore-settings">
+              <summary>설정</summary>
+              <div class="card stack">
+                <div id="auto-settings" class="stack">
+                  <h3>자동 포획</h3>
+                  <label title="미등록 종, 이로치, 특별 무리, 이벤트 주인공, 파티보다 레벨이 높은 포켓몬"><input type="checkbox" id="auto-rare"> 귀한 대상에 좋은 볼 사용</label>
+                  <label>조우당 최대 투구 <select id="auto-limit"><option value="1">1회</option><option value="2">2회</option><option value="3">3회</option><option value="4">4회</option><option value="5">5회</option></select></label>
+                  <p class="minor">자동 투구는 타이밍 1배예요. 퀵볼은 첫 투구에만 사용하고 마스터볼은 아껴 둬요. 볼을 직접 고르면 이번 조우는 수동으로 진행해요.</p>
+                </div>
+                <section id="weather" class="weather-settings" aria-labelledby="weather-heading" hidden>
+                  <h3 id="weather-heading">날씨</h3>
+                  <div class="weather-switch" role="group" aria-label="날씨 선택">
+                    <button type="button" data-action="weather-mode" data-mode="game">게임 날씨</button>
+                    <button type="button" data-action="weather-mode" data-mode="real">실제 날씨</button>
+                  </div>
+                  <p id="weather-source" class="minor"></p>
+                  <div id="city-picker" hidden>
+                    <label for="city-query">도시 검색</label>
+                    <div class="search"><span class="lens" aria-hidden="true"></span><input id="city-query" type="search" placeholder="도시 이름 두 글자 이상" autocomplete="off" maxlength="80"></div>
+                    <p id="city-message" class="minor" role="status"></p>
+                    <button type="button" id="city-retry" data-action="city-retry" hidden>다시 검색</button>
+                    <div id="city-results" class="city-results"></div>
+                  </div>
+                  <p class="privacy-note">도시 이름과 좌표만 Open-Meteo로 보냅니다</p>
+                  <p id="weather-error" class="minor" role="status" hidden></p>
+                </section>
+              </div>
+            </details>
+          </div>
+          <div id="auto-empty"></div>
+        </div>
+        <div id="home-ambush"></div>
+        <div id="home-hero"></div>
+        <div id="field-notes"></div>
+        <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden></section>
+      </section>
+      <section id="battle-tab" aria-label="포켓몬 배틀" hidden>
+        <button type="button" class="friends-entry" data-nav="multiplayer">
+          <strong>멀티플레이</strong><span>친구 · 대전 · 교환</span><b aria-hidden="true">›</b>
+        </button>
+        <div id="battle" tabindex="-1"></div>
+      </section>
       <section id="party" aria-label="파티" hidden></section>
       <section id="dex" aria-label="전국도감" hidden>
         <div class="section-head"><h2>전국도감</h2><span id="dex-progress" class="counter"></span></div>
@@ -46,46 +92,8 @@
         </div>
         <div id="dex-rows" aria-live="polite"></div>
       </section>
-      <section id="trainer" aria-label="트레이너" hidden>
-        <div class="section-head"><h2>트레이너</h2></div>
-        <div id="trainer-card"></div>
-        <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
-          <button type="button" data-nav="shop">상점</button>
-          <button type="button" data-nav="research" hidden>리서치</button>
-          <button type="button" data-nav="weather" hidden>날씨</button>
-          <button type="button" data-nav="sync">저장 및 계정</button>
-          <button type="button" data-nav="multiplayer">멀티플레이</button>
-          <button type="button" data-nav="report" hidden>리포트</button>
-        </div>
-      <section id="multiplayer" aria-label="멀티플레이" hidden>
-        <div id="mp-account"></div>
-        <div id="mp-menu"></div>
-        <div id="mp-content"></div>
-      </section>
-      <section id="report" aria-label="주간 리포트" hidden>
-        <div id="report-current"></div>
-        <details id="report-previous" hidden><summary>지난 주 리포트</summary><div id="report-last-card"></div></details>
-        <div id="report-history"></div>
-      </section>
-      <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden><div id="trainer-activity"></div></section>
-      <section id="weather" class="card weather-settings" aria-labelledby="weather-heading" hidden>
-        <h3 id="weather-heading">날씨</h3>
-        <div class="weather-switch" role="group" aria-label="날씨 선택">
-          <button type="button" data-action="weather-mode" data-mode="game">게임 날씨</button>
-          <button type="button" data-action="weather-mode" data-mode="real">실제 날씨</button>
-        </div>
-        <p id="weather-source" class="minor"></p>
-        <div id="city-picker" hidden>
-          <label for="city-query">도시 검색</label>
-          <div class="search"><span class="lens" aria-hidden="true"></span><input id="city-query" type="search" placeholder="도시 이름 두 글자 이상" autocomplete="off" maxlength="80"></div>
-          <p id="city-message" class="minor" role="status"></p>
-          <button type="button" id="city-retry" data-action="city-retry" hidden>다시 검색</button>
-          <div id="city-results" class="city-results"></div>
-        </div>
-        <p class="privacy-note">도시 이름과 좌표만 Open-Meteo로 보냅니다</p>
-        <p id="weather-error" class="minor" role="status" hidden></p>
-      </section>
-      <section id="shop" aria-label="상점">
+      <section id="shop" aria-label="상점" tabindex="-1" hidden>
+        <div class="section-head"><h2>상점</h2><button type="button" class="text-button" data-nav="home">탐험으로</button></div>
         <div id="shop-wallet" class="wallet"></div>
         <details class="explainer"><summary>포켓머니 적립 방법</summary><div id="shop-rules"></div></details>
         <div class="block">
@@ -93,16 +101,33 @@
           <div id="shop-products" class="shop-grid"></div>
         </div>
       </section>
-      <section id="sync" aria-label="저장 및 계정" hidden>
-        <div class="section-head"><h2>저장 및 계정</h2></div>
-        <div id="sync-state"></div>
+      <section id="multiplayer" aria-label="멀티플레이" tabindex="-1" hidden>
+        <div class="section-head"><h2>멀티플레이</h2><button type="button" class="text-button" data-nav="battle">아레나로</button></div>
+        <div id="mp-account"></div>
+        <div id="mp-menu"></div>
+        <div id="mp-content"></div>
       </section>
+      <section id="trainer" aria-label="트레이너" hidden>
+        <div class="section-head"><h2>트레이너</h2></div>
+        <div id="trainer-card"></div>
+        <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
+          <button type="button" data-nav="report" hidden>주간 리포트</button>
+          <button type="button" data-nav="sync">저장 및 계정</button>
+        </div>
+        <section id="report" aria-label="주간 리포트" hidden>
+          <div id="report-current"></div>
+          <details id="report-previous" hidden><summary>지난 주 리포트</summary><div id="report-last-card"></div></details>
+          <div id="report-history"></div>
+        </section>
+        <section id="sync" aria-label="저장 및 계정" hidden>
+          <div class="section-head"><h2>저장 및 계정</h2></div>
+          <div id="sync-state"></div>
+        </section>
       </section>
     </main>
   </div>
   <dialog id="detail" aria-labelledby="dialog-title">
     <div class="dialog-top"><h2 id="dialog-title"></h2><button type="button" data-action="close" aria-label="닫기">닫기</button></div>
-    <div id="dialog-notice" class="notice" role="status" hidden></div>
     <div id="dialog-content"></div>
     <details id="companion-guide" class="explainer" hidden>
       <summary>Orca 동행 펫으로 가져오는 방법</summary>
