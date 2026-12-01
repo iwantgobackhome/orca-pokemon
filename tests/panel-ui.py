@@ -2860,6 +2860,12 @@ def check_multiplayer(page, base):
             remaining = page.locator(selector).evaluate("node => Number(node.dataset.deadline) - Date.now()")
             assert 0 < remaining <= 1000 * seconds, remaining
 
+        def same_row(buttons):
+            boxes = [button.bounding_box() for button in buttons.all()]
+            assert len(boxes) >= 2 and all(boxes)
+            assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) <= 1, boxes
+            assert all(0 <= box["x"] and box["x"] + box["width"] <= width for box in boxes), boxes
+
         visit("account")
         email, password = page.get_by_label("이메일", exact=True), page.get_by_label("비밀번호", exact=True)
         shot("account", "#multiplayer")
@@ -2877,6 +2883,7 @@ def check_multiplayer(page, base):
         page.get_by_label("트레이너 이름").fill("단풍")
         page.get_by_role("button", name="등록하기").click()
         act("section").filter(has_text="내 프로필").click()
+        expect(act("section").filter(has_text="내 프로필")).to_have_attribute("aria-pressed", "true")
         job = page.get_by_role("combobox", name="직업", exact=True)
         expect(job.locator("option")).to_have_count(36)
         job.select_option("backend")
@@ -2917,6 +2924,12 @@ def check_multiplayer(page, base):
             expect(page.locator(".mp-list").get_by_text(name, exact=True)).to_be_visible()
         expect(page.locator("#mp-content")).not_to_contain_text("trainer-")
         expect(page.locator(".mp-list .trainer-portrait img")).to_have_count(3)
+        for row in page.locator(".mp-list li").filter(has=act("challenge")).all():
+            same_row(row.get_by_role("button"))
+            expect(row.get_by_role("button", name=re.compile("교환 신청"))).to_have_count(1)
+            expect(row.get_by_role("button", name=re.compile("전적"))).to_have_count(1)
+        expect(act("invite-trade").last).to_be_disabled()
+        expect(act("records").last).to_be_enabled()
         shot("friends", "#multiplayer")
         act("friend-answer").filter(has_text="수락" if theme=="light" else "거절").click()
         expect(act("friend-answer")).to_have_count(0)
@@ -2991,7 +3004,7 @@ def check_multiplayer(page, base):
         act("replace").last.click()
         expect(act("replace")).to_have_count(0)
         frame("grace")
-        expect(page.locator("#battle .mp-banner")).to_contain_text("재접속 유예")
+        expect(page.locator("#battle .mp-banner.mp-warning")).to_contain_text("재접속 유예")
         shot("grace", "#battle")
         act("forfeit").click()
         act("end").click()
@@ -3004,12 +3017,19 @@ def check_multiplayer(page, base):
                                       ("disconnect","win","연결 종료"), ("time","draw","제한 시간 종료")):
             visit("arena")
             expect(page.locator(".battle-arena")).to_be_visible()
+            if reason == "ko":
+                act("battle-back").click()
+                room = act("room").filter(has_text="대전 이어가기")
+                expect(room).to_be_visible()
+                shot("arena-list", "#battle .mp-rooms")
+                room.click()
+                expect(page.locator(".battle-arena")).to_be_visible()
             frame("end", reason=reason, result=result)
             expect(page.locator(".battle-result")).to_contain_text(label + " · 보상 없음")
 
         visit("friends")
         act("invite-trade").first.click()
-        expect(page.locator(".mp-invite")).to_contain_text("수락을 기다리고 있어요")
+        expect(page.locator(".mp-invite")).to_contain_text("수락 대기 중")
         frame("accept")
         act("cancel-trade").click()
         expect(page.locator("#mp-content")).to_contain_text("교환이 취소됐어요")
@@ -3023,6 +3043,17 @@ def check_multiplayer(page, base):
         selection.select_option(value)
         act("offer").click()
         expect(act("confirm-trade")).to_be_enabled()
+        same_row(page.locator(".mp-trade-actions button"))
+        offers = page.locator(".mp-offer")
+        expect(offers).to_have_count(2)
+        frame_id = act("confirm-trade").get_attribute("data-room")
+        state = page.evaluate("roomId => orca.plugin.request('trade.current', {roomId})", frame_id)
+        for index, side in enumerate(("ally", "foe")):
+            total = sum(state["offers"][side]["ivs"])
+            stars = sum(total >= cutoff for cutoff in (93, 124, 155))
+            expect(offers.nth(index).get_by_role("img", name=re.compile(f"개체치 평가.*별 3개 중 {stars}개"))).to_be_visible()
+        assert abs(offers.first.bounding_box()["width"] - offers.last.bounding_box()["width"]) <= 1
+        shot("trade-offered", "#multiplayer")
         expect(page.locator(".mp-highlight")).to_contain_text("헌테일 또는 분홍장이로 진화해요")
         deadline("#mp-content .mp-clock", 120)
         act("confirm-trade").click()
@@ -3036,6 +3067,7 @@ def check_multiplayer(page, base):
         expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
         expect(page.locator(".evolution-scene")).to_be_visible()
         shot("evolution", ".evolution-scene")
+        expect(page.locator(".evolution-scene")).to_be_hidden()
         shot("trade-result", "#multiplayer")
 
         visit("pending")
@@ -3050,8 +3082,8 @@ def check_multiplayer(page, base):
         expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
 
         visit("active")
-        expect(page.locator("#pc-banner")).to_contain_text("다른 PC에서 플레이를 이어 가고 있어요.")
-        expect(page.locator("#pc-banner")).to_contain_text("멀티플레이 연결이 종료됐어요")
+        expect(page.locator("#pc-banner")).to_contain_text("다른 PC에서 플레이 중")
+        expect(page.locator("#pc-banner")).to_contain_text("이 기기의 연결이 종료됐어요")
         shot("active-pc", "#pc-banner")
         page.locator("#pc-banner [data-action=sync-reclaim]").click()
         picker = page.locator('#sync [data-action=resolve][data-choice=cloud]')
@@ -3065,7 +3097,7 @@ def check_multiplayer(page, base):
         expect(page.get_by_role("button", name="등록하기")).to_be_visible()
         visit("offline")
         expect(page.locator("#sync-pill")).to_contain_text("오프라인으로 진행 중")
-        expect(page.locator("#mp-content")).to_contain_text("오프라인에서는 멀티플레이를 이용할 수 없어요.")
+        expect(page.locator("#mp-content")).to_contain_text("인터넷 연결 후 멀티플레이를 이용해 주세요.")
         shot("offline", "#multiplayer")
     print(f"PASS: {scenarios} multiplayer screen checks across both themes, account/friend/battle/trade/recovery flows.")
 

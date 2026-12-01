@@ -34,7 +34,7 @@ export function multiplayerFixture(model,catalog) {
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
   const eligible=Object.keys(state.box).filter(id=>!state.box[id].encrypted).slice(0,3)
   const since=now()-40000
-  const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ball:'greatBall',caughtAt:since}
+  const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ivs:[31,30,29,24,22,19],ball:'greatBall',caughtAt:since}
   function invite(kind,incoming=true) {
     return {type:'invite',kind,roomId,from:incoming ? peer : uid,to:incoming ? uid : peer,fromName:incoming ? opponent.name : profile.name,
       status:'invited',rules:{levelRule:account.levelRule},deadline:now()+60_000}
