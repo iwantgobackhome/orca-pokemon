@@ -138,7 +138,9 @@ function battleList(board) {
     <b>${i<league.eliteWins ? '승리' : row.available ? '도전 ›' : 'Lv.'+row.level}</b>`,
     'league-row '+(i<league.eliteWins ? 'cleared' : ''),row.title+' '+row.name+' · Lv. '+row.level+' · '+lossNotice(row))).join('');
   return `<header class="battle-head board-head"><h2>배틀 아레나</h2>${charge(board.gauge)}</header>
-    ${ambushCard()}${hostageCards()}${friendBattleLinks()}
+    ${ambushCard()}${hostageCards()}
+    ${[...mp.battles].reverse().filter(([id])=>!mp.dismissed.has(id)).map(([id,f])=>
+      mpButton((f.opponent?.name || '친구')+' · '+(f.type==='battle.end' ? '결과 보기' : '대전 이어가기'),'room',attr('kind','battle')+attr('room',id))).join('')}
     ${game.state.party.length<3 ? '<p class="battle-help">출전하려면 파티에 포켓몬 3마리가 필요해요. '+nav('파티 보기','party')+'</p>' : ''}
     <section class="battle-block">${titleRow('오늘의 트레이너',countTag(remainingDaily(board)+'명 남음'))}
     <div class="trainer-deck">${trainers.map(r=>trainerCard(r,results[r.difficulty])).join('')}</div></section>
