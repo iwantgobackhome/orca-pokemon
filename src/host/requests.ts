@@ -174,6 +174,14 @@ export function spriteQuery(input: unknown) {
   return spriteId(fields(input, ['id', 'speciesId']))
 }
 
+export function formArtQuery(input: unknown) {
+  const p = fields(input, ['id','form','shiny','facing','still'])
+  const form = p.form
+  if (!(typeof form === 'number' && Number.isSafeInteger(form) || form === 'mega' || form === 'x' || form === 'y') || typeof p.shiny !== 'boolean' ||
+      typeof p.still !== 'boolean' || (p.facing !== 'back' && p.facing !== 'front')) return invalidRequest()
+  return {id:speciesId(p.id), form, shiny:p.shiny, facing:p.facing, still:p.still}
+}
+
 export function dexSpriteQuery(input: unknown) {
   const params = fields(input, ['id', 'speciesId', 'shiny'])
   if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()

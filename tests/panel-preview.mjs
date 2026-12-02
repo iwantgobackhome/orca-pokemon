@@ -11,12 +11,14 @@ import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
-import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { trainingImage, trainingRead } from '../src/host/isekai.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
 import { multiplayerFixture } from './panel-multiplayer-fixture.mjs'
+import { battleFormArt } from '../src/host/catalog.ts'
+import { formArtQuery } from '../src/host/requests.ts'
 
 process.env.TZ='Asia/Seoul'
 const root = new URL('../', import.meta.url)
@@ -335,8 +337,19 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)
     Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn',turns:50,seq:50})
   }
+  if (scene==='battle-form') {
+    const id=Number(params.get('id'))
+    const ids=id===351 ? [681,351,91] : [id,154,91]
+    const ally=ids.map(n=>addPokemon(state,n,50,now,undefined,params.has('shiny'),()=>.5))
+    const opponent={...leagueOpponents()[0],party:[id===746?8:324,154,91].map(speciesId=>({speciesId,level:28}))}
+    state.battleGauge=0
+    state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:10,weather:'rain'},catalog)
+    Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn',turns:50,seq:50})
+    const lead=state.battle.ally.members[0]
+    if (id===746) lead.hp=Math.floor(lead.maxHp/4)+1
+  }
   if (scene==='battle-ultimate') {
-    const ally=[6,154,91].map((id,i)=>addPokemon(state,id,[50,100,48][i],now,undefined,false,()=>.5))
+    const ally=[6,154,91].map((id,i)=>addPokemon(state,id,[50,100,48][i],now,undefined,params.has('shiny') && i===0,()=>.5))
     const opponent={...leagueOpponents()[0],party:[182,52,91].map(speciesId=>({speciesId,level:50}))}
     state.battleGauge=100
     const recentTools=[params.has('resonance') ? 'shell' : 'web']
@@ -578,6 +591,11 @@ async function run(model,name,input) {
   if (name==='isekai.image') return trainingImage(await model.session.open(),input)
   if (['isekai.destination','isekai.live','isekai.footprints','isekai.replay'].includes(name))
     return trainingRead(await model.session.open(),name,input)
+  if (name==='battle.formArt') return battleFormArt(formArtQuery(input))
+  if (name==='battle.allyBack') {
+    const {id,shiny}=dexSpriteQuery(input)
+    return allyBack(await model.session.get(),id,shiny)
+  }
   if (/^(account|profile|friends|multiplayer|records|battle|trade)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
     if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
     return model.multiplayer(name,input)
@@ -713,8 +731,8 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp|mega\/symbol\.svg|mega\/(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
+      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'

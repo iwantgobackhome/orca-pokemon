@@ -1,4 +1,4 @@
-import type { MegaStone, StatSpread } from '../types.ts'
+import type { MegaStone, StatSpread, Weather } from '../types.ts'
 
 export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
@@ -28,7 +28,7 @@ export type Opponent = {
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
   typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
-  ability?: string; abilityName?: string; mega?: MegaStone
+  ability?: string; abilityName?: string; battleForm?: number; mega?: MegaStone
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
@@ -40,6 +40,8 @@ export type BattleView = {
   megaOptions?: { stone: MegaStone; name: string; types: string[]; moveHints: Record<string, number>; ultimateHint: AttackHint & { resonant: boolean } }[]
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
   replacementChoices?: (Fighter & { slot: number })[]
+  openingForms?: Partial<Record<Side, string>>
+  weather?: Weather
 }
 export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
   attackStage?: number; speedStage?: number; flashFire?: boolean; absorbUsed?: boolean
@@ -50,6 +52,7 @@ export type Team = { members: Battler[]; active: number; gauge: number; endured:
 export type BattleState = {
   id: string
   startedDay?: string
+  weather?: Weather
   opponent: Omit<Opponent, 'party'>
   ally: Team
   foe: Team
@@ -79,7 +82,9 @@ export type BattleEvent = {
   effectiveness?: number
 } & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter & Pick<ExpEvent, 'exp' | 'nextLevelExp'> } |
   { kind: 'coinsLost'; side: 'ally'; amount: number } |
-  { kind: 'mega'; side: 'ally'; incoming: Fighter } | { kind: 'shift'; type: string } |
+  { kind: 'mega'; side: 'ally'; incoming: Fighter } |
+  { kind: 'shift'; type: string } |
+  { kind: 'form'; incoming: Fighter } |
   { kind: 'guard'; heal: number; hp: number } |
   { kind: 'ability'; ability: string; heal?: number; hp?: number } |
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })

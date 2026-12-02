@@ -23,6 +23,7 @@ import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from 
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { speciesAbility } from './battle/abilities.ts'
 import { battleSpecies, megaForm } from './battle/mega.ts'
+import { formData, formSpecies } from './battle/forms.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -159,6 +160,7 @@ function isekaiIssue(value: unknown, box: GameState['box'], party: string[], bat
 
 export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species, legacyExp = false) {
   if (value.uid !== uid) return 'uid'
+  if (Object.hasOwn(value, 'battleForm')) return 'battleForm'
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value, species)) return 'form'
   if (!validShiny(value)) return 'shiny'
@@ -355,8 +357,9 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
     return ['stats', 'ivs', 'category', 'legacyHpLevel'].find(key => Object.hasOwn(member, key)) ?? null
   }
   if (!validIvs(member.ivs)) return 'ivs'
-  if (member.category !== attackCategory(species)) return 'category'
-  const saved = member.stats, stats = statsFor(species, level, member.ivs)
+  const current = formSpecies(species, member.battleForm as number | undefined)
+  if (member.category !== attackCategory(current)) return 'category'
+  const saved = member.stats, stats = statsFor(current, level, member.ivs)
   if (!Array.isArray(saved) || saved.length !== 6 || !stats.every((n, i) => n === saved[i])) return 'stats'
   if (!Object.hasOwn(member, 'legacyHpLevel')) return member.maxHp === stats[0] ? null : 'maxHp'
   const at = member.legacyHpLevel
@@ -426,12 +429,14 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!integer(member.friendship, 0, 255)) return p + '.friendship'
     if (!validShiny(member)) return p + '.shiny'
     const species = battleSpecies(pokedex[member.speciesId - 1], member.mega), hp = member.maxHp, types = member.types
+    if ('battleForm' in member && (!integer(member.battleForm) || !formData(species.id, member.battleForm))) return p + '.battleForm'
     if (member.name !== species.name) return p + '.name'
     if (!integer(hp, 1)) return p + '.maxHp'
     const stats = fighterStatsIssue(member, species, member.level)
     if (stats) return p + '.' + stats
     if (!integer(member.hp, 0, hp)) return p + '.hp'
-    if (!Array.isArray(types) || types.length !== species.types.length || !species.types.every((t, i) => t === types[i])) return p + '.types'
+    const expectedTypes = formSpecies(species, member.battleForm as number | undefined).types
+    if (!Array.isArray(types) || types.length !== expectedTypes.length || !expectedTypes.every((t, i) => t === types[i])) return p + '.types'
     if (side === 'ally') {
       if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return p + '.uid'
       if ((box as GameState['box'])[member.uid].encrypted &&
@@ -515,6 +520,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!Object.hasOwn(state, 'battle')) return null
   const battle = state.battle
   if (!record(battle)) return 'battle'
+  if ('weather' in battle && !isWeather(battle.weather)) return 'battle.weather'
   if (!shortText(battle.id) || !/^battle-[1-9]\d*$/.test(battle.id) || !integer(Number(battle.id.slice(7)), 1, nextId - 1)) return 'battle.id'
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
   if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'

@@ -8,8 +8,23 @@ import { trainerSnapshot,trainerFrames } from './trainer-art.mjs'
 import manifest from '../../data/trainer-art.json' with {type:'json'}
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { startLink,localSeconds } from './link.mjs'
+import { startLink,localSeconds,spriteSource } from './link.mjs'
 import { SerialPortMock } from 'serialport'
+
+test('battle form events carry a distinct ally rear and opponent atlas, with base shiny fallback',async()=>{
+  const snap=mockGame('battle-won').snapshot(0), b=snap.battle
+  b.ally={...b.ally,speciesId:681,battleForm:10026,shiny:true}
+  b.foe={...b.foe,speciesId:774,battleForm:10136,shiny:true}
+  b.turn={seq:b.seq,events:[{kind:'form',side:'ally',line:'블레이드폼!',incoming:b.ally},
+    {kind:'form',side:'foe',line:'코어의 모습!',incoming:b.foe}]}
+  const view=projection()(snap).battle
+  assert.equal(view.ally.art,spriteKey({speciesId:1526,shiny:true},7))
+  assert.equal(view.foe.art,spriteKey(b.foe,2))
+  assert.deepEqual(view.turn.events.map(e=>[e.kind,e.side,e.incoming.art]),[['form','ally',view.ally.art],['form','foe',view.foe.art]])
+  const rear=await spriteSource(view.ally.art,0), sheet=await spriteSource(view.ally.art,1)
+  assert.equal(rear.toString('ascii',8,12),'WEBP')
+  assert.notDeepEqual(rear,sheet)
+})
 import { sweepBacklight } from './backlight.mjs'
 import { crc32 } from 'node:zlib'
 
@@ -51,7 +66,7 @@ test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bound
   assert.equal(b.foe.art,0x8000|2<<12|2048|133)
   assert.equal(b.foe.shiny,true)
   assert.equal(b.ally.shiny,undefined)
-  assert.equal(b.ally.art,0x8000|2<<12|25)
+  assert.equal(b.ally.art,0x8000|7<<12|25)
   assert.deepEqual([b.foe.hp,b.foe.maxHp,b.foe.lv,b.foeRemaining,b.gauge],[0,70,100,0,100])
   assert.equal(Array.from(b.foe.name).length,40)
   assert.ok(b.foe.name.endsWith('…') && !b.foe.name.includes('\ufffd'))
@@ -213,7 +228,9 @@ test('active evolution plays its switch caption and sprite while a reserve evolu
   const wire=projection()(raw).battle
   assert.deepEqual(wire.turn.events,[{kind:'switch',side:'ally',incoming:wire.ally,line,evolved:true},bench])
   assert.equal(wire.turn.events[0].incoming.shiny,true)
-  assert.equal(wire.ally.art,spriteKey(incoming,2))
+  assert.equal(wire.ally.art,spriteKey(incoming,7))
+  b.foe=incoming
+  assert.equal(projection()(raw).battle.foe.art,spriteKey(incoming,2))
 })
 
 test('a guard carries the healed fighter HP and an older relay can omit it',()=>{

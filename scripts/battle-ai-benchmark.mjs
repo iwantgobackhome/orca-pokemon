@@ -32,8 +32,8 @@ function sampleTeam(level, seed) {
   }))
 }
 
-function fight(ally, opponent, seed, gauge = 0, tiers) {
-  let state = startBattle({id:'sim', ally, opponent, seed, gauge}, dex)
+function fight(ally, opponent, seed, gauge = 0, tiers, weather) {
+  let state = startBattle({id:'sim', ally, opponent, seed, gauge, weather}, dex)
   let switches = 0, replacements = 0
   while (state.phase === 'intro' || state.phase === 'turn') {
     if (state.seq >= 500) throw new Error(opponent.id + ' exceeded the turn cap, seed ' + seed)
@@ -196,6 +196,21 @@ export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
+  } else if (process.argv[2] === '--forms') {
+    const party = ids => ids.map(speciesId => ({speciesId, level:50, ivs:Array(6).fill(15), friendship:70}))
+    const tiers = {ally:'standard', foe:'standard'}
+    for (const id of [681,774,555,746,778,875,964,351,1024]) {
+      const own = party([id,26,59])
+      const opponents = [[55,76,65],[18,20,22],[80,68,76],[28,38,87]].map(party)
+      for (let seed = 0; seed < 200; seed++) {
+        const rivals = opponents[seed % 4]
+        const weather = ['clear','rain','snow','cloudy'][Math.floor(seed / 4) % 4]
+        record(id, fight(own, {...neutral,party:rivals}, seed, 0, tiers, weather))
+        const away = fight(rivals, {...neutral,party:own}, seed, 0, tiers, weather)
+        record(id, {...away, won:!away.won})
+      }
+    }
+    console.log(JSON.stringify(Object.fromEntries(totals), null, 2))
   } else if (process.argv[2] === '--anonymous') {
     console.log(JSON.stringify(anonymousBenchmark(), null, 2))
   } else {

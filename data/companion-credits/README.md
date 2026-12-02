@@ -4,6 +4,8 @@
 
 ## 이로치 도감·전투·대기 그림
 
+배틀 후면의 패널 3D 원화는 GAME FREAK, 렌더는 FallenDeity, 배포는 PokéAPI에서 맡았다. 포케데스크의 북동쪽 대기 자세는 아래 SpriteCollab 종별 작가의 작업이며, Showdown의 5세대풍 후면 도트는 Smogon Sprite Project의 작업이다. 이로치 후면 원화를 직접 사용한 카르본과 파라블레이즈의 작가는 이로치 기여 기록에 수록했다. [후면 원본과 해시](../desk-back-sources.json) · [Smogon Sprite Project](https://www.smogon.com/forums/threads/smogon-sprite-project.3647722/) · [이로치 기여 기록](pmd-shiny-history.tsv)
+
 도감에는 1~1025번의 이로치 그림을 수록했다. 기존 도감 일러스트와 자세·화풍이 가까운 PokéAPI의 `other/official-artwork/shiny`에서 가져와 종마다 일반 도감 그림의 위치와 크기에 맞춘 128색 투명 PNG로 가공했다. PokéAPI는 이로치 색을 입힌 작가로 DevMike123, JoseBaGra, Pokétwo를 표기한다. 포켓몬 캐릭터와 게임 원화의 권리는 Nintendo, Creatures Inc., GAME FREAK 등 각 권리자에게 있다. PokéAPI의 이 커밋은 해당 그림의 별도 재배포 라이선스를 명시하지 않는다. [도감 원본과 제작자 표기](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#official-artwork)
 
 전투 앞모습 1,024종은 일반판과 같은 게임의 같은 기본 폼에서 가져왔다. 원본의 이로치 프레임에 일반판의 자르기·확대 기준과 프레임별 재생 시간을 적용했다. 스칼렛·바이올렛 730종, 소드·실드 240종, 브릴리언트 다이아몬드·샤이닝 펄 32종, LEGENDS Z-A 16종, LEGENDS 아르세우스 3종, 울트라썬·울트라문 2종, 블랙·화이트 1종이다. 802번 마샤도의 소드·실드 이로치 앞모습은 일반판과 원본 바이트가 같아, 동행 카드에서는 일반 도감 그림에 CSS 색상 필터를 적용한다. 마샤도의 이로치 도감 그림과 대기 그림은 별도로 수록했다. 게임 모델 렌더링은 FallenDeity, 원작 그래픽은 각 게임 제작진의 작업이다. [원작자와 렌더러](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [종별 이로치 원본·해시·제외 사유](../shiny-sources.json)

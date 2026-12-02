@@ -190,15 +190,23 @@ function teamPicker(row) {
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
     '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
-function battleSprite(p,still=false) {
-  if (['mega','x','y'].includes(p.mega)) {
-    const path='../sprites/mega/'+(p.shiny ? 'shiny/' : 'normal/')+Number(p.speciesId)+'-'+p.mega;
-    const image=`<img class="art" alt="" draggable="false" data-mega-art src="${path}-still.webp">`;
-    return still ? image : `<picture><source media="(prefers-reduced-motion: no-preference)" srcset="${path}.webp">${image}</picture>`;
-  }
+function battleSprite(p,side,still=false) {
   const image=art(p.speciesId,'',p.shiny);
+  const megaKey=Number(p.speciesId)+'-'+p.mega;
+  const mega=Object.hasOwn(battleMegaSpan,megaKey);
+  const span=battleMegaSpan[megaKey] ?? battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
+  const picture='<picture style="--battle-span:'+span+'cqmin">';
+  if (mega || Number.isInteger(p.battleForm)) {
+    const back=side==='ally', facing=back ? 'back' : 'front';
+    const directory='battle'+(back ? '-back' : '')+(p.shiny ? '-shiny' : '');
+    const path=mega ? '../sprites/mega/'+(back ? 'back/' : '')+(p.shiny ? 'shiny/' : 'normal/')+megaKey
+      : '../sprites/'+directory+'/forms/'+p.battleForm;
+    const source=(poster,media)=>`<source data-form-art="${mega ? p.mega : p.battleForm}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
+    return picture+(still ? source(true,'all') : source(false,'(prefers-reduced-motion: no-preference)')+source(true,'(prefers-reduced-motion: reduce)'))+image+'</picture>';
+  }
   if (still) return image;
-  return `<picture><source media="(prefers-reduced-motion: no-preference)" srcset="../sprites/battle${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">${image}</picture>`;
+  const source=(directory,back=false)=>`<source ${back ? 'data-battle-back ' : ''}media="(prefers-reduced-motion: no-preference)" srcset="../sprites/${directory}${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">`;
+  return picture+(side==='ally' ? source('battle-back',true) : '')+source('battle')+image+'</picture>';
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
 function poolIcons(pool,selected) {
@@ -241,7 +249,7 @@ function battleResult(b) {
 }
 function benchMember(p,choice) {
   const level=choice?.level ?? p.level;
-  return battleSprite(p,true)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong><span class="sr-only"> 교체</span>'+
+  return battleSprite(p,'front',true)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong><span class="sr-only"> 교체</span>'+
     (p.shiny ? '<span class="shiny-chip">이로치</span>' : '')+(choice ? tagList(choice.types) : '')+'</span>'+
     '<small>'+(level!=null ? 'Lv.'+level+' · ' : '')+(p.hp ? 'HP '+p.hp+'/'+p.maxHp : '기절')+'</small>';
 }
@@ -293,8 +301,9 @@ function battleControls(b,friend,locked) {
 }
 function activeBattle(b,friend) {
   const locked=!!battlePlayback || pendingAction || !!friend?.locked;
-  const scene=fieldScene(game.state.environment,game.state.settings?.weather);
-  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side])}</div>
+  const environment=game.state.environment;
+  const scene=fieldScene(b.weather ? {...environment,weather:b.weather} : environment,game.state.settings?.weather);
+  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side],side)}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>

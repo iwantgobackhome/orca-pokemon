@@ -2,7 +2,8 @@ import { speciesIndex } from '../evolution.ts'
 import { AMBUSH_TIERS, ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
 import { typeWeights } from '../odds.ts'
-import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
+import type { GameState, MegaStone, Species, StatSpread, Weather } from '../types.ts'
+import { formLine, nextForm, setForm, type FormTrigger } from './forms.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
@@ -48,7 +49,7 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, levelR
 }
 
 export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: string[]
-  levelRule?: 'free' | 'fifty' }
+  levelRule?: 'free' | 'fifty'; weather?: Weather }
 
 export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState {
   const { party, ...opponent } = setup.opponent
@@ -57,9 +58,10 @@ export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
   const state: BattleState = { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, setup.levelRule, allyIvs),
     foe: makeTeam(party, catalog, 0, setup.levelRule, friend ? allyIvs : (member, slot) => member.ivs ?? opponentIvs(opponent, slot)),
-    toolType: friend ? null : dominantToolType(setup.recentTools ?? []),
+    toolType: friend ? null : dominantToolType(setup.recentTools ?? []), ...(!friend && setup.weather && {weather:setup.weather}),
     rng: setup.seed >>> 0, seq: 0, turns: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
   for (const side of ['ally','foe'] as const) {
+    changeForm(state, side, 'entry')
     if (current(state[side]).ability === 'intimidate') current(state[other(side)]).attackStage = -1
   }
   return state
@@ -85,7 +87,8 @@ export function displayFighter(team: Team, hostage: boolean, catalog?: Species[]
   const displayName = mega || !catalog ? name : speciesIndex(catalog).byId.get(speciesId)?.name ?? name
   return { speciesId, name: displayName, level, hp, maxHp,
     types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
-    ...(form && { form }), ...(mega && { mega }), ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
+    ...(form && { form }), ...(mega && { mega }), ...(team.members[slot].battleForm && {battleForm:team.members[slot].battleForm}),
+    ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
 }
 
 export function toBattleView(battle: BattleState, catalog: Species[], owner?: Pick<GameState, 'box' | 'keyStone'>): BattleView {
@@ -107,6 +110,9 @@ export function toBattleView(battle: BattleState, catalog: Species[], owner?: Pi
     return { ...view, bestAttack: { moveType, effectiveness } }
   }
   return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
+    ...(battle.weather && {weather:battle.weather}),
+    ...(phase === 'intro' && (current(ally).battleForm || current(foe).battleForm) && {openingForms:{
+      ...(current(ally).battleForm && {ally:formLine(current(ally))}), ...(current(foe).battleForm && {foe:formLine(current(foe))})}}),
     ...(opponent.mode === 'anonymous' && { tier: opponent.tier ?? 'high', tierLabel: AMBUSH_TIERS[opponent.tier ?? 'high'].label }),
     ...(awaitingPlayerReplacement(battle) && { replacementChoices: ally.members.flatMap((member, slot) =>
       member.hp > 0 ? [{ slot, ...displayFighter(ally, false, catalog, slot) }] : []) }),
@@ -119,6 +125,16 @@ export function toBattleView(battle: BattleState, catalog: Species[], owner?: Pi
 
 function other(side: Side): Side {
   return side === 'ally' ? 'foe' : 'ally'
+}
+
+export function changeForm(battle: BattleState, side: Side, trigger: FormTrigger, events?: BattleEvent[]) {
+  const team = battle[side], fighter = current(team)
+  const id = nextForm(fighter, trigger, battle.weather, !!team.switchedOutOn?.[team.active])
+  if (id === fighter.battleForm) return
+  setForm(fighter, battleDex[fighter.speciesId - 1], id)
+  initializeTypePools(team)
+  events?.push({kind:'form', side, incoming:displayFighter(team, side === 'foe' && !!fighter.uid && battle.opponent.mode === 'anonymous'),
+    line:formLine(fighter, trigger === 'broken')})
 }
 
 export { aiMove } from './ai.ts'
@@ -169,6 +185,7 @@ function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, 
   if (!entrant.ability) resolveAbility(entrant)
   const incoming = displayFighter(team, side === 'foe' && battle.opponent.mode === 'anonymous' && !!current(team).uid)
   events.push({ kind: 'switch', side, line: incoming.name + suffix, incoming })
+  changeForm(battle, side, 'entry', events)
   intimidate(battle, side, events)
 }
 
@@ -186,9 +203,11 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     return
   }
   if (move.type === 'guard') {
+    changeForm(battle, side, 'guard', events)
     const heal = guardHeal(actor.hp, actor.maxHp)
     actor.hp += heal
     events.push({ kind: 'guard', side, heal, hp: actor.hp, line: actor.name + '의 방어!' + (heal ? ' HP +' + heal : '') })
+    changeForm(battle, side, 'hp', events)
     return
   }
   const ultimate = move.type === 'ultimate'
@@ -196,7 +215,9 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     events.push({ kind: 'hesitate', side, line: actor.name + subject(actor.name, '은', '는') + ' 망설이고 있다…' })
     return
   }
-  const matchup = ultimate ? resolveUltimate(actor, target, resonanceType(battle, side)) : resolveAttack(actor, target, move.moveType)
+  changeForm(battle, side, 'attack', events)
+  const matchup = ultimate ? resolveUltimate(actor, target, resonanceType(battle, side)) : resolveAttack(actor, target,
+    actor.typePool || actor.types.includes(move.moveType) ? move.moveType : actor.types[0])
   const { moveType, effectiveness, defenseType } = matchup
   if (actor.typePool) shift(actor, side, moveType, events)
   if (defenseType) shift(target, other(side), defenseType, events)
@@ -207,14 +228,15 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
   const hit = abilityHit(actor, target, physical, attack, defense, moveType, effectiveness,
     (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate, matchup.resonant)
   const damage = hit.damage
-  const endure = damage > 0 && damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
+  const endure = !hit.broken && damage > 0 && damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
   target.hp = hp
   const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + (effectiveness === 0 ? target.name + '에게는 효과가 없어요.' :
     guarded ? (ultimate ? '방어를 뚫었다! HP −' + dealt : target.name + ', 방어로 막아냈어요!') :
-    target.name + ' HP −' + dealt + (critical ? ' · 급소!' : ''))
-  events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
+    target.name + ' HP −' + dealt + (critical && !hit.broken ? ' · 급소!' : ''))
+  events.push({ kind: move.type, side, moveType, damage: dealt, critical:critical && !hit.broken, effectiveness, line })
+  if (hit.broken || target.hp > 0) changeForm(battle, other(side), hit.broken ? 'broken' : 'hp', events)
   if (hit.immune && (hit.absorbs || target.ability === 'levitate' || (target.ability === 'flash-fire' && !target.flashFire))) {
     if (hit.absorbs) target.absorbUsed = true
     target.hp += hit.heal
@@ -267,10 +289,10 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   const form = 'mega' in action ? availableMegas(previous, box, keyStone).find(form => form.stone === action.mega) : undefined
   if ('mega' in action && (!form || !['attack','guard','ultimate'].includes(action.type))) return { state: previous, events: [] }
   if (awaitingPlayerReplacement(previous)) {
-    if (action.type === 'replace') return applyReplacement(previous, 'ally', action.slot)
+    if (action.type === 'replace') return applyReplacement(previous, 'ally', action.slot, box)
     if (action.type === 'setAuto' && action.enabled === true) {
       const slot = replacementSlot(previous, 'ally', true, catalog, tiers?.ally)
-      const result = applyReplacement(previous, 'ally', slot)
+      const result = applyReplacement(previous, 'ally', slot, box)
       if (result.state !== previous) result.state.auto = true
       return result
     }
@@ -304,6 +326,14 @@ export function applyTurn(previous: BattleState, moves: TurnMoves, catalog = bat
   return resolveTurn(prepareTurn(previous, catalog), moves, catalog, tiers, options.externalReplacements ? 'external' : previous.auto ? 'ai' : 'manual')
 }
 
+function restoreFighterStats(state: BattleState, side: Side, slot: number, catalog: Species[], box?: GameState['box']) {
+  const fighter = state[side].members[slot]
+  if (fighter.stats) return
+  const ivs = state.opponent.mode === 'friend' ? allyIvs(fighter) :
+    side === 'foe' ? opponentIvs(state.opponent, slot) : allyIvs(box?.[fighter.uid!])
+  resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!, ivs)
+}
+
 function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState['box']) {
   const state = structuredClone(previous)
   const events: BattleEvent[] = []
@@ -311,11 +341,10 @@ function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState[
     state[side].seen ??= seenSlots(state[side], state[other(side)])
     initializeTypePools(state[side])
     for (const [slot, fighter] of state[side].members.entries()) {
-      if (!fighter.ability) resolveAbility(fighter)
-      if (fighter.stats) continue
-      const ivs = state.opponent.mode === 'friend' ? allyIvs(fighter) :
-        side === 'foe' ? opponentIvs(state.opponent, slot) : allyIvs(box?.[fighter.uid!])
-      resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!, ivs)
+      const legacy = !fighter.ability
+      if (legacy) resolveAbility(fighter)
+      restoreFighterStats(state, side, slot, catalog, box)
+      if (slot === state[side].active && fighter.ability) changeForm(state, side, legacy ? 'entry' : 'hp', events)
     }
   }
   if (state.phase === 'intro') for (const side of ['ally','foe'] as const) intimidate(state, side, events, true)
@@ -379,13 +408,14 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
 }
 
 /** Completes a deferred switch at the end of the last turn, without spending another turn or roll. */
-export function applyReplacement(previous: BattleState, side: Side, slot: number): BattleTurnResult {
+export function applyReplacement(previous: BattleState, side: Side, slot: number, box?: GameState['box']): BattleTurnResult {
   const team = previous[side]
   if (previous.phase !== 'turn' || current(team).hp > 0 || !allowed(team, { type: 'switch', slot })) {
     return { state: previous, events: [] }
   }
   const state = structuredClone(previous)
   const events: BattleEvent[] = []
+  restoreFighterStats(state, side, slot, battleDex, box)
   sendOut(state, slot, side, ', 출전!', events, completedTurns(state))
   logBattleTurn(previous, state, events)
   state.seq++

@@ -6,7 +6,7 @@
 
 특별 무리는 자료의 준전설·전설·환상 표시 중 하나라도 있으면 포함한다. 준전설로 기록된 울트라비스트도 포함한다. 종 자료와 대조해 지역 자료에 표시가 빠진 멜메탈·자루도·자시안·자마젠타·무한다이노·레이스포스·버드렉스를 보완했다. 총 105종이다. 히스이에서 추가된 899~904번의 포획 수치는 사용자가 제공한 지역 자료 값을 사용한다.
 
-`source/`의 아홉 CSV는 PokeAPI 커밋 `7764ee08de86ac11031ae2b883b598599af2b960`의 사본이다. 종별 진화 자료에서 484개 진화 관계를 가져왔다. 이브이의 8개 갈래, 스라크의 핫삼·사마자르, 코스모움의 솔가레오·루나아라도 선택할 수 있다. [종 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_species.csv) · [진화 조건 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_evolution.csv)
+`source/`의 CSV는 PokeAPI 커밋 `7764ee08de86ac11031ae2b883b598599af2b960`의 사본이다. 종별 진화 자료에서 484개 진화 관계를 가져왔다. 이브이의 8개 갈래, 스라크의 핫삼·사마자르, 코스모움의 솔가레오·루나아라도 선택할 수 있다. [종 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_species.csv) · [진화 조건 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_evolution.csv)
 
 종족치는 도감 번호 1~1025 각각에 대해 `pokemon.csv`에서 기본 폼(`is_default=1`)을 고르고, 그 폼의 ID로 `pokemon_stats.csv`의 여섯 값을 찾았다. `stats`의 순서는 HP·공격·방어·특수공격·특수방어·스피드다. 메테노처럼 만난 모습에 따라 포획 수치가 달라도 종족치는 기본 폼을 따른다. 기존 도감의 종족치만 다시 생성하려면 `python scripts/import-pokedex.py --stats-only`를 실행한다. [기본 폼 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon.csv) · [종족치 자료](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_stats.csv)
 
@@ -14,7 +14,20 @@
 
 [알 그룹 이름](source/egg_groups.csv)과 [종별 알 그룹](source/pokemon_egg_groups.csv)도 같은 커밋에서 고정했다. `py -3 scripts/import-egg-groups.py`로 [1,025종의 그룹표](egg-groups.json)를 다시 만들 수 있다.
 
-특성은 같은 PokeAPI 커밋의 기본 폼(`pokemon.csv`의 `is_default=1`)을 기준으로 한다. 각 종의 모든 슬롯과 숨겨진 특성 여부를 보존한다. 배틀에서는 지원하는 일반 특성 중 가장 앞선 슬롯을 쓰고, 일반 슬롯에 후보가 없으면 지원하는 숨겨진 특성을 쓴다. 후보가 없으면 특성 효과 없이 싸운다. 한국어 이름은 언어 번호 3에서 읽는다. 전국도감 1,025종 중 431종이 지원 특성을 받는다. `python scripts/import-abilities.py`로 오프라인에서 다시 생성할 수 있다. [종별 슬롯](source/pokemon_abilities.csv) · [특성 식별자](source/abilities.csv) · [특성 이름](source/ability_names.csv) · [이용 조건](source/LICENSE.md) · [생성된 특성표](abilities.json)
+특성은 같은 PokeAPI 커밋의 기본 폼(`pokemon.csv`의 `is_default=1`)을 기준으로 한다. 각 종의 모든 슬롯과 숨겨진 특성 여부를 보존한다. 배틀에서는 지원하는 일반 특성 중 가장 앞선 슬롯을 쓰고, 일반 슬롯에 후보가 없으면 지원하는 숨겨진 특성을 쓴다. 후보가 없으면 특성 효과 없이 싸운다. 한국어 이름은 언어 번호 3에서 읽는다. 전국도감 1,025종 중 440종이 지원 특성을 받는다. `python scripts/import-abilities.py`로 오프라인에서 다시 생성할 수 있다. [종별 슬롯](source/pokemon_abilities.csv) · [특성 식별자](source/abilities.csv) · [특성 이름](source/ability_names.csv) · [이용 조건](source/LICENSE.md) · [생성된 특성표](abilities.json)
+
+### 배틀 폼 자료와 그림
+
+[폼 데이터](battle-forms.json)는 9종의 변형 11개를 담는다. `python scripts/import-battle-forms.py`는 기본 도감과 같은 커밋의 `pokemon.csv`에서 해당 비기본 Pokémon ID를 고른 뒤 `pokemon_stats.csv`의 능력치와 `pokemon_types.csv`의 슬롯 순서대로 타입을 읽는다. 메테노 포획 기록은 유성·코어만 구분하고 색을 저장하지 않는다. 배틀은 기본 빨간 유성과 짝이 되는 빨간 코어를 쓴다. [타입 슬롯 원본](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/pokemon_types.csv) · [타입 이름 원본](https://github.com/PokeAPI/pokeapi/blob/7764ee08de86ac11031ae2b883b598599af2b960/data/v2/csv/types.csv)
+
+| 추가 CSV | SHA-256 |
+| --- | --- |
+| `pokemon_types.csv` | `f1fc4bfd657a034ea3bf6972423b10276424aa068577b304a78a08996425ba05` |
+| `types.csv` | `37f039c8d722f47d51ba1c5c5ecf9b7007235b1a9a1af2827645c777b70307c8` |
+
+패널은 기본 배틀 그림과 같은 PokéAPI/sprites 커밋 `c0542f7c51215d9672439012838c99f520596cbd`의 폼 ID별 정면·뒷모습과 이로치 원본을 쓴다. 동작 줄이기는 같은 방향의 첫 프레임을 표시한다. 달마모드는 움직임이 있는 블랙·화이트 도트를 사용한다. 테라스탈폼은 스칼렛·바이올렛의 이로치 뒷모습 파일이 일반과 동일해, Kyle Dove의 색이 다른 9세대 뒷모습 PNG를 사용한다. Pokémon 게임 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity의 작업이다. [PokéAPI 그림 크레디트](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks)
+
+데스크는 SpriteCollab 커밋 `e99daf618e6667c80bad4f2f873ecc78b1d17459`의 폼별 동행 시트와 북동쪽 대기 도트를 사용한다. 빨간 코어와 테라스탈폼의 이로치 PMD 시트가 없어 두 모습은 데스크에서 해당 종의 기본 이로치 그림을 사용한다. `python scripts/build-battle-forms.py`는 기존 배틀·PMD 인코더로 재생성하고, `--verify`는 로컬 결과의 해시를 검사한다. 원본 URL·SHA-256, PMD 작가·라이선스 기록과 출력별 SHA-256은 [폼 그림 출처표](battle-form-sources.json)에 있다.
 
 ## 조우와 포획
 
@@ -51,6 +64,12 @@
 - 경험치나 친밀도가 오르면 진화 조건을 확인한다. 다음 진화형이 한 종이고 조건을 충족하면 자동으로 진화한다. 다음 단계의 조건도 갖췄다면 한 번에 그 단계까지 진화한다. 진화형이 여러 종인 이브이 등은 현재 선택지가 하나만 열려도 자동으로 진화하지 않는다. 플레이어가 원하는 대상을 골라 확인하면 된다. 기존 세이브에서 이미 조건을 갖춘 포켓몬은 다음 성장 때 이 규칙을 적용한다.
 
 ## 배틀 데이터
+
+패널의 일반·이로치 후면은 기존 정면과 같은 PokéAPI/sprites 리비전 `c0542f7c`의 게임별 `back/`·`back/shiny/`에서 가져온다. 원작 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity가 제작했다. 종별 `back` 항목에 원본 URL·SHA-256, 결과 해시와 프레임 정보를 기록한다. `python scripts/build-battle.py --back`으로 원본을 캐시에 받은 뒤 같은 명령에 `--offline`을 더해 재생성할 수 있다. [일반 출처](battle-sources.json) · [이로치 출처](shiny-sources.json)
+
+배틀 필드에서 보이는 상대 크기는 같은 리비전의 96×96 정면 도트에서 가져온다. 1,025종과 11개 폼마다 불투명도 32/255 이상인 실루엣의 긴 변이 원본 캔버스에서 차지하는 비율을 잰다. 아군과 상대 모두 자기 자리의 짧은 변에 이 비율을 적용하며, 일반·이로치와 동작 줄이기도 같은 기준을 쓴다. `python scripts/build-battle-sizes.py`로 크기표를 생성하고 `--offline --verify`로 캐시와 대조한다. [96×96 원본](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon) · [크기표와 원본 해시](../panel/battle-sizes.js)
+
+포케데스크의 배틀 전용 도트는 SpriteCollab의 북동쪽 Idle, Showdown의 후면 GIF·PNG, PokéAPI의 흑백·스칼렛/바이올렛 후면에서 만든다. 브리지가 이로치 대기 그림의 색을 후면 도트에 옮긴다. 카르본·파라블레이즈는 뒤에서 보이는 눈 색을 보존하도록 SpriteCollab의 이로치 후면 원본을 사용한다. `python scripts/build-desk-back.py`로 생성하고 `--offline`으로 원본 캐시에서 재생성한다. [종별 후면 출처와 해시](desk-back-sources.json) · [SpriteCollab 작가와 이용 조건](companion-credits/README.md)
 
 오늘의 트레이너는 직업 36종의 선호 타입과 대사를 사용한다. 출전 세 마리의 레벨을 낮은 순서로 정렬한 뒤 쉬움 −3, 보통 0, 어려움 +3을 각 슬롯에 적용한다. 팀 후보는 진화 단계와 종별 최소 레벨(20·35·50)을 모두 만족해야 한다. 리그 13명의 팀과 레벨은 별도 명단에서 읽는다. [직업과 이름](trainers.json) · [최소 레벨](trainer-species.json) · [리그](league.json)
 

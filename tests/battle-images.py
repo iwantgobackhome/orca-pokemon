@@ -56,7 +56,7 @@ def main():
     print(f"Smallest maximum change after pose alignment: {smallest[0]} pixels (#{smallest[1]}).")
     forms = json.loads((ART.parents[1] / "data" / "megas.json").read_bytes())
     keys = {f"{form['speciesId']}-{form['stone']}" for form in forms}
-    for variant in ("normal", "shiny"):
+    for variant in ("normal", "shiny", "back/normal", "back/shiny"):
         directory = ART.parent / "mega" / variant
         assert {p.stem for p in directory.glob("*.webp")} == keys | {k + "-still" for k in keys}
         for key in keys:
@@ -68,7 +68,7 @@ def main():
             hashes.add(digest)
             with Image.open(directory / (key + "-still.webp")) as still, Image.open(path) as loop:
                 assert still.n_frames == 1 and still.size == loop.size and still.convert("RGBA").getbbox(), key
-    print(f"{len(keys)} Mega forms verified in normal and shiny, each with a reduced-motion poster.")
+    print(f"{len(keys)} Mega forms verified front and back in normal and shiny, each with a reduced-motion poster.")
 
 
 if __name__ == "__main__":

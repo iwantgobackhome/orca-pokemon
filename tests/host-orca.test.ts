@@ -248,7 +248,7 @@ test('mounted battle actions serialize against coding updates and deliver both r
   let b = (await action(start)).battle
   assert.equal(b.phase,'intro')
   assert.equal(b.gauge,0)
-  assert.equal((await read()).battle.ally.art,spriteKey(b.ally,2))
+  assert.equal((await read()).battle.ally.art,spriteKey(b.ally,7))
   const move = (type: string) => ({type:'battle.act',id:b.id,seq:b.seq,action:{type}})
   const stale = move('guard')
   await worker.hooks.fire('agent.tool.after', {agent:'codex',tool:'Read',workspaceId:null,input:{}})

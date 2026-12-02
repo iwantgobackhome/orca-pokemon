@@ -10,6 +10,8 @@ import { beginChallenge, gymIds, playBattleAction, toBattleView } from '../src/e
 import { syncBattleLevel } from '../src/engine/battle/experience.ts'
 import { playerAction, battleMove } from '../src/host/requests.ts'
 import { device } from './save-fixtures.mjs'
+import { deskBattleFeed } from '../src/host/desk.ts'
+import { battleAllyRole, projection, spriteKey } from '../desk/bridge/view.mjs'
 
 const now = Date.UTC(2026, 11, 2, 3)
 function battle(id = 6, stones = ['x','y']) {
@@ -26,6 +28,23 @@ function battle(id = 6, stones = ['x','y']) {
 }
 const act = (state, action) => playBattleAction(state, state.battle.id, state.battle.seq, action, dex, now)
 const view = state => toBattleView(state.battle, dex, state)
+
+test('PokeDesk projects Mega Charizard X with the original rear art during the event and on reconnect', () => {
+  const start = battle()
+  const desk = deskBattleFeed(dex)
+  const {state,events} = act(start,{type:'guard',mega:'x'})
+  desk.publish(state,start,false,events)
+  const read = () => projection()(desk.snapshot(state,[]),now).battle
+  const live = read()
+  const form = live.turn.events.find(event => event.kind === 'form')
+  assert.equal(form.side,'ally')
+  assert.match(form.line,/메가리자몽X/)
+  const expected = ['메가리자몽X',spriteKey({speciesId:6},battleAllyRole)]
+  desk.publish(state,undefined,true)
+  for (const fighter of [form.incoming,live.ally,read().ally]) {
+    assert.deepEqual([fighter.name,fighter.art],expected)
+  }
+})
 
 test('Generation VI catalog includes precisely the 48 Mega Pokémon IDs and supported abilities', () => {
   const ids = Array.from({ length: 58 }, (_, i) => 10033+i).filter(id => id !== 10061 && (id <= 10076 || id === 10079 || id >= 10087))

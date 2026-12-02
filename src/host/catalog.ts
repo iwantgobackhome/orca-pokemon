@@ -12,6 +12,9 @@ import { localDay } from '../engine/shop.ts'
 import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
+import { formData } from '../engine/battle/forms.ts'
+import { megaForm } from '../engine/battle/mega.ts'
+import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
 import { achievementView, selectedTitle } from '../engine/achievements.ts'
 import { environmentView } from '../engine/environment.ts'
@@ -144,6 +147,45 @@ export async function buddyBattle(game: GameState, id: number) {
   } catch {
     return fallback
   } finally { await file?.close() }
+}
+
+/** Orca's isolated HTML panel can draw bundled artwork via a data URL. */
+export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
+  const back = q.facing === 'back'
+  let path
+  if (typeof q.form === 'number') {
+    if (!formData(q.id, q.form)) return {url:null}
+    const dir = 'battle' + (back ? '-back' : '') + (q.shiny ? '-shiny' : '')
+    path = dir + '/forms/' + q.form
+  } else {
+    if (!megaForm(q.id, q.form)) return {url:null}
+    path = 'mega/' + (back ? 'back/' : '') + (q.shiny ? 'shiny/' : 'normal/') + q.id + '-' + q.form
+  }
+  try {
+    const bytes = await readFile(new URL(`sprites/${path}${q.still ? '-still' : ''}.webp`, root))
+    return {url:'data:image/webp;base64,' + bytes.toString('base64')}
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    return {url:null}
+  }
+}
+
+export async function allyBack(game: GameState, id: number, shiny: boolean) {
+  if (!Number.isSafeInteger(id) || id<1 || id>1025 ||
+      !Object.values(game.box).some(p=>p.speciesId===id && !!p.shiny===shiny)) return {url:null}
+  for (const facing of ['back','front'] as const) {
+    const directory=(facing==='back' ? 'battle-back' : 'battle')+(shiny ? '-shiny' : '')
+    try {
+      const bytes=await readFile(new URL(`sprites/${directory}/${id}.webp`,root))
+      if (bytes.length>=16 && bytes.length<=160*1024 && bytes.toString('ascii',0,4)==='RIFF' &&
+          bytes.readUInt32LE(4)===bytes.length-8 && bytes.toString('ascii',8,12)==='WEBP') {
+        return {url:'data:image/webp;base64,'+bytes.toString('base64'),facing}
+      }
+    } catch(error) {
+      if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error
+    }
+  }
+  return {url:null}
 }
 
 export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
@@ -285,10 +327,10 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog, state), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, level }) => {
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega }), exp: member?.exp ?? 0,
+        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega }), ...(battleForm && { battleForm }), exp: member?.exp ?? 0,
           nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }
       }),
       log: battle.log ?? [battle.lastLine], reward,

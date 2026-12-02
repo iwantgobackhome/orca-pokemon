@@ -482,6 +482,146 @@ def check_ability_cards(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_battle_forms(browser, base):
+    from datetime import datetime, timedelta, timezone
+    for reduced in (False, True):
+        page = browser.new_page(locale="ko-KR", viewport={"width":520,"height":820},
+                                reduced_motion="reduce" if reduced else "no-preference")
+        now = datetime.now(timezone.utc)
+        page.clock.install(time=now)
+        page.clock.pause_at(now + timedelta(seconds=1))
+        board = page.locator("#battle")
+        sizes = {}
+        def check_size(name, art_id, span):
+            page.set_viewport_size({"width":320,"height":820})
+            page.wait_for_function("""id => {
+                const img=document.querySelector('.fighter-art.ally img');
+                return img?.complete && img.naturalWidth &&
+                    (img.currentSrc.endsWith('/'+id+'.webp') || img.currentSrc.endsWith('/'+id+'.png') ||
+                    img.currentSrc.endsWith('/'+id+'-still.webp'));
+            }""", arg=art_id)
+            rect = board.locator(".fighter-art.ally img").evaluate("""img => {
+                const slot=img.closest('.fighter-art').getBoundingClientRect(), box=img.getBoundingClientRect();
+                const card=document.querySelector('.fighter-plate.ally').getBoundingClientRect();
+                const perch=document.querySelector('.perch.ally').getBoundingClientRect();
+                const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+                const ctx=c.getContext('2d'); ctx.drawImage(img,0,0);
+                const alpha=ctx.getImageData(0,0,c.width,c.height).data;
+                let left=c.width,top=c.height,right=-1,bottom=-1;
+                for(let y=0;y<c.height;y++) for(let x=0;x<c.width;x++) if(alpha[(y*c.width+x)*4+3]>=32){
+                    left=Math.min(left,x); right=Math.max(right,x); top=Math.min(top,y); bottom=Math.max(bottom,y);
+                }
+                const scale=Math.min(box.width/c.width,box.height/c.height);
+                const x=box.left+(box.width-c.width*scale)/2, y=box.bottom-c.height*scale;
+                return {span:100*box.width/Math.min(slot.width,slot.height),w:(right-left+1)*scale,
+                    h:(bottom-top+1)*scale,gap:card.left-x-(right+1)*scale,
+                    onPerch:y+(bottom+1)*scale>=perch.top && y+(bottom+1)*scale<=perch.bottom};
+            }""")
+            assert abs(rect["span"]-span)<.1 and rect["gap"]>0 and rect["onPerch"], (name,rect)
+            sizes[name]=rect
+            if SHOTS and not reduced:
+                folder=SHOTS/"battle-size"
+                folder.mkdir(parents=True,exist_ok=True)
+                for theme in ("light","dark"):
+                    page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",theme=="dark")
+                    page.screenshot(path=folder/f"{name}-{theme}-320.png",animations="allow")
+        def capture(action, label, form, name):
+            regions = board.locator(".battle-arena, .battle-caption")
+            def geometry():
+                return regions.evaluate_all("els=>els.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight])")
+            before = {}
+            for width in (320,520,900):
+                page.set_viewport_size({"width":width,"height":820})
+                before[width] = geometry()
+            button = board.locator(f'[data-action="battle-{action}"]').first
+            with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as reply:
+                button.evaluate("e=>e.click()")
+            payload = reply.value.json()
+            assert any(e["kind"]=="form" and label in e["line"] for e in payload["battleEvents"]), payload["battleEvents"]
+            caption = board.locator(".caption-text")
+            for _ in range(240):
+                if label in caption.inner_text():
+                    break
+                page.clock.run_for(25)
+            assert label in caption.inner_text(), label
+            if form==10014:
+                expect(board.locator(".fighter-plate.ally .fighter-affinity")).to_have_text("물")
+                expect(board.locator(".battle-arena")).to_have_attribute("data-weather","rain")
+            unit = board.locator(".fighter-art.ally")
+            page.wait_for_function("()=>{const i=document.querySelector('.fighter-art.ally img');return i.complete && i.naturalWidth>0}")
+            src = unit.locator("img").evaluate("e=>e.currentSrc")
+            assert f'/{form}' in src and ("-still" in src)==(reduced and form>1025), src
+            if reduced:
+                assert not unit.evaluate("e=>e.getAnimations().length")
+            else:
+                unit.evaluate("e=>e.getAnimations().forEach(a=>{a.pause();a.currentTime=155})")
+            caption.evaluate("el=>el.getAnimations().forEach(a=>a.finish())")
+            for width in (320,520,900):
+                page.set_viewport_size({"width":width,"height":820})
+                for theme in ("light","dark"):
+                    page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert board.locator(".fighter-plate").evaluate_all("els=>els.every(e=>e.scrollWidth<=e.clientWidth)")
+                    assert geometry()==before[width], (name,width,before[width],geometry())
+                    if SHOTS and not reduced and width!=900:
+                        SHOTS.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=SHOTS/f"form-{name}-{theme}-{width}.png",animations="allow")
+            page.clock.run_for(7000)
+        try:
+            for species, action, label, form, name in [
+                (681,"attack","블레이드폼",10026,"blade"), (778,"attack","탈이 공격을 막았다",10143,"disguise"),
+                (351,"slot","빗방울의 모습",10014,"rain"), (746,"attack","단독의 모습",746,"solo")]:
+                page.goto(base+f"?scene=battle-form&id={species}")
+                page.locator('.tabs [data-nav="battle"]').click()
+                if species==778:
+                    check_size("mimikyu-disguised",778,50)
+                if species==681:
+                    check_size("aegislash-shield",681,76)
+                capture(action,label,form,name)
+                if species==778:
+                    check_size("mimikyu-busted",10143,47)
+                if species==681:
+                    check_size("aegislash-blade",10026,79)
+                if species==746:
+                    check_size("wishiwashi-solo",746,39)
+                    capture("guard","군집의 모습",10127,"school")
+                    check_size("wishiwashi-school",10127,98)
+            page.goto(base+"?scene=battle-form&id=1024")
+            page.locator('.tabs [data-nav="battle"]').click()
+            check_size("terapagos-terastal",10276,80)
+            assert sizes["mimikyu-busted"]["h"] < sizes["mimikyu-disguised"]["h"] < sizes["aegislash-shield"]["h"]
+            assert sizes["wishiwashi-solo"]["w"]*2 < sizes["wishiwashi-school"]["w"]
+            if SHOTS and not reduced:
+                (SHOTS/"battle-size"/"browser-measurements.json").write_text(json.dumps(sizes,indent=2))
+            page.goto(base+"?scene=battle-form&id=746&images=data")
+            page.locator('.tabs [data-nav="battle"]').click()
+            image=board.locator(".fighter-art.ally img")
+            page.wait_for_function("()=>document.querySelector('.fighter-art.ally img')?.currentSrc.startsWith('data:image/webp')")
+            data=b64decode(image.evaluate("i=>i.currentSrc").split(",")[1])
+            filename="10127-still.webp" if reduced else "10127.webp"
+            assert data==(ROOT/"sprites/battle-back/forms"/filename).read_bytes()
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:98cqmin")
+            page.goto(base+"?scene=battle-form&id=746&shiny=1")
+            page.locator('.tabs [data-nav="battle"]').click()
+            page.wait_for_function("tail=>document.querySelector('.fighter-art.ally img')?.currentSrc.endsWith(tail)",
+                                   arg="/battle-back-shiny/forms/"+filename)
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:98cqmin")
+            # Losing a form asset must also restore the default species' drawing size.
+            page.route("**/sprites/*/forms/*",lambda route:route.abort())
+            def missing_form(route):
+                if route.request.post_data_json["name"]=="battle.formArt":
+                    route.fulfill(json={"url":None})
+                else:
+                    route.continue_()
+            page.route("**/fixture/*",missing_form)
+            page.goto(base+"?scene=battle-form&id=746")
+            page.locator('.tabs [data-nav="battle"]').click()
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:39cqmin")
+            page.wait_for_function("()=>{const i=document.querySelector('.fighter-art.ally img');return i.complete && i.naturalWidth && !i.currentSrc.includes('/forms/')}")
+        finally:
+            page.close()
+
+
 def check_battle_presentation(page, base):
     # Stop the JS clock between real engine events to inspect short-lived frames.
     from datetime import datetime, timedelta, timezone
@@ -863,16 +1003,27 @@ def check_mega_battle(page, base):
         move.press("Enter")
         expect(board.locator(".fighter-plate.ally strong")).to_contain_text("메가리자몽" + form.upper())
         expect(choices).to_have_count(0, timeout=15000)
-        img = board.locator(".fighter-art.ally [data-mega-art]")
+        img = board.locator(".fighter-art.ally img.art")
         expect(img).to_be_visible()
         picture = img.evaluate_handle("e => e.parentElement")
+        expect(img.locator("..")).to_have_attribute("style","--battle-span:"+("99" if shiny else "93")+"cqmin")
+        assert img.evaluate("i => getComputedStyle(i.parentElement).transform") == "none"
         if reduced:
             page.wait_for_function("p => p.querySelector('img').currentSrc.startsWith('data:image/webp;')", arg=picture)
+            assert b64decode(img.evaluate("e => e.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/back/shiny/6-y-still.webp").read_bytes()
         else:
-            assert img.evaluate("e => e.currentSrc.endsWith('/mega/normal/6-x.webp')")
+            assert img.evaluate("e => e.currentSrc.endsWith('/mega/back/normal/6-x.webp')")
         check_width(page)
         screenshot(page, "mega-" + form + ("-shiny-reduced" if reduced else "-evolved"))
         assert game_snapshot(page)["battle"]["ally"]["mega"] == form
+        board.locator('[data-action="battle-slot"]').first.click()
+        reserve = board.locator('.battle-bench button',has_text='메가리자몽'+form.upper()).locator('img.art')
+        if reduced:
+            page.wait_for_function("i=>i.currentSrc.startsWith('data:image/webp;')",arg=reserve.element_handle())
+            assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/shiny/6-y-still.webp").read_bytes()
+        else:
+            expect(reserve).to_be_visible()
+            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/normal/6-x-still.webp')")
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
 
 
@@ -1060,7 +1211,8 @@ def check_trainer_battle(page, base):
     start = click_action("start")["battle"]
     assert [p["speciesId"] for p in start["members"]] == [1,25,7]
     expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
-    expect(board.locator(".fighter-art picture source")).to_have_count(2)
+    expect(board.locator(".fighter-art.ally picture source")).to_have_count(2)
+    expect(board.locator(".fighter-art.foe picture source")).to_have_count(1)
     expect(board.locator('.fighter-art img').first).to_have_js_property("currentSrc", base.rsplit("/panel/",1)[0]+f'/sprites/dex/{start["foe"]["speciesId"]}.png')
     expect(board.locator(".fighter-plate.ally .hp-number")).to_be_visible()
     expect(board.locator(".fighter-plate.foe .hp-number, .battle-charge")).to_have_count(0)
@@ -2515,6 +2667,64 @@ def expect_shiny_art(image, path):
     expect(image).to_have_attribute("src",re.compile("^data:image/"+Path(path).suffix[1:]+";base64,"))
     assert b64decode(image.get_attribute("src").split(",",1)[1]) == (ROOT/path).read_bytes(), path
     expect(image).to_have_css("filter","none")
+
+
+def check_battle_backs(page, base):
+    field = page.locator(".battle-field")
+    ally = field.locator(".fighter-art.ally img")
+    foe = field.locator(".fighter-art.foe img")
+    route = "**/sprites/battle-back/38.webp"
+    def missing_back(request):
+        if request.request.post_data_json["name"]=="battle.allyBack":
+            request.fulfill(json={"url":None})
+        else:
+            request.continue_()
+    for name,scene,source in (
+        ("normal","battle-ultimate","battle-back/6.webp"),
+        ("shiny","battle-ultimate&shiny=1","battle-back-shiny/6.webp"),
+        ("fallback","battle-ability","battle/38.webp")
+    ):
+        if name == "fallback":
+            page.route(route,lambda request: request.abort())
+            page.route("**/fixture/*",missing_back)
+        page.goto(base+"?scene="+scene)
+        page.locator('.tabs [data-nav=battle]').click()
+        expect(ally).to_be_visible()
+        page.wait_for_function("""tail=>{
+          const img=document.querySelector('.fighter-art.ally img');
+          return img?.currentSrc.endsWith('/sprites/'+tail) && img.complete && img.naturalWidth>0
+        }""", arg=source)
+        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)" if name=="fallback" else "none")
+        assert "/sprites/battle/" in foe.evaluate("img=>img.currentSrc")
+        for width in (320,390,840):
+            page.set_viewport_size({"width":width,"height":850})
+            for theme in ("light","dark"):
+                page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",theme=="dark")
+                assert field.evaluate("""e=>e.scrollWidth<=e.clientWidth &&
+                  document.documentElement.scrollWidth<=innerWidth &&
+                  [...e.querySelectorAll('.fighter-art img')].every(img=>{
+                    const r=img.getBoundingClientRect(),b=e.getBoundingClientRect();
+                    return r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom;
+                  })""")
+                if SHOTS:
+                    output=SHOTS/"battle-backs"
+                    output.mkdir(parents=True,exist_ok=True)
+                    field.scroll_into_view_if_needed()
+                    page.screenshot(path=output/f"{name}-{theme}-{width}.png")
+        if name=="fallback":
+            page.unroute(route)
+            page.unroute("**/fixture/*",missing_back)
+        page.emulate_media(reduced_motion="reduce")
+        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)")
+        page.wait_for_function("""()=>{
+          const img=document.querySelector('.fighter-art.ally img');
+          return img?.complete && img.naturalWidth>0 && (img.currentSrc.endsWith('.png') || img.currentSrc.startsWith('data:image/png;'));
+        }""")
+        page.emulate_media(reduced_motion="no-preference")
+    page.goto(base+"?scene=battle-ultimate&shiny=1&images=data")
+    page.locator('.tabs [data-nav=battle]').click()
+    page.wait_for_function("""()=>document.querySelector('.fighter-art.ally img')?.currentSrc.startsWith('data:image/webp;base64,')""")
+    assert b64decode(ally.evaluate("img=>img.currentSrc").split(",")[1])==(ROOT/"sprites/battle-back-shiny/6.webp").read_bytes()
 
 
 def check_shiny_cues(page, base):
@@ -4076,6 +4286,7 @@ if __name__ == "__main__":
                 training.close()
                 shiny = browser.new_page(locale="ko-KR")
                 shiny.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_battle_backs(shiny, url)
                 check_shiny_cues(shiny, url)
                 shiny.close()
                 check_achievements(page, url)
@@ -4101,6 +4312,7 @@ if __name__ == "__main__":
                 battle.close()
                 motion = browser.new_page(locale="ko-KR")
                 motion.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_battle_forms(browser, url)
                 check_battle_presentation(motion, url)
                 motion.close()
                 field = browser.new_page(locale="ko-KR")

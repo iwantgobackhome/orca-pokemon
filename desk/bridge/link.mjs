@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { frame,decoder,T } from './protocol.mjs'
-import { balls,projection } from './view.mjs'
+import { balls,projection,battleAllyRole } from './view.mjs'
 import { mockGame,scenarios } from './mock.mjs'
 import { isMaintained } from './maintenance.mjs'
 
@@ -14,6 +14,19 @@ const require=createRequire(import.meta.url)
 const {SerialPort}=process.platform==='win32' && process.arch==='x64'
   ?require('./runtime/serialport.cjs'):require('serialport')
 const protocol=3
+export async function spriteSource(key,row) {
+  const species=key&2047
+  if (species>1025) {
+    const name=String(species+8500)+(key&2048?'-shiny':'')
+    const rear=((key>>12)&7)===battleAllyRole && row===0
+    return readFile(path.join(root,'pets','battle-forms',name+(rear?'-back':'')+'.webp'))
+  }
+  if (((key>>12)&7)===battleAllyRole && row===0) {
+    try { return await readFile(path.join(root,'pets','battle-back',species+'.webp')) }
+    catch(e) { if(e.code!=='ENOENT')throw e }
+  }
+  return readFile(path.join(root,'pets',species+'.codex-pet','spritesheet.webp'))
+}
 // Plugin logs omit absolute paths (MIDNIGHT.md), so keep the reason but reduce paths to file names.
 export function artFailure(e){
   const reason=e?.syscall && e?.code ? e.syscall+' '+e.code : String(e?.message ?? e)
@@ -130,7 +143,7 @@ export function startLink({request,focusWorker,portName,managed=false,mock=false
     const owner=transport
     try {
       if (!assets.has(token)) {
-        const atlas=await readFile(path.join(root,'pets',(key&2047)+'.codex-pet','spritesheet.webp'))
+        const atlas=await spriteSource(key,row)
         const value=await convert(atlas,key,row)
         if(assets.size>=96)assets.delete(assets.keys().next().value)
         assets.set(token,value)

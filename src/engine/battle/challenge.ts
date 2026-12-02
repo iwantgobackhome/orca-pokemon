@@ -6,7 +6,8 @@ import { settleAnonymous } from './anonymous.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
-import { applyAction, displayFighter, logBattleTurn, startBattle } from './combat.ts'
+import { applyAction, changeForm, displayFighter, logBattleTurn, startBattle } from './combat.ts'
+import { encounterEnvironment } from '../environment.ts'
 import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
@@ -20,7 +21,7 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
   if (!challenge?.available) return game
   const { available, reason, silhouette, defeated, ...opponent } = challenge
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: uids.map(uid => game.box[uid]),
-    opponent, seed, gauge: game.battleGauge, recentTools: game.recentTools }, catalog)
+    opponent, seed, weather:encounterEnvironment(game, now).weather, gauge: game.battleGauge, recentTools: game.recentTools }, catalog)
   battle.startedDay = localDay(now)
   const next = { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
   if (opponent.mode === 'anonymous') {
@@ -57,6 +58,7 @@ function awardBattleExp(game: GameState, battle: BattleState, fighter: Battler, 
   if (!gain) return
   events.push(gain)
   if (gain.leveledUp) evolveBattler(game, battle, fighter, catalog, now, events)
+  if (gain.leveledUp && fighter === battle.ally.members[battle.ally.active]) changeForm(battle, 'ally', 'hp', events)
 }
 
 // Called only on the single transition into a terminal phase, on a private game copy.

@@ -21,6 +21,7 @@ import { coordinatesApply, fleeChance } from './odds.ts'
 import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
 import { randomStream } from './battle/random.ts'
 import { syncBattleLevel } from './battle/experience.ts'
+import { changeForm, logBattleTurn } from './battle/combat.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
 import { awardAchievements } from './achievements.ts'
@@ -401,9 +402,20 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
   if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
-    for (const fighter of state.battle.ally.members) {
+    const battle = state.battle
+    const lead = battle.ally.members[battle.ally.active], previousLevel = lead.level
+    for (const fighter of battle.ally.members) {
       candidates.delete(fighter.uid!)
       syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
+    }
+    if (lead.level !== previousLevel && previous.battle) {
+      const forms: BattleEvent[] = []
+      changeForm(battle, 'ally', 'hp', forms)
+      if (forms.length) {
+        events.push(...forms)
+        logBattleTurn(previous.battle, battle, events)
+        if (battle.seq === previous.battle.seq) battle.seq++
+      }
     }
   }
   for (const uid of candidates) {
