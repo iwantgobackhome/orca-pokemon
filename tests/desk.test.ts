@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
 import * as workerModule from '../src/worker.ts'
 import { deskBattleFeed } from '../src/host/desk.ts'
+import { projection } from '../desk/bridge/view.mjs'
 import { readCatalog } from '../src/host/catalog.ts'
 import { createGame, transition } from '../src/engine/index.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
@@ -83,7 +84,7 @@ test('desk snapshot shows the live roster, normalized outcomes and a compact Kor
   assert.match(agent.id, /^[a-f0-9]{24}$/)
   assert.deepEqual(agent, { id: agent.id, state: 'working', changedAt: 10, kind: 'codex' })
   const status = { workspaceId: 'private-workspace', paneKey: 'private-key', terminalId: 'private-pane', sessionId: 'private-session' }
-  for (const [state, time, expected] of [['blocked', 20, 'waiting-input'], ['waiting', 30, 'idle'], ['done', 40, 'done'], ['done', 50, 'failed']] as const) {
+  for (const [state, time, expected] of [['blocked', 20, 'waiting-input'], ['waiting', 30, 'waiting-input'], ['done', 40, 'done'], ['done', 50, 'failed']] as const) {
     await worker.emit('agent.status.changed', { ...status, state, receivedAt: time, mainAgent: { state, stateStartedAt: time, ...(time === 50 ? { outcome: 'failure' } : {}) } })
     assert.deepEqual((await read()).agents, [{ ...agent, state: expected, changedAt: time,
       ...((expected === 'waiting-input' || expected === 'failed') && { focusable: true }) }])
@@ -109,11 +110,12 @@ test('desk snapshot shows the live roster, normalized outcomes and a compact Kor
 test('only the USB worker can focus a current terminal from an anonymous workshop id', async t => {
   const terminalId = 'term_12345678-1234-4234-8234-123456789abc'
   const terminal = { terminalId, sessionId:'private-terminal-session', title:null, agent:'codex', state:'blocked', stateStartedAt:10 }
-  const chat = { ...terminal, terminalId:null, sessionId:'private-chat-session', agent:'claude' }
+  const claude = { ...terminal, terminalId:'term_abcdef01-1234-4234-8234-123456789abc', sessionId:'private-claude-session', agent:'claude', state:'waiting' }
+  const chat = { ...claude, terminalId:null, sessionId:'private-chat-session', agent:'gemini' }
   const host = mockHost({ results:{
     'agent.listSessions':{sessions:[], truncated:false},
     'workspace.list':{workspaces:[{id:'private-workspace',kind:'folder',name:'folder',path:'path',branch:null,hostId:null}],truncated:false},
-    'agents.list':{agents:[terminal,chat]},
+    'agents.list':{agents:[terminal,claude,chat]},
     'terminal.focus':{focused:true},
   } })
   let focus: (id: string, stillCurrent: () => boolean) => Promise<boolean>
@@ -124,8 +126,12 @@ test('only the USB worker can focus a current terminal from an anonymous worksho
     } })) }, {host})
   t.after(() => worker.deactivate())
   const {agents} = await worker.request('desk.snapshot')
-  const pane = agents.find(a => a.kind === 'codex')!, chatPane = agents.find(a => a.kind === 'claude')!
+  const pane = agents.find(a => a.kind === 'codex')!, claudePane = agents.find(a => a.kind === 'claude')!
+  const chatPane = agents.find(a => a.kind === 'gemini')!
+  assert.equal(pane.state,'waiting-input')
   assert.equal(pane.focusable,true)
+  assert.equal(claudePane.state,'waiting-input')
+  assert.equal(claudePane.focusable,true)
   assert.equal(chatPane.focusable,undefined)
   assert.doesNotMatch(JSON.stringify(agents),/term_|private-/)
   await assert.rejects(worker.request('desk.focus',{id:pane.id}))
@@ -134,7 +140,8 @@ test('only the USB worker can focus a current terminal from an anonymous worksho
   assert.equal(await focus!(pane.id,() => false),false)
   assert.deepEqual(host.callsOf('terminal.focus'),[])
   assert.equal(await focus!(pane.id,current),true)
-  assert.deepEqual(host.callsOf('terminal.focus'),[{terminalId}])
+  assert.equal(await focus!(claudePane.id,current),true)
+  assert.deepEqual(host.callsOf('terminal.focus'),[{terminalId},{terminalId:claude.terminalId}])
 
   host.respond('agents.list',{agents:[chat]})
   assert.equal(await focus!(pane.id,current),false)
@@ -146,7 +153,7 @@ test('only the USB worker can focus a current terminal from an anonymous worksho
   assert.equal(await focus!(pane.id,current),true)
   host.respond('agents.list',{agents:[{...terminal,state:'done',stateStartedAt:21}]})
   assert.equal(await focus!(pane.id,current),false)
-  assert.deepEqual(host.callsOf('terminal.focus'),[{terminalId},{terminalId}])
+  assert.deepEqual(host.callsOf('terminal.focus'),[{terminalId},{terminalId:claude.terminalId},{terminalId}])
   assert.deepEqual(host.refusals,[])
 })
 
@@ -164,7 +171,10 @@ test('desk polling drops closed panes, omits unknown host labels and leaves the 
   const first = await worker.request('desk.snapshot')
   assert.equal(first.agents.length, 1)
   assert.equal(first.agents[0].kind, null)
-  assert.equal(first.agents[0].state, 'idle')
+  assert.equal(first.agents[0].state, 'waiting-input')
+  const view = projection()(first, now + 60_000)
+  assert.equal(view.scene, 'work')
+  assert.equal(view.workers[0].focusable, true)
   assert.doesNotMatch(JSON.stringify(first), /private|host path|workspace label/)
   host.respond('agents.list', { agents: [] })
   t.mock.timers.setTime(now + 16_000)

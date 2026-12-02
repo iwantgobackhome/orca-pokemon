@@ -26,7 +26,7 @@ type NextEncounter = { kind: 'cooldown'; remainingMs: number } | { kind: 'tokens
 const identity = (id: string) => createHash('sha256').update(JSON.stringify(['desk-pane', id])).digest('hex').slice(0, 24)
 const kinds = new Set(['claude', 'codex', 'gemini', 'opencode', 'omp', 'antigravity', 'aider', 'cursor', 'copilot'])
 const normalized = (state: Status['state'], outcome?: string): DeskState =>
-  state === 'blocked' ? 'waiting-input' : state === 'waiting' ? 'idle' :
+  state === 'blocked' || state === 'waiting' ? 'waiting-input' :
     state === 'done' && outcome === 'failure' ? 'failed' : state
 
 // History includes closed terminals. Ask for the live workspace rosters instead.
@@ -90,7 +90,7 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
     if (!row || latest?.target?.workspaceId !== workspaceId || !needsFocus(latest.state) || !stillCurrent()) return false
     // The roster reports failures as "done". The status event supplies the outcome for that turn.
     const failed = row.state === 'done' && latest.state === 'failed' && row.stateStartedAt === latest.changedAt
-    if (row.state !== 'blocked' && !failed) return false
+    if (normalized(row.state) !== 'waiting-input' && !failed) return false
     return (await host.call('terminal.focus', { terminalId })).focused
   }
   return { observe, focus, async list() {

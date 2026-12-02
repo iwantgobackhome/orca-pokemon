@@ -31,7 +31,7 @@
 | `lead` | 동행 포켓몬 객체. 첫 동행 선택 전에는 `null`이다. |
 | `party` | 파티 순서대로 최대 6마리. 각 원소는 `lead`와 같은 형식이다. 파티가 비면 `[]`이다. |
 | `line` | 패널에 나오는 동행의 한국어 대사. 표시할 대사가 없으면 빈 문자열이다. |
-| `agents` | 상태를 관측한 에이전트 창 배열. `id`는 창을 구별하는 익명 식별자(16진수 24자리)이며 배열은 이 값의 오름차순이다. `kind`는 `claude`, `codex`, `gemini`, `opencode`, `omp`, `antigravity`, `aider`, `cursor`, `copilot` 중 하나이며 알 수 없으면 `null`이다. `state`는 `working`, `waiting-input`, `idle`, `done`, `failed` 중 하나다. `changedAt`은 해당 상태가 시작된 절대 시각이다. 작업실에서 눌러 열 수 있는 입력 대기·실패 상태의 터미널에는 `focusable: true`가 붙는다. |
+| `agents` | 상태를 관측한 에이전트 창 배열. `id`는 창을 구별하는 익명 식별자(16진수 24자리)이며 배열은 이 값의 오름차순이다. `kind`는 `claude`, `codex`, `gemini`, `opencode`, `omp`, `antigravity`, `aider`, `cursor`, `copilot` 중 하나이며 알 수 없으면 `null`이다. `state`는 `working`, `waiting-input`, `idle`, `done`, `failed` 중 하나다. Orca의 `blocked`와 `waiting`은 모두 `waiting-input`으로 표시한다. `changedAt`은 해당 상태가 시작된 절대 시각이다. 작업실에서 눌러 열 수 있는 입력 대기·실패 상태의 터미널에는 `focusable: true`가 붙는다. |
 | `wild` | 현재 만난 야생 포켓몬. `id`는 조우 식별자, `speciesId`는 전국도감 번호, `name`은 한국어 종 이름, `shiny`는 이로치 여부다. `level`은 야생 레벨(이전 조우는 1), `throws`는 이번 조우의 누적 투구 수다. `expiresAt`은 조우 만료 시각, `leftMs`는 조회 시점의 남은 시간이다. 유효한 조우가 없으면 `null`이다. |
 | `battle` | 선택 필드. 진행 중이거나 막 끝난 `BattleView`를 넣고 평소에는 생략하거나 `null`을 준다. 새 턴과 결과에서 `seq`가 증가한다. 장비가 결과를 받을 수 있도록 적어도 한 번의 조회에 `won`, `lost` 또는 `draw`를 포함한다. |
 | `season` | 선택 필드. `seasonState(now)`의 반환값이며 예시는 `{"season":"winter","eventId":"christmas"}`다. 이벤트가 없는 계절에는 `eventId`가 `null`이다. 필드를 생략하거나 `null`을 주면 장식을 치운다. |
