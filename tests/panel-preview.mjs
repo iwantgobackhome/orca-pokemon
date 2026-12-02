@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { COIN_RULES, createGame, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { COIN_RULES, createGame, markShinyEncounter, receiveTradedPokemon, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { encounterRolls } from './encounter-rolls.mjs'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
@@ -318,6 +318,11 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.party=state.party.filter(uid=>uid!==pikachu.uid)
   }
   if (scene==='locked') state.counters.tools=320
+  if (scene==='trade-origin') {
+    const offered={speciesId:64,level:16,exp:0,ivs:[12,25,9,30,22,18],ball:'greatBall',caughtAt:Date.UTC(2026,10,30)}
+    const sender={trainer:params.get('trainer') ?? '이슬',speciesId:25}
+    state=receiveTradedPokemon(state,offered,sender,'preview-origin',Date.UTC(2026,11,1,15,1),catalog)
+  }
   if (scene==='growth') {
     const level=MAX_LEVEL-2
     addPokemon(state,45,level,now)

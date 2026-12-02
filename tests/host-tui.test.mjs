@@ -64,6 +64,21 @@ async function playTui(t, steps, {setup = '', beforeAction = '', afterAction = '
   return output
 }
 
+test('party and box print one trade line with a local date and safely shortened trainer name', {timeout:10000}, async t => {
+  const trainer = '팀👩‍💻\n봄바람'.repeat(5)
+  const output = await playTui(t, [['0 종료','4'], ['엔터 돌아가기',''], ['0 종료','0']], {setup:`
+    Object.defineProperty(process.stdout,'columns',{value:44})
+    const at=new Date(2026,11,2,0,1).getTime()
+    state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+    addPokemon(state,7,10,at).origin={trainer:'이슬',tradedAt:at}
+    addPokemon(state,25,10,at).origin={trainer:${JSON.stringify(trainer)},tradedAt:at}
+    state.party.pop()
+  `})
+  assert.match(output,/· 파티[^\n]*\n  어버이 이슬 · 교환 2026\.12\.02/)
+  assert.match(output,/· 보관함[^\n]*\n  어버이 팀👩‍💻 봄바람팀… · 교환 2026\.12\.02/)
+  assert.equal(output.split('어버이').length - 1, 2)
+})
+
 test('interactive TUI still opens with an active battle in the host snapshot', {timeout:10000}, async t => {
   await playTui(t, [['0 종료','0']], {setup:`
     const at=Date.now()

@@ -1148,6 +1148,15 @@ function showModal(title,html,info) {
   detailSeq++;
   const sameMember=info.kind==='member' && modal?.kind==='member' && info.uid===modal.uid;
   modal=info; $('detail').dataset.view=info.kind; $('dialog-title').textContent=title; replaceDialogContent(html,sameMember);
+  const origin=info.kind==='member' && game.state.box[info.uid]?.origin;
+  $('member-origin').hidden=!origin;
+  if (origin) {
+    const trainer=$('origin-trainer'), time=$('origin-date'), date=new Date(origin.tradedAt);
+    trainer.textContent=origin.trainer;
+    trainer.title=origin.trainer;
+    time.dateTime=date.toISOString();
+    time.textContent=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('.');
+  }
   const guide=$('companion-guide');
   const id=info.companionId ?? null;
   guide.hidden=id===null;
