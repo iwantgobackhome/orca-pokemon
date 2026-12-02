@@ -61,6 +61,8 @@ static lv_obj_t *banner,*bookmark;
 static bool quiet=false,frozen=false,pressed=false,swiped=false,dragging=false,snapping=false,preparing=false;
 static int startX,startY,fromPage,toPage,direction,offset,lastPainted,snapStart,snapEnd;
 static String fromScene,pressScene,pressWild;
+static String pressWorker,tappedWorker;
+static uint32_t workerTapAt;
 static bool pointerInjected;
 static uint32_t snapAt,virtualMs=1,captureStart=0,visualOffset=0;
 static int64_t captureEpoch=0;
@@ -967,6 +969,7 @@ void uiState(const JsonDocument &view){
     battleResultUntil=uiNow()+battle::duration()+3500;
 }
 void uiSleep(){
+  pressWorker=tappedWorker="";
   settingsTab=0;slider=-1;pressed=swiped=dragging=snapping=false;holdUntil=attentionAt=returnUntil=0;memberDetail=-1;page=0;
   preview=lastWaiting=dismissWild=noticedWild=shownThrow="";
   noticedAmbush=hiddenAmbush="";
@@ -980,6 +983,18 @@ static void navigate(int next,bool manual){
   page=next;scene=pages[next];memberDetail=-1;build(true);
 }
 bool uiSliding(){return dragging;}
+static String workerAt(int x,int y){
+  // Use the displayed sprite (or its egg while loading), including during seat moves.
+  for(int i=count-1;i>=0;i--){
+    auto &a=actors[i];
+    auto *sprite=lv_obj_has_flag(a.image,LV_OBJ_FLAG_HIDDEN)?a.egg:a.image;
+    lv_area_t b;lv_obj_get_coords(sprite,&b);
+    if(x<b.x1-3 || x>b.x2+3 || y<b.y1-3 || y>b.y2+3)continue;
+    if((a.state=="waiting-input" || a.state=="failed") && (model["workers"][i]["focusable"]|false))return a.id;
+    break;
+  }
+  return "";
+}
 void uiPointer(bool down,int x,int y,bool injected){
   if(wakePress){if(!down)wakePress=false;return;}
   if(down && panelOff){wakeDisplay();wakePress=true;return;}
@@ -996,7 +1011,11 @@ void uiPointer(bool down,int x,int y,bool injected){
   if(down && !pressed && scene=="settings" && settingsTab==0 && ((y>=60 && y<98)||(y>=166 && y<211))){
     slider=y<98?0:1;pointerInjected=injected;pressed=true;setLevel(slider,x);return;
   }
-  if(down && !pressed){pressed=true;pointerInjected=injected;pressScene=scene;pressWild=wildId;swiped=false;startX=x;startY=y;return;}
+  if(down && !pressed){
+    pressed=true;pointerInjected=injected;pressScene=scene;pressWild=wildId;swiped=false;startX=x;startY=y;
+    if(scene=="work" && !injected && linkMode=="live")pressWorker=workerAt(x,y);
+    return;
+  }
   if(!pressed || pointerInjected!=injected)return;
   const int dx=x-startX,dy=y-startY;
   if(abs(dx)>7 || abs(dy)>8)swiped=true;
@@ -1060,6 +1079,14 @@ void uiTap(int x,int y,bool injected){
     return;
   }
   if(scene=="settings"){settingsTap(x,y);return;}
+  if(scene=="work"){
+    if(!injected && linkMode=="live" && pressWorker.length() && pressWorker==workerAt(x,y)){
+      JsonDocument doc;doc["session"]=linkSession;doc["mode"]=linkMode;doc["origin"]="gt911";doc["id"]=pressWorker;
+      jsonPacket(Focus,++actionSeq,doc);
+      tappedWorker=pressWorker;workerTapAt=uiNow();
+    }
+    pressWorker="";return;
+  }
   if(scene=="party"){
     if(memberDetail>=0)memberDetail=-1;
     else if(y>=49 && y<=210){int i=(y<130?0:3)+x/80;if(i<count){memberDetail=i;partyTapped=i;partyTapAt=uiNow();}}
@@ -1244,6 +1271,8 @@ void uiStep(){
       else if(a.state=="done")py-=max(0,int(4*sin(beat*.007)))*((beat%2700)<800);
       else if(a.state=="failed")py+=2+int(sin(beat*.0013));
       else py+=4+int(sin(beat*.002));
+      uint32_t tapAge=now-workerTapAt;
+      if(tapAge<360 && tappedWorker.length() && a.id==tappedWorker)py-=roundf(9*sinf(PI*tapAge/360.f));
       if(a.effect){
         if(a.state=="working"){lv_obj_set_y(a.effect,a.y-30+(beat/100)%5);hide(a.effect,beat%1000>560);}
         if(a.state=="done")hide(a.effect,beat%800>540);

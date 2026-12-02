@@ -4,7 +4,7 @@
 #include <lvgl.h>
 constexpr int DeskProtocol=3;
 
-enum Packet : uint8_t { Hello=1, Full, Patch, Need, Art, Throw, Result, Shot, Pixels, Stats, Metrics, MockTap, Clock, FrameStep=15, Backlight, BacklightAck };
+enum Packet : uint8_t { Hello=1, Full, Patch, Need, Art, Throw, Result, Shot, Pixels, Stats, Metrics, MockTap, Clock, FrameStep=15, Backlight, BacklightAck, Focus };
 void packet(Packet type, uint16_t sequence, const void *data, size_t n);
 void jsonPacket(Packet type, uint16_t sequence, const JsonDocument &doc);
 void serialStep();

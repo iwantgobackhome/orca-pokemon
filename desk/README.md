@@ -31,6 +31,8 @@
 
 에이전트가 일을 시작하면 작업실을 엽니다. 친구마다 노트북과 작은 명패가 있고, 도움을 기다리는 친구가 손을 듭니다. 일이 끝난 뒤 직접 작업실을 열면 쉬고 있는 친구를 만날 수 있습니다.
 
+터미널 친구가 손을 들거나 실패해서 시무룩할 때 보드에서 그 친구를 톡 누르세요. 친구가 살짝 뛰고 PC에서 Orca 창이 앞으로 나오며 해당 터미널 탭이 열립니다.
+
 <p align="center"><img src="screenshots/work-1.png" width="156" alt="한 친구가 앉은 작업실"> <img src="screenshots/work-3.png" width="156" alt="세 친구가 나란히 일하는 작업실"> <img src="screenshots/work-6.png" width="156" alt="여섯 친구의 얼굴과 책상 명패"></p>
 <p align="center"><img src="media/workshop.gif" width="240" alt="작업과 입력 대기, 기쁨과 휴식이 함께 보이는 여섯 친구"> <img src="media/workshop-home.gif" width="240" alt="작업실에서 창가 방으로 돌아가는 전환"></p>
 <p align="center"><img src="screenshots/state-waiting-input.png" width="156" alt="도움을 부르는 친구"> <img src="screenshots/state-failed.png" width="156" alt="구름 아래 시무룩한 친구"> <img src="screenshots/work-quiet.png" width="156" alt="조용한 작업실에서 쉬는 동행"></p>
@@ -158,6 +160,8 @@ py -m pip install Pillow
 node desk/bridge/flash.mjs --upload-port COMx
 ```
 
+보드 없이 펌웨어만 빌드하려면 저장소 루트에서 `pio run --project-dir desk/firmware -e guition`을 실행하세요.
+
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
 펌웨어 0.9.0의 `firmware.bin`은 4,923,264바이트입니다(기존 v0.8.0 빌드는 4,921,888바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
@@ -178,7 +182,7 @@ Arduino_GFX의 Guition 86BOX용 `st7701_type9_init_operations`와 RGB 타이밍�
 
 승인된 플러그인 워커가 시작될 때 같은 프로세스에서 USB 브리지를 한 번 엽니다. 약 1.7초마다 CH340(`1A86:7523`)을 찾아 펌웨어의 식별 응답을 확인합니다. 보드가 없으면 조용히 기다리고 USB를 다시 꽂으면 자동 연결합니다. 워커가 종료되거나 재시작되면 기존 포트와 타이머를 정리합니다. 이 방식은 도감 상태와 터치를 같은 워커의 함수로 전달하고, 별도의 터미널이나 상주 프로그램을 띄울 필요가 없습니다. Windows x64용 Node 시리얼 모듈을 플러그인에 포함했습니다. 다른 운영체제는 아래 개발용 의존성을 설치하세요.
 
-이 PC에서는 기존 승인이 그대로 적용됩니다. 새 개발 폴더를 처음 불러오거나 연결 상태를 확인할 때 다음 명령을 쓸 수 있습니다.
+작업실에서 터미널을 여는 기능은 Orca의 `workspace:write` 권한을 사용합니다. 개발 폴더를 불러오거나 권한 변경 후 연결 상태를 확인할 때 다음 명령을 쓸 수 있습니다.
 
 ```powershell
 orca plugin dev load . --json

@@ -429,12 +429,16 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   if (!closed && loadLink) {
     try {
       const { startLink } = await loadLink()
-      if (!closed) device = startLink({ managed: true, log: message => orca.log(message), async request(method, input) {
-        if (closed) throw new Error('도감 종료 중')
-        if (method === 'desk.snapshot') return readDesk(input)
-        if (method === 'game.action') return gameAction(input, true)
-        return invalidRequest()
-      } })
+      if (!closed) device = startLink({
+        managed: true, log: message => orca.log(message),
+        focusWorker: (id, stillCurrent) => panes.focus(id, () => !closed && stillCurrent()),
+        async request(method, input) {
+          if (closed) throw new Error('도감 종료 중')
+          if (method === 'desk.snapshot') return readDesk(input)
+          if (method === 'game.action') return gameAction(input, true)
+          return invalidRequest()
+        },
+      })
     } catch {
       orca.log('포케데스크 USB 모듈을 불러오지 못했습니다. desk/bridge에서 npm ci를 실행한 뒤 플러그인을 다시 여세요.')
     }

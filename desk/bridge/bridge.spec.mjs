@@ -437,6 +437,64 @@ test('live USB only forwards physical GT911 commands for its current exclusive s
   assert.equal(requests[0].expectedThrows,1)
 })
 
+test('FOCUS requires a fresh visible terminal, a physical live session and a one-second interval',async t=>{
+  for(const mode of ['live','read-only','mock','maintenance'])await t.test(mode,async t=>{
+    let port,hello
+    class Port extends EventEmitter {
+      constructor({path}){super();this.path=path;port=this}
+      open(done){this.isOpen=true;done()}
+      close(done){this.isOpen=false;done()}
+      drain(done){done()}
+      write(bytes,done){
+        decoder((type,n,data)=>{
+          if(type===T.HELLO){
+            hello=JSON.parse(data)
+            this.emit('data',frame(T.HELLO,n,{...hello,device:'orca-desk'}))
+          }
+        })(bytes);done()
+      }
+    }
+    const game=mockGame('work-3').snapshot(), now=Date.now(), logs=[],calls=[]
+    game.agents=['waiting-input','failed','working','waiting-input'].map((state,i)=>
+      ({id:['waiting','failure','busy','chat'][i],kind:'codex',state,changedAt:now,...(i!==3 && {focusable:true})}))
+    let checkSession,focusError
+    const link=startLink({managed:true,readOnly:mode==='read-only',mock:mode==='mock',backlightTest:mode==='maintenance',
+      Serial:Port,portName:'mock-port',maintenance:async()=>false,log:m=>logs.push(m),request:async()=>game,
+      focusWorker:async(id,stillCurrent)=>{
+        checkSession=stillCurrent
+        assert.equal(stillCurrent(),true)
+        if(focusError)throw focusError
+        calls.push(id);return true
+      }})
+    t.after(()=>link.stop())
+    await t.waitFor(()=>assert.ok(link.ready && (mode==='maintenance' || link.current)))
+    const tap=(seq,extra)=>port.emit('data',frame(T.FOCUS,seq,{session:hello.session,mode,origin:'gt911',id:'waiting',...extra}))
+    if(mode!=='live'){
+      tap(1,{});tap(2,{mode:'live'})
+      assert.equal(logs.filter(m=>m.includes('거절')).length,2)
+      assert.deepEqual(calls,[])
+      return
+    }
+    for(const [i,extra] of [{origin:'injected'},{session:'older'},{mode:'mock'},{id:'unknown'},{id:'chat'},{id:'busy'}].entries())tap(i+1,extra)
+    assert.equal(logs.filter(m=>m.includes('거절')).length,6)
+    assert.deepEqual(calls,[])
+    let clock=now
+    t.mock.method(Date,'now',()=>clock)
+    tap(7,{});await Promise.resolve()
+    clock+=999;tap(8,{id:'failure'})
+    assert.deepEqual(calls,['waiting'])
+    clock++;tap(7,{});tap(9,{id:'failure'});await Promise.resolve()
+    assert.deepEqual(calls,['waiting','failure'])
+    focusError=Object.assign(Error(),{code:'action_failed'})
+    clock+=1000;tap(10,{});await Promise.resolve()
+    assert.ok(logs.some(m=>m.includes('action_failed')))
+    clock+=10_000;tap(11,{})
+    assert.equal(checkSession(),false)
+    assert.equal(logs.filter(m=>m.includes('거절')).length,7)
+    assert.deepEqual(calls,['waiting','failure'])
+  })
+})
+
 test('maintenance negotiates its own session and sends no game traffic or touch',async t=>{
   let device
   const packets=[],requests=[]

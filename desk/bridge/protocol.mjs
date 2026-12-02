@@ -1,6 +1,6 @@
 import { crc32,deflateSync } from 'node:zlib'
 
-export const T = { HELLO:1, FULL:2, PATCH:3, NEED:4, ART:5, THROW:6, RESULT:7, SHOT:8, PNGDATA:9, STATS:10, METRICS:11, TAP:12, CLOCK:13, STEP:15, BACKLIGHT:16, BACKLIGHT_ACK:17 }
+export const T = { HELLO:1, FULL:2, PATCH:3, NEED:4, ART:5, THROW:6, RESULT:7, SHOT:8, PNGDATA:9, STATS:10, METRICS:11, TAP:12, CLOCK:13, STEP:15, BACKLIGHT:16, BACKLIGHT_ACK:17, FOCUS:18 }
 const magic = Buffer.from('DBY1')
 export function frame(type, seq, value = Buffer.alloc(0)) {
   const data = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value))
