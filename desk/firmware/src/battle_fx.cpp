@@ -361,7 +361,11 @@ void step(uint32_t now){
     if(snapshot["mode"]=="anonymous" && snapshot["outcome"].is<const char *>())line=snapshot["outcome"];
     lv_label_set_text(caption,line);lv_label_set_long_mode(caption,LV_LABEL_LONG_SCROLL_CIRCULAR);
     slidePlate(0,0);slidePlate(1,0);trainerPose=-1;
-    setCallout(kind==Won && snapshot["mode"]=="anonymous"?"상금 없음 · 탈취한 좌표":kind==Won?"배틀 승리!":kind==Lost?"배틀 종료":"");
+    if(kind==Won && snapshot["mode"]=="anonymous"){
+      int prize=snapshot["prize"]|0;
+      if(prize>0)lv_label_set_text_fmt(callout,"상금 %dP · 탈취한 좌표",prize);
+      else setCallout("탈취한 좌표");
+    }else setCallout(kind==Won?"배틀 승리!":kind==Lost?"배틀 종료":"");
     shake(0);
   }
   for(int i=0;i<2;i++){poses[i]=Pose{};if(units[i].fallen)poses[i].opacity=0;}

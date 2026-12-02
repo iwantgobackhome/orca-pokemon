@@ -54,6 +54,18 @@ test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bound
   assert.deepEqual(view.season,game.season)
 })
 
+test('only anonymous battles forward the host prize, including a recorded zero payout',()=>{
+  const raw=mockGame('battle-won').snapshot(0), project=projection()
+  raw.battle.prize=300
+  assert.ok(!Object.hasOwn(project(raw).battle,'prize'))
+  raw.battle.mode='anonymous'
+  assert.equal(project(raw).battle.prize,300)
+  raw.battle.prize=0
+  assert.equal(project(raw).battle.prize,0)
+  delete raw.battle.prize
+  assert.ok(!Object.hasOwn(project(raw).battle,'prize'))
+})
+
 test('both mock battles replay turns, replacements and a terminal result before clearing',()=>{
   for(const outcome of ['won','lost']){
     const mock=mockGame('battle-'+outcome), project=projection()

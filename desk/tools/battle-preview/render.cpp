@@ -89,10 +89,26 @@ int main(int argc,char**argv){
   shot("anonymous-decrypted");
   advance(3500); // Finish the key receipt before starting the separate raid preview.
   uiSleep();
-  uiState(view("anonymous-alert"));advance(400);scene("ambush");
-  assert(hasLabel(lv_screen_active(),"어나니머스가 나타났다!"));shot("anonymous-alert");
+  for(std::string tier:{"low","mid","high"}){
+    auto alert=view("anonymous-alert-"+tier);
+    auto raid=alert["ambush"];
+    uiState(alert);advance(400);scene("ambush");
+    assert(hasLabel(lv_screen_active(),"어나니머스가 나타났다!"));
+    assert(hasLabel(lv_screen_active(),(raid["tierLabel"].as<std::string>()+" "+raid["agent"].as<std::string>()).c_str()));
+    assert(hasLabel(lv_screen_active(),("승리 상금 "+std::to_string(raid["prize"].as<int>())+"P").c_str()));
+    assert(hasLabel(lv_screen_active(),("만료 시 잔액 10% 손실 · 최대 "+std::to_string(raid["tollCap"].as<int>())+"P").c_str()));
+    shot(tier=="low"?"anonymous-alert":"anonymous-alert-"+tier);
+  }
+  auto legacy=view("anonymous-alert-low");auto raid=legacy["ambush"];
+  raid.remove("tier");raid.remove("tierLabel");raid.remove("prize");raid.remove("tollCap");
+  uiState(legacy);advance(400);
+  assert(hasLabel(lv_screen_active(),"요원 Null"));
+  assert(hasLabel(lv_screen_active(),"만료 시 잔액 10% 손실 · 최대 150P"));
+  assert(!hasLabel(lv_screen_active(),"승리 상금 0P"));
   uiState(view("anonymous-intro"));advance(950);scene("battle");shot("anonymous-intro");
   advance(1600);assert(hasLabel(lv_screen_active(),"원래 트레이너: 나"));shot("anonymous-hostage");
+  uiState(view("anonymous-won"));advance(650);scene("battle");
+  assert(hasLabel(lv_screen_active(),"상금 300P · 탈취한 좌표"));shot("anonymous-won");
   for(bool won:{true,false}){
     auto result=view(won?"won5":"lost5");auto battle=result["battle"];
     battle["mode"]="anonymous";
@@ -100,7 +116,12 @@ int main(int argc,char**argv){
     battle["outcome"]=line;
     uiSleep();uiState(result);advance(550);
     assert(hasLabel(lv_screen_active(),line));
-    if(won)assert(hasLabel(lv_screen_active(),"상금 없음 · 탈취한 좌표"));
+    if(won){
+      assert(hasLabel(lv_screen_active(),"탈취한 좌표"));
+      battle["prize"]=0;
+      uiSleep();uiState(result);advance(550);
+      assert(hasLabel(lv_screen_active(),"탈취한 좌표"));
+    }
   }
   uiSleep();
   for(char32_t glyph:std::u32string(U"포케데스크")){

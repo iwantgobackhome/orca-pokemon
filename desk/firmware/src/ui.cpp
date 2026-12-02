@@ -375,12 +375,15 @@ static void ambushRoom(){
   if(loadTrainerFrame(raid["idle"]|-1,raidTrainer))
     imageAt(88+raidTrainer.x,42+raidTrainer.y,&raidTrainer.image);
   auto card=box(root,8,134,224,78,paper,5);border(card,0x85667f);
-  center(text(card,0,0,String("요원 ")+(raid["agent"]|"")),112,5);
-  raidClock=text(card,0,22,"",moss,false,224);
+  const char *rank=raid["tierLabel"]|"";
+  center(text(card,0,0,String(*rank?rank:"요원")+" "+(raid["agent"]|"")),112,5);
+  bool hasPrize=raid["prize"].is<int>();
+  raidClock=text(card,0,22,"",moss,false,hasPrize?112:224);
   lv_obj_set_style_text_align(raidClock,LV_TEXT_ALIGN_CENTER,0);
   raidSeconds=-1;
+  if(hasPrize)center(text(card,0,0,String("승리 상금 ")+raid["prize"].as<int>()+"P",moss),168,22);
   center(text(card,0,0,"패널에서 출전 팀을 선택하세요",ink),112,39);
-  center(text(card,0,0,"만료 시 잔액 10% 손실 · 최대 150P",faded),112,56);
+  center(text(card,0,0,String("만료 시 잔액 10% 손실 · 최대 ")+(raid["tollCap"]|150)+"P",faded),112,56);
 }
 static lv_obj_t *oneLine(lv_obj_t *parent,int x,int y,int width,const String &s,int color){
   auto *label=text(parent,x,y,s,color,false,width);
@@ -477,6 +480,8 @@ static void battleRoom(){
   oneLine(top,8,3,138,b["title"]|"배틀",paper);
   bool friendBattle=b["mode"]=="friend";
   String opponent=friendBattle?"":(b["opponentClass"]|"");
+  const char *rank=b["tierLabel"]|"";
+  if(b["mode"]=="anonymous" && *rank)opponent=rank;
   if(opponent.length())opponent+=" ";
   opponent+=b["opponentName"]|"";
   auto *name=oneLine(top,8,21,143,opponent,0xe5d4af);

@@ -6,7 +6,7 @@ import { mockGame } from '../../bridge/mock.mjs'
 import { projection } from '../../bridge/view.mjs'
 import { trainerSnapshot } from '../../bridge/trainer-art.mjs'
 import roster from '../../../data/anonymous.json' with { type:'json' }
-import { ANONYMOUS, ransomPrice } from '../../../src/engine/battle/anonymous.ts'
+import { ANONYMOUS, ambushTerms, coordinateLine, ransomPrice } from '../../../src/engine/battle/anonymous.ts'
 import { screenshot } from '../../bridge/protocol.mjs'
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
@@ -32,15 +32,21 @@ if(process.argv[2]==='prepare'){
   const recovered=projection()({...room,lead,party:[lead],keyReceipt})
   writeFileSync(path.join(out,'anonymous-decrypted.json'),JSON.stringify(recovered))
   const opponent={...roster.agents[0],className:roster.className,id:'anonymous/ambush-1',mode:'anonymous'}
-  const raw=mockGame('battle-won').snapshot(0), time=Date.now()
-  raw.battle={...raw.battle,id:'battle-raid',mode:'anonymous',title:roster.title,
-    allyRemaining:3,foeRemaining:3,lastLine:opponent.lines.greeting,
-    opponentName:opponent.name,opponentClass:opponent.className,trainer:trainerSnapshot(opponent,'intro')}
+  const raidMatch=mockGame('battle-won'), raw=raidMatch.snapshot(0), time=Date.now()
+  const raidBattle={id:'battle-raid',mode:'anonymous',title:roster.title,
+    opponentName:opponent.name,opponentClass:opponent.className,...ambushTerms('high')}
+  raw.battle={...raw.battle,...raidBattle,allyRemaining:3,foeRemaining:3,
+    lastLine:opponent.lines.greeting,trainer:trainerSnapshot(opponent,'intro')}
   raw.battle.foe={...raw.battle.foe,hostage:true}
   writeFileSync(path.join(out,'anonymous-intro.json'),JSON.stringify(projection()(raw,time)))
-  raw.ambush={id:'ambush-1',agent:opponent.name,expiresAt:time+589000,trainer:raw.battle.trainer}
-  raw.battle=null
-  writeFileSync(path.join(out,'anonymous-alert.json'),JSON.stringify(projection()(raw,time)))
+  const invitation={id:'ambush-1',agent:opponent.name,expiresAt:time+589000,trainer:raw.battle.trainer}
+  for(const tier of ['low','mid','high']){
+    const ambush={...invitation,...ambushTerms(tier)}
+    writeFileSync(path.join(out,'anonymous-alert-'+tier+'.json'),JSON.stringify(projection()({...raw,battle:null,ambush},time)))
+  }
+  const won=raidMatch.snapshot(11000)
+  Object.assign(won.battle,raidBattle,{trainer:trainerSnapshot(opponent,'won'),outcome:[coordinateLine]})
+  writeFileSync(path.join(out,'anonymous-won.json'),JSON.stringify(projection()(won,time)))
   const friend={id:'friend-1',mode:'friend',name:'보리',className:'QA 엔지니어',look:{job:'qa',variant:2},
     lines:{greeting:'오늘도 같이 힘내자!',defeat:'다음에 또 만나!',victory:'즐거운 배틀이었어!'}}
   const match=mockGame('battle-won')
@@ -83,7 +89,7 @@ if(process.argv[2]==='prepare'){
     writeFileSync(path.join(shots,name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
 }else if(process.argv[2]==='export-anonymous'){
-  for(const name of ['anonymous-alert','anonymous-intro','anonymous-hostage','encrypted-buddy','anonymous-decrypted']){
+  for(const name of ['anonymous-alert','anonymous-alert-mid','anonymous-alert-high','anonymous-won','anonymous-intro','anonymous-hostage','encrypted-buddy','anonymous-decrypted']){
     writeFileSync(path.join(desk,'screenshots','preview-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
 }else if(process.argv[2]==='export'){

@@ -164,8 +164,9 @@ test('tier controls agent levels, IVs, AI, both displays, payout and expiry whil
     const started = begin(g)
     assert.equal(started.battle.opponent.tier,tier)
     const live = projection()(deskSnapshot(started,dex,[],now),now).battle
-    assert.deepEqual([live.tier,live.tierLabel], [tier,label])
+    assert.deepEqual([live.tier,live.tierLabel,live.prize], [tier,label,prize])
     const won = lastTurn(structuredClone(started),true,2).state
+    assert.equal(projection()(deskSnapshot(won,dex,[],now),now).battle.prize,prize)
     assert.deepEqual([won.battle.reward.coins,won.wallet.balance,won.anonymous.coordinates],[prize,2000+prize,5])
     const lost = lastTurn(started,false,2).state
     assert.deepEqual([lost.battle.reward.coinsLost,lost.wallet.balance],[150,1850])
@@ -193,6 +194,7 @@ test('tierless invitations and battles use high terms and old settled wins keep 
   assert.equal(finished.battle.reward.coins,300)
   finished.battle.reward.coins = 0
   finished.wallet.balance = 2000
+  assert.equal(projection()(deskSnapshot(finished,dex,[],now),now).battle.prize,0)
   assert.equal(play(valid(finished),{type:'tick'}).state.wallet.balance,2000)
   for (const invalid of [null, 'boss', 1]) {
     const broken = structuredClone(g)
