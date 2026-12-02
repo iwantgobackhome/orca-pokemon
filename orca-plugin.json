@@ -20,6 +20,7 @@
     { "kind": "secrets:own" },
     { "kind": "history:read" },
     { "kind": "agent:read" },
-    { "kind": "workspace:read" }
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" }
   ]
 }

@@ -78,7 +78,8 @@ export function projection() {
     }
     const workers = rows.sort((a,b)=>seats.get(a.id)-seats.get(b.id)).map(a=>{
       const p = party[seats.get(a.id)%party.length]
-      return {...lockFields(p),id:a.id, art:spriteKey(p,rows.length===1?3:1), name:p?.name ?? '알', kind:a.kind, state:a.state}
+      return {...lockFields(p),id:a.id, art:spriteKey(p,rows.length===1?3:1), name:p?.name ?? '알', kind:a.kind, state:a.state,
+        ...(a.focusable && (a.state==='waiting-input' || a.state==='failed') && {focusable:true})}
     })
     const wild=s.wild && s.wild.expiresAt>now ? {id:s.wild.id,name:s.wild.name,art:spriteKey(s.wild,2),shiny:s.wild.shiny,throws:s.wild.throws??0} : null
     const roll=s.lastThrow

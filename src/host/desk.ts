@@ -19,18 +19,20 @@ import { invalidRequest } from './requests.ts'
 
 type Status = PluginEvents['agent.status.changed']
 type DeskState = 'working' | 'waiting-input' | 'idle' | 'done' | 'failed'
-type Pane = { id: string; kind: string | null; state: DeskState; changedAt: number }
+type Pane = { id: string; kind: string | null; state: DeskState; changedAt: number; focusable?: boolean }
+type TrackedPane = Pane & { target?: { terminalId: string; workspaceId: string } }
+const needsFocus = (state: DeskState) => state === 'waiting-input' || state === 'failed'
 type NextEncounter = { kind: 'cooldown'; remainingMs: number } | { kind: 'tokens'; current: number; target: number }
 const identity = (id: string) => createHash('sha256').update(JSON.stringify(['desk-pane', id])).digest('hex').slice(0, 24)
 const kinds = new Set(['claude', 'codex', 'gemini', 'opencode', 'omp', 'antigravity', 'aider', 'cursor', 'copilot'])
 const normalized = (state: Status['state'], outcome?: string): DeskState =>
-  state === 'blocked' ? 'waiting-input' : state === 'waiting' ? 'idle' :
+  state === 'blocked' || state === 'waiting' ? 'waiting-input' :
     state === 'done' && outcome === 'failure' ? 'failed' : state
 
 // History includes closed terminals. Ask for the live workspace rosters instead.
 // Reconcile periodically so a closed pane also disappears without a status event.
 export function deskPanes(host: OrcaWorkerApi['host']) {
-  const panes = new Map<string, Pane>()
+  const panes = new Map<string, TrackedPane>()
   let refreshed = -Infinity
   let pending: Promise<void> | undefined
   let revision = 0
@@ -41,7 +43,9 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
     const old = panes.get(id)
     if (!Number.isFinite(changedAt) || (old && old.changedAt > changedAt)) return
     const state = normalized(event.state, event.mainAgent?.outcome)
-    panes.set(id, { id, kind: old?.kind ?? null, state, changedAt })
+    const workspaceId = event.workspaceListId ?? old?.target?.workspaceId
+    const target = event.terminalId && workspaceId ? { terminalId: event.terminalId, workspaceId } : undefined
+    panes.set(id, { id, kind: old?.kind ?? null, state, changedAt, target })
     edited.set(id, ++revision)
     if (panes.size > 256) {
       const first = panes.keys().next().value!
@@ -55,8 +59,9 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
     const active = workspaces.filter(row => row.status?.terminalCount !== 0)
     const seen = new Set<string>()
     for (let i = 0; i < active.length; i += 4) {
-      const groups = await Promise.all(active.slice(i, i + 4).map(row => host.call('agents.list', { workspaceId: row.id })))
-      for (const { agents } of groups) for (const row of agents) {
+      const groups = await Promise.all(active.slice(i, i + 4).map(async ({ id: workspaceId }) =>
+        ({ workspaceId, ...await host.call('agents.list', { workspaceId }) })))
+      for (const { workspaceId, agents } of groups) for (const row of agents) {
         const key = row.terminalId || row.sessionId
         if (!key) continue
         const id = identity(key)
@@ -65,7 +70,8 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
         const latest = old && (old.changedAt > row.stateStartedAt || (edited.get(id) ?? 0) > before ||
           (old.changedAt === row.stateStartedAt && old.state === 'failed' && row.state === 'done'))
         const kind = kinds.has(row.agent ?? '') ? row.agent : null
-        panes.set(id, latest ? { ...old, kind } : { id, kind, state: normalized(row.state), changedAt: row.stateStartedAt })
+        const target = row.terminalId ? { workspaceId, terminalId: row.terminalId } : undefined
+        panes.set(id, latest ? { ...old, kind, target } : { id, kind, state: normalized(row.state), changedAt: row.stateStartedAt, target })
       }
     }
     if (!truncated) for (const id of panes.keys()) if (!seen.has(id) && (edited.get(id) ?? 0) <= before) {
@@ -73,13 +79,28 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
       edited.delete(id)
     }
   }
-  return { observe, async list() {
+  async function focus(id: string, stillCurrent: () => boolean) {
+    const pane = panes.get(id)
+    if (!pane?.target || !needsFocus(pane.state)) return false
+    const { workspaceId, terminalId } = pane.target
+    // A closed agent can leave its shell open between roster polls. Resolve it again on tap.
+    const { agents } = await host.call('agents.list', { workspaceId })
+    const row = agents.find(agent => agent.terminalId === terminalId)
+    const latest = panes.get(id)
+    if (!row || latest?.target?.workspaceId !== workspaceId || !needsFocus(latest.state) || !stillCurrent()) return false
+    // The roster reports failures as "done". The status event supplies the outcome for that turn.
+    const failed = row.state === 'done' && latest.state === 'failed' && row.stateStartedAt === latest.changedAt
+    if (normalized(row.state) !== 'waiting-input' && !failed) return false
+    return (await host.call('terminal.focus', { terminalId })).focused
+  }
+  return { observe, focus, async list() {
     if (!pending && Date.now() - refreshed > 15_000) {
       refreshed = Date.now()
       pending = reconcile().catch(() => {}).finally(() => { pending = undefined })
     }
     await pending
-    return [...panes.values()].sort((a, b) => a.id.localeCompare(b.id))
+    return [...panes.values()].sort((a, b) => a.id.localeCompare(b.id)).map(({ target, ...pane }) =>
+      target && needsFocus(pane.state) ? { ...pane, focusable: true } : pane)
   } }
 }
 

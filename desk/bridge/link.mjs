@@ -23,7 +23,7 @@ export function artFailure(e){
 export function localSeconds(date=new Date()){
   return Math.floor(date.getTime()/1000)-date.getTimezoneOffset()*60
 }
-export function startLink({request,portName,managed=false,mock=false,readOnly=false,backlightTest=false,previewScenes=true,initialScene='idle-day',
+export function startLink({request,focusWorker,portName,managed=false,mock=false,readOnly=false,backlightTest=false,previewScenes=true,initialScene='idle-day',
   log=console.log,Serial=SerialPort,maintenance=isMaintained,retryMs=1700}){
   const conversions=new AbortController()
   const mode=backlightTest?'maintenance':mock?'mock':managed && !readOnly?'live':'read-only'
@@ -36,6 +36,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
   let reported=null, warnedProtocol=null
   let opening=Promise.resolve()
   let lastError='', lastTick=0, inflight=false, acting=false, stopping=false, epoch=0
+  let lastFocus=-Infinity, focusing=false
   const outstanding=new Map(), assets=new Map(), sentAt=new Map(), loading=new Set(), handled=new Set()
   function choose(name) {
     if (!scenarios.includes(name)) throw Error('알 수 없는 장면 '+name)
@@ -137,6 +138,30 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       if(transport===owner){await send(T.ART,assets.get(token));sentAt.set(token,Date.now());if(sentAt.size>128)sentAt.delete(sentAt.keys().next().value)}
     } finally { loading.delete(token) }
   }
+  function rememberAction(number){
+    handled.add(number)
+    if (handled.size>128) handled.delete(handled.values().next().value)
+  }
+  async function focus(body,number){
+    if (mode!=='live' || body?.mode!==mode || body.session!==session || body.origin!=='gt911'){
+      log('USB 터미널 전환 거절 · 세션 또는 입력 출처 불일치')
+      return
+    }
+    const stillCurrent=()=>ready && !stopping && session===body.session && Date.now()-lastTick<6000 &&
+      !!current?.workers.some(w=>w.id===body.id && w.focusable===true)
+    if (!stillCurrent()){
+      log('USB 터미널 전환 거절 · 현재 작업실에 전환 가능한 친구가 없습니다.')
+      return
+    }
+    if (focusing || handled.has(number) || Date.now()-lastFocus<1000) return
+    rememberAction(number)
+    lastFocus=Date.now();focusing=true
+    try {
+      if (!await focusWorker(body.id,stillCurrent)) log('USB 터미널 전환 거절 · 대상이 바뀌었거나 전환되지 않았습니다.')
+    } catch(e) {
+      log('USB 터미널 전환 실패 · '+(e?.code || 'Orca 호출 오류'))
+    } finally { focusing=false }
+  }
   async function action(body, number) {
     if (acting || stopping || handled.has(number)) return
     if (body.session!==session || body.mode!==mode || (mode==='live' && body.origin!=='gt911') ||
@@ -144,8 +169,7 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       log('USB 투구 거절 · 세션 또는 입력 출처 불일치')
       return
     }
-    handled.add(number)
-    if (handled.size>128) handled.delete(handled.values().next().value)
+    rememberAction(number)
     const link=transport
     acting=true
     let result='stale'
@@ -198,7 +222,11 @@ export function startLink({request,portName,managed=false,mock=false,readOnly=fa
       if(!ready){handled.clear();if(managed)log('포케데스크 USB 연결됨 · '+port.path)}
       ready=true;previous=null;lastClock=0;void poll(true)
     } else if (ready && type===T.NEED && data.length===3) void serve(data.readUInt16LE(),data[2]).catch(e=>{if(!stopping)log('동행 그림 준비 실패 · '+(data.readUInt16LE()&2047)+'번 · 동작 '+data[2]+' · '+artFailure(e))})
-    else if (ready && type===T.THROW) {
+    else if (ready && type===T.FOCUS) {
+      let body
+      try{body=JSON.parse(data)}catch{return}
+      void focus(body,number)
+    } else if (ready && type===T.THROW) {
       let body
       try{body=JSON.parse(data)}catch{return}
       if(body && typeof body.id==='string')void action(body,number).catch(()=>log('USB 투구 응답을 전달하지 못했습니다.'))
