@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { createGame, transition } from '../src/engine/index.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { deskSnapshot } from '../src/host/desk.ts'
+import { projection } from '../desk/bridge/view.mjs'
 
 const catalog = await readCatalog()
 const now = new Date(2026, 10, 28, 23, 59, 59).getTime()
@@ -15,7 +16,9 @@ test('the desk and panel count token usage beyond the wallet cap and roll over o
     game = transition(game, { type: 'tokens', sessions: [{ id: 'session', total }] }, catalog, at, () => 0.8)
   }
   function check(at: number, tokens: number, credited: number, earned: number, capped: boolean) {
-    const desk = deskSnapshot(game, catalog, [], at).today
+    const snapshotForDesk = deskSnapshot(game, catalog, [], at)
+    const desk = snapshotForDesk.today
+    const wire = projection()(snapshotForDesk, at).today
     const panel = snapshot(game, catalog, { status: 'local' }, 1, at).state.today
     assert.equal(desk.tokens, tokens)
     assert.equal(panel.tokens, tokens)
@@ -24,19 +27,21 @@ test('the desk and panel count token usage beyond the wallet cap and roll over o
     assert.equal(desk.coins, panel.coins)
     assert.equal(desk.capReached, capped)
     assert.equal(panel.capReached, capped)
-    assert.equal(desk.dailyCap, 500)
-    assert.equal(desk.maxDayTokens, 1_100_000)
+    assert.equal(desk.dailyCap, 1500)
+    assert.equal(wire.cap, desk.dailyCap)
+    assert.equal(wire.coins, earned)
+    assert.equal(desk.maxDayTokens, 3_600_000)
     return desk
   }
   poll(0)
   poll(1_100_999)
-  check(now, 1_100_000, 1_100_000, 500, true)
+  check(now, 1_100_000, 1_100_999, 500, false)
   poll(5_301_789)
-  const saturday = check(now, 5_301_000, 1_100_000, 500, true)
+  const saturday = check(now, 5_301_000, 3_600_000, 1500, true)
   assert.deepEqual([saturday.date, saturday.weekday], ['2026-11-28', '토'])
   const before = structuredClone(game)
   const sunday = check(tomorrow, 0, 0, 0, false)
-  assert.deepEqual([sunday.date, sunday.weekday, sunday.balance], ['2026-11-29', '일', 500])
+  assert.deepEqual([sunday.date, sunday.weekday, sunday.balance], ['2026-11-29', '일', 1500])
   assert.deepEqual(game, before)
   poll(5_302_011, tomorrow) // 789 carried tokens plus 222 newly observed tokens make one usage unit.
   check(tomorrow, 1_000, 222, 0, false)

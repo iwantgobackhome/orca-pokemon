@@ -403,27 +403,27 @@ test('eggs use acquisition weights, hatch once at 200k with max three and worksp
 })
 
 test('wallet uses its own daily token remainder, both exact tier boundaries and a hard cap', () => {
-  assert.deepEqual(COIN_RULES, { firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2500, dailyCap: 500 })
+  assert.deepEqual(COIN_RULES, { firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2500, dailyCap: 1500 })
   const midnight = new Date(2026, 0, 6).getTime()
   const at = midnight - 1
   const base = 9_000_000
   let state = tokens(start(), base, at)
   const baseline = state
   for (const [delta, earned] of [[0, 0], [999, 0], [1000, 1], [99_999, 99], [100_000, 100], [102_499, 100],
-    [102_500, 101], [1_000_000, 460], [1_099_999, 499], [1_100_000, 500], [9_000_000, 500]]) {
+    [102_500, 101], [1_000_000, 460], [1_099_999, 499], [1_100_000, 500], [3_599_999, 1499], [3_600_000, 1500], [9_000_000, 1500]]) {
     state = tokens(state, base + delta, at)
     assert.deepEqual(walletView(state, at), { balance: earned, earnedToday: earned, purchaseSeq: 0 })
     assert.ok(validateGame(state))
   }
-  assert.deepEqual(walletView(state, midnight), { balance: 500, earnedToday: 0, purchaseSeq: 0 })
+  assert.deepEqual(walletView(state, midnight), { balance: 1500, earnedToday: 0, purchaseSeq: 0 })
   state = tokens(state, base + 9_000_999, midnight)
-  assert.equal(walletView(state, midnight).balance, 500)
+  assert.equal(walletView(state, midnight).balance, 1500)
   state = tokens(state, base + 9_001_000, midnight)
-  assert.deepEqual(walletView(state, midnight), { balance: 501, earnedToday: 1, purchaseSeq: 0 })
+  assert.deepEqual(walletView(state, midnight), { balance: 1501, earnedToday: 1, purchaseSeq: 0 })
   // A clock rollback cannot create an extra day of income or replay observed usage.
   state = tokens(state, base + 10_001_000, at)
   state = tokens(state, base + 10_001_000, midnight)
-  assert.deepEqual(walletView(state, midnight), { balance: 501, earnedToday: 1, purchaseSeq: 0 })
+  assert.deepEqual(walletView(state, midnight), { balance: 1501, earnedToday: 1, purchaseSeq: 0 })
   for (const prior of [999, 102_499]) {
     const partial = tokens(baseline, base + prior, at)
     const next = tokens(partial, base + prior + 1, midnight)
@@ -433,7 +433,7 @@ test('wallet uses its own daily token remainder, both exact tier boundaries and 
 })
 
 test('unmarked wallets retain deposits, spending and partial progress across the rate change', () => {
-  for (const [oldTokens, earned, delta, increase] of [[109_999, 100, 1, 1], [2_100_000, 300, 2_500, 1], [4_100_000, 500, 2_500, 0]]) {
+  for (const [oldTokens, earned, delta, increase] of [[109_999, 100, 1, 1], [2_100_000, 300, 2_500, 1], [4_100_000, 500, 2_500, 1]]) {
     const state = tokens(start(), 0)
     state.wallet = {balance:12, date:state.wallet.date, purchaseSeq:3, dayTokens:oldTokens}
     assert.ok(validateGame(state))
@@ -442,6 +442,21 @@ test('unmarked wallets retain deposits, spending and partial progress across the
     assert.deepEqual(walletView(next, now), {balance:12 + increase, purchaseSeq:3, earnedToday:earned + increase})
     assert.ok(validateGame(next))
     assert.deepEqual(tokens(next, delta).wallet, next.wallet)
+  }
+})
+
+test('wallets saved at the old cap earn only above the saved session peak on the same day', () => {
+  const peak = 6_000_000
+  for (const fields of [{ dayTokens: 1_100_000, laterTokensPerCoin: 2500 }, { dayTokens: 4_100_000 }]) {
+    let state = tokens(start(), peak)
+    state.wallet = { balance: 70, date: state.wallet.date, purchaseSeq: 3, ...fields }
+    assert.ok(validateGame(state))
+    for (const [total, added] of [[peak, 0], [1000, 0], [peak, 0], [peak + 2499, 0], [peak + 2500, 1],
+      [peak + 2_500_000, 1000], [peak + 2_510_000, 1000], [peak + 2_510_000, 1000]]) {
+      state = tokens(state, total)
+      assert.deepEqual(walletView(state, now), { balance: 70 + added, earnedToday: 500 + added, purchaseSeq: 3 })
+      assert.ok(validateGame(state))
+    }
   }
 })
 
@@ -584,8 +599,8 @@ test('Master Ball catches every species and form on any valid first or repeat th
 test('signed wallet fields and compact session checkpoints require canonical ranges', () => {
   const state = tokens(start(), 0)
   for (const wallet of [null, undefined, [], {}, { ...state.wallet, date: '2026-02-30' },
-    { ...state.wallet, date: '2026-1-05' }, { ...state.wallet, dayTokens: 1_100_001 },
-    { balance:0, purchaseSeq:0, date:state.wallet.date, dayTokens:4_100_001 },
+    { ...state.wallet, date: '2026-1-05' }, { ...state.wallet, dayTokens: 3_600_001 },
+    { balance:0, purchaseSeq:0, date:state.wallet.date, dayTokens:14_100_001 },
     { ...state.wallet, laterTokensPerCoin:0 },
     ...['purchaseSeq', 'balance', 'dayTokens'].flatMap(key =>
       [-1, .5, '0', undefined, Number.MAX_SAFE_INTEGER + 1].map(value => ({ ...state.wallet, [key]: value })))]) {
