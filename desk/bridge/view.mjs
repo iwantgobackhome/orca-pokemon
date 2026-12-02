@@ -1,4 +1,5 @@
 import { trainerFrames } from './trainer-art.mjs'
+import formSources from '../../data/battle-form-sources.json' with {type:'json'}
 const balls = ['ball','greatBall','ultraBall','quickBall','masterBall']
 export { balls }
 export const spriteKey = (p,role) => p ? 0x8000 | p.speciesId | (p.shiny ? 2048 : 0) | (role<<12) : 0
@@ -18,7 +19,9 @@ function lockFields(p) {
 }
 function fighter(p,side) {
   const maxHp = bounded(p.maxHp,1,65535)
-  return {art:spriteKey(p,side==='ally'?battleAllyRole:2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
+  const atlas='pets/battle-forms/'+p.battleForm+(p.shiny?'-shiny':'')+'.webp'
+  const artId=formSources[p.battleForm]?.outputs[atlas] ? p.battleForm-8500 : p.speciesId
+  return {art:spriteKey({...p,speciesId:artId},side==='ally'?battleAllyRole:2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
     hp:bounded(p.hp,0,maxHp), maxHp,...(p.shiny && {shiny:true}),...(p.hostage && {hostage:true})}
 }
 function battleEvent(e) {
@@ -28,7 +31,7 @@ function battleEvent(e) {
     case 'attack': case 'ultimate':
       return {...base,side:e.side,moveType:displayLine(e.moveType,12),damage:bounded(e.damage,0,65535),
         effectiveness:Number.isFinite(e.effectiveness)?e.effectiveness:1,critical:!!e.critical}
-    case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming,e.side),...(e.evolved && {evolved:true})}:base
+    case 'form': case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming,e.side),...(e.evolved && {evolved:true})}:base
     case 'guard': return {...base,side:e.side,...(Number.isFinite(e.hp) && {hp:bounded(e.hp,0,65535)})}
     case 'endure': case 'faint': case 'won': case 'lost': return {...base,side:e.side}
     default: return base
@@ -46,6 +49,7 @@ function battleView(b, now) {
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally,'ally'), foe:fighter(b.foe,'foe'),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
+    ...(b.openingForms && {openingForms:b.openingForms}),
     ...(timed && {timer:{limitSeconds:limit,remainingSeconds:bounded(b.deadline-now,0,limit*1000)/1000}}),
     ...(b.mode==='anonymous' && Array.isArray(b.outcome) && {outcome:displayLine(b.outcome.join(' '),96)}),
     ...(poses && {trainer:{...poses,challengeLine:displayLine(b.trainer.challengeLine,96),

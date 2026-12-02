@@ -11,6 +11,7 @@ levitate water-absorb storm-drain volt-absorb lightning-rod flash-fire sap-sippe
 blaze torrent overgrow swarm thick-fat heatproof solid-rock filter multiscale shadow-shield
 sturdy dry-skin adaptability tinted-lens huge-power pure-power scrappy sniper
 intimidate regenerator speed-boost moxie
+stance-change shields-down zen-mode schooling disguise ice-face zero-to-hero forecast tera-shift
 """.split())
 
 

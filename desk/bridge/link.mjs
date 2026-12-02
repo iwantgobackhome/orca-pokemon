@@ -16,6 +16,11 @@ const {SerialPort}=process.platform==='win32' && process.arch==='x64'
 const protocol=3
 export async function spriteSource(key,row) {
   const species=key&2047
+  if (species>1025) {
+    const name=String(species+8500)+(key&2048?'-shiny':'')
+    const rear=((key>>12)&7)===battleAllyRole && row===0
+    return readFile(path.join(root,'pets','battle-forms',name+(rear?'-back':'')+'.webp'))
+  }
   if (((key>>12)&7)===battleAllyRole && row===0) {
     try { return await readFile(path.join(root,'pets','battle-back',species+'.webp')) }
     catch(e) { if(e.code!=='ENOENT')throw e }

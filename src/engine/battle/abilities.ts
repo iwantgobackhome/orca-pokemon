@@ -12,7 +12,7 @@ export function resolveAbility(fighter: Battler) {
   else delete fighter.ability
 }
 
-type Field = Pick<Battler, 'ability' | 'attackStage' | 'speedStage' | 'flashFire' | 'absorbUsed' | 'hp' | 'maxHp'>
+type Field = Pick<Battler, 'ability' | 'battleForm' | 'attackStage' | 'speedStage' | 'flashFire' | 'absorbUsed' | 'hp' | 'maxHp'>
 const immuneType: Record<string, string> = {
   levitate: 'ground', 'water-absorb': 'water', 'storm-drain': 'water', 'volt-absorb': 'electric',
   'lightning-rod': 'electric', 'flash-fire': 'fire', 'sap-sipper': 'grass', 'earth-eater': 'ground', 'dry-skin': 'water',
@@ -64,7 +64,9 @@ export function abilityHit(actor: Field & {level: number}, target: Field, physic
   const raw = damageFor(actor.level, attack, defense, effectiveness * offense * reduction, variance,
     critical, guarded, ultimate, adapt ? 2 : 1.5, sniper ? 2.25 : 1.5, resonant)
   const sturdy = target.ability === 'sturdy' && target.hp === target.maxHp && raw >= target.hp
-  return { damage: sturdy ? target.hp - 1 : raw, immune, absorbs, heal: absorbs ? abilityHeal(target, 4) : 0, sturdy,
+  const broken = raw > 0 && !target.battleForm && (target.ability === 'disguise' || (target.ability === 'ice-face' && physical))
+  const damage = broken ? (target.ability === 'disguise' ? Math.max(1, Math.floor(target.maxHp / 8)) : 0) : sturdy ? target.hp - 1 : raw
+  return { damage, broken, immune, absorbs, heal: absorbs ? abilityHeal(target, 4) : 0, sturdy,
     offense: raw > 0 && (offense !== 1 || power || adapt || sniper),
     defense: raw > 0 && reduction !== 1 }
 }

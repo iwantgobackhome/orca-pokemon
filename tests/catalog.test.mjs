@@ -26,7 +26,7 @@ test('all default species retain their original ability slots and choose the fir
     if (!slots.has(species)) slots.set(species,[])
     slots.get(species).push({key:keys.get(id),hidden:hidden==='1',slot:Number(slot)})
   }
-  assert.equal(Object.keys(abilities.names).length,30)
+  assert.equal(Object.keys(abilities.names).length,39)
   for (const [key,name] of Object.entries(abilities.names)) {
     assert.equal(name,korean.get(key))
     assert.match(name,/^[가-힣]+$/)

@@ -180,8 +180,17 @@ function teamPicker(row) {
 }
 function battleSprite(p,side) {
   const image=art(p.speciesId,'',p.shiny);
+  const span=battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
+  const picture='<picture style="--battle-span:'+span+'cqmin">';
+  if (Number.isInteger(p.battleForm)) {
+    const facing=side==='ally' ? 'back' : 'front';
+    const directory='battle'+(facing==='back' ? '-back' : '')+(p.shiny ? '-shiny' : '');
+    const path='../sprites/'+directory+'/forms/'+p.battleForm;
+    const source=still=>`<source data-form-art="${p.battleForm}" data-facing="${facing}" ${facing==='back' ? 'data-battle-back ' : ''}data-still="${still}" media="(prefers-reduced-motion: ${still ? 'reduce' : 'no-preference'})" srcset="${path}${still ? '-still' : ''}.webp">`;
+    return picture+source(false)+source(true)+image+'</picture>';
+  }
   const source=(directory,back=false)=>`<source ${back ? 'data-battle-back ' : ''}media="(prefers-reduced-motion: no-preference)" srcset="../sprites/${directory}${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">`;
-  return `<picture>${side==='ally' ? source('battle-back',true) : ''}${source('battle')}${image}</picture>`;
+  return picture+(side==='ally' ? source('battle-back',true) : '')+source('battle')+image+'</picture>';
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
 function poolIcons(pool,selected) {
@@ -273,7 +282,8 @@ function battleControls(b,friend,locked) {
 }
 function activeBattle(b,friend) {
   const locked=!!battlePlayback || pendingAction || !!friend?.locked;
-  const scene=fieldScene(game.state.environment,game.state.settings?.weather);
+  const environment=game.state.environment;
+  const scene=fieldScene(b.weather ? {...environment,weather:b.weather} : environment,game.state.settings?.weather);
   const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side],side)}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>

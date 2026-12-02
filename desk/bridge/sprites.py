@@ -14,6 +14,8 @@ NEAREST = Image.Resampling.NEAREST
 
 
 def smooth_source(key):
+    if (key & 2047) > 1025:
+        return False  # Battle form keys reference native PMD pixels.
     shiny = bool(key & 2048)
     file = "shiny-sources.json" if shiny else "companion-sources.json"
     species = json.loads((ROOT / "data" / file).read_text("utf8"))["species"][str(key & 2047)]
@@ -191,8 +193,9 @@ def pose_signature(pose):
 def pack(data, key, row=0):
     limit = DISPLAY_SIZES[(key >> 12) & 7]
     delays = ROWS[row][1]
-    original_shiny = False
-    if ((key >> 12) & 7) == 7 and key & 2048 and row == 0:
+    form = (key & 2047) > 1025
+    original_shiny = form and bool(key & 2048)
+    if not form and ((key >> 12) & 7) == 7 and key & 2048 and row == 0:
         try:
             data = (ROOT/"pets"/"battle-back-shiny"/f"{key & 2047}.webp").read_bytes()
             original_shiny = True
@@ -214,7 +217,7 @@ def pack(data, key, row=0):
             idle = [atlas.crop((192*i,0,192*(i+1),208)).convert("RGBA").resize((96,104),NEAREST) for i in range(6)]
     signatures = {pose_signature(p) for p in poses}
     sparse = len(signatures)<=2 or signatures.issubset({pose_signature(p) for p in idle})
-    if key & 2048 and not rear:
+    if key & 2048 and not rear and not form:
         poses = shiny_poses(poses,key & 2047,row)
     frames = trim_scale(poses,key,limit,normalize=True,rear=rear)
     if key & 2048 and rear and not original_shiny:

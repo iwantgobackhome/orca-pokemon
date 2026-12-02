@@ -17,7 +17,7 @@ function stopBattlePlayback() {
 function prepareBattlePlayback(event,previous,next) {
   if (page!=='battle' || document.hidden || !next.battle) return;
   const intro=event.type==='battle.start' && !previous && next.battle.phase==='intro';
-  if (!intro && !(event.type==='battle.act' && previous?.id===next.battle.id && next.battle.seq===previous.seq+1 && next.battleEvents?.length)) return;
+  if (!intro && !(previous?.id===next.battle.id && next.battle.seq===previous.seq+1 && next.battleEvents?.length)) return;
   battlePlayback={before:intro ? next.battle : previous, after:next.battle, events:next.battleEvents ?? [], intro,
     mounted:false, reduced:buddyMotion.matches, controller:new AbortController()};
 }
@@ -59,6 +59,12 @@ function scenePlayer(replay) {
   }
   function point(side) {
     const node=arena.querySelector('.fighter-art.'+side);
+    const picture=node.querySelector('picture'), image=picture?.querySelector('img');
+    if (image?.naturalWidth) {
+      const height=Math.min(picture.offsetHeight,picture.offsetWidth*image.naturalHeight/image.naturalWidth);
+      return {x:node.offsetLeft+picture.offsetLeft+picture.offsetWidth/2,
+        y:node.offsetTop+picture.offsetTop+picture.offsetHeight-height/2};
+    }
     return {x:node.offsetLeft+node.offsetWidth/2,y:node.offsetTop+node.offsetHeight*.52};
   }
   function at(side,klass,html='') {
@@ -120,9 +126,18 @@ async function introBattle(s,b) {
   await s.pause(1050); bubble.remove();
   actor.innerHTML=portrait(trainer,'throw');
   s.caption((b.mode==='anonymous' ? '요원이' : particleWord(trainer.name,'은','는'))+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
-  await releaseFighter(s,'foe',b.foe,actor);
+  async function enter(side,thrower) {
+    const fighter=b[side], line=b.openingForms?.[side];
+    if (line) s.art(side).innerHTML=battleSprite({...fighter,battleForm:undefined},side);
+    await releaseFighter(s,side,fighter,thrower);
+    if (line) {
+      s.caption(line);
+      await formEffect(s,side,fighter);
+    }
+  }
+  await enter('foe',actor);
   s.caption('가랏, '+b.ally.name+'!');
-  await releaseFighter(s,'ally',b.ally);
+  await enter('ally');
   await s.pause(360);
 }
 function badgeEffect(s,side,css,label) {
@@ -261,11 +276,24 @@ async function evolutionEffect(s,e,ally,remaining) {
   await s.pause(1000);
   strip?.removeAttribute('data-evolving');
 }
+async function formEffect(s,side,fighter) {
+  const unit=s.art(side);
+  unit.innerHTML=battleSprite(fighter,side);
+  s.animate(unit,[{filter:'brightness(1)'},{filter:'brightness(2.8)',offset:.32},{filter:'brightness(1)'}],340);
+  await s.pause(850);
+}
 async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
   const {side,kind}=e, unit=s.art(side);
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
   if (kind==='evolve') return evolutionEffect(s,e,fighters.ally,remaining);
+  if (kind==='form') {
+    const fighter=fighters[side];
+    delete fighter.battleForm;
+    Object.assign(fighter,e.incoming);
+    s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighter,remaining[side],side);
+    return formEffect(s,side,fighter);
+  }
   if (kind==='ability') {
     if (e.heal>0) {
       const fighter=fighters[side];

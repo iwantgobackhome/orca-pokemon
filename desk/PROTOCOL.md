@@ -91,3 +91,7 @@ A frame ends after exactly width × height pixels. Truncated or overlong art is 
 A screenshot reads the hardware's 480 × 480 RGB framebuffer while LVGL is paused. The bridge expands the RGB565 runs and writes an opaque PNG. Frame-rate measurements use differences between two device counters before issuing a screenshot.
 
 Settings reside in the ESP NVS namespace `desk-buddy`. Mock sessions use a temporary options copy. Local clock sync controls overnight dimming. The normal backlight uses 160 Hz on GPIO38 with 8-bit duty and a calibrated floor of 32. A sleeping panel consumes its first touch to wake. A new wild encounter, input wait or battle also wakes it.
+
+### 배틀 폼 그림
+
+USB v3의 `form` 이벤트는 `side`, `line`, `incoming`을 보낸다. 펌웨어 0.14.0은 교체 횟수를 바꾸지 않고 해당 쪽 그림·HP를 갱신한다. 시작 시 `openingForms`에는 변한 쪽의 자막만 담는다. ART 키의 하위 11비트에는 기본 도감 번호 또는 배틀 폼 Pokémon ID에서 8500을 뺀 값을 담는다. 아군은 역할 7, 상대는 역할 2를 사용한다. 이로치 PMD 변형이 없으면 기본 종의 이로치 키를 보낸다.

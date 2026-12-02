@@ -114,11 +114,15 @@
 .perch {border-radius:50%;background:radial-gradient(ellipse,#9baf7f 0 40%,#aebd90 42% 54%,#d8c49e 56% 62%,#526b5e 64% 74%,transparent 75%);box-shadow:0 3px 0 #223c3980;height:10%;width:36%;transform:rotate(-4deg);opacity:.91}
 .perch.foe {right:6%;top:43%}
 .perch.ally {left:2%;bottom:9%;width:43%;height:13%}
-.fighter-art {z-index:1;transform-origin:50% 82%;display:grid;place-items:center;width:40%;height:48%;pointer-events:none}
+.fighter-art {z-index:1;transform-origin:50% 82%;container-type:size;display:grid;place-items:center;width:40%;height:48%;pointer-events:none}
 .fighter-art.foe {right:4%;top:4%}
 .fighter-art.ally {left:0;bottom:7.5%;width:47%;height:55%}
 .fighter-art picture,.fighter-art img,.ultimate-cut picture,.ultimate-cut img {width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated}
-.fighter-art.ally picture {transform:scaleX(-1)}
+.fighter-art picture {position:absolute;bottom:8%;width:var(--battle-span);height:var(--battle-span)}
+.fighter-art img {display:block;object-position:center bottom}
+.fighter-art.ally picture {bottom:11%;transform:scaleX(-1)}
+.fighter-art.ally picture:has(source[data-form-art][data-battle-back]) {transform:none}
+.fighter-art picture:has(source[data-form-art]) img,.ultimate-cut picture:has(source[data-form-art]) img {filter:none;image-rendering:auto}
 .fighter-art .shiny-fx {inset:-3% -1%;border-radius:50%}
 .fighter-art[data-type]::before {content:"";position:absolute;z-index:-1;inset:22% 19% 12%;border-radius:50%;background-color:var(--tone);box-shadow:0 0 15px 6px var(--flare);filter:blur(9px);opacity:.72}
 @media(prefers-reduced-motion:no-preference) {
