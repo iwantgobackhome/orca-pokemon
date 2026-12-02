@@ -597,7 +597,8 @@ def check_replacement_picker(page, base):
             };
         }""")
         auto = width == 420
-        (toggle if auto else buttons.last).press("Enter")
+        choice = choices[0] if width == 360 else choices[-1]
+        (toggle if auto else buttons.first if width == 360 else buttons.last).press("Enter")
         expect(buttons.first).to_be_disabled()
         expect(buttons.last).to_be_disabled()
         expect(toggle).to_be_disabled()
@@ -606,8 +607,13 @@ def check_replacement_picker(page, base):
         result = response.value.json()
         after = result["battle"]
         assert after["seq"] == before["seq"]+1 and after["auto"] == auto and not after.get("replacementChoices")
-        assert auto or after["active"] == choices[-1]["slot"]
+        assert auto or after["active"] == choice["slot"]
         assert [(e["kind"],e["line"]) for e in result["battleEvents"]] == [("switch",after["ally"]["name"]+", 출전!")]
+        if width == 360:
+            assert after["ally"]["shiny"]
+            glow = board.locator(".fighter-art.ally .shiny-fx")
+            expect(glow).to_be_visible()
+            assert glow.evaluate("e=>!e.children.length && !e.getAnimations({subtree:true}).length")
     print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/360/420px in both themes.")
 
 
@@ -2250,6 +2256,99 @@ def expect_shiny_art(image, path):
     expect(image).to_have_css("filter","none")
 
 
+def check_shiny_cues(page, base):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    page.set_viewport_size({"width": 390, "height": 850})
+
+    def frames(selector, name, ms):
+        cue = page.locator(selector)
+        expect(cue).to_be_visible()
+        expect(cue).to_have_attribute("aria-hidden", "true")
+        expect(cue).to_have_css("pointer-events", "none")
+        for width in (320, 390, 840):
+            page.set_viewport_size({"width": width, "height": 850})
+            for theme in ("light", "dark"):
+                page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+                layout = cue.evaluate("""(e,ms)=>{
+                  const root=document.documentElement;
+                  const container=e.closest('.encounter-stage,#wild-link,#event-toast,.battle-field');
+                  const before=[root.scrollWidth,root.scrollHeight,container.clientWidth,container.clientHeight];
+                  e.hidden=true;
+                  const without=[root.scrollWidth,root.scrollHeight,container.clientWidth,container.clientHeight];
+                  e.hidden=false;
+                  for(const a of e.getAnimations({subtree:true})){ a.pause(); a.currentTime=ms; }
+                  return {before,without,document:[root.scrollWidth,root.clientWidth],scene:[container.scrollWidth,container.clientWidth]};
+                }""", ms)
+                assert layout["before"] == layout["without"], (name, theme, width, layout)
+                assert all(layout[key][0]<=layout[key][1] for key in ("document","scene")), (name, theme, width, layout)
+                if cue.locator("i").count():
+                    assert cue.locator("i").first.evaluate("e=>+getComputedStyle(e).opacity") == (0 if ms>1000 else 1)
+                if SHOTS:
+                    target = SHOTS / "shiny-fx"
+                    target.mkdir(parents=True, exist_ok=True)
+                    cue.scroll_into_view_if_needed()
+                    page.screenshot(path=target / f"{name}-{theme}-{width}.png", animations="allow")
+        cue.evaluate("e=>e.getAnimations({subtree:true}).forEach(a=>a.play())")
+
+    page.goto(base+"?scene=shiny-encounter&hour=10")
+    ring = ".shiny-ring .shiny-fx"
+    expect(page.locator(ring+" i")).to_have_count(8)
+    expect_shiny_art(page.locator(".ring-stage img"), "sprites/dex-shiny/774.png")
+    frames(ring, "encounter-burst", 290)
+    frames(ring, "encounter-afterglow", 1350)
+    page.locator('.tabs [data-nav=party]').evaluate("el=>el.click()")
+    frames("#wild-link .shiny-fx", "wild-link", 410)
+    page.locator("#wild-link").evaluate("el=>el.click()")
+    expect(page.locator(ring)).to_have_count(0)
+    page.locator('.tabs [data-nav=party]').evaluate("el=>el.click()")
+    expect(page.locator("#wild-link .shiny-fx")).to_have_count(0)
+    page.locator("#wild-link").evaluate("el=>el.click()")
+    page.locator('[data-ball="quickBall"]').first.evaluate("el=>el.click()")
+    with page.expect_response(lambda r:r.request.method=="POST" and r.request.post_data_json["name"]=="game.action"):
+        page.locator(".catch-button").evaluate("el=>el.click()")
+    page.clock.run_for(1100)
+    frames("#event-toast .shiny-fx", "capture", 320)
+    page.clock.run_for(2850)
+    expect(page.locator("#event-toast .shiny-fx")).to_have_count(0)
+
+    # The friend fixture projects both teams through the real combat engine.
+    page.goto(base+"?scene=mp-team&shiny=1")
+    picks = page.locator('[data-action="mp-pick"]')
+    expect(picks.first).to_be_visible()
+    for i in range(3):
+        picks.nth(i).evaluate("el=>el.click()")
+    page.locator('[data-action="mp-team"]').evaluate("el=>el.click()")
+    def advance_until(selector):
+        for _ in range(100):
+            if page.locator(selector).count():
+                return
+            page.clock.run_for(60)
+        raise AssertionError(selector)
+    for side in ("foe", "ally"):
+        selector = f".fighter-art.{side} .shiny-fx"
+        advance_until(selector)
+        frames(selector, "battle-"+side, 320)
+    advance_until('.switch-team button:enabled')
+    reserve = page.locator('.switch-team button:enabled').first
+    incoming = reserve.locator("img").get_attribute("data-sprite")
+    reserve.evaluate("el=>el.click()")
+    advance_until(f'.fighter-art.ally:has(img[data-sprite="{incoming}"]) .shiny-fx i')
+    page.clock.run_for(6000)
+    expect(page.locator(".fighter-art .shiny-fx")).to_have_count(0)
+
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(base+"?scene=shiny-encounter&hour=11")
+    expect(page.locator(ring)).to_be_visible()
+    assert page.locator(ring).evaluate("""e=>!e.children.length && !e.getAnimations({subtree:true}).length &&
+      getComputedStyle(e,'::before').backgroundImage.includes('radial-gradient')""")
+    page.clock.run_for(2850)
+    expect(page.locator(ring)).to_have_count(0)
+    print("PASS: One-shot shiny encounters, links, catches and fighter entries, static reduced motion, and stable layout at 320/390/840px in light and dark.")
+
+
 def check_field_guide(page, base):
     tabs = page.get_by_role("navigation").get_by_role("button")
     page.set_viewport_size({"width":390, "height":820})
@@ -2279,6 +2378,7 @@ def check_field_guide(page, base):
     page.reload()
     expect(page.locator(".hero-title")).to_have_text("✦ 메테노")
     expect(page.locator("#event-toast")).to_be_empty()
+    expect(page.locator(".ring-stage .shiny-fx")).to_have_count(0)
     check_empty_ball(page)
     check_width(page)
     page.locator("#ball-guide summary").press("Enter")
@@ -3709,6 +3809,10 @@ if __name__ == "__main__":
                 page = browser.new_page(locale="ko-KR")
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
+                shiny = browser.new_page(locale="ko-KR")
+                shiny.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_shiny_cues(shiny, url)
+                shiny.close()
                 check_achievements(page, url)
                 origin = browser.new_page(locale="ko-KR", timezone_id="Asia/Seoul")
                 origin.on("pageerror", lambda exc: errors.append(str(exc)))

@@ -282,6 +282,24 @@ function activeBattle(b,friend) {
     <div class="battle-tools"><div class="battle-settings"><button type="button" data-action="battle-toggle" aria-pressed="${b.auto}"${disabled(locked)}><i></i>자동 전투</button>
     <button type="button" data-action="battle-speed" aria-pressed="${battleFast}"${disabled(locked)}>연출 ${battleFast ? '빠르게' : '보통'}</button></div>${battleLog(b)}</div>`;
 }
+// Keep the original release time when a snapshot, tab visit or control remounts the arena.
+const visibleFighters=new Map();
+function showFighterGlint(id,side,identity,fighter,unit,entering=false) {
+  if (!visibleFighters.has(id)) {
+    visibleFighters.set(id,{});
+    if (visibleFighters.size>16) visibleFighters.delete(visibleFighters.keys().next().value);
+  }
+  const sides=visibleFighters.get(id), previous=sides[side], now=performance.now();
+  const shiny=!!fighter.shiny && fighter.hp>0;
+  if (entering || previous?.identity!==identity || previous?.shiny!==shiny)
+    sides[side]={identity,shiny,at:now};
+  const elapsed=now-sides[side].at;
+  if (shiny && elapsed<shinyCueMs && !unit.querySelector('.shiny-fx')) playShinyCue(unit,false,elapsed);
+}
+function showBattleGlints(b) {
+  for (const side of ['foe','ally'])
+    showFighterGlint(b.id,side,side==='ally' ? b.active : b.foe.speciesId,b[side],$('battle').querySelector('.fighter-art.'+side));
+}
 function renderBattle() {
   const board=game.battleBoard;
   if (mp.battleId && mp.battles.has(mp.battleId)) { renderFriendBattle(); return; }
@@ -296,6 +314,7 @@ function renderBattle() {
   const log=$('battle').querySelector('.battle-log');
   if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
   if (replay) { replay.mounted=true; void playBattleSequence(replay); }
+  else if (b && !teamOpponent && ['intro','turn'].includes(b.phase)) showBattleGlints(b);
 }
 function sendMove(action) {
   const b=game?.battle;

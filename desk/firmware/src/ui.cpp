@@ -28,7 +28,10 @@ static uint32_t entered=0,throwAt=0,revealAt=0,lastAnim=0,lastAsk=0;
 static uint16_t actionSeq=0;
 static int chosen=0,count=0,lightLevel=0,weatherKind=0;
 static bool confirmed=false;
-static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark[4],*wipe,*shine,*mote,*throwCaption,*throwDetail;
+static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark,*wipe,*shine,*mote,*throwCaption,*throwDetail;
+static lv_obj_t *wildStars;
+static String lastShinyWild;
+static uint32_t wildStarsAt;
 struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt,lockSeed; lv_image_dsc_t distorted; uint8_t *pixels; size_t capacity; String id,state; };
 static Actor actors[6];
 static constexpr int holidayFlakes=24;
@@ -332,7 +335,7 @@ static void idle(bool asleep){
     int n=model["research"][1]|0;
     String research="리서치 "+String(model["research"][0]|0)+"/"+String(n);
     auto *label=text(root,0,201,research,lightLevel==2?0xd7c2a8:faded);lv_obj_update_layout(label);lv_obj_set_x(label ,232-lv_obj_get_width(label));
-    if(lead["shiny"]|false)spark[0]=mark(root,159,101,0xffe59d);
+    if(lead["shiny"]|false)spark=mark(root,159,101,0xffe59d);
     petSpeech=box(root,56,47,128,23,paper,5);border(petSpeech,0xb58e78);
     center(text(petSpeech,0,0,actors[0].lockSeed?"…01001…":"네 손은 참 따뜻해!",ink),64,4);hide(petSpeech,true);
     for(int i=0;i<3;i++){
@@ -360,12 +363,23 @@ static void ballTray() {
   if(simulated)label=String("모의 · ")+label;
   center(text(button,0,0,label,paper),112,6);
 }
+static void drawWildStars(lv_event_t *e){
+  lv_area_t area;lv_obj_get_coords(wildStars,&area);
+  battle::drawShinyBurst(lv_event_get_layer(e),(area.x1+area.x2)/2,(area.y1+area.y2)/2,82,43,uiNow()-wildStarsAt);
+}
 static void wild(){
   auto w=model["wild"].as<JsonObjectConst>();wildId=String(w["id"]|"");
   bool rare=w["shiny"]|false;header("풀숲의 손님",rare?"이로치 발견":"야생 발견");
   count=1;actor(0,w["art"]|0,120,129,"wild","");
   petNote=text(root,0,0,w["name"]|"손님",ink,true);center(petNote,120,134);
-  for(int i=0;i<(rare?4:1);i++)spark[i]=mark(root,68+(i%2)*93,78+(i/2)*39,0xffefb0);
+  if(rare){
+    if(lastShinyWild!=wildId){lastShinyWild=wildId;wildStarsAt=uiNow();}
+    if(uiNow()-wildStarsAt<battle::shinyBurstMs){
+      wildStars=box(root,29,47,182,98,0);
+      lv_obj_set_style_bg_opa(wildStars,0,0);
+      lv_obj_add_event_cb(wildStars,drawWildStars,LV_EVENT_DRAW_MAIN,nullptr);
+    }
+  }else spark=mark(root,68,78,0xffefb0);
   ballTray();flight=ball(root,35,163,chosen,13);hide(flight,true);
 }
 static void ambushRoom(){
@@ -502,7 +516,6 @@ static void battleRoom(){
   count=2;
   actor(0,b["foe"]["art"]|0,187,104,"foe","");
   actor(1,b["ally"]["art"]|0,48,170,"ally","");
-  spark[0]=mark(root,216,65,0xffe394);spark[1]=mark(root,15,134,0xffe394);
   fighterCard(0,6,50);fighterCard(1,97,119);
 
   auto *log=box(root,0,177,240,63,paper);
@@ -794,7 +807,7 @@ static void build(bool transition){
   clockFace=calendar=petSpeech=leaf=banner=bookmark=nullptr;memset(love,0,sizeof(love));memset(steam,0,sizeof(steam));
   lastMinute=-1;
   if(transition)petted=0;
-  memset(spark,0,sizeof(spark));memset(particles,0,sizeof(particles));count=0;
+  spark=wildStars=nullptr;memset(particles,0,sizeof(particles));count=0;
   memset(cherryPetals,0,sizeof(cherryPetals));
   memset(treeBulbs,0,sizeof(treeBulbs));companionGift=nullptr;
   for(auto &a:actors){if(a.pixels){lv_image_cache_drop(&a.distorted);free(a.pixels);}a=Actor{};}
@@ -1348,8 +1361,11 @@ void uiStep(){
     bool silent=happy || phase>7600 || (actors[0].row==6 && (!christmasRoom || phase>3500));
     hide(bubble,silent);hide(bubbleTail,silent);
   }
-  for(int i=0;i<4;i++)if(spark[i])hide(spark[i],(age/180+i)%5==0 ||
-    (scene=="battle" && (!(actors[i].key&2048) || !battle::poses[i].opacity)));
+  if(spark)hide(spark,(age/180)%5==0);
+  if(wildStars){
+    if(now-wildStarsAt>=battle::shinyBurstMs){lv_obj_delete(wildStars);wildStars=nullptr;}
+    else lv_obj_invalidate(wildStars);
+  }
   if(throwAt){
     uint32_t t=now-throwAt;float p=min(1.f,t/500.f);
     hide(flight,false);lv_obj_set_pos(flight,36+int(78*p)+(t>500?int(3*sin(t*.035)):0),162-int(26*p+67*sinf(p*PI)));

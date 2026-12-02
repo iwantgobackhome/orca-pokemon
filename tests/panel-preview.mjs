@@ -366,6 +366,9 @@ async function fixture(scene,params=new URLSearchParams()) {
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : scene==='drive-import' ? {status:'pending',message:'Drive 백업을 가져올지 선택해 주세요.',driveImport:'offer',lastSyncedAt:null} : {...local}
   if (scene.startsWith('mp-')) {
+    if (scene==='mp-team' && params.has('shiny')) {
+      for (const member of Object.values(state.box)) member.shiny=true
+    }
     addPokemon(state,35,16,now).encrypted={takenAt:now}
     state.anonymous={wins:0,losses:1}
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)

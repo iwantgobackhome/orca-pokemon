@@ -40,6 +40,13 @@ void flush(lv_display_t *d,const lv_area_t *a,uint8_t *bytes){
   lv_display_flush_ready(d);
 }
 void advance(int ms){for(int i=0;i<ms;i++){++t;uiStep();lv_timer_handler();}lv_refr_now(nullptr);}
+int goldPixels(int x,int y,int width,int height){
+  int count=0;
+  const uint16_t gold=lv_color_to_u16(lv_color_hex(0xdfa447));
+  for(int row=y;row<y+height;row++)for(int col=x;col<x+width;col++)
+    count+=screen[(2*row)*480+2*col]==gold;
+  return count;
+}
 void shot(std::string name){
   JsonDocument d;uiStats(d);
   minimumFree=std::min(minimumFree,d["lvFree"].as<size_t>());
@@ -71,7 +78,9 @@ int main(int argc,char**argv){
   auto intro=view("friend-intro"),turn=view("friend-turn"),replace=view("friend-replace");
   uiState(intro);advance(1000);scene("battle");
   assert(hasLabel(lv_screen_active(),"QA 엔지니어 보리가 승부를 걸어왔다!"));shot("friend-intro");
-  advance(1400);assert(hasLabel(lv_screen_active(),"오늘도 같이 힘내자!"));
+  advance(650);int foeStars=goldPixels(147,47,82,65);shot("shiny-foe");
+  advance(750);assert(hasLabel(lv_screen_active(),"오늘도 같이 힘내자!"));
+  assert(foeStars>goldPixels(147,47,82,65)+15);
   uiState(turn);advance(425);assert(hasLabel(lv_screen_active(),"보리 · 시간 초과"));shot("friend-timeout");
   turn["battle"]["timer"]["remainingSeconds"]=10.5;
   uiState(turn);advance(100);assert(hasLabel(lv_screen_active(),"선택 11초"));
@@ -173,6 +182,22 @@ int main(int argc,char**argv){
   advance(250);assert(stats()["allyHp"]==28);
   // A committed PC throw can finish, or yield immediately to a trainer challenge.
   auto wild=view("wild"),caught=view("caught");
+  uiSleep();uiState(wild);advance(1570);scene("wild");
+  int stars=goldPixels(29,47,182,98);shot("shiny-wild");
+  uiState(wild);advance(1000);int faded=goldPixels(29,47,182,98);
+  assert(stars>faded+15);shot("shiny-wild-settled");
+  uiState(wild);advance(350);assert(goldPixels(29,47,182,98)<stars-15);
+  // Replace a fainted ally with the same shiny Eevee used by the opposing trainer.
+  uiSleep();uiState(view("won2"));advance(600);
+  auto replacement=view("won3");auto b=replacement["battle"];
+  b["ally"].set(intro["battle"]["foe"]);b["lastLine"]="이브이, 출전!";
+  for(JsonObject e:b["turn"]["events"].as<JsonArray>())if(e["kind"]=="switch"){
+    e["incoming"].set(b["ally"]);e["line"]=b["lastLine"];
+  }
+  uiState(replacement);advance(2300);
+  int allyStars=goldPixels(8,118,80,54);shot("shiny-ally");
+  uiState(replacement);advance(1000);
+  assert(allyStars>goldPixels(8,118,80,54)+15);
   for(bool interrupt:{false,true}){
     uiSleep();uiState(wild);advance(1350);scene("wild");
     uiState(caught);advance(300);assert(hasLabel(lv_screen_active(),"볼이 흔들려요"));
