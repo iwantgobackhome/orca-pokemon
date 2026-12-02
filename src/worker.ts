@@ -11,9 +11,11 @@ import { conflictChoice, dexSpriteQuery, invalidRequest, pageQuery, playerAction
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
+import { trainingImage, trainingRead } from './host/isekai.ts'
 import type { BattleEvent } from './engine/battle/types.ts'
 import { deskBattleFeed, deskPanes } from './host/desk.ts'
 import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
+import { WORK_GAP } from './engine/work-activity.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
 import { multiplayerPanel } from './host/multiplayer.ts'
 import { createMultiplayer, MultiplayerError } from './multiplayer/index.ts'
@@ -142,7 +144,8 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     const local = new Date(now)
     const nextHour = now + HOUR_MS - ((local.getMinutes() * 60 + local.getSeconds()) * 1000 + local.getMilliseconds())
     const readingExpiry = game.settings?.weather?.mode === 'real' && game.realWeather ? game.realWeather.at + REAL_WEATHER_MAX_AGE + 1 : 0
-    const boundary = Math.min(...[game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil,
+    const campTimes = (game.isekai?.runs ?? []).filter(r => !r.resting).map(r => (game.workActivity?.lastAt ?? r.startedAt) + WORK_GAP)
+    const boundary = Math.min(...[...campTimes, game.encounter?.expiresAt ?? game.cooldownUntil, game.bugBoostUntil,
       game.bigTaskBoostUntil ?? 0, readingExpiry, nextHour].filter(t => t > now))
     if (closed || save.progressPaused || !Number.isFinite(boundary)) return
     expiry = setTimeout(() => background('시간 경계 진행 조회', session.get().then(state => {
@@ -304,6 +307,10 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   }
   handle('game.action', gameAction)
+  for (const method of ['isekai.destination','isekai.footprints','isekai.live','isekai.replay']) {
+    handle(method, async input => trainingRead(await session.open(), method, input))
+  }
+  handle('isekai.image', async input => trainingImage(await session.open(), input))
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
   handle('weather.search', input => searchCities(weatherSearchQuery(input)))
   handle('weather.set', async input => {

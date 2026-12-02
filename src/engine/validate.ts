@@ -22,6 +22,7 @@ import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { speciesAbility } from './battle/abilities.ts'
+import { battleSpecies, megaForm } from './battle/mega.ts'
 import { formData, formSpecies } from './battle/forms.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
@@ -78,12 +79,95 @@ function validDex(value: unknown): value is GameState['dex'] {
     key === String(Number(key)) && (mark === 'seen' || mark === 'caught'))
 }
 
+function hasOnly(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return record(value) && Object.keys(value).every(key => keys.includes(key))
+}
+
+function validList(value: unknown, valid: (entry: unknown) => boolean, limit = Infinity): boolean {
+  if (!Array.isArray(value) || value.length > limit) return false
+  for (const entry of value) if (!valid(entry)) return false
+  return true
+}
+
+function isekaiMap(value: unknown) {
+  return value === 'forest' || value === 'coast' || value === 'cavern' || value === 'snowfield' || value === 'volcano'
+}
+
+function megaStone(value: unknown) {
+  return value === 'mega' || value === 'x' || value === 'y'
+}
+
+function validInput(value: unknown) {
+  if (!hasOnly(value, ['turn', 'kind', 'amount']) || !integer(value.turn)) return false
+  if (value.kind === 'focus') return !('amount' in value) ||
+    (typeof value.amount === 'number' && value.amount > 0 && value.amount <= 100)
+  return !('amount' in value) && (value.kind === 'success' || value.kind === 'failure')
+}
+
+function validLaunch(value: unknown) {
+  return hasOnly(value, ['speciesId', 'level', 'ivs', 'attempt']) && speciesId(value.speciesId) &&
+    integer(value.level, 1, MAX_LEVEL) && validIvs(value.ivs) && integer(value.attempt)
+}
+
+function validMoment(value: unknown) {
+  return hasOnly(value, ['turn', 'floor', 'kind', 'speciesId', 'text']) && integer(value.turn) && integer(value.floor, 1) &&
+    typeof value.kind === 'string' && ['enter', 'battle', 'treasure', 'crisis', 'boss', 'clear', 'faint', 'recall'].includes(value.kind) &&
+    (!('speciesId' in value) || speciesId(value.speciesId)) && shortText(value.text)
+}
+
+function validFootprint(value: unknown) {
+  return hasOnly(value, ['mapId', 'seed', 'startedAt', 'endedAt', 'outcome', 'floor', 'turns', 'inputs', 'moments', 'stone', 'launch']) &&
+    (!('launch' in value) || validLaunch(value.launch)) &&
+    isekaiMap(value.mapId) && integer(value.seed) && integer(value.startedAt, 0, MAX_DATE_MS) &&
+    integer(value.endedAt, value.startedAt, MAX_DATE_MS) && integer(value.floor, 1) && integer(value.turns) &&
+    (value.outcome === 'clear' || value.outcome === 'faint' || value.outcome === 'recall') &&
+    validList(value.inputs, validInput) && validList(value.moments, validMoment, 30) && (!('stone' in value) || megaStone(value.stone))
+}
+
+// The caller has already checked the box, party and battle shapes.
+function isekaiIssue(value: unknown, box: GameState['box'], party: string[], battle: GameState['battle']) {
+  if (!hasOnly(value, ['runs', 'attempts', 'guideSeen', 'pendingChoice'])) return 'isekai'
+  if (!Array.isArray(value.runs) || value.runs.length > 2) return 'isekai.runs'
+  const activeBattle = battle?.phase === 'intro' || battle?.phase === 'turn' ? battle : null
+  const seen = new Set<string>()
+  for (const [i, run] of value.runs.entries()) {
+    const path = 'isekai.runs[' + i + ']'
+    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'focus', 'inputs', 'resting', 'launch'])) return path
+    if ('launch' in run && !validLaunch(run.launch)) return path + '.launch'
+    const uid = run.uid
+    if (typeof uid !== 'string' || !Object.hasOwn(box, uid) || box[uid].encrypted || party.includes(uid) || seen.has(uid) ||
+        activeBattle?.ally.members.some(member => member.uid === uid)) return path + '.uid'
+    seen.add(uid)
+    if (!isekaiMap(run.mapId)) return path + '.mapId'
+    for (const key of ['seed', 'attempt', 'turns', 'budget']) if (!integer(run[key])) return path + '.' + key
+    if (!integer(run.startedAt, 0, MAX_DATE_MS)) return path + '.startedAt'
+    if (typeof run.focus !== 'number' || !(run.focus >= 0 && run.focus <= 100)) return path + '.focus'
+    if (!validList(run.inputs, validInput)) return path + '.inputs'
+    if (typeof run.resting !== 'boolean') return path + '.resting'
+  }
+  if (!record(value.attempts) || !Object.entries(value.attempts).every(([key, count]) => {
+    const [uid, mapId, extra] = key.split(':')
+    return extra === undefined && Object.hasOwn(box, uid) && isekaiMap(mapId) && integer(count)
+  })) return 'isekai.attempts'
+  if ('guideSeen' in value && !ids(value.guideSeen)) return 'isekai.guideSeen'
+  if ('pendingChoice' in value) {
+    const choice = value.pendingChoice
+    if (!hasOnly(choice, ['uid', 'options']) || typeof choice.uid !== 'string' || !Object.hasOwn(box, choice.uid) ||
+        !ids(choice.options, 2) || !choice.options.length || !choice.options.every(stone => stone === 'x' || stone === 'y')) return 'isekai.pendingChoice'
+  }
+  return null
+}
+
 export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species, legacyExp = false) {
   if (value.uid !== uid) return 'uid'
   if (Object.hasOwn(value, 'battleForm')) return 'battleForm'
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value, species)) return 'form'
   if (!validShiny(value)) return 'shiny'
+  if ('megaStones' in value && (!ids(value.megaStones, 3) || !value.megaStones.every(megaStone))) return 'megaStones'
+  if ('footprints' in value && !validList(value.footprints, validFootprint, 10)) return 'footprints'
+  if ('pendingMegaClears' in value && (!integer(value.pendingMegaClears, 1, 2) ||
+      ![4,5,6,150].includes(value.speciesId as number) || (Array.isArray(value.megaStones) && value.megaStones.length))) return 'pendingMegaClears'
   if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
   if (!integer(value.level, 1, MAX_LEVEL)) return 'level'
@@ -263,7 +347,7 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   let origin = species
   if (Object.hasOwn(member, 'legacyHpSpeciesId')) {
     const stage = speciesIndex(pokedex).wildStages.get(species.id)?.find(s => s.species.id === member.legacyHpSpeciesId)
-    if (!stage || stage.species === species || !Object.hasOwn(member, 'legacyHpLevel')) return 'legacyHpSpeciesId'
+    if (!stage || stage.species.id === species.id || !Object.hasOwn(member, 'legacyHpLevel')) return 'legacyHpSpeciesId'
     origin = stage.species
   }
   const oldHp = (at: number) => Math.floor((30 + 2 * at) * oldHpMultiplier(origin))
@@ -331,7 +415,12 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     const p = path + '.members[' + i + ']'
     if (!record(member)) return p
     if (!speciesId(member.speciesId)) return p + '.speciesId'
-    if ('ability' in member && member.ability !== speciesAbility(member.speciesId)) return p + '.ability'
+    const form = 'mega' in member ? megaForm(member.speciesId, member.mega) : undefined
+    if ('mega' in member && (!form || battle.phase !== 'turn' || 'multiplier' in member)) return p + '.mega'
+    if (form && side === 'foe' && (!record(battle.opponent) || battle.opponent.mode !== 'legend' ||
+        battle.opponent.signatureMega !== member.speciesId || form.stone !== 'mega')) return p + '.mega'
+    const expectedAbility = speciesAbility(member.speciesId, form?.stone)
+    if ((form || 'ability' in member) && member.ability !== expectedAbility) return p + '.ability'
     for (const key of ['attackStage','speedStage']) {
       if (key in member && !integer(member[key], -6, 6)) return p + '.' + key
     }
@@ -341,7 +430,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!integer(member.level, 1, MAX_LEVEL)) return p + '.level'
     if (!integer(member.friendship, 0, 255)) return p + '.friendship'
     if (!validShiny(member)) return p + '.shiny'
-    const species = pokedex[member.speciesId - 1], hp = member.maxHp, types = member.types
+    const species = battleSpecies(pokedex[member.speciesId - 1], member.mega), hp = member.maxHp, types = member.types
     if ('battleForm' in member && (!integer(member.battleForm) || !formData(species.id, member.battleForm))) return p + '.battleForm'
     if (member.name !== species.name) return p + '.name'
     if (!integer(hp, 1)) return p + '.maxHp'
@@ -396,6 +485,8 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
   if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
+  if ('signatureMega' in opponent && (opponent.mode !== 'legend' ||
+      !legends.some(row => row.id === opponent.id && row.mega === opponent.signatureMega))) return false
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
@@ -450,6 +541,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  const transformed = ally.members.filter(member => member.mega)
+  if (transformed.length > 1 || transformed.some(member => {
+    const owner = (box as GameState['box'])[member.uid!]
+    return !state.keyStone || owner.speciesId !== member.speciesId || !owner.megaStones?.includes(member.mega!)
+  })) return 'battle.ally.members'
   const captives = foe.members.flatMap(p => p.uid ? [p.uid] : [])
   if (anonymous && captives.some(uid => ally.members.some(p => p.uid === uid))) return 'battle.foe.members'
   if (anonymous && (battle.phase === 'intro' || battle.phase === 'turn')) {
@@ -473,7 +569,8 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (battle.opponent.mode === 'legend') {
     const id = battle.opponent.id
-    const opponent = legendOpponents(battle.startedDay).find(row => row.id === id)!
+    // Older signed battles keep their two original daily draws through settlement.
+    const opponent = legendOpponents(battle.startedDay, battle.opponent.signatureMega !== undefined).find(row => row.id === id)!
     if (!foe.members.every((member, i) => member.speciesId === opponent.party[i].speciesId && member.level === 100 &&
         member.ivs?.every(iv => iv === 31) && (member.speciesId !== ARCEUS_ID || member.typePool))) return 'battle.foe.members'
   }
@@ -522,6 +619,7 @@ function gameFieldIssue(value: unknown): string | null {
   if (value.version !== 1) return 'version'
   if (Object.hasOwn(value, 'expVersion') && value.expVersion !== 2) return 'expVersion'
   if (!integer(value.nextId, 1)) return 'nextId'
+  if ('keyStone' in value && (!hasOnly(value.keyStone, ['unlockedAt']) || !integer(value.keyStone.unlockedAt, 0, MAX_DATE_MS))) return 'keyStone'
   if (Object.hasOwn(value, 'achievements')) {
     const a = value.achievements
     if (!record(a) || !record(a.unlocked) || Object.keys(a).some(k => k !== 'unlocked' && k !== 'selected')) return 'achievements'
@@ -634,6 +732,10 @@ function gameFieldIssue(value: unknown): string | null {
   }
   const battle = battleIssue(value, box, nextId)
   if (battle) return battle
+  if ('isekai' in value) {
+    const issue = isekaiIssue(value.isekai, box as GameState['box'], party, value.battle as GameState['battle'])
+    if (issue) return issue
+  }
   if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
       !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return 'candies'
   if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return 'shinyDex'

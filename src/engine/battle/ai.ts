@@ -7,6 +7,7 @@ import { abilityHit, changeStage, effectiveSpeed } from './abilities.ts'
 import { guardHeal } from './rules.ts'
 import { AMBUSH_TIERS } from './anonymous.ts'
 import { battleDex, opponentIvs } from './stats.ts'
+import { battleSpecies } from './mega.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
 export type Tier = 'basic' | 'standard' | 'expert' | 'master'
@@ -35,8 +36,8 @@ type Fighter = CombatTypes & { species: Species; ivs: StatSpread; battleForm?: n
 
 // The opposing stats are estimated from the species. Stages and on-field activations are public.
 function visibleFighter(team: Team, slot: number, catalog: Species[]): Fighter {
-  const { speciesId, battleForm, level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed } = team.members[slot]
-  const species = speciesIndex(catalog).byId.get(speciesId)!
+  const { speciesId, mega, battleForm, level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed } = team.members[slot]
+  const species = battleSpecies(speciesIndex(catalog).byId.get(speciesId)!, mega)
   const current = formSpecies(species, battleForm)
   return { ...combatTypes(team, slot), species, battleForm, ivs:neutralIvs, level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed,
     stats:statsFor(current, level, neutralIvs), category:attackCategory(current) }
@@ -44,7 +45,7 @@ function visibleFighter(team: Team, slot: number, catalog: Species[]): Fighter {
 
 function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Species[]): Fighter {
   const team = battle[side], member = team.members[slot]
-  const species = speciesIndex(catalog).byId.get(member.speciesId)!
+  const species = battleSpecies(speciesIndex(catalog).byId.get(member.speciesId)!, member.mega)
   const ivs = member.ivs ?? (side === 'foe' && battle.opponent.mode !== 'friend' ? opponentIvs(battle.opponent, slot) : neutralIvs)
   const current = formSpecies(species, member.battleForm)
   return { ...combatTypes(team, slot), species, ivs, battleForm:member.battleForm, level: member.level, hp: member.hp, maxHp: member.maxHp,

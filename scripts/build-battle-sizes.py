@@ -40,9 +40,10 @@ def main():
     args = parser.parse_args()
     species = [row["id"] for row in json.loads((ROOT / "data/pokedex.json").read_bytes())]
     forms = sorted(map(int, json.loads((ROOT / "data/battle-forms.json").read_bytes())))
+    megas = json.loads((ROOT / "data/megas.json").read_bytes())
     assert species == list(range(1, len(species) + 1))
     with ThreadPoolExecutor(max_workers=12) as pool:
-        rows = list(pool.map(lambda i: measure(i, args.offline), species + forms))
+        rows = list(pool.map(lambda i: measure(i, args.offline), species + forms + [m["pokemonId"] for m in megas]))
     digest = hashlib.sha256("".join(f"{i} {sha}\n" for i, _, sha in rows).encode()).hexdigest()
     sizes = {i: span for i, span, _ in rows}
     base = [0] + [sizes[i] for i in species]
@@ -52,13 +53,15 @@ def main():
         f"// SHA-256 of the ordered source hashes: {digest}\n"
         "const battleSpeciesSpan = [\n  " + ",\n  ".join(lines) + "\n];\n"
         "const battleFormSpan = {\n" + "".join(f"  {i}: {sizes[i]},\n" for i in forms) + "};\n"
+        "const battleMegaSpan = {\n" + "".join(
+            f'  "{m["speciesId"]}-{m["stone"]}": {sizes[m["pokemonId"]]},\n' for m in megas) + "};\n"
     )
     if args.verify:
         if TARGET.read_bytes() != output.encode():
             raise ValueError("Panel scale table differs from the measured references")
     else:
         TARGET.write_bytes(output.encode())
-    print(f"Measured {len(species)} species and {len(forms)} forms, sources {digest}")
+    print(f"Measured {len(species)} species, {len(forms)} battle forms and {len(megas)} Mega forms, sources {digest}")
 
 
 if __name__ == "__main__":

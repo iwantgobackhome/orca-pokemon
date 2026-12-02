@@ -1,0 +1,21 @@
+import { expect, it } from 'vitest'
+import { offer as parseOffer, team as parseTeam } from '../src/validation'
+import { offer, team } from './fixtures'
+
+it('accepts bound stones from the whole evolution line and preserves the offered order', () => {
+  for (const [speciesId, megaStones] of [
+    [4, ['y', 'x']], [6, ['x']], [150, ['y']], [384, ['mega']], [900, ['mega']], [25, []],
+  ] as const) {
+    expect(parseOffer({ ...offer, speciesId, megaStones }).megaStones).toEqual(megaStones)
+  }
+  expect(parseOffer(offer)).not.toHaveProperty('megaStones')
+})
+
+it('rejects malformed stones, duplicate keys and stones from a different family', () => {
+  for (const megaStones of [null, undefined, 'x', {}, [0], ['X'], ['mega'], ['x', 'x'], ['mega', 'x'],
+    ['x', 'y', 'mega'], Array(1)]) {
+    expect(() => parseOffer({ ...offer, speciesId: 4, megaStones })).toThrow('invalid_offer')
+  }
+  expect(() => parseOffer({ ...offer, speciesId: 25, megaStones: ['mega'] })).toThrow('invalid_offer')
+  expect(() => parseTeam([{ ...team[0], megaStones: ['mega'] }, ...team.slice(1)])).toThrow('invalid_snapshot')
+})

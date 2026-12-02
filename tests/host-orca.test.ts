@@ -4,15 +4,90 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockHost, mountWorker } from 'orca/testing'
 import * as main from '../src/worker.ts'
-import { captureChance, COIN_RULES, createGame, nextLevelExp, SHOP_PRICES, transition } from '../src/engine/index.ts'
+import { advance, captureChance, COIN_RULES, createGame, floorPath, nextLevelExp, replay, SHOP_PRICES, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { readCatalog } from '../src/host/catalog.ts'
+import { playerAction } from '../src/host/requests.ts'
 import { fakeFirestore } from './firestore-fixture.mjs'
 import { connect, device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { assertCaught } from './capture-assertions.mjs'
 import { projection, spriteKey } from '../desk/bridge/view.mjs'
 import { defaultAutoCatch } from '../src/engine/auto-catch.ts'
 import { incidentTime, replayGame } from './session-fixture.mjs'
+
+test('mounted training bridge validates inputs and streams real live and archived frames in bounded pages', async t => {
+  const now=Date.now(), catalog=await readCatalog(), pc=device(fakeGoogle())
+  t.after(()=>pc.save.dispose())
+  let state=transition(createGame(now),{type:'starter',speciesId:7},catalog,now,()=>.4)
+  const uid=addPokemon(state,6,45,now).uid, pending=addPokemon(state,150,50,now).uid
+  state=transition(state,{type:'isekai.send',uid},catalog,now,()=>0)
+  state=transition(state,{type:'done',id:'first-floor-find',outcome:'success'},catalog,now,()=>.4)
+  advance(state,uid,54,now)
+  state.box[pending].pendingMegaClears=1
+  state.isekai!.pendingChoice={uid:pending,options:['x','y']}
+  await pc.save.seed(state)
+  const host=mockHost({storage:Object.fromEntries(pc.host.data),secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[],truncated:false}}})
+  const worker=await mountWorker(main,{host})
+  t.after(()=>worker.deactivate())
+  const read=(method:string,input?:unknown)=>worker.request(method,input)
+  const action=(event:unknown)=>read('game.action',event)
+  const snapshot=await read('game.get')
+  const [{id}]=snapshot.state.training.runs
+  assert.equal(snapshot.state.box[pending].trainingRestriction,'메가스톤 선택 대기')
+  assert.equal(snapshot.state.box[uid].trainingRestriction,'수련 중')
+  assert.equal(snapshot.state.box[state.buddy!].trainingRestriction,'현재 동행')
+  assert.equal(snapshot.state.training.runs[0].inputs,undefined)
+  for (const [method,input] of [
+    ['isekai.live',{uid,id,from:-1}],['isekai.replay',{uid,id,from:0,floors:[]}],
+    ['isekai.footprints',{uid:'__proto__'}],['isekai.destination',{uid,seed:5}],['isekai.image',{kind:'guide',id:5}],
+    ['isekai.image',{kind:'atlas',id:25,part:0}],['isekai.image',{kind:'atlas',id:6,part:22}],
+    ['game.action',{type:'isekai.send',uid,mapId:'constructor'}],['game.action',{type:'isekai.choose',uid,stone:'mega'}],
+    ['game.action',{type:'isekai.guideSeen',id:'unknown'}],['game.action',{type:'isekai.recall',uid,expectedRun:'bad'}],
+  ] as const) await assert.rejects(read(method,input),/요청 값/)
+  assert.deepEqual(playerAction({type:'isekai.send',uid,mapId:'volcano'}),{type:'isekai.send',uid})
+  assert.equal((await action({type:'isekai.send',uid:pending})).state.lastResult.kind,'invalid')
+  const wrong=await action({type:'isekai.recall',uid,expectedRun:'f'.repeat(24)})
+  assert.equal(wrong.state.lastResult.kind,'invalid')
+  assert.equal(wrong.state.training.runs.length,1)
+  const first=await read('isekai.live',{uid,id,from:0}), deep=await read('isekai.live',{uid,id,from:54})
+  assert.equal(first.frames.length,16)
+  const opened=await read('isekai.live',{uid,id})
+  assert.deepEqual(opened.frames,deep.frames)
+  assert.ok(opened.recentMoments.some(m=>m.kind==='enter' && m.turn===0))
+  assert.ok(opened.recentMoments.some(m=>m.kind==='treasure' && m.turn===0))
+  assert.ok(opened.recentMoments.some(m=>m.kind==='battle'))
+  assert.ok(opened.recentMoments.length<=30)
+  assert.ok(Buffer.byteLength(JSON.stringify(opened))<64*1024)
+  assert.equal(deep.recentMoments,undefined)
+  const mapId=state.isekai!.runs[0].mapId
+  assert.equal(first.floors[0].path,'~/'+mapId)
+  const floor=deep.frames[0].floor
+  assert.ok(floor>1)
+  assert.equal(deep.floors[0].path,floorPath(mapId,state.isekai!.runs[0].seed,floor))
+  assert.equal(deep.floors[0].path.split('/').length,floor+1)
+  assert.equal((await read('isekai.destination',{uid,id})).id,mapId)
+  const atlas=await read('isekai.image',{kind:'atlas',id:6,part:0})
+  assert.ok(atlas.data.length<=49152)
+  assert.ok(Buffer.from(atlas.data,'base64').toString('ascii',8,12)==='WEBP')
+  const recalled=await action({type:'isekai.recall',uid,expectedRun:id})
+  assert.equal(recalled.state.training.runs.length,0)
+  assert.equal(await read('isekai.live',{uid,id,from:54}),null)
+  const [footprint]=await read('isekai.footprints',{uid})
+  assert.equal(footprint.outcome,'recall')
+  assert.equal(footprint.inputs,undefined)
+  const expected=transition(state,{type:'isekai.recall',uid},catalog,now,()=>0)
+  const restored=[]
+  for (let from=0;from<=54;from+=16) {
+    const page=await read('isekai.replay',{uid,id:footprint.id,from})
+    assert.ok(Buffer.byteLength(JSON.stringify(page))<64*1024)
+    if (!from) assert.ok(page.summary.battles>0)
+    restored.push(...page.frames)
+  }
+  assert.deepEqual(restored,replay(expected.box[uid].footprints![0]))
+  assert.equal((await action({type:'isekai.choose',uid:pending,stone:'y'})).state.training.keyStone,true)
+  assert.deepEqual((await action({type:'isekai.guideSeen',id:'first-stone'})).state.training.guideSeen,['first-stone'])
+})
 
 test('worker replays incident-time auto and USB throws alongside battle, weather, and usage polls', async t => {
   t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now:incidentTime})

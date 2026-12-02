@@ -1,0 +1,76 @@
+.isekai-view {
+  --iv-accent: #b6df7c;
+  --iv-fog: #111c1a;
+  --iv-ink: #ecf0e9;
+  --iv-muted: #a5b0ab;
+  --iv-line: #34403d;
+  --iv-mono: ui-monospace, Consolas, "Malgun Gothic", monospace;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--iv-line);
+  border-radius: 12px;
+  color-scheme: dark;
+  background: #191f20;
+  color: var(--iv-ink);
+  font: 14px/1.4 system-ui, "Malgun Gothic", sans-serif;
+  text-align: left;
+}
+.isekai-view *, .isekai-view *::before, .isekai-view *::after { box-sizing: border-box; }
+.isekai-view [hidden] { display: none; }
+.isekai-header { padding: 17px 18px 13px; background: #1d2424; }
+.isekai-heading, .isekai-route, .isekai-gauges, .isekai-meter { display: flex; align-items: center; }
+.isekai-heading, .isekai-route { justify-content: space-between; gap: 12px; }
+.isekai-title { margin: 0; color: var(--iv-ink); font: 700 23px/1.3 system-ui, "Malgun Gothic", sans-serif; letter-spacing: -.055em; }
+.isekai-status { display: inline-flex; align-items: center; gap: 6px; color: var(--iv-accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.isekai-status::before { width: 6px; height: 6px; background: currentColor; border-radius: 50%; content: ""; }
+.isekai-route { margin-top: 6px; }
+.isekai-path { display: block; min-width: 0; direction: ltr; overflow-wrap: anywhere; color: var(--iv-accent); font: 12px/1.45 var(--iv-mono); }
+.isekai-floor { flex: none; color: var(--iv-muted); font: 12px var(--iv-mono); }
+.isekai-gauges { gap: 20px; margin-top: 13px; border-top: 1px solid var(--iv-line); padding-top: 11px; }
+.isekai-meter { flex: 1 1 0; min-width: 0; gap: 7px; }
+.isekai-meter-label, .isekai-value { flex: none; font: 11px/1.4 var(--iv-mono); }
+.isekai-meter-label { color: var(--iv-muted); font-weight: 600; }
+.isekai-value { color: var(--iv-ink); }
+.isekai-gauge { flex: 1 1 0; width: 0; min-width: 8px; height: 5px; border: none; border-radius: 1px; overflow: hidden; background: #36433f; appearance: none; }
+.isekai-gauge::-webkit-progress-bar { background: #36433f; }
+.isekai-hp::-webkit-progress-value { background: #b4d798; }
+.isekai-focus::-webkit-progress-value { background: #8acaca; }
+.isekai-hp::-moz-progress-bar { background: #b4d798; }
+.isekai-focus::-moz-progress-bar { background: #8acaca; }
+.isekai-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(205px, 59cqi, 318px);
+  overflow: hidden;
+  background: var(--iv-fog);
+  box-shadow: inset 0 1px 0 var(--iv-line);
+}
+.isekai-map { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.isekai-turn { position: absolute; bottom: 10px; right: 10px; padding: 3px 6px; font: 11px var(--iv-mono); color: #e0eae4; background: #161d1ef0; border: 1px solid #53615b; border-radius: 3px; }
+.isekai-notice, .isekai-camp {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 94%; padding: 7px 12px; border-radius: 4px; text-align: center;
+  font-size: 12px; font-weight: 700; letter-spacing: .02em;
+}
+.isekai-notice { top: 10px; background: #452a29; border: 1px solid #c97867; color: #ffe2d1; }
+.isekai-camp { bottom: 32%; border: 1px solid #6b786c; background: #192320f2; color: #e7ece2; }
+.isekai-journal { border-top: 1px solid var(--iv-line); padding: 12px 18px 11px; }
+.isekai-log-title { margin: 0 0 7px; font: 650 12px/1.35 system-ui, sans-serif; color: #d8e0da; }
+.isekai-log { display: block; max-height: 72px; overflow: auto; scrollbar-width: thin; scrollbar-color: #4c5a54 transparent; margin: 0; padding: 0; list-style: none; }
+.isekai-log:focus-visible { outline: 2px solid var(--iv-accent); outline-offset: 2px; }
+.isekai-entry { display: grid; grid-template-columns: 35px max-content minmax(0, 1fr); align-items: baseline; gap: 8px; padding-block: 3px; font-size: 12px; line-height: 1.5; }
+.isekai-stamp { color: var(--iv-muted); font: 11px var(--iv-mono); }
+.isekai-kind { color: var(--iv-accent); font-size: 11px; font-weight: 650; }
+.isekai-entry[data-kind=crisis] .isekai-kind, .isekai-entry[data-kind=battle] .isekai-kind { color: #edaf99; }
+.isekai-message { color: #d5ddd7; overflow-wrap: anywhere; }
+@container (max-width: 355px) {
+  .isekai-header, .isekai-journal { padding-inline: 12px; }
+  .isekai-title { font-size: 20px; }
+  .isekai-gauges { gap: 11px; }
+  .isekai-meter { gap: 4px; }
+  .isekai-entry { grid-template-columns: 31px max-content minmax(0, 1fr); gap: 5px; }
+}

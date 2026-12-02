@@ -1,11 +1,11 @@
 import type { Ball, StatSpread } from '../../src/engine/types'
-import { maxExperience, speciesById } from './engine-adapter'
+import { maxExperience, speciesById, validTradeStones } from './engine-adapter'
 import { integer, object, RelayError, requireValue, type Member, type Move, type Offer } from './protocol'
 
 function member(value: unknown, trade: boolean): Member {
   requireValue(object(value), 'invalid_snapshot')
   const keys = ['speciesId', 'level', 'form', 'shiny', 'ivs', 'friendship']
-  if (trade) keys.push('exp', 'caughtAt', 'ball', 'sourceUid')
+  if (trade) keys.push('exp', 'caughtAt', 'ball', 'sourceUid', 'megaStones')
   requireValue(Object.keys(value).every(k => keys.includes(k)), 'invalid_snapshot')
   const { speciesId, level, friendship = trade ? 70 : undefined, ivs, form, shiny } = value
   requireValue(integer(speciesId, 1) && integer(level, 1, 100) && integer(friendship, 0, 255) &&
@@ -27,7 +27,13 @@ export function offer(value: unknown): Offer {
       ['ball', 'greatBall', 'ultraBall', 'quickBall', 'masterBall'].includes(value.ball)), 'invalid_offer')
   const { sourceUid } = value
   requireValue(sourceUid === undefined || typeof sourceUid === 'string' && /^p-[0-9]+$/.test(sourceUid) && sourceUid.length <= 32, 'invalid_offer')
-  return { ...base, ...(sourceUid && { sourceUid }), exp: value.exp, ...(value.ball !== undefined && { ball: value.ball as Ball }), caughtAt: value.caughtAt }
+  const snapshot: Offer = { ...base, ...(sourceUid && { sourceUid }), exp: value.exp,
+    ...(value.ball !== undefined && { ball: value.ball as Ball }), caughtAt: value.caughtAt }
+  if ('megaStones' in value) {
+    requireValue(validTradeStones(base.speciesId, value.megaStones), 'invalid_offer')
+    snapshot.megaStones = [...value.megaStones]
+  }
+  return snapshot
 }
 export function move(value: unknown): Move {
   requireValue(object(value), 'invalid_move')

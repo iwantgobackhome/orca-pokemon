@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { legacyNextLevelExp, nextLevelExp, rescaleExp } from '../engine/growth.ts'
 import { allyIvs } from '../engine/battle/stats.ts'
 import { speciesIndex } from '../engine/evolution.ts'
-import { receiveTradedPokemon, sendTradedPokemon } from '../engine/trade.ts'
+import { isTraining } from '../engine/isekai/lock.ts'
+import { receiveTradedPokemon, sendTradedPokemon, validTradeStones } from '../engine/trade.ts'
 import type { GameState, Pokemon, Species } from '../engine/types.ts'
 import type { Member, Offer, TradeState } from './protocol.ts'
 import { MultiplayerError } from './rest.ts'
@@ -11,7 +12,7 @@ const unavailable = () => new MultiplayerError('POKEMON_UNAVAILABLE', '교환하
 
 export function teamMember(game: GameState, uid: string): Member {
   const p = game.box[uid]
-  if (!Object.hasOwn(game.box, uid) || p.encrypted) throw unavailable()
+  if (!Object.hasOwn(game.box, uid) || p.encrypted || isTraining(game, uid)) throw unavailable()
   return { speciesId: p.speciesId, level: p.level, ivs: allyIvs(p), friendship: p.friendship,
     ...(p.form !== undefined && { form: p.form }), ...(p.shiny !== undefined && { shiny: p.shiny }) }
 }
@@ -20,10 +21,13 @@ export function tradeOffer(game: GameState, uid: string): Offer {
   if (!sendTradedPokemon(game, uid)) throw unavailable()
   const p = game.box[uid]
   const exp = game.expVersion === 2 ? rescaleExp(p.exp, nextLevelExp(p.level, p.speciesId), legacyNextLevelExp(p.level)) : p.exp
-  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }) }
+  if ('megaStones' in p && !validTradeStones(p.speciesId, p.megaStones)) throw unavailable()
+  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }),
+    ...(p.megaStones?.length && { megaStones: [...p.megaStones] }) }
 }
 
 export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]): string {
+  if ('megaStones' in offer && !validTradeStones(offer.speciesId, offer.megaStones)) throw unavailable()
   // Levels and friendship can grow while the Room is open. Match the stable
   // identity, including capture time, before removing anything on a claimed PC.
   function matches(p: Pokemon) {
@@ -32,7 +36,9 @@ export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]):
     // peer still receives the snapshot that both sides actually confirmed.
     const evolved = catalog && offer.sourceUid === p.uid && p.speciesId !== offer.speciesId &&
       speciesIndex(catalog).wildStages.get(p.speciesId)?.some(stage => stage.species.id === offer.speciesId)
-    return (sameForm || evolved) && p.caughtAt === offer.caughtAt && p.ball === offer.ball &&
+    const stones = p.megaStones ?? [], offered = offer.megaStones ?? []
+    return stones.length === offered.length && stones.every(stone => offered.includes(stone)) &&
+      (sameForm || evolved) && p.caughtAt === offer.caughtAt && p.ball === offer.ball &&
       !!p.shiny === !!offer.shiny && isDeepStrictEqual(allyIvs({ ...p, speciesId: offer.speciesId }), offer.ivs)
   }
   if (offer.sourceUid) {

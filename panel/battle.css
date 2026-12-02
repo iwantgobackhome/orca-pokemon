@@ -122,7 +122,7 @@
 .fighter-art img {display:block;object-position:center bottom}
 .fighter-art.ally picture {bottom:11%;transform:scaleX(-1)}
 .fighter-art.ally picture:has(source[data-form-art][data-battle-back]) {transform:none}
-.fighter-art picture:has(source[data-form-art]) img,.ultimate-cut picture:has(source[data-form-art]) img {filter:none;image-rendering:auto}
+picture:has(source[data-form-art]) img.art {filter:none;image-rendering:auto}
 .fighter-art .shiny-fx {inset:-3% -1%;border-radius:50%}
 .fighter-art[data-type]::before {content:"";position:absolute;z-index:-1;inset:22% 19% 12%;border-radius:50%;background-color:var(--tone);box-shadow:0 0 15px 6px var(--flare);filter:blur(9px);opacity:.72}
 @media(prefers-reduced-motion:no-preference) {
@@ -136,6 +136,8 @@
 .dark .fighter-plate {--plate-paper:var(--banner-base);--plate-ink:var(--on-banner);border-color:var(--banner-line)}
 .fighter-name,.fighter-types {display:flex;align-items:center;justify-content:space-between;gap:3px}
 .fighter-name strong {font-size:var(--fs-body);line-height:1.2}
+.fighter-name.mega-name {flex-wrap:wrap;row-gap:1px}
+.mega-name small {margin-left:auto;white-space:nowrap}
 #battle .fighter-name small {color:inherit;font:bold var(--fs-xs)/1.2 ui-monospace,monospace}
 .fighter-types {margin:4px 0}
 .fighter-types,.fighter-affinity {flex-wrap:wrap}
@@ -181,6 +183,11 @@
 .typed-move span {font-weight:800;line-height:1.25}
 #battle .typed-move small {display:block;color:var(--secondary);margin-top:2px;font-size:var(--fs-xs)}
 .battle-support {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:6px}
+.mega-choices {display:flex;gap:6px}
+.mega-choices button {flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:34px;font-size:var(--fs-sm)}
+.mega-choices button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
+.mega-mark {width:1.2em;height:1.45em;flex:none;object-fit:contain;filter:drop-shadow(0 0 1px #3a284b)}
+.fx-mega {position:absolute;transform:translate(-50%,-100%);font-size:32px;color:#333248;filter:drop-shadow(0 0 5px white)}
 .battle-support button {font-size:var(--fs-sm);min-height:34px}
 .battle-support .ultimate-button {padding-inline:0;background:linear-gradient(to right,var(--bonus-ink) var(--charge),var(--surface) var(--charge));border-color:var(--bonus-edge)}
 .battle-support .ultimate-button:disabled {opacity:1}
@@ -207,6 +214,7 @@
 .battle-bench .switch-team {min-width:0;margin:0}
 .battle-bench button {grid-template-columns:28px minmax(0,1fr);align-content:center;align-items:center;justify-items:start;gap:0 4px;padding:3px 5px;text-align:left}
 .battle-bench .art {width:28px;height:28px;grid-row:span 2}
+.battle-bench picture {grid-row:span 2}
 .bench-copy {display:flex;flex-wrap:wrap;align-items:center;gap:1px 3px;min-width:0;line-height:1.25}
 .bench-copy .tags {flex-basis:100%;gap:2px}
 .bench-copy .type {font-size:var(--fs-xs);padding:1px 4px}

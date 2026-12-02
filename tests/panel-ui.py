@@ -37,6 +37,228 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_training(page, base):
+    dialog = page.locator("#detail")
+    page.emulate_media(reduced_motion="reduce")
+    page.add_init_script("""if(location.search.includes('training-cluster')) {
+      window.enemyRects=[];
+      const draw=CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage=function(img,...args) {
+        if(img instanceof HTMLImageElement && args.length===4 && args[2]===24 && img.src.startsWith('data:image/png'))
+          enemyRects.push(args);
+        return draw.call(this,img,...args);
+      };
+    }""")
+    for width in (390, 320):
+        for theme in ("light", "dark"):
+            page.set_viewport_size({"width":width, "height":840})
+
+            def visit(scene):
+                response=page.goto(base+"?scene=training-"+scene+"&images=data")
+                assert response.ok, (scene,response.text())
+                page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+
+            def shot(name):
+                check_width(page)
+                screenshot(page, f"training-{name}-{theme}-{width}")
+
+            def training():
+                page.locator('.tabs [data-nav="party"]').click()
+                page.locator('#party [data-nav="training"]').click()
+                expect(page.locator('.tabs [aria-current]')).to_have_text("파티")
+
+            visit("new")
+            training()
+            for index in range(1,5):
+                expect(dialog.locator(".training-guide small")).to_have_text(f"{index} / 4")
+                shot(f"guide-{index}")
+                dialog.get_by_role("button", name="다음" if index<4 else "수련 화면으로").press("Enter")
+            expect(dialog).to_be_hidden()
+            expect(page.locator(".training-empty")).to_have_count(2)
+            shot("empty")
+            page.get_by_role("button",name="수련 안내").click()
+            expect(dialog.locator(".training-guide small")).to_have_text("1 / 4")
+            page.keyboard.press("Escape")
+            page.locator(".training-empty button").first.click()
+            expect(dialog.locator(".training-option").filter(has_text="현재 동행")).to_be_disabled()
+            expect(dialog.locator(".training-map-card")).to_have_count(0)
+            dialog.locator(".training-option").filter(has_text="리자몽").click()
+            expect(dialog).to_contain_text("목적지는 포털이 정해요")
+            expect(dialog).not_to_contain_text(re.compile("의존성 숲|스트림 해안|레거시 동굴|캐시 설원|오버클럭 화산|여유|적정|위험"))
+            shot("confirm-send")
+            animated=(width,theme)==(390,"light")
+            page.emulate_media(reduced_motion="no-preference" if animated else "reduce")
+            page.evaluate("""() => {
+              const original=orca.plugin.request;
+              orca.plugin.request=(name,input) => {
+                if(name==='game.action' && input?.type==='isekai.send') {
+                  window.departure=input;
+                  return new Promise((resolve,reject)=>{window.openPortal=()=>original(name,input).then(resolve,reject)});
+                }
+                if(name==='isekai.destination')
+                  return new Promise((resolve,reject)=>{window.arrive=()=>original(name,input).then(resolve,reject)});
+                return original(name,input);
+              };
+            }""")
+            dialog.get_by_role("button",name="수련 보내기").click()
+            expect(dialog.locator(".training-portal")).to_be_visible()
+            assert page.evaluate("Object.keys(departure).sort().join(',')==='type,uid'")
+            assert dialog.locator(".training-portal i").evaluate("e=>getComputedStyle(e).animationName!=='none'")==animated
+            chosen=page.locator("#training-slots > div").first
+            expect(chosen).to_contain_text("리자몽")
+            expect(chosen).to_contain_text("출발 중")
+            page.evaluate("()=>{openPortal()}")
+            page.wait_for_function("() => typeof arrive==='function'")
+            run=game_snapshot(page)["state"]["training"]["runs"][0]
+            expect(chosen).to_contain_text("수련 중")
+            expect(chosen).not_to_contain_text("비어 있어요")
+            expect(page.locator("#training")).not_to_contain_text(run["name"])
+            expect(page.locator(".training-empty")).to_have_count(1)
+            shot("portal")
+            page.evaluate("()=>{arrive()}")
+            expect(dialog.locator(".training-arrival canvas")).to_be_visible()
+            expect(chosen).to_contain_text("리자몽")
+            expect(chosen).to_contain_text("수련 중")
+            expect(dialog.locator(".training-arrival strong")).to_have_text(run["name"])
+            expect(dialog.locator(".training-risk")).to_have_text(re.compile("여유|적정|위험"))
+            shot("arrival")
+            dialog.get_by_role("button",name="관전하기").click()
+            page.emulate_media(reduced_motion="reduce")
+            expect(page.locator(".isekai-camp")).to_be_visible()
+            expect(page.locator(".training-slot-head small")).to_have_text("수련 슬롯 1")
+            expect(page.locator(".isekai-path")).to_have_text("~/"+run["mapId"])
+            shot("camp")
+            # A real host tool signal wakes the same mounted view.
+            page.evaluate("()=>orca.plugin.request('fixture.tool')")
+            expect(page.locator(".isekai-turn")).to_have_text("1턴")
+            expect(page.locator(".isekai-status")).to_have_text("관전 중")
+            page.locator('.tabs [data-nav="party"]').click()
+            mark=page.locator('#box-results [title="수련 중"]')
+            expect(mark).to_be_visible()
+            mark.click()
+            expect(dialog.locator('#dialog-title [title="수련 중"]')).to_be_visible()
+            expect(dialog.get_by_role("button",name="파티에 넣기")).to_have_count(0)
+            page.keyboard.press("Escape")
+            page.locator('#party [data-nav="training"]').click()
+            page.locator('[data-action="training-recall"]').click()
+            shot("recall")
+            dialog.get_by_role("button",name="취소").click()
+            expect(page.locator(".isekai-view")).to_have_count(1)
+            page.locator('[data-action="training-recall"]').click()
+            dialog.locator('[data-action="training-confirm-recall"]').click()
+            expect(page.locator(".training-empty")).to_have_count(2)
+            page.locator('.tabs [data-nav="party"]').click()
+            page.locator(".box-grid .member").filter(has_text="리자몽").click()
+            dialog.get_by_role("button",name="발자취 보기").click()
+            expect(dialog.locator(".training-map")).to_contain_text("귀환")
+            shot("footprints")
+
+            visit("live")
+            training()
+            expect(page.locator(".isekai-turn")).to_have_text("54턴")
+            path=page.locator(".isekai-path").inner_text()
+            floor=int(page.locator(".isekai-floor").inner_text().removesuffix("층"))
+            assert path.startswith("~/"+game_snapshot(page)["state"]["training"]["runs"][0]["mapId"]+"/") and path.count("/")==floor and floor>1
+            journal=page.locator(".isekai-log li")
+            for kind in ("enter","battle","treasure"):
+                expect(page.locator(f'.isekai-log li[data-kind="{kind}"]').first).to_be_visible()
+            history=journal.all_text_contents()
+            page.locator('.tabs [data-nav="party"]').click()
+            page.locator('#party [data-nav="training"]').click()
+            expect(journal).to_have_text(history)
+            shot("live")
+            visit("cluster")
+            training()
+            page.wait_for_function("""() => {
+              const [a,b]=enemyRects.slice(-2);
+              return a && b && (Math.abs(a[0]-b[0])>=24 || Math.abs(a[1]-b[1])>=24);
+            }""")
+            shot("cluster")
+            visit("choice")
+            expect(dialog).to_contain_text("서로 다른 메가진화")
+            shot("choice")
+            dialog.get_by_role("button",name="메가스톤 X").click()
+            expect(dialog).to_contain_text("키스톤 해금")
+            expect(dialog).to_contain_text("지금 배틀에서 메가진화할 수 있어요")
+            shot("first-stone")
+            dialog.get_by_role("button",name="확인",exact=True).click()
+            expect(dialog).to_be_hidden()
+            page.locator('.tabs [data-nav="party"]').click()
+            card=page.locator(".box-grid .member").filter(has_text="리자몽")
+            expect(card.locator('[title="메가진화 가능"] img')).to_be_visible()
+            card.click()
+            expect(dialog.locator('#dialog-title [title="메가진화 가능"]')).to_be_visible()
+            dialog.get_by_role("button",name="파티에 넣기").click()
+            party_card=page.locator(".party-grid .member").filter(has_text="리자몽")
+            expect(party_card.locator('[title="메가진화 가능"] img')).to_be_visible()
+            shot("party-mega")
+            party_card.click()
+            dialog.get_by_role("button",name="발자취 보기").click()
+            dialog.locator(".training-map").click()
+            expect(dialog.locator(".isekai-status")).to_have_text("발자취 재생")
+            expect(dialog.locator(".isekai-turn")).not_to_have_text("— 턴")
+            shot("timelapse")
+            expect(dialog.locator(".training-summary")).to_be_visible(timeout=20000)
+            expect(dialog.locator(".training-summary")).to_contain_text("메가스톤 X")
+            expect(dialog.locator(".training-summary")).to_contain_text("전투 수")
+            shot("summary")
+            page.reload()
+            expect(page.locator("#home .buddy-card, #home button[data-action='buddy-detail']").first).to_be_visible()
+            expect(dialog).to_be_hidden()
+            visit("stone")
+            expect(dialog).to_contain_text("메가진화할 수 있는 종으로 자라면")
+            shot("first-stone-growing")
+            visit("faint")
+            expect(dialog).to_contain_text("쓰러져도 얻은 경험치")
+            shot("first-faint")
+            dialog.get_by_role("button",name="확인",exact=True).click()
+            expect(dialog).to_be_hidden()
+            if width==320 and theme=="dark":
+                trainer=game_snapshot(page)["state"]
+                uid=next(p["uid"] for p in trainer["box"].values() if p["speciesId"]==6)
+                prior=page.evaluate("uid=>orca.plugin.request('isekai.footprints',{uid})",uid)[0]
+                training()
+                page.locator(".training-empty button").last.click()
+                dialog.locator(".training-option").filter(has_text="리자몽").click()
+                dialog.get_by_role("button",name="수련 보내기").click()
+                expect(dialog.locator(".training-arrival strong")).to_have_text(prior["map"]["name"])
+                expect(page.locator("#training-slots > div").last).to_contain_text("수련 중")
+                dialog.get_by_role("button",name="관전하기").click()
+                expect(page.locator(".isekai-path")).to_have_text("~/"+prior["map"]["id"])
+            visit("atlas")
+            page.locator('.tabs [data-nav="party"]').click()
+            page.locator(".member").filter(has_text="리자몽").click()
+            dialog.get_by_role("button",name="발자취 보기").click()
+            cards=dialog.locator(".training-map-card canvas")
+            expect(cards).to_have_count(5)
+            assert cards.evaluate_all("""rows=>new Set(rows.map(canvas=>canvas.toDataURL())).size===5 &&
+              rows.every(canvas=>canvas.width===15*16 && canvas.height===12*16)""")
+            assert set(dialog.locator(".training-risk").all_text_contents())=={"여유","적정","위험"}
+            shot("biomes")
+    visit("restrictions")
+    dialog.get_by_role("button",name="닫기",exact=True).click()
+    training()
+    page.locator(".training-empty button").first.click()
+    for reason in ("현재 동행","배틀 참가 중","암호화됨","메가스톤 선택 대기"):
+        expect(dialog.locator(".training-option").filter(has_text=reason).first).to_be_disabled()
+    shot("restrictions")
+    visit("live")
+    training()
+    first=page.locator(".training-slot").first
+    expect(first.locator(".isekai-turn")).to_have_text("54턴")
+    page.locator(".training-empty button").click()
+    expect(dialog.locator(".training-option").filter(has_text="수련 중")).to_be_disabled()
+    dialog.locator(".training-option").filter(has_text="꼬부기").click()
+    dialog.get_by_role("button",name="수련 보내기").click()
+    dialog.get_by_role("button",name="관전하기").click()
+    expect(page.locator(".training-slot")).to_have_count(2)
+    page.evaluate("()=>orca.plugin.request('fixture.tool')")
+    expect(first.locator(".isekai-turn")).to_have_text("55턴")
+    expect(page.locator(".training-slot").last.locator(".isekai-turn")).to_have_text("1턴")
+    shot("two-runs")
+    print("PASS: Training guide, two slots, concealed destination, portal reveal, five biome cards, live floor paths and camp, recall, footprints, X/Y and Mega marks at 390/320 in both themes.")
+
+
 def check_achievements(page, base):
     for theme, width in (("light", 520), ("dark", 520), ("dark", 320)):
         page.set_viewport_size({"width":width, "height":880})
@@ -758,6 +980,88 @@ def check_replacement_picker(page, base):
             expect(glow).to_be_visible()
             assert glow.evaluate("e=>!e.children.length && !e.getAnimations({subtree:true}).length")
     print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/360/420px in both themes.")
+
+
+def check_mega_battle(page, base):
+    board = page.locator("#battle")
+    for form, shiny, reduced in (("x", False, False), ("y", True, True)):
+        page.set_viewport_size({"width": 320 if shiny else 390, "height": 820})
+        page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+        page.goto(base + "?scene=battle-mega" + ("&shiny&images=data" if shiny else ""))
+        page.locator('.tabs [data-nav="battle"]').click()
+        page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", shiny)
+        choices = board.get_by_role("group", name="이번 턴 메가진화")
+        expect(choices.get_by_title("메가진화 가능")).to_have_count(2)
+        if not shiny:
+            check_width(page)
+            screenshot(page, "mega-available")
+        selection = choices.locator('[data-stone="' + form + '"]')
+        selection.press("Enter")
+        expect(selection).to_have_attribute("aria-pressed", "true")
+        move = board.locator('[data-move="' + ("flying" if shiny else "dragon") + '"]')
+        expect(move).to_be_enabled()
+        move.press("Enter")
+        expect(board.locator(".fighter-plate.ally strong")).to_contain_text("메가리자몽" + form.upper())
+        expect(choices).to_have_count(0, timeout=15000)
+        img = board.locator(".fighter-art.ally img.art")
+        expect(img).to_be_visible()
+        picture = img.evaluate_handle("e => e.parentElement")
+        expect(img.locator("..")).to_have_attribute("style","--battle-span:"+("99" if shiny else "93")+"cqmin")
+        assert img.evaluate("i => getComputedStyle(i.parentElement).transform") == "none"
+        if reduced:
+            page.wait_for_function("p => p.querySelector('img').currentSrc.startsWith('data:image/webp;')", arg=picture)
+            assert b64decode(img.evaluate("e => e.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/back/shiny/6-y-still.webp").read_bytes()
+        else:
+            assert img.evaluate("e => e.currentSrc.endsWith('/mega/back/normal/6-x.webp')")
+        check_width(page)
+        screenshot(page, "mega-" + form + ("-shiny-reduced" if reduced else "-evolved"))
+        assert game_snapshot(page)["battle"]["ally"]["mega"] == form
+        board.locator('[data-action="battle-slot"]').first.click()
+        reserve = board.locator('.battle-bench button',has_text='메가리자몽'+form.upper()).locator('img.art')
+        if reduced:
+            page.wait_for_function("i=>i.currentSrc.startsWith('data:image/webp;')",arg=reserve.element_handle())
+            assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/shiny/6-y-still.webp").read_bytes()
+        else:
+            expect(reserve).to_be_visible()
+            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/normal/6-x-still.webp')")
+    print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
+
+
+def check_legend_mega(page, base):
+    from datetime import datetime, timedelta, timezone
+    page.set_viewport_size({"width":390,"height":820})
+    clock = datetime.now(timezone.utc)
+    page.clock.install(time=clock)
+    page.clock.pause_at(clock+timedelta(seconds=1))
+    board = page.locator("#battle")
+    for shiny in (False,True):
+        page.emulate_media(reduced_motion="reduce" if shiny else "no-preference")
+        page.goto(base+"?scene=legend-mega"+("&shiny&images=data" if shiny else ""))
+        page.locator('.tabs [data-nav="battle"]').evaluate("e=>e.click()")
+        expect(board.locator(".fighter-plate.foe")).to_contain_text("레쿠쟈")
+        board.locator('[data-stone="x"]').evaluate("e=>e.click()")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as response:
+            board.locator('[data-action="battle-guard"]').evaluate("e=>e.click()")
+        events = response.value.json()["battleEvents"]
+        assert [(e["side"],e["incoming"]["name"]) for e in events if e["kind"]=="mega"] == [("foe","메가레쿠쟈"),("ally","메가리자몽X")]
+        for _ in range(160):
+            page.clock.run_for(25)
+            if board.locator(".fighter-art.foe source[data-form-art=mega]").count():
+                break
+        image = board.locator(".fighter-art.foe img.art")
+        if shiny:
+            page.wait_for_function("()=>document.querySelector('.fighter-art.foe img').currentSrc.startsWith('data:image/webp;')")
+            assert b64decode(image.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/shiny/384-mega-still.webp").read_bytes()
+        else:
+            page.wait_for_function("()=>document.querySelector('.fighter-art.foe img').currentSrc.endsWith('/mega/normal/384-mega.webp')")
+        expect(board.locator(".fighter-plate.foe")).to_contain_text("메가레쿠쟈")
+        expect(image.locator("..")).to_have_attribute("style","--battle-span:"+str(page.evaluate("battleMegaSpan['384-mega']"))+"cqmin")
+        expect(board.locator(".caption-text")).to_contain_text("메가레쿠쟈")
+        page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",shiny)
+        screenshot(page,"legend-mega-"+("shiny-reduced" if shiny else "rayquaza"))
+        page.clock.run_for(6500)
+        expect(board.locator(".fighter-plate.ally")).to_contain_text("메가리자몽X")
+    print("PASS: Legend Mega front, shiny poster, transformation caption and simultaneous ally Mega.")
 
 
 def check_arceus_battle(page, base):
@@ -4013,6 +4317,10 @@ if __name__ == "__main__":
                 page = browser.new_page(locale="ko-KR")
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
+                training = browser.new_page(locale="ko-KR")
+                training.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_training(training, url)
+                training.close()
                 shiny = browser.new_page(locale="ko-KR")
                 shiny.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_battle_backs(shiny, url)
@@ -4034,6 +4342,11 @@ if __name__ == "__main__":
                 check_trainer_battle(battle, url)
                 check_ultimate_controls(battle, url)
                 check_replacement_picker(battle, url)
+                check_mega_battle(battle, url)
+                legend_mega = browser.new_page(locale="ko-KR")
+                legend_mega.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_legend_mega(legend_mega, url)
+                legend_mega.close()
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)
                 check_anonymous(battle, url)

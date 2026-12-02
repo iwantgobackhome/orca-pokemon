@@ -1,6 +1,9 @@
 'use strict';
 
 let teamOpponent = null, selectedTeam = [], logExpanded = false;
+let megaChoice=null;
+// Artwork from https://www.pokemon.co.jp/ex/megaevolution/assets/img/top/symbol.svg
+const megaMark='<img class="mega-mark" data-mega-art alt="" draggable="false" src="../sprites/mega/symbol.svg">';
 let autoTimer = 0, autoMatch = '';
 const difficultyNames = { easy:'쉬움', normal:'보통', hard:'어려움' };
 
@@ -43,14 +46,19 @@ function portrait(row,pose='idle') {
   return `<span aria-hidden="true" class="trainer-portrait" data-pose="${pose}" data-icon="${jobIcon(row.className)}">${image}</span>`;
 }
 // Some isolated frames accept data: images only. Reuse the shipped PNG if the frame can read it.
-const trainerImageData=new Map();
+const battleImageData=new Map();
 document.addEventListener('error',async event=>{
   const image=event.target;
-  if (!(image instanceof HTMLImageElement) || !image.hasAttribute('data-trainer-art')) return;
-  const url=image.getAttribute('src');
+  if (!(image instanceof HTMLImageElement) || !image.matches('[data-trainer-art],[data-mega-art]')) return;
+  const source=image.closest('picture')?.querySelector('source');
+  const animated=source && matchMedia(source.media).matches;
+  const url=animated ? source.getAttribute('srcset') : image.getAttribute('src');
   if (url.startsWith('data:')) { image.remove(); return; }
-  if (!trainerImageData.has(url)) {
-    trainerImageData.set(url,fetch(url).then(async response=>{
+  if (!battleImageData.has(url)) {
+    if (battleImageData.size>=48) battleImageData.delete(battleImageData.keys().next().value);
+    const read=url==='../sprites/mega/symbol.svg'
+      ? request('isekai.image',{kind:'symbol'}).then(result=>'data:image/svg+xml;base64,'+result.data)
+      : fetch(url).then(async response=>{
       if (!response.ok) return '';
       const blob=await response.blob();
       return new Promise(resolve=>{
@@ -58,10 +66,14 @@ document.addEventListener('error',async event=>{
         reader.onload=()=>resolve(reader.result); reader.onerror=()=>resolve('');
         reader.readAsDataURL(blob);
       });
-    }).catch(()=>''));
+    });
+    battleImageData.set(url,read.catch(()=>''));
   }
-  const data=await trainerImageData.get(url);
-  if (data && image.isConnected) image.src=data;
+  const data=await battleImageData.get(url);
+  if (!image.isConnected) return;
+  if (data && animated) source.srcset=data;
+  else if (data) image.src=data;
+  else if (animated) source.remove();
   else image.remove();
 },true);
 function remainingDaily(board) {
@@ -178,17 +190,21 @@ function teamPicker(row) {
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
     '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
-function battleSprite(p,side) {
+function battleSprite(p,side,still=false) {
   const image=art(p.speciesId,'',p.shiny);
-  const span=battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
+  const megaKey=Number(p.speciesId)+'-'+p.mega;
+  const mega=Object.hasOwn(battleMegaSpan,megaKey);
+  const span=battleMegaSpan[megaKey] ?? battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
   const picture='<picture style="--battle-span:'+span+'cqmin">';
-  if (Number.isInteger(p.battleForm)) {
-    const facing=side==='ally' ? 'back' : 'front';
-    const directory='battle'+(facing==='back' ? '-back' : '')+(p.shiny ? '-shiny' : '');
-    const path='../sprites/'+directory+'/forms/'+p.battleForm;
-    const source=still=>`<source data-form-art="${p.battleForm}" data-facing="${facing}" ${facing==='back' ? 'data-battle-back ' : ''}data-still="${still}" media="(prefers-reduced-motion: ${still ? 'reduce' : 'no-preference'})" srcset="${path}${still ? '-still' : ''}.webp">`;
-    return picture+source(false)+source(true)+image+'</picture>';
+  if (mega || Number.isInteger(p.battleForm)) {
+    const back=side==='ally', facing=back ? 'back' : 'front';
+    const directory='battle'+(back ? '-back' : '')+(p.shiny ? '-shiny' : '');
+    const path=mega ? '../sprites/mega/'+(back ? 'back/' : '')+(p.shiny ? 'shiny/' : 'normal/')+megaKey
+      : '../sprites/'+directory+'/forms/'+p.battleForm;
+    const source=(poster,media)=>`<source data-form-art="${mega ? p.mega : p.battleForm}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
+    return picture+(still ? source(true,'all') : source(false,'(prefers-reduced-motion: no-preference)')+source(true,'(prefers-reduced-motion: reduce)'))+image+'</picture>';
   }
+  if (still) return image;
   const source=(directory,back=false)=>`<source ${back ? 'data-battle-back ' : ''}media="(prefers-reduced-motion: no-preference)" srcset="../sprites/${directory}${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">`;
   return picture+(side==='ally' ? source('battle-back',true) : '')+source('battle')+image+'</picture>';
 }
@@ -203,7 +219,7 @@ function fighterAffinity(p) {
 }
 function fighterPlate(p,remaining,side) {
   const xp=side==='ally' && p.exp!==undefined ? `<div class="plate-exp"><span>EXP</span><div role="progressbar" aria-label="${escapeHtml(p.name)} 경험치" aria-valuemin="0" aria-valuemax="${p.nextLevelExp ?? 1}" aria-valuenow="${p.nextLevelExp ? p.exp : 1}" class="exp-track"><i style="transform:scaleX(${p.nextLevelExp ? p.exp/p.nextLevelExp : 1})"></i></div></div>` : '';
-  return `<div class="fighter-plate ${side}"><div class="fighter-name"><strong${p.abilityName ? ' title="특성 · '+escapeHtml(p.abilityName)+'"' : ''}>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
+  return `<div class="fighter-plate ${side}"><div class="fighter-name${p.mega ? ' mega-name' : ''}"><strong${p.abilityName ? ' title="특성 · '+escapeHtml(p.abilityName)+'"' : ''}>${escapeHtml(shinyName(p.name,p.shiny))}</strong><small>Lv.${p.level}</small></div>
     ${p.hostage ? '<small class="hostage-owner">(원래 트레이너: 나)</small>' : ''}
     <div class="fighter-types"><span class="fighter-affinity">${fighterAffinity(p)}</span><span class="team-balls" aria-label="남은 포켓몬 ${remaining}마리">${[1,2,3].map(i=>'<i class="pokeball '+(i>remaining ? 'spent' : '')+'"></i>').join('')}</span></div>
     <div class="hp-track" role="progressbar" aria-label="${escapeHtml(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" data-color="${hpColor(p.hp,p.maxHp)}" style="--hp:${p.hp/p.maxHp}"><i></i><b></b></div>
@@ -233,7 +249,7 @@ function battleResult(b) {
 }
 function benchMember(p,choice) {
   const level=choice?.level ?? p.level;
-  return art(p.speciesId,'',p.shiny)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong><span class="sr-only"> 교체</span>'+
+  return battleSprite(p,'front',true)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong><span class="sr-only"> 교체</span>'+
     (p.shiny ? '<span class="shiny-chip">이로치</span>' : '')+(choice ? tagList(choice.types) : '')+'</span>'+
     '<small>'+(level!=null ? 'Lv.'+level+' · ' : '')+(p.hp ? 'HP '+p.hp+'/'+p.maxHp : '기절')+'</small>';
 }
@@ -267,16 +283,19 @@ function battleControls(b,friend,locked) {
   if (b.replacementChoices?.length) return battleBench(b.members,b.active,locked,b.replacementChoices);
   const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
-  const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
-    const factor=chosen?.effectiveness ?? b.moveHints?.[type] ?? 1;
+  const form=selectedMega(b);
+  const moves=(chosen ? [chosen.moveType] : form?.types ?? b.ally.types).map(type=>{
+    const factor=chosen?.effectiveness ?? (form?.moveHints ?? b.moveHints)?.[type] ?? 1;
     const hint=matchupHint(factor);
     return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
       ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}<span class="sr-only">효과 </span>${hint}</small></span>
       ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
   const guards=b.guardsLeft ?? 0, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
-  return `<div class="battle-moves">${moves}</div>
-    <div class="battle-support">${ultimateButton(b,manual)}
+  const choices=b.megaOptions?.map(option=>`<button type="button" title="메가진화 가능" aria-label="${escapeHtml(option.name)} 선택" aria-pressed="${option===form}" data-action="battle-mega"${attr('stone',option.stone)}${disabled(manual)}>
+    ${megaMark}메가진화${option.stone==='mega' ? '' : ' '+option.stone.toUpperCase()}</button>`).join('');
+  return `${choices ? '<div class="mega-choices" role="group" aria-label="이번 턴 메가진화">'+choices+'</div>' : ''}<div class="battle-moves">${moves}</div>
+    <div class="battle-support">${ultimateButton(form ? {...b,ultimateHint:form.ultimateHint} : b,manual)}
       <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <small>${guards}회 남음</small></button></div>
     ${battleBench(b.members,b.active,manual)}`;
 }
@@ -327,9 +346,16 @@ function renderBattle() {
   if (replay) { replay.mounted=true; void playBattleSequence(replay); }
   else if (b && !teamOpponent && ['intro','turn'].includes(b.phase)) showBattleGlints(b);
 }
+function selectedMega(b) {
+  if (megaChoice?.id===b.id && megaChoice.seq===b.seq && megaChoice.active===b.active)
+    return b.megaOptions?.find(option=>option.stone===megaChoice.stone);
+}
 function sendMove(action) {
   const b=game?.battle;
-  if (b && !battlePlayback) void act({type:'battle.act',id:b.id,seq:b.seq,action});
+  if (!b || battlePlayback) return;
+  const form=selectedMega(b);
+  if (form && ['attack','guard','ultimate'].includes(action.type)) action={...action,mega:form.stone};
+  void act({type:'battle.act',id:b.id,seq:b.seq,action});
 }
 function handleBattleButton(button) {
   if (mp.battleId && mp.battles.has(mp.battleId)) { void friendBattleButton(button); return; }
@@ -346,6 +372,12 @@ function handleBattleButton(button) {
       renderBattle(); break;
     case 'battle-start': void act({type:'battle.start',opponentId:teamOpponent,uids:selectedTeam.slice()}); break;
     case 'battle-dismiss': void act({type:'battle.dismiss',id:game.battle.id}); break;
+    case 'battle-mega': {
+      const b=game.battle, stone=button.dataset.stone;
+      if (!b?.megaOptions?.some(option=>option.stone===stone)) break;
+      megaChoice=selectedMega(b)?.stone===stone ? null : {id:b.id,seq:b.seq,active:b.active,stone};
+      renderBattle(); break;
+    }
     case 'battle-attack': sendMove({type:'attack',moveType:move}); break;
     case 'battle-guard': sendMove({type:'guard'}); break;
     case 'battle-ultimate': sendMove({type:'ultimate'}); break;

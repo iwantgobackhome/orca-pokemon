@@ -6,6 +6,7 @@ import league from '../../../data/league.json' with { type: 'json' }
 import legends from '../../../data/legends.json' with { type: 'json' }
 import trainerSpecies from '../../../data/trainer-species.json' with { type: 'json' }
 import { speciesIndex } from '../evolution.ts'
+import { isTraining } from '../isekai/lock.ts'
 import { localDay } from '../shop.ts'
 import { isoWeek } from '../weekly.ts'
 import type { GameState, Species } from '../types.ts'
@@ -156,12 +157,13 @@ export function weeklyLegends(week: string) {
   return legends.filter(row => row.pair === pair)
 }
 
-export function legendOpponents(day: string): Opponent[] {
-  return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool }) => {
+export function legendOpponents(day: string, signatures = true): Opponent[] {
+  return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool, mega }) => {
     const roll = randomStream(seedFor(day + '/' + id)).next
-    const candidates = [...pool]
-    const party = [ace, draw(candidates, roll), draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
-    return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party }
+    const candidates = signatures ? pool.filter(id => id !== mega) : [...pool]
+    const partner = signatures && ace !== mega ? mega : draw(candidates, roll)
+    const party = [ace, partner, draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
+    return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party, ...(signatures && {signatureMega:mega}) }
   })
 }
 
@@ -188,9 +190,15 @@ export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'lege
   return opponent.id === leagueRunIds[progress.eliteWins] ? '' : '5연전의 다음 상대부터 도전해 주세요.'
 }
 
-export function listChallenges(game: GameState, catalog: Species[], now: number, uids = game.party.filter(uid => !game.box[uid].encrypted).slice(0, 3)): Challenge[] {
+export function battleParty(game: GameState): string[] {
+  return game.party.filter(uid => !game.box[uid].encrypted && !isTraining(game, uid))
+}
+
+export function listChallenges(game: GameState, catalog: Species[], now: number, uids?: string[]): Challenge[] {
   const day = localDay(now)
-  const chosen = uids.filter(uid => game.party.includes(uid) && !game.box[uid].encrypted).map(uid => game.box[uid])
+  const eligible = battleParty(game)
+  uids ??= eligible.slice(0, 3)
+  const chosen = uids.filter(uid => eligible.includes(uid)).map(uid => game.box[uid])
   const partyReady = chosen.length === 3 && uids.length === 3 && new Set(uids).size === 3
   const active = game.battle?.phase === 'intro' || game.battle?.phase === 'turn'
   const partyReason = active ? '진행 중인 배틀을 먼저 마쳐 주세요.' : partyReady ? '' : '출전 가능한 파티원 3마리를 골라 주세요.'

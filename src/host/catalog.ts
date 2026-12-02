@@ -13,6 +13,7 @@ import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encrypt
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { formData } from '../engine/battle/forms.ts'
+import { megaForm } from '../engine/battle/mega.ts'
 import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
 import { achievementView, selectedTitle } from '../engine/achievements.ts'
@@ -25,6 +26,7 @@ import {
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
 import type { SyncStatus } from '../save/index.ts'
+import { trainingRestriction, trainingSnapshot } from './isekai.ts'
 
 // Orca imports the trusted worker from its real path inside the plugin folder.
 const root = new URL('../../', import.meta.url)
@@ -149,10 +151,18 @@ export async function buddyBattle(game: GameState, id: number) {
 
 /** Orca's isolated HTML panel can draw bundled artwork via a data URL. */
 export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
-  if (!formData(q.id, q.form)) return {url:null}
-  const dir = 'battle' + (q.facing === 'back' ? '-back' : '') + (q.shiny ? '-shiny' : '')
+  const back = q.facing === 'back'
+  let path
+  if (typeof q.form === 'number') {
+    if (!formData(q.id, q.form)) return {url:null}
+    const dir = 'battle' + (back ? '-back' : '') + (q.shiny ? '-shiny' : '')
+    path = dir + '/forms/' + q.form
+  } else {
+    if (!megaForm(q.id, q.form)) return {url:null}
+    path = 'mega/' + (back ? 'back/' : '') + (q.shiny ? 'shiny/' : 'normal/') + q.id + '-' + q.form
+  }
   try {
-    const bytes = await readFile(new URL(`sprites/${dir}/forms/${q.form}${q.still ? '-still' : ''}.webp`, root))
+    const bytes = await readFile(new URL(`sprites/${path}${q.still ? '-still' : ''}.webp`, root))
     return {url:'data:image/webp;base64,' + bytes.toString('base64')}
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
@@ -253,7 +263,10 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
         baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
     }
+    const restriction = trainingRestriction(state, p.uid)
     return [p.uid, {
+      ...(restriction && { trainingRestriction: restriction }),
+      ...(p.megaStones?.length && { megaStones: [...p.megaStones] }),
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
       ...(p.encrypted && { encrypted: { takenAt: p.encrypted.takenAt, days: lockedDays(p.encrypted.takenAt, now),
         name: encryptedName(p.uid, row.name), price: ransomPrice({ ...p, encrypted: p.encrypted }, now), inBattle: hostageInBattle(state, p.uid) } }),
@@ -293,6 +306,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party: [...party], buddy, dex: { ...dex }, cooldownUntil, bugBoostUntil, buddySince, recentTools: [...recentTools],
+      training: trainingSnapshot(state),
       buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
         autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,
@@ -312,11 +326,11 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     sync,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
-      ...toBattleView(battle, catalog), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, level }) => {
+      ...toBattleView(battle, catalog, state), opponent: battle.opponent, active: battle.ally.active,
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, level, hp, maxHp, speciesId, shiny, exp: member?.exp ?? 0,
+        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega }), ...(battleForm && { battleForm }), exp: member?.exp ?? 0,
           nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }
       }),
       log: battle.log ?? [battle.lastLine], reward,

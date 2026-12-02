@@ -6,6 +6,7 @@ import { statsFor } from '../stats.ts'
 import { formSpecies } from './forms.ts'
 import { allyIvs, resumeStats } from './stats.ts'
 import type { Battler, ExpEvent } from './types.ts'
+import { battleSpecies } from './mega.ts'
 
 const FULL_KOS = 18
 export const DAILY_KO_COUNT_CAP = 2 * FULL_KOS
@@ -27,7 +28,7 @@ export function koExp(baseExp: number, foeLevel: number, ownLevel: number, finis
 export const MAX_KO_EXP = koExp(Math.max(...dex.map(row => row.baseExp)), MAX_LEVEL, 1, true)
 
 export function syncBattleStats(fighter: Battler, species: Species, level: number) {
-  const stats = statsFor(formSpecies(species, fighter.battleForm), level, fighter.ivs!)
+  const stats = statsFor(formSpecies(battleSpecies(species, fighter.mega), fighter.battleForm), level, fighter.ivs!)
   const gained = stats[0] - fighter.stats![0]
   if (fighter.hp > 0) fighter.hp = Math.max(1, fighter.hp + gained)
   fighter.maxHp += gained

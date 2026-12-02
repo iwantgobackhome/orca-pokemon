@@ -1,13 +1,15 @@
 import catalog from '../../../data/abilities.json' with { type: 'json' }
 import { damageFor, typeEffectiveness } from './rules.ts'
 import type { Battler } from './types.ts'
+import { megaForm } from './mega.ts'
 
 const species: Record<number, { battle: string | null }> = catalog.species
 const names: Record<string, string> = catalog.names
-export const speciesAbility = (id: number) => species[id]?.battle ?? undefined
+export const speciesAbility = (id: number, mega?: Battler['mega']) =>
+  (mega ? megaForm(id, mega)?.ability : species[id]?.battle) ?? undefined
 export const abilityName = (key?: string) => key ? names[key] : undefined
 export function resolveAbility(fighter: Battler) {
-  const ability = speciesAbility(fighter.speciesId)
+  const ability = speciesAbility(fighter.speciesId, fighter.mega)
   if (ability) fighter.ability = ability
   else delete fighter.ability
 }

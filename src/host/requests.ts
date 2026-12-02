@@ -1,4 +1,4 @@
-import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { isBall, maps, validThrowTiming, type GameEvent } from '../engine/index.ts'
 import { validAutoCatch } from '../engine/auto-catch.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
@@ -44,10 +44,33 @@ export function battleMove(input: unknown): BattleAction {
 }
 
 export type BattleStartRequest = Omit<Extract<GameEvent, {type:'battle.start'}>, 'seed'>
+export type RecallRequest = Extract<GameEvent, {type:'isekai.recall'}> & { expectedRun?: string }
+export const trainingGuides = ['intro', 'first-stone', 'first-faint', 'first-choice'] as const
 
-export function playerAction(input: unknown): GameEvent | BattleStartRequest {
-  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings'])
+export function playerAction(input: unknown): GameEvent | BattleStartRequest | RecallRequest {
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
   switch (type) {
+    case 'isekai.send': {
+      const { uid, mapId } = fields(input, ['type','uid','mapId'])
+      // Accept a previous panel's known map id, but only the engine assigns a destination.
+      if (mapId !== undefined && (typeof mapId !== 'string' || !Object.hasOwn(maps,mapId))) invalidRequest()
+      return { type, uid: identifier(uid) }
+    }
+    case 'isekai.recall': {
+      const { uid, expectedRun } = fields(input, ['type','uid','expectedRun'])
+      if (expectedRun !== undefined && (typeof expectedRun !== 'string' || !/^[0-9a-f]{24}$/.test(expectedRun))) invalidRequest()
+      return { type, uid: identifier(uid), ...(expectedRun && { expectedRun }) }
+    }
+    case 'isekai.choose': {
+      const { uid, stone } = fields(input, ['type','uid','stone'])
+      if (stone !== 'x' && stone !== 'y') invalidRequest()
+      return { type, uid: identifier(uid), stone }
+    }
+    case 'isekai.guideSeen': {
+      const { id } = fields(input, ['type','id'])
+      if (!trainingGuides.some(guide => guide === id)) invalidRequest()
+      return { type, id: identifier(id) }
+    }
     case 'title.select': {
       const { id } = fields(input, ['type', 'id'])
       return { type, id: id === null ? null : identifier(id) }
@@ -59,7 +82,15 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest {
     }
     case 'battle.act': {
       const { id, seq, action } = fields(input, ['type','id','seq','action'])
-      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: battleMove(action) }
+      let move: BattleAction
+      if (action && typeof action === 'object' && Object.hasOwn(action, 'mega')) {
+        const { mega, ...base } = fields(action, ['type','moveType','mega'])
+        const selected = battleMove(base)
+        if ((mega !== 'mega' && mega !== 'x' && mega !== 'y') ||
+            (selected.type !== 'attack' && selected.type !== 'ultimate' && selected.type !== 'guard')) invalidRequest()
+        move = { ...selected, mega }
+      } else move = battleMove(action)
+      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: move }
     }
     case 'battle.dismiss': return { type, id: identifier(fields(input, ['type','id']).id) }
     case 'anonymous.ransom': {
@@ -145,9 +176,10 @@ export function spriteQuery(input: unknown) {
 
 export function formArtQuery(input: unknown) {
   const p = fields(input, ['id','form','shiny','facing','still'])
-  if (typeof p.form !== 'number' || !Number.isSafeInteger(p.form) || typeof p.shiny !== 'boolean' ||
+  const form = p.form
+  if (!(typeof form === 'number' && Number.isSafeInteger(form) || form === 'mega' || form === 'x' || form === 'y') || typeof p.shiny !== 'boolean' ||
       typeof p.still !== 'boolean' || (p.facing !== 'back' && p.facing !== 'front')) return invalidRequest()
-  return {id:speciesId(p.id), form:p.form, shiny:p.shiny, facing:p.facing, still:p.still}
+  return {id:speciesId(p.id), form, shiny:p.shiny, facing:p.facing, still:p.still}
 }
 
 export function dexSpriteQuery(input: unknown) {

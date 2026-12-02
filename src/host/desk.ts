@@ -111,10 +111,10 @@ function deskEvent(e: BattleEvent, activeUid?: string) {
     case 'attack': case 'ultimate':
       return { ...base, side: e.side, moveType: e.moveType ?? 'normal', damage: e.damage ?? 0,
         effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
-    case 'form': case 'switch': case 'evolve': {
+    case 'mega': case 'form': case 'switch': case 'evolve': {
       if (!e.incoming || (e.kind === 'evolve' && e.uid !== activeUid)) return base
       const { speciesId, name, level, hp, maxHp, shiny, hostage, battleForm } = e.incoming
-      return { ...base, kind: e.kind === 'form' ? 'form' : 'switch', side: e.side, ...(shiny && e.kind === 'evolve' && { evolved: true }),
+      return { ...base, kind: e.kind === 'form' || e.kind === 'mega' ? 'form' : 'switch', side: e.side, ...(shiny && e.kind === 'evolve' && { evolved: true }),
         incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(battleForm && {battleForm}), ...(hostage && { hostage }) } }
     }
     case 'guard': return { ...base, side: e.side, hp: e.hp }

@@ -1,6 +1,8 @@
 import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
+import type { Footprint, IsekaiState } from './isekai/contract.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
+export type MegaStone = 'mega' | 'x' | 'y'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
 export type GrowthRate = 'slow' | 'medium-fast' | 'fast' | 'medium-slow' | 'erratic' | 'fluctuating'
 export type Species = {
@@ -36,10 +38,13 @@ export type Pokemon = {
   ivs?: StatSpread
   form?: string
   shiny?: boolean
+  megaStones?: MegaStone[]
+  pendingMegaClears?: 1 | 2
+  footprints?: Footprint[]
 }
 
 // Relay v1 stores exp in units of the legacy level threshold.
-export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt'> & { ivs: StatSpread }
+export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt' | 'megaStones'> & { ivs: StatSpread }
 export const APPLIED_TRADE_LIMIT = 200
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
@@ -89,6 +94,8 @@ export type GameState = {
   box: Record<string, Pokemon>
   party: string[]
   buddy: string | null
+  keyStone?: { unlockedAt: number }
+  isekai?: IsekaiState
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
   wallet?: Wallet
   battleGauge?: number
@@ -137,6 +144,10 @@ export type GameState = {
 }
 
 export type GameEvent =
+  | { type: 'isekai.send'; uid: string }
+  | { type: 'isekai.recall'; uid: string }
+  | { type: 'isekai.choose'; uid: string; stone: MegaStone }
+  | { type: 'isekai.guideSeen'; id: string }
   | { type: 'title.select'; id: string | null }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
