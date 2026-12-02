@@ -6,6 +6,7 @@ import { registerCaught } from './dex.ts'
 import { rollIvs } from './stats.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { recordJournal } from './journal.ts'
+import { isTraining } from './isekai/lock.ts'
 import { ballInventory, creditTokens, ensureWallet, localDay, MAX_DAY_TOKENS } from './shop.ts'
 export { evolutionOptions } from './evolution.ts'
 
@@ -39,7 +40,7 @@ export function addExp(pokemon: Pokemon, amount: number) {
 export function candyFor(state: GameState, uid: string, catalog: Species[]) {
   if (!Object.hasOwn(state.box, uid)) return null
   const member = state.box[uid]
-  if (member.encrypted) return null
+  if (member.encrypted || isTraining(state, uid)) return null
   const familyId = speciesIndex(catalog).familyById.get(member.speciesId)
   if (familyId === undefined) return null
   return { familyId, count: state.candies?.[familyId] ?? 0,
@@ -47,6 +48,10 @@ export function candyFor(state: GameState, uid: string, catalog: Species[]) {
 }
 
 export function useCandy(state: GameState, uid: string, expectedCount: number, catalog: Species[]) {
+  if (isTraining(state, uid)) {
+    state.lastResult = { kind: 'invalid', message: '수련에서 돌아오면 사탕을 사용할 수 있어요.' }
+    return
+  }
   if (state.box[uid]?.encrypted) {
     state.lastResult = { kind: 'invalid', message: '복호화 후 사탕을 사용할 수 있어요.' }
     return

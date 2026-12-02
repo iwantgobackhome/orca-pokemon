@@ -2,6 +2,7 @@ import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
   encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { migrateExp } from './growth.ts'
+import { isTraining } from './isekai/lock.ts'
 import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
@@ -197,7 +198,7 @@ function onDone(state: GameState, id: string, outcome: string, now: number, toda
 }
 
 function setBuddy(state: GameState, uid: string, now: number) {
-  if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted) {
+  if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted || isTraining(state, uid)) {
     state.lastResult = { kind: 'invalid', message: '동행할 포켓몬을 보관함에서 골라 주세요.' }
     return
   }
@@ -212,7 +213,7 @@ function setBuddy(state: GameState, uid: string, now: number) {
 
 function setParty(state: GameState, uids: string[], now: number) {
   if (!Array.isArray(uids) || !uids.length || uids.length > 6 || new Set(uids).size !== uids.length ||
-      !uids.every(uid => typeof uid === 'string' && Object.hasOwn(state.box, uid))) {
+      !uids.every(uid => typeof uid === 'string' && Object.hasOwn(state.box, uid) && !isTraining(state, uid))) {
     state.lastResult = { kind: 'invalid', message: '보관함의 포켓몬을 1~6마리 골라 주세요.' }
     return
   }

@@ -10,12 +10,12 @@ import { applyAction, displayFighter, logBattleTurn, startBattle } from './comba
 import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
-import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
+import { battleParty, gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState, Battler } from './types.ts'
 export type { BattleReward } from './types.ts'
 
 export function beginChallenge(game: GameState, opponentId: string, catalog: Species[], now: number, seed: number,
-  uids = game.party.filter(uid => !game.box[uid].encrypted).slice(0, 3)): GameState {
+  uids = battleParty(game).slice(0, 3)): GameState {
   const challenge = listChallenges(game, catalog, now, uids).find(row => row.id === opponentId)
   if (!challenge?.available) return game
   const { available, reason, silhouette, defeated, ...opponent } = challenge

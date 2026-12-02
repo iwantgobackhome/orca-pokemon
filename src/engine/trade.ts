@@ -2,6 +2,7 @@ import { registerCaught } from './dex.ts'
 import { changeSpecies, speciesIndex, tradeEvolution } from './evolution.ts'
 import { legacyNextLevelExp, migrateExp, nextLevelExp, rescaleExp } from './growth.ts'
 import { validId } from './progression.ts'
+import { isTraining } from './isekai/lock.ts'
 import { APPLIED_TRADE_LIMIT, type GameState, type Pokemon, type Species, type TradeSnapshot } from './types.ts'
 import { pokemonFieldIssue } from './validate.ts'
 
@@ -38,12 +39,18 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
 
 /** Returns null if the outgoing Pokémon is unavailable. Stage both trade changes before saving. */
 export function sendTradedPokemon(game: GameState, uid: string): GameState | null {
-  if (!Object.hasOwn(game.box, uid) || game.box[uid].encrypted || uid === game.buddy ||
+  if (!Object.hasOwn(game.box, uid) || game.box[uid].encrypted || isTraining(game, uid) || uid === game.buddy ||
       (game.party.length === 1 && game.party[0] === uid)) return null
   // Battle snapshots (including the results screen) require their roster UIDs to remain in the box.
   const battle = game.battle
   if (battle && [battle.ally, battle.foe].some(team => team.members.some(member => member.uid === uid))) return null
   const box = { ...game.box }
   delete box[uid]
-  return { ...game, box, party: game.party.filter(member => member !== uid) }
+  const state = { ...game, box, party: game.party.filter(member => member !== uid) }
+  if (game.isekai) {
+    const attempts = Object.fromEntries(Object.entries(game.isekai.attempts).filter(([key]) => !key.startsWith(uid + ':')))
+    state.isekai = { ...game.isekai, attempts }
+    if (state.isekai.pendingChoice?.uid === uid) delete state.isekai.pendingChoice
+  }
+  return state
 }

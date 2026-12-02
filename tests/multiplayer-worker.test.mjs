@@ -47,6 +47,11 @@ async function fixture(t, withPending, outage = {}) {
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const own = tradeOffer(started, outgoing.uid)
+  if (outage.training) {
+    started.party = started.party.filter(uid => uid !== outgoing.uid)
+    started.isekai = { attempts: {}, runs: [{ uid: outgoing.uid, mapId: 'forest', seed: 1, startedAt: now,
+      attempt: 0, turns: 0, budget: 0, focus: 0, inputs: [], resting: true }] }
+  }
   const received = { speciesId: 64, level: 8, exp: 6, caughtAt: now - 50, ivs: [1,2,3,4,5,6], friendship: 70,
     origin: { trainer: 'Bob', tradedAt: now } }
   const trade = { type: 'trade.state', status: 'committed', roomId, tradeId: 'trade-1', applied: false, revision: 2,
@@ -441,6 +446,26 @@ test('a failed or ambiguous local exchange stays pending without removing either
   const game = JSON.parse(f.host.data().storage['pokemon.save.v1']).data.game
   assert.ok(game.box[f.outgoing.uid] && game.box[f.twin.uid])
   assert.equal(game.nextId, f.started.nextId)
+})
+
+test('a training member cannot be submitted to a room, confirmed from an earlier offer or removed on delivery', async t => {
+  const f = await fixture(t, false, { training: true })
+  await f.req('account.signIn', { email: 'e@example.test', password: 'password' })
+  const lobby = await f.find('/lobby/A')
+  lobby.emit({ type: 'invite', status: 'accepted', kind: 'battle', roomId: battleId })
+  const room = await f.find('/room/' + battleId)
+  await assert.rejects(f.req('battle.team', { roomId: battleId, uids: [f.started.buddy, f.outgoing.uid, f.twin.uid] }), /포켓몬을 확인/)
+  assert.ok(!room.sent.some(msg => msg.type === 'team'))
+  lobby.emit({ type: 'invite', status: 'accepted', kind: 'trade', roomId })
+  const swap = await f.find('/room/' + roomId)
+  await assert.rejects(f.req('trade.offer', { roomId, uid: f.outgoing.uid }), /포켓몬을 확인/)
+  swap.emit({ ...f.trade, status: 'offered', tradeId: null, received: null })
+  await assert.rejects(f.req('trade.confirm', { roomId, revision: f.trade.revision }), /포켓몬을 확인/)
+  assert.ok(!swap.sent.some(msg => msg.type === 'trade.offer' || msg.type === 'trade.confirm'))
+  swap.emit(f.trade)
+  await t.waitFor(async () => assert.equal((await f.req('account.status')).error?.code, 'POKEMON_UNAVAILABLE'))
+  assert.equal(f.acks.length, 0)
+  assert.ok(JSON.parse(f.host.data().storage['pokemon.save.v1']).data.game.box[f.outgoing.uid])
 })
 
 test('a committed exchange follows the original boxed member through local evolution', async () => {

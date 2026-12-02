@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { legacyNextLevelExp, nextLevelExp, rescaleExp } from '../engine/growth.ts'
 import { allyIvs } from '../engine/battle/stats.ts'
 import { speciesIndex } from '../engine/evolution.ts'
+import { isTraining } from '../engine/isekai/lock.ts'
 import { receiveTradedPokemon, sendTradedPokemon } from '../engine/trade.ts'
 import type { GameState, Pokemon, Species } from '../engine/types.ts'
 import type { Member, Offer, TradeState } from './protocol.ts'
@@ -11,7 +12,7 @@ const unavailable = () => new MultiplayerError('POKEMON_UNAVAILABLE', '교환하
 
 export function teamMember(game: GameState, uid: string): Member {
   const p = game.box[uid]
-  if (!Object.hasOwn(game.box, uid) || p.encrypted) throw unavailable()
+  if (!Object.hasOwn(game.box, uid) || p.encrypted || isTraining(game, uid)) throw unavailable()
   return { speciesId: p.speciesId, level: p.level, ivs: allyIvs(p), friendship: p.friendship,
     ...(p.form !== undefined && { form: p.form }), ...(p.shiny !== undefined && { shiny: p.shiny }) }
 }

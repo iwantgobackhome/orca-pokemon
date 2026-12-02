@@ -3,6 +3,7 @@ import type { GameState, Pokemon, Species } from './types.ts'
 import { recordJournal } from './journal.ts'
 import { nextLevelExp, rescaleExp } from './growth.ts'
 import { registerCaught } from './dex.ts'
+import { isTraining } from './isekai/lock.ts'
 
 type WildStage = { species: Species; minLevel: number }
 type SpeciesIndex = {
@@ -55,7 +56,7 @@ function eligible(member: Pokemon, rule: { level: number; friendship: number }) 
 }
 
 export function evolutionOptions(state: GameState, uid: string, catalog: Species[]): number[] {
-  if (!Object.hasOwn(state.box, uid)) return []
+  if (!Object.hasOwn(state.box, uid) || isTraining(state, uid)) return []
   const member = state.box[uid]
   const { byId } = speciesIndex(catalog)
   const rules = byId.get(member.speciesId)?.evolvesTo ?? []
@@ -99,6 +100,7 @@ export function evolve(state: GameState, uid: string, to: number, catalog: Speci
 
 export function autoEvolve(state: GameState, member: Pokemon, catalog: Species[], now: number,
     onStage?: (target: Species) => void): string[] {
+  if (isTraining(state, member.uid)) return []
   const { byId } = speciesIndex(catalog)
   let species = byId.get(member.speciesId)
   const path: string[] = []

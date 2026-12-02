@@ -77,11 +77,83 @@ function validDex(value: unknown): value is GameState['dex'] {
     key === String(Number(key)) && (mark === 'seen' || mark === 'caught'))
 }
 
+function hasOnly(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return record(value) && Object.keys(value).every(key => keys.includes(key))
+}
+
+function validList(value: unknown, valid: (entry: unknown) => boolean, limit = Infinity): boolean {
+  if (!Array.isArray(value) || value.length > limit) return false
+  for (const entry of value) if (!valid(entry)) return false
+  return true
+}
+
+function isekaiMap(value: unknown) {
+  return value === 'forest' || value === 'coast' || value === 'cavern' || value === 'snowfield' || value === 'volcano'
+}
+
+function megaStone(value: unknown) {
+  return value === 'mega' || value === 'x' || value === 'y'
+}
+
+function validInput(value: unknown) {
+  return hasOnly(value, ['turn', 'kind']) && integer(value.turn) &&
+    (value.kind === 'success' || value.kind === 'failure' || value.kind === 'focus')
+}
+
+function validMoment(value: unknown) {
+  return hasOnly(value, ['turn', 'floor', 'kind', 'speciesId', 'text']) && integer(value.turn) && integer(value.floor, 1) &&
+    typeof value.kind === 'string' && ['enter', 'battle', 'treasure', 'crisis', 'boss', 'clear', 'faint', 'recall'].includes(value.kind) &&
+    (!('speciesId' in value) || speciesId(value.speciesId)) && shortText(value.text)
+}
+
+function validFootprint(value: unknown) {
+  return hasOnly(value, ['mapId', 'seed', 'startedAt', 'endedAt', 'outcome', 'floor', 'turns', 'inputs', 'moments', 'stone']) &&
+    isekaiMap(value.mapId) && integer(value.seed) && integer(value.startedAt, 0, MAX_DATE_MS) &&
+    integer(value.endedAt, value.startedAt, MAX_DATE_MS) && integer(value.floor, 1) && integer(value.turns) &&
+    (value.outcome === 'clear' || value.outcome === 'faint' || value.outcome === 'recall') &&
+    validList(value.inputs, validInput) && validList(value.moments, validMoment, 30) && (!('stone' in value) || megaStone(value.stone))
+}
+
+// The caller has already checked the box, party and battle shapes.
+function isekaiIssue(value: unknown, box: GameState['box'], party: string[], battle: GameState['battle']) {
+  if (!hasOnly(value, ['runs', 'attempts', 'guideSeen', 'pendingChoice'])) return 'isekai'
+  if (!Array.isArray(value.runs) || value.runs.length > 2) return 'isekai.runs'
+  const activeBattle = battle?.phase === 'intro' || battle?.phase === 'turn' ? battle : null
+  const seen = new Set<string>()
+  for (const [i, run] of value.runs.entries()) {
+    const path = 'isekai.runs[' + i + ']'
+    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'focus', 'inputs', 'resting'])) return path
+    const uid = run.uid
+    if (typeof uid !== 'string' || !Object.hasOwn(box, uid) || box[uid].encrypted || party.includes(uid) || seen.has(uid) ||
+        activeBattle?.ally.members.some(member => member.uid === uid)) return path + '.uid'
+    seen.add(uid)
+    if (!isekaiMap(run.mapId)) return path + '.mapId'
+    for (const key of ['seed', 'attempt', 'turns', 'budget']) if (!integer(run[key])) return path + '.' + key
+    if (!integer(run.startedAt, 0, MAX_DATE_MS)) return path + '.startedAt'
+    if (typeof run.focus !== 'number' || !(run.focus >= 0 && run.focus <= 100)) return path + '.focus'
+    if (!validList(run.inputs, validInput)) return path + '.inputs'
+    if (typeof run.resting !== 'boolean') return path + '.resting'
+  }
+  if (!record(value.attempts) || !Object.entries(value.attempts).every(([key, count]) => {
+    const [uid, mapId, extra] = key.split(':')
+    return extra === undefined && Object.hasOwn(box, uid) && isekaiMap(mapId) && integer(count)
+  })) return 'isekai.attempts'
+  if ('guideSeen' in value && !ids(value.guideSeen)) return 'isekai.guideSeen'
+  if ('pendingChoice' in value) {
+    const choice = value.pendingChoice
+    if (!hasOnly(choice, ['uid', 'options']) || typeof choice.uid !== 'string' || !Object.hasOwn(box, choice.uid) ||
+        !ids(choice.options, 2) || !choice.options.length || !choice.options.every(stone => stone === 'x' || stone === 'y')) return 'isekai.pendingChoice'
+  }
+  return null
+}
+
 export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species, legacyExp = false) {
   if (value.uid !== uid) return 'uid'
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value, species)) return 'form'
   if (!validShiny(value)) return 'shiny'
+  if ('megaStones' in value && (!ids(value.megaStones, 3) || !value.megaStones.every(megaStone))) return 'megaStones'
+  if ('footprints' in value && !validList(value.footprints, validFootprint, 10)) return 'footprints'
   if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
   if (!integer(value.level, 1, MAX_LEVEL)) return 'level'
@@ -516,6 +588,7 @@ function gameFieldIssue(value: unknown): string | null {
   if (value.version !== 1) return 'version'
   if (Object.hasOwn(value, 'expVersion') && value.expVersion !== 2) return 'expVersion'
   if (!integer(value.nextId, 1)) return 'nextId'
+  if ('keyStone' in value && (!hasOnly(value.keyStone, ['unlockedAt']) || !integer(value.keyStone.unlockedAt, 0, MAX_DATE_MS))) return 'keyStone'
   if (Object.hasOwn(value, 'achievements')) {
     const a = value.achievements
     if (!record(a) || !record(a.unlocked) || Object.keys(a).some(k => k !== 'unlocked' && k !== 'selected')) return 'achievements'
@@ -628,6 +701,10 @@ function gameFieldIssue(value: unknown): string | null {
   }
   const battle = battleIssue(value, box, nextId)
   if (battle) return battle
+  if ('isekai' in value) {
+    const issue = isekaiIssue(value.isekai, box as GameState['box'], party, value.battle as GameState['battle'])
+    if (issue) return issue
+  }
   if (Object.hasOwn(value, 'candies') && (!record(value.candies) ||
       !Object.entries(value.candies).every(([key, count]) => candyFamilies.has(key) && integer(count)))) return 'candies'
   if (Object.hasOwn(value, 'shinyDex') && !validDex(value.shinyDex)) return 'shinyDex'
