@@ -119,7 +119,7 @@ PC 패널에서 배틀을 시작하면 장비가 화면을 깨우고 보던 방�
 
 <p align="center"><img src="screenshots/settings.png" width="156" alt="기본·야간 밝기와 조명 시간"> <img src="screenshots/settings-life.png" width="156" alt="시계 표시와 화면 끄기 옵션"> <img src="screenshots/settings-info.png" width="156" alt="포케데스크 버전과 프로토콜이 보이는 PC 미리보기"></p>
 
-위 설정 화면은 PC용 LVGL로 촬영했습니다. 펌웨어 버전은 [version.txt](firmware/version.txt)에 기록합니다. 빌드할 때 Git 커밋의 짧은 해시를 붙여 정보 화면과 USB 식별 응답에 같은 값(예: `v0.9.0 (abc1234)`)을 표시합니다. 정보 화면에서 USB 프로토콜 버전도 확인할 수 있습니다. 펌웨어 릴리스 태그는 `desk-fw-vX.Y.Z`, 플러그인 릴리스 태그는 `vX.Y.Z`를 사용합니다.
+위 설정 화면은 PC용 LVGL로 촬영했습니다. 펌웨어 버전은 [version.txt](firmware/version.txt)에 기록합니다. 빌드할 때 Git 커밋의 짧은 해시를 붙여 정보 화면과 USB 식별 응답에 같은 값(예: `v0.10.0 (abc1234)`)을 표시합니다. 정보 화면에서 USB 프로토콜 버전도 확인할 수 있습니다. 펌웨어 릴리스 태그는 `desk-fw-vX.Y.Z`, 플러그인 릴리스 태그는 `vX.Y.Z`를 사용합니다.
 
 기존 5 kHz에서는 야간 듀티 64에서 화면이 꺼진 듯 보였습니다. 이 보드를 160 Hz로 점검했을 때 사용자는 마지막 단계인 듀티 32에서도 숫자를 뚜렷하게 읽을 수 있었습니다. 이 값에 맞춰 주간과 야간 모두 10–100% 슬라이더를 듀티 32–255의 제곱 곡선에 대응시킵니다. 기본 야간 25%는 듀티 38, 주간 75%는 148이며, 절전으로 화면이 꺼지면 0입니다. 저장된 밝기 백분율에도 같은 곡선이 적용됩니다. [야간 경계·슬라이더·절전 측정](screenshots/display-check.json)
 
@@ -164,7 +164,7 @@ node desk/bridge/flash.mjs --upload-port COMx
 
 Arduino-ESP32와 Arduino_GFX가 ST7701S 초기화 및 RGB 프레임버퍼를 맡고, LVGL 9.2가 한글 조판·투명 스프라이트·변경 영역 다시 그리기를 맡습니다. 240 × 240 도트 한 칸을 실제 패널의 2 × 2 픽셀로 확장합니다. 작은 표정과 한글의 모서리를 선명하게 유지하고 여섯 자리를 동시에 그릴 수 있습니다. 플래시는 16 MB QIO, PSRAM은 OPI이며 펌웨어에 Galmuri 한글 글꼴 부분집합과 배경이 들어 있습니다.
 
-펌웨어 0.9.0의 `firmware.bin`은 4,923,264바이트입니다(기존 v0.8.0 빌드는 4,921,888바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.1%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
+펌웨어 0.10.0 개발 빌드의 `firmware.bin`은 4,924,480바이트입니다(0.9.0은 4,923,264바이트, 0.8.0은 4,921,888바이트). 16MB 플래시의 `default_16MB.csv`에서 앱 슬롯 하나는 6,553,600바이트(6.25MiB)이고, BIN은 그중 **약 75.14%**를 차지합니다. [파티션과 업로드 설정](firmware/platformio.ini) · [플러그인·펌웨어 변경 이력](../CHANGELOG.md)
 
 RGB565A8 트레이너 아틀라스에는 294프레임이 들어 있으며 크기는 2,871,760바이트입니다. 0~284번은 직업·리그·전설의 트레이너가 씁니다. 마지막 86,864바이트인 285~293번에는 어나니머스 세 외형의 대기·던지기·패배 포즈가 들어 있습니다. 펌웨어는 플래시에서 현재 포즈를 읽습니다. [트레이너 아트 형식](../scripts/trainer_art_gen/README.md) · [요원 9포즈 시트](../docs/media/preview/trainers-anonymous.png)
 
