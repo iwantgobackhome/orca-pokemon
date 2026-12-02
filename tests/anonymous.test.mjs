@@ -94,9 +94,9 @@ test('5% or 20% of successful encounters become fixed ten-minute invitations, ac
       assert.deepEqual(pending.anonymous.ambush,a)
       assert.equal(a.tier,held?'high':'mid')
       assert.equal(aiTier(row,'foe'),held?'expert':'standard')
-      assert.deepEqual(a.party.map(p=>p.level),held?[22,18,19]:[15,16,17])
+      assert.deepEqual(a.party.map(p=>p.level),held?[22,16,17]:[14,15,16])
       for(const p of a.party.filter(p=>!p.uid)) {
-        assert.ok(p.ivs.every(iv=>iv>=(held?16:10) && iv<=31))
+        assert.ok(p.ivs.every(iv=>iv>=(held?7:0) && iv<=(held?23:14)))
         assert.ok(candidates(dex,p.level).some(s=>s.id===p.speciesId && s.types.includes(row.theme)))
       }
       const listed=listChallenges(state,dex,now,[...g.party].reverse().slice(0,3)).find(r=>r.id===row.id)
@@ -140,8 +140,8 @@ test('fixed seeds generate each rank at its normal and rescue frequency', () => 
 test('tier controls agent levels, IVs, AI, both displays, payout and expiry while all defeats cap at 150P', () => {
   for (const [seed,tier,label,offset,minIv,maxIv,ai,prize,toll] of [
     [0,'low','말단 요원',-2,5,25,'basic',60,50],
-    [1,'mid','요원',1,10,31,'standard',150,100],
-    [4,'high','간부',3,16,31,'expert',300,150],
+    [1,'mid','요원',0,0,14,'standard',150,100],
+    [4,'high','간부',1,7,23,'expert',300,150],
   ]) {
     const original = player(), rolls = [0,0,seed / 2**32]
     const g = play(original,tool,now,() => rolls.shift() ?? 0).state
@@ -201,6 +201,29 @@ test('tierless invitations and battles use high terms and old settled wins keep 
     const battle = structuredClone(saved)
     battle.battle.opponent.tier = invalid
     assert.equal(validateGame(battle),false)
+  }
+})
+
+test('saved raid parties and reserves keep their issued levels and IVs after balance changes', () => {
+  for (const tier of ['mid','high',undefined]) {
+    const g = player(), hostage = captive(g)
+    createAmbush(g,dex,now,() => tier === 'mid' ? .4 : .9)
+    const a = g.anonymous.ambush
+    if (!tier) delete a.tier
+    const offset = tier === 'mid' ? 1 : 3
+    const agents = [...a.reserves, ...a.party.slice(1)]
+    agents.forEach((p, i) => {
+      p.level = 14 + i + offset
+      p.ivs = [tier === 'mid' ? 10 : 16, 31, 25, 28, 30, 29]
+    })
+    const loaded = valid(JSON.parse(JSON.stringify(g)))
+    const released = play(loaded,{type:'anonymous.ransom',uid:hostage.uid,expectedPurchaseSeq:0}).state
+    const {opponent,foe} = begin(released).battle
+    assert.equal(opponent.tier,tier ?? 'high')
+    const stats = p => [p.speciesId,p.level,p.ivs]
+    assert.deepEqual(foe.members.map(stats), [agents[1],agents[2],agents[0]].map(stats))
+    a.reserves[0].ivs[0] = 0
+    assert.equal(validateGame(g),false) // Neither the current nor the previous full spread permits 0 and 31 together.
   }
 })
 

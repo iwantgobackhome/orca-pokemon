@@ -16,8 +16,8 @@ export const ANONYMOUS = {
 export const AMBUSH_TOLL_RATE = 0.1
 export const AMBUSH_TIERS = {
   low:  { label: '말단 요원', levelOffset: -2, ivRange: [5,25], ai: 'basic', prize: 60, tollCap: 50 },
-  mid:  { label: '요원', levelOffset: 1, ivRange: [10,31], ai: 'standard', prize: 150, tollCap: 100 },
-  high: { label: '간부', levelOffset: 3, ivRange: [16,31], ai: 'expert', prize: 300, tollCap: 150 },
+  mid:  { label: '요원', levelOffset: 0, ivRange: [0,14], ai: 'standard', prize: 150, tollCap: 100 },
+  high: { label: '간부', levelOffset: 1, ivRange: [7,23], ai: 'expert', prize: 300, tollCap: 150 },
 } as const
 export const AMBUSH_TOLL_CAP = AMBUSH_TIERS.high.tollCap
 

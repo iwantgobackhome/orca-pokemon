@@ -168,8 +168,8 @@ test('daily generator uses distinct jobs and names, preferred types and reachabl
   }
   const generated = generateTrainers(day, [12, 15, 18], dex)
   assert.deepEqual(generated, generateTrainers(day, [12, 15, 18], dex))
-  assert.deepEqual(generated.map(row => row.party.map(p => p.level)), [[9,12,15], [12,15,18], [15,18,21]])
-  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 4])
+  assert.deepEqual(generated.map(row => row.party.map(p => p.level)), [[9,12,15], [12,15,18], [14,17,20]])
+  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 3])
   assert.deepEqual(generateTrainers(day, [100, 100, 100], dex).map(row => row.party[0].level), [97, 100, 100])
   const variety = new Set(), jobs = new Set()
   const incoming = new Map()

@@ -13,7 +13,7 @@ import { randomStream, seedFor } from './random.ts'
 import type { Ambush, Difficulty, LeagueProgress, Opponent } from './types.ts'
 
 const difficulties = ['easy', 'normal', 'hard'] as const
-export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 3 } as const
+export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 2 } as const
 export const TRAINER_PRIZE = { easy: 50, normal: 100, hard: 160 } as const
 const TRAINER_LOSS_CAP = { easy: 30, normal: 60, hard: 100 } as const
 const leagueRoster = league as Opponent[]

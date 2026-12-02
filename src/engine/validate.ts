@@ -278,6 +278,9 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   return member.maxHp === oldHp(at) + stats[0] - statsFor(origin, at, member.ivs)[0] ? null : 'maxHp'
 }
 
+// Pending invitations and their reserves retain the IVs rolled when the raid was issued.
+const previousAmbushIvRanges = { low: [5,25], mid: [10,31], high: [16,31] } as const
+
 function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: number) {
   if (!record(value) || !integer(value.wins) || !integer(value.losses) || 'hostages' in value ||
       ('coordinates' in value && !integer(value.coordinates, 0, ANONYMOUS.coordinates))) return 'anonymous'
@@ -289,11 +292,12 @@ function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: nu
   const theme = agents.types[a.agent % agents.types.length]
   const tier = 'tier' in a ? a.tier : 'high'
   if (!validAmbushTier(tier)) return 'anonymous.ambush.tier'
-  const [minIv, maxIv] = AMBUSH_TIERS[tier].ivRange
+  const ivRanges = [AMBUSH_TIERS[tier].ivRange, previousAmbushIvRanges[tier]]
+  const validAgentIvs = (ivs: unknown) => validIvs(ivs) && ivRanges.some(([min, max]) => ivs.every(iv => iv >= min && iv <= max))
   const validAgent = (p: unknown) => record(p) && speciesId(p.speciesId) && pokedex[p.speciesId - 1].types.includes(theme) &&
     integer(p.level, 1, MAX_LEVEL) && validShiny(p) && validForm(p) && !Object.hasOwn(p, 'uid') &&
     (!Object.hasOwn(p, 'friendship') || integer(p.friendship, 0, 255)) && (!Object.hasOwn(p, 'ivs') ||
-    (validIvs(p.ivs) && p.ivs.every(iv => integer(iv, minIv, maxIv))))
+    validAgentIvs(p.ivs))
   const captives = encryptedMembers(box as GameState['box'])
   if (a.party.length < captives.length || !a.party.every((p, i) => {
     const h = captives[i]

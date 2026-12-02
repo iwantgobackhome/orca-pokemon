@@ -823,18 +823,26 @@ def check_trainer_battle(page, base):
     assert click_action("dismiss")["battle"] is None
     expect(board.locator(".opponent-row").first).to_be_disabled()
     board.locator(".opponent-row").last.click()
-    # Let Pikachu weaken the lead, then send Squirtle in to earn KO experience.
+    # Guard with Eevee to charge the team gauge, then let Pikachu finish the first KO.
     choices.nth(0).click()
+    choices.nth(1).click()
     choices.nth(3).click()
+    choices.nth(1).click()
     lost = click_action("start")["battle"]
-    assert [p["speciesId"] for p in lost["members"]] == [25,133,7]
-    click_action("attack",move="electric")
-    click_action("attack",move="electric")
-    click_action("replace",slot=2)
-    click_action("attack",move="water")
-    click_action("guard")
-    lost = click_action("attack",move="water")["battle"]
-    assert lost["foeRemaining"]==2
+    assert [p["speciesId"] for p in lost["members"]] == [133,7,25]
+    for _ in range(20):
+        if lost["foeRemaining"] < 3 or lost["phase"] == "lost":
+            break
+        if lost.get("replacementChoices"):
+            slot = lost["replacementChoices"][-1]["slot"]
+            lost = click_action("replace", slot=slot)["battle"]
+        elif lost["gauge"] == 100:
+            lost = click_action("ultimate")["battle"]
+        elif lost["guardsLeft"] and lost["ally"]["hp"] < lost["ally"]["maxHp"]:
+            lost = click_action("guard")["battle"]
+        else:
+            lost = click_action("attack", move=lost["ally"]["types"][0])["battle"]
+    assert lost["foeRemaining"] == 2, (lost["phase"], lost["seq"])
     for _ in range(70):
         if lost["phase"] in ("won", "lost"):
             break
