@@ -7,7 +7,7 @@ import { advance, candyFor, createGame, diagnoseGame, floorPath, floorView, fram
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 import { layout, route } from '../src/engine/isekai/dungeon.ts'
 import { clearChance, encounterFor } from '../src/engine/isekai/maps.ts'
-import { finish } from '../src/engine/isekai/rewards.ts'
+import { finish, trainingStoneReward } from '../src/engine/isekai/rewards.ts'
 import { recentMoments } from '../src/engine/isekai/sim.ts'
 import { trainingEvent, trainingSignal, TURN_LIMIT, turnsPerTool } from '../src/engine/isekai/training.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
@@ -332,10 +332,13 @@ test('all 46 XY/ORAS mega species and reachable juveniles earn stones, including
   const eligible = id => ids.has(id) || dex[id-1].evolvesTo.some(e => eligible(e.to))
   for (const { id } of dex) {
     const state = roster([id]), uid = state.party[1], run = send(state, uid)
+    const expected = [4,5,6,150].includes(id) ? 'choice' : eligible(id) ? 'mega' : 'none'
+    assert.equal(trainingStoneReward(state.box[uid]), expected, String(id))
     finish(state, run, 'clear', 6, [], now + 5)
     const member = state.box[uid]
     if ([4,5,6,150].includes(id)) assert.equal(state.isekai.pendingChoice.uid, uid)
     else assert.equal(!!member.megaStones?.includes('mega'), eligible(id), String(id))
+    if (expected === 'mega') assert.equal(trainingStoneReward(member), 'held')
     assert.equal(!!state.keyStone, !!member.megaStones?.length)
     assert.equal(state.wallet.balance, 30)
     assert.equal(member.footprints.length, 1)
@@ -350,11 +353,14 @@ test('all 46 XY/ORAS mega species and reachable juveniles earn stones, including
   assert.equal(state.box[b].megaStones, undefined)
   choose(a, 'x', now + 2000)
   assert.deepEqual(state.box[a].megaStones, ['x'])
+  assert.equal(trainingStoneReward(state.box[a]), 'y')
   assert.equal(state.box[a].footprints[0].stone, 'x')
   assert.equal(state.isekai.pendingChoice.uid, b)
   choose(b, 'y', now + 3000)
+  assert.equal(trainingStoneReward(state.box[b]), 'x')
   guaranteed(state, a)
   assert.deepEqual(state.box[a].megaStones, ['x','y'])
+  assert.equal(trainingStoneReward(state.box[a]), 'held')
   assert.equal(state.box[a].footprints.at(-1).stone, 'y')
   assert.deepEqual(state.keyStone, { unlockedAt: now + 2000 })
   assert.equal(diagnoseGame(state), null)

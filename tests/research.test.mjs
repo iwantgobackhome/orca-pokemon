@@ -301,7 +301,7 @@ test('claim and bonus are idempotent, bypass the token cap, and use exactly the 
   assert.equal(s.wallet.balance, 545)
   for (const t of before.tasks.slice(1)) s = claim(s, t.id)
   assert.deepEqual(s.wallet, {balance:635, date, dayTokens:MAX_DAY_TOKENS, laterTokensPerCoin:2500, purchaseSeq:2})
-  assert.equal(walletView(s, now).earnedToday, 500)
+  assert.equal(walletView(s, now).earnedToday, 1500)
   assert.equal(s.items.ball, 7)
   assert.equal(view(s).bonus.available, true)
   const full = structuredClone(s)

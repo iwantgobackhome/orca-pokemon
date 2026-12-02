@@ -82,7 +82,29 @@ def check_training(page, base):
             page.locator(".training-empty button").first.click()
             expect(dialog.locator(".training-option").filter(has_text="현재 동행")).to_be_disabled()
             expect(dialog.locator(".training-map-card")).to_have_count(0)
-            dialog.locator(".training-option").filter(has_text="리자몽").click()
+            rewards=[
+                ("이브이","메가스톤 없음 · 경험치와 발자취만","none"),
+                ("꼬부기","메가스톤 보유","held"),
+                ("리자몽","최심부 보상 · 메가스톤 X/Y 선택","choice"),
+            ]
+            coin_hint="최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요."
+            expect(dialog).to_contain_text(coin_hint)
+            for name, label, kind in rewards:
+                option=dialog.get_by_role("button",name=re.compile(name))
+                expect(option).to_be_enabled()
+                expect(option.locator(".training-reward")).to_have_text(label)
+                expect(option.locator(".mega-mark")).to_have_count(0 if kind=="none" else 1)
+            shot("reward-picker")
+            for name, label, kind in rewards:
+                dialog.get_by_role("button",name=re.compile(name)).click()
+                expect(dialog).to_contain_text(coin_hint)
+                expect(dialog.locator(".training-reward")).to_have_text(label)
+                expect(dialog.locator(".mega-mark")).to_have_count(0 if kind=="none" else 1)
+                expect(dialog.get_by_role("button",name="수련 보내기")).to_be_enabled()
+                if kind!="choice":
+                    shot("confirm-"+kind)
+                    dialog.get_by_role("button",name="취소").click()
+                    page.locator(".training-empty button").first.click()
             expect(dialog).to_contain_text("목적지는 포털이 정해요")
             expect(dialog).not_to_contain_text(re.compile("의존성 숲|스트림 해안|레거시 동굴|캐시 설원|오버클럭 화산|여유|적정|위험"))
             shot("confirm-send")
@@ -2564,11 +2586,11 @@ def check_shop(page, base):
     wallet = shop.locator(".wallet-balance strong")
     today = shop.get_by_role("progressbar", name="오늘 포켓머니 적립")
     expect(wallet).to_have_text("0P")
-    expect(today).to_have_attribute("max", "500")
+    expect(today).to_have_attribute("max", "1500")
     expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
     rules = shop.locator("details")
     rules.locator("summary").press("Enter")
-    for term in ("첫 100P", "1,000토큰당 1P", "2,500토큰당 1P", "500P", "현지 자정", "새로 관측한 토큰 증가분"):
+    for term in ("첫 100P", "1,000토큰당 1P", "2,500토큰당 1P", "1,500P", "현지 자정", "새로 관측한 토큰 증가분"):
         expect(rules).to_contain_text(term)
     for total, earned in ((210_000, 0), (360_000, 120)):
         page.evaluate("total => window.orca.plugin.request('fixture.tokens',{total})", total)
@@ -3040,7 +3062,7 @@ def check_explore_journal(page, base):
         expect(rows.first).to_contain_text("10분이 지나 고라파덕이 떠났어요")
         expect(rows.first.locator("time")).to_have_text(re.compile(r"^\d{2}:\d{2}$"))
         expect(page.locator("#today-numbers dt")).to_have_text(["오늘 포획", "오늘 적립", "오늘 토큰"])
-        expect(page.locator("#today-numbers dd")).to_have_text(["5", "109 / 500P", "12.3만"])
+        expect(page.locator("#today-numbers dd")).to_have_text(["5", "109 / 1,500P", "12.3만"])
         expect(page.locator("#journal-announcement")).to_be_empty()
         expect(page.locator("#buddy-art canvas")).to_be_visible()
         # Offscreen or collapsed rows stay unread until they can actually be seen.
@@ -3074,7 +3096,7 @@ def check_explore_journal(page, base):
         expect(page.locator("#journal-list .unread")).to_have_count(0)
     page.goto(base+"?scene=journal-capped")
     expect(page.locator("#today-numbers dt").nth(1)).to_have_text("오늘 적립 완료")
-    expect(page.locator("#today-numbers dd").nth(1)).to_have_text("500 / 500P")
+    expect(page.locator("#today-numbers dd").nth(1)).to_have_text("1,500 / 1,500P")
     expect(page.locator("#today-numbers dd").last).to_have_attribute("title", "5,123,000토큰")
     check_width(page)
     page.goto(base+"?scene=journal-first-day")

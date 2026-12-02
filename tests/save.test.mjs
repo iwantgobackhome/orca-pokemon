@@ -183,7 +183,7 @@ test('signed v1 encounters retain old items and progress, infer the first toss, 
   })
 })
 
-test('a signed pre-shop save starts at zero, earns a Master in 100 capped days and restores purchase and throw on fresh PCs', async () => {
+test('a signed pre-shop save starts at zero, earns a Master on the 34th capped day and restores purchase and throw on fresh PCs', async () => {
   const g = fakeFirestore(), a = legacyDevice(g)
   const originalBytes = a.host.data.get(primary)
   const legacy = await a.save.load()
@@ -202,21 +202,21 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
   assert.equal(walletView(state, at).balance, 0)
   let day = at
   let researchCoins = 0
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 34; i++) {
     day = new Date(2026, 0, i + 1, 12).getTime()
-    total += 4_100_000
+    total += 3_600_000
     if (i > 0) {
       const { tasks } = researchSnapshot(state.research, state.research.date)
       for (const task of tasks) if (task.done && !task.claimed) researchCoins += task.reward.coins ?? 0
     }
     state = poll(state, total, day)
-    assert.deepEqual(walletView(state, day), { balance: 500 * (i + 1) + researchCoins, purchaseSeq: 0, earnedToday: 500 })
+    assert.deepEqual(walletView(state, day), { balance: 1500 * (i + 1) + researchCoins, purchaseSeq: 0, earnedToday: 1500 })
   }
   assert.ok(researchCoins > 0) // The legacy party's new evolutions also completed research.
   const buy = { type: 'buy', ball: 'masterBall', expectedPurchaseSeq: 0 }
   const purchased = next(state, buy, day)
   assert.equal(purchased.items.masterBall, 1)
-  assert.deepEqual(walletView(purchased, day), { balance: researchCoins, purchaseSeq: 1, earnedToday: 500 })
+  assert.deepEqual(walletView(purchased, day), { balance: 1000 + researchCoins, purchaseSeq: 1, earnedToday: 1500 })
   const rollback = poll(purchased, 250, day)
   await a.save.write(rollback, legacy)
   assert.deepEqual(await device(g, a.host).save.load(), rollback)
@@ -226,9 +226,9 @@ test('a signed pre-shop save starts at zero, earns a Master in 100 capped days a
   const b = await connect(device(g), g)
   const restored = await b.save.syncNow()
   assert.deepEqual(restored, rollback)
-  day = new Date(2026, 0, 101, 12).getTime()
+  day = new Date(2026, 0, 35, 12).getTime()
   const rebound = poll(restored, total, day)
-  assert.deepEqual(walletView(rebound, day), { balance: researchCoins, purchaseSeq: 1, earnedToday: 0 })
+  assert.deepEqual(walletView(rebound, day), { balance: 1000 + researchCoins, purchaseSeq: 1, earnedToday: 0 })
   assert.equal(next(rebound, buy, day).lastResult.kind, 'invalid')
   const wild = next(rebound, { type: 'tool', name: 'Read' }, day, 0)
   const aim = { type: 'throw', encounterId: wild.encounter.id, timing: 1 }

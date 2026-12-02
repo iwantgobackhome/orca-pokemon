@@ -131,7 +131,7 @@ export function projection() {
       workers, restArt:spriteKey(s.lead,3),
       party:party.map((p,i)=>({...lockFields(p),...experience(p),name:p.name,lv:p.encrypted?0:p.level,love:p.encrypted?0:p.affection,shiny:p.shiny,art:spriteKey(p,6),clockArt:spriteKey(p,i<3?4:5)})),
       tasks:s.research.slice(0,3).map(t=>({name:t.title,n:t.progress,max:t.target})),
-      today:{catches:s.today?.catches??0,coins:s.today?.earnedToday??0,cap:s.today?.dailyCap??500,
+      today:{catches:s.today?.catches??0,coins:s.today?.earnedToday??0,cap:s.today?.dailyCap??1500,
         hint:s.today?.nextEncounter?.kind==='cooldown'?'풀숲이 쉬는 중 · '+Math.ceil(s.today.nextEncounter.remainingMs/60000)+'분':
           s.today?.nextEncounter?.kind==='tokens'?'다음 발자국까지 '+Math.ceil((s.today.nextEncounter.target-s.today.nextEncounter.current)/1000)+'천 토큰':'작업할 때 풀숲을 살펴봐요.',
         news:s.today?.news?.[0]??''},

@@ -243,7 +243,7 @@ test('interactive TUI submits the displayed purchase sequence and confirms Maste
       if (payload.type==='buy' && payload.ball==='masterBall') throw Error('응답 유실')
     `,
   })
-  assert.match(output,/포켓머니 50,020P · 오늘 획득 0P \/ 500P/)
+  assert.match(output,/포켓머니 50,020P · 오늘 획득 0P \/ 1,500P/)
   assert.match(output,/하루 첫 100P까지 1,000토큰당 1P · 이후 2,500토큰당 1P/)
   assert.match(output,/5 마스터볼 · 50,000P · 보유 0개/)
   assert.match(output,/상점 정보를 확인하고 다시 선택해 주세요/)

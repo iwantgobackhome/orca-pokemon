@@ -2,7 +2,7 @@ import type { Ball, GameState, Wallet } from './types.ts'
 import { activeEvent } from './season.ts'
 
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
-export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2_500, dailyCap: 500 })
+export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2_500, dailyCap: 1500 })
 export const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
 const firstTierTokens = COIN_RULES.firstCoins * COIN_RULES.firstTokensPerCoin
 export const MAX_DAY_TOKENS = firstTierTokens + (COIN_RULES.dailyCap - COIN_RULES.firstCoins) * COIN_RULES.laterTokensPerCoin

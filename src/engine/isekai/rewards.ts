@@ -21,6 +21,15 @@ function xyLine(member: Pokemon) {
   return [4,5,6,150].includes(member.speciesId)
 }
 
+export function trainingStoneReward(member: Pokemon): MegaStone | 'choice' | 'held' | 'none' {
+  if (!eligible.has(member.speciesId)) return 'none'
+  const stones = member.megaStones
+  if (!xyLine(member)) return stones?.includes('mega') ? 'held' : 'mega'
+  if (!stones?.length) return 'choice'
+  if (stones.includes('x')) return stones.includes('y') ? 'held' : 'y'
+  return stones.includes('y') ? 'x' : 'none'
+}
+
 function grant(state: GameState, member: Pokemon, footprint: Footprint | undefined, stone: MegaStone, now: number) {
   const stones = member.megaStones ??= []
   if (!stones.includes(stone)) stones.push(stone)
@@ -69,16 +78,11 @@ export function finish(state: GameState, run: IsekaiRun, outcome: Footprint['out
     const wallet = ensureWallet(state, localDay(endedAt))
     wallet.balance = Math.min(Number.MAX_SAFE_INTEGER, wallet.balance + maps[run.mapId].floors * 5)
     addExp(member, maps[run.mapId].floors * 12)
-    if (eligible.has(member.speciesId)) {
-      if (xyLine(member)) {
-        const stones = member.megaStones ?? []
-        if (stones.includes('x') !== stones.includes('y')) grant(state, member, archive, stones.includes('x') ? 'y' : 'x', endedAt)
-        else if (!stones.length) {
-          member.pendingMegaClears = member.pendingMegaClears ? 2 : 1
-          refreshChoice(state)
-        }
-      } else if (!member.megaStones?.includes('mega')) grant(state, member, archive, 'mega', endedAt)
-    }
+    const reward = trainingStoneReward(member)
+    if (reward === 'choice') {
+      member.pendingMegaClears = member.pendingMegaClears ? 2 : 1
+      refreshChoice(state)
+    } else if (reward !== 'held' && reward !== 'none') grant(state, member, archive, reward, endedAt)
   }
   state.lastResult = { kind: 'isekai.' + outcome, message }
 }

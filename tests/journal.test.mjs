@@ -51,7 +51,7 @@ test('capped history keeps the newest 20 commits and presents ten independently 
   const panel = view(state)
   assert.equal(panel.journal.length, 10)
   assert.deepEqual(panel.journal.map(({text,...entry})=>entry), state.journal.slice(-10).reverse())
-  assert.deepEqual(panel.today, {catches:0, encounters:24, coins:0, coinsCap:500, capReached:false, tokens:0})
+  assert.deepEqual(panel.today, {catches:0, encounters:24, coins:0, coinsCap:1500, capReached:false, tokens:0})
   assert.ok(validateGame(state))
 })
 
@@ -66,17 +66,17 @@ test('midnight catch, two research completions and weekly report have stable ord
     id:localDay(monday)+'/'+kind, kind, target:kind==='encounter' ? 3 : 1, progress:0, claimed:false,
     params:kind==='catchBall' ? {ball:'ball'} : kind==='catchType' ? {type:'grass'} : {},
   }))
-  assert.deepEqual(view(s,sunday).today, {catches:0, encounters:1, coins:109, coinsCap:500, capReached:false, tokens:123000})
+  assert.deepEqual(view(s,sunday).today, {catches:0, encounters:1, coins:109, coinsCap:1500, capReached:false, tokens:123000})
   assert.equal(view(s,monday).today.tokens, 0)
   s = step(s, toss(s), monday)
   assert.deepEqual(s.journal.slice(-6).map(e=>e.achievementId ?? e.kind), ['caught','research','research','weekly','shiny-1','weeks-2'])
   assert.deepEqual(s.dailyStats, {date:localDay(monday), catches:1, encounters:0})
   const next = step(s, tick, monday + 86_400_000)
   assert.equal(next.journal.findLast(e=>e.kind==='research.auto').at, monday + 86_400_000)
-  assert.deepEqual(view(next,monday + 86_400_000).today, {catches:0, encounters:0, coins:0, coinsCap:500, capReached:false, tokens:0})
+  assert.deepEqual(view(next,monday + 86_400_000).today, {catches:0, encounters:0, coins:0, coinsCap:1500, capReached:false, tokens:0})
   assert.ok(next.wallet.balance > s.wallet.balance)
   const capped = step(next,poll(10_000_000),monday + 86_400_000)
-  assert.equal(view(capped,monday + 86_400_000).today.coins, 500)
+  assert.equal(view(capped,monday + 86_400_000).today.coins, 1500)
   assert.equal(capped.wallet.dayTokens, MAX_DAY_TOKENS)
   // The 456-token remainder from Sunday's poll completes a unit in the new day.
   assert.equal(view(capped,monday + 86_400_000).today.tokens, 9_877_000)
