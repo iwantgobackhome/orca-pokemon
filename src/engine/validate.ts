@@ -320,6 +320,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
   if (!integer(value.gauge, 0, 100)) return path + '.gauge'
   if (typeof value.endured !== 'boolean') return path + '.endured'
   if (Object.hasOwn(value, 'guardsLeft') && !integer(value.guardsLeft, 0, GUARDS_PER_BATTLE)) return path + '.guardsLeft'
+  if (Object.hasOwn(value, 'publicCharge') && !integer(value.publicCharge, 0, value.gauge)) return path + '.publicCharge'
   const participants = new Set<string>()
   for (const [i, member] of value.members.entries()) {
     const p = path + '.members[' + i + ']'

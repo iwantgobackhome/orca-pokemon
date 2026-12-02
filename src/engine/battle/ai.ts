@@ -1,7 +1,7 @@
 import { speciesIndex } from '../evolution.ts'
 import { attackCategory, statsFor } from '../stats.ts'
 import type { Species, StatSpread } from '../types.ts'
-import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, type CombatTypes } from './matchup.ts'
+import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, resolveUltimate, resonanceType, type CombatTypes } from './matchup.ts'
 import { abilityHit, changeStage, effectiveSpeed } from './abilities.ts'
 import { guardHeal } from './rules.ts'
 import { AMBUSH_TIERS } from './anonymous.ts'
@@ -49,9 +49,9 @@ function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Spec
     physical: (member.category ?? attackCategory(species)) === 'physical' }
 }
 
-function forecast(actor: Fighter, target: Fighter, matchup: ReturnType<typeof attackMatchup>, ultimate = false) {
+function forecast(actor: Fighter, target: Fighter, matchup: ReturnType<typeof attackMatchup>, ultimate = false, guarded = false) {
   const hit = (critical: boolean) => abilityHit(actor, target, actor.physical, actor.stats[actor.physical ? 1 : 3],
-    target.stats[actor.physical ? 2 : 4], matchup.moveType, matchup.effectiveness, 0.925, critical, false, ultimate)
+    target.stats[actor.physical ? 2 : 4], matchup.moveType, matchup.effectiveness, 0.925, critical, guarded, ultimate, matchup.resonant)
   const normal = hit(false)
   // Price Sniper's occasional critical without reading the opposing friendship or rolling the PRNG.
   const damage = actor.ability === 'sniper' ? normal.damage + 0.1 * (hit(true).damage - normal.damage) : normal.damage
@@ -80,9 +80,9 @@ function exchange(actor: Fighter, target: Fighter) {
   return { hit, reply, margin, speed, toKO, toFall }
 }
 
-function basicMove(team: Team, opposing: Team, roll: number, healExtendsSurvival: boolean): Move {
+function basicMove(team: Team, opposing: Team, roll: number, healExtendsSurvival: boolean, canGuard: boolean): Move {
   const actor = team.members[team.active]
-  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && (actor.hp < 0.3 * actor.maxHp || healExtendsSurvival)) {
+  if (canGuard && (actor.hp < 0.3 * actor.maxHp || healExtendsSurvival)) {
     if (roll < 0.3) return { type: 'guard' }
     roll = (roll - 0.3) / 0.7
   }
@@ -123,7 +123,7 @@ function masterScore(actor: Fighter, target: Fighter, matchup: ReturnType<typeof
     // If both sides switch, neither takes an entry hit. A staying fighter (or free
     // replacement already on the field) lands its intended attack on the counter.
     const enteringActor = onEntry(counter, actor)
-    const incoming = forecast(enteringActor, counter, resolveAttack(enteringActor, counter, matchup.hit.moveType, false))
+    const incoming = forecast(enteringActor, counter, resolveAttack(enteringActor, counter, matchup.hit.moveType))
     const damage = entryDamage !== undefined ? 0 : incoming.damage - incoming.heal
     if (damage >= counter.hp) continue
     const after = {...counter, hp:counter.hp - damage}
@@ -149,7 +149,7 @@ function bestBench(battle: BattleState, side: Side, target: Fighter, catalog: Sp
     // Predict the move chosen against the outgoing fighter. Judgment can change type on entry.
     const opponent = onEntry(candidate, target)
     const incoming = incomingType === undefined ? undefined :
-      forecast(opponent, candidate, resolveAttack(opponent, candidate, incomingType, false))
+      forecast(opponent, candidate, resolveAttack(opponent, candidate, incomingType))
     const entry = incoming && incoming.damage - incoming.heal
     if (entry !== undefined && entry >= candidate.hp) continue
     const arrived = entry ? {...candidate, hp: candidate.hp - entry} : candidate
@@ -173,18 +173,22 @@ export function aiMove(battle: BattleState, side: Side, roll: number, catalog = 
   const team = battle[side], opposing = side === 'ally' ? battle.foe : battle.ally
   const actor = ownFighter(battle, side, team.active, catalog), target = visibleFighter(opposing, opposing.active, catalog)
   const current = exchange(actor, target)
+  const healed = { ...actor, hp: actor.hp + guardHeal(actor.hp, actor.maxHp) }
+  // Only count gauge earned through public actions. Coding charge and the opponent's move are private.
+  const pierced = opposing.publicCharge === 100 ? forecast(target, healed, resolveUltimate(target, healed), true, true).damage : 0
+  const guardedHp = healed.hp - pierced
+  const canGuard = (team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && guardedHp > 0
   // Spend a guard if the heal lets the active fighter catch up in the damage race.
   const healExtendsSurvival = actor.hp <= actor.maxHp / 2 && current.toFall < current.toKO &&
-    turnsToKO(actor.hp + guardHeal(actor.hp, actor.maxHp), current.reply.damage) >= current.toKO
+    turnsToKO(guardedHp, current.reply.damage) >= current.toKO
   let chargeGuard = false
   if (team.gauge >= 85) {
-    const type = (side === 'ally' && battle.toolType) || actor.types[0]
-    const ultimate = forecast(actor, target, resolveAttack(actor, target, type, true), true)
+    const ultimate = forecast(actor, target, resolveUltimate(actor, target, resonanceType(battle, side)), true)
     const useful = ultimate.damage > 0 && (ultimate.damage >= target.hp || ultimate.effectiveness > 1 || current.hit.damage === 0)
     if (team.gauge === 100 && ultimate.damage > 0 && (tier === 'basic' || tier === 'standard' || useful || (team.heldTurns ?? 0) >= 2)) return { type: 'ultimate' }
     chargeGuard = tier !== 'standard' && team.gauge < 100 && useful && current.reply.damage > 0
   }
-  if (tier === 'basic') return basicMove(team, opposing, roll, healExtendsSurvival)
+  if (tier === 'basic') return basicMove(team, opposing, roll, healExtendsSurvival, canGuard)
   const finishesFirst = current.toKO === 1 && current.speed > 0
   const threatened = current.toFall === 1 && !finishesFirst
   const turns = completedTurns(battle)
@@ -197,7 +201,7 @@ export function aiMove(battle: BattleState, side: Side, roll: number, catalog = 
       return { type: 'switch', slot: bench.slot }
     }
   }
-  if ((team.guardsLeft ?? GUARDS_PER_BATTLE) > 0 && !finishesFirst &&
+  if (canGuard && !finishesFirst &&
       (healExtendsSurvival || chargeGuard || (threatened && (tier !== 'standard' || current.speed < 0)))) return { type: 'guard' }
   return { type: 'attack', moveType: current.hit.moveType }
 }

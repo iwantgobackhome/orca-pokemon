@@ -222,9 +222,10 @@ function battleResult(b) {
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
 function benchMember(p,choice) {
+  const level=choice?.level ?? p.level;
   return art(p.speciesId,'',p.shiny)+'<span class="bench-copy"><strong>'+escapeHtml(p.name)+'</strong><span class="sr-only"> 교체</span>'+
     (p.shiny ? '<span class="shiny-chip">이로치</span>' : '')+(choice ? tagList(choice.types) : '')+'</span>'+
-    '<small>'+(choice ? 'Lv.'+choice.level+' · ' : '')+(p.hp ? 'HP '+p.hp+'/'+p.maxHp : '기절')+'</small>';
+    '<small>'+(level!=null ? 'Lv.'+level+' · ' : '')+(p.hp ? 'HP '+p.hp+'/'+p.maxHp : '기절')+'</small>';
 }
 function battleBench(members,active,locked,choices) {
   const cards=members.map((p,slot)=>{
@@ -237,21 +238,35 @@ function battleBench(members,active,locked,choices) {
     ${choices ? '<p class="battle-help" id="replacement-prompt" role="status">다음에 내보낼 포켓몬을 골라 주세요.</p>' : ''}
     <div class="switch-team${choices ? ' replacement-team' : ''}" role="group" ${choices ? 'aria-labelledby="replacement-prompt"' : 'aria-label="대기 포켓몬"'}>${cards}</div></div>`;
 }
+function matchupHint(factor) {
+  return factor===0 ? '없음' : factor>1 ? '굉장' : factor<1 ? '별로' : '보통';
+}
+function ultimateButton(b,manual) {
+  const ready=b.gauge===100, hint=b.ultimateHint;
+  const name=ready && !manual ? '필살기 사용' : '필살기';
+  const factor=hint && matchupHint(hint.effectiveness);
+  const info=hint ? ', '+typeNames[hint.moveType]+' 타입, 효과 '+factor+(hint.resonant ? ', 공명' : '') : '';
+  const title=hint ? typeNames[hint.moveType]+' 필살기 · 유리한 내 타입을 고르고 방어 중에도 절반의 피해를 줘요.'+
+    (b.mode==='friend' ? '' : '\n✦ 도구 타입과 공명하면 피해가 1.2배예요.') : name;
+  const icon=hint ? '<span class="ultimate-type'+(hint.resonant ? ' resonant' : '')+'"'+attr('type',hint.moveType)+'>'+mark(hint.moveType)+'</span>' : '';
+  return `<button class="ultimate-button${ready ? ' ready' : ''}" type="button" data-action="battle-ultimate" style="--charge:${b.gauge}%"
+    title="${title}" aria-label="${name}, 게이지 ${b.gauge}/100${info}"${disabled(manual || !ready)}>
+    <span class="ultimate-label">${icon}필살기${hint ? '<span class="ultimate-hint">'+factor+'</span>' : ''} <small>${b.gauge}/100</small></span></button>`;
+}
 function battleControls(b,friend,locked) {
   if (b.replacementChoices?.length) return battleBench(b.members,b.active,locked,b.replacementChoices);
   const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
   const moves=(chosen ? [chosen.moveType] : b.ally.types).map(type=>{
     const factor=chosen?.effectiveness ?? b.moveHints?.[type] ?? 1;
-    const hint=factor===0 ? '없음' : factor>1 ? '굉장' : factor<1 ? '별로' : '보통';
+    const hint=matchupHint(factor);
     return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
       ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}<span class="sr-only">효과 </span>${hint}</small></span>
       ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
   const guards=b.guardsLeft ?? 0, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';
-  const ultimateLabel=b.gauge===100 && !manual ? '필살기 사용' : '필살기';
   return `<div class="battle-moves">${moves}</div>
-    <div class="battle-support"><button class="ultimate-button${b.gauge===100 ? ' ready' : ''}" type="button" data-action="battle-ultimate" style="--charge:${b.gauge}%" aria-label="${ultimateLabel}, 게이지 ${b.gauge}/100"${disabled(manual || b.gauge<100)}><span class="ultimate-label">${ultimateLabel} <small>${b.gauge}/100</small></span></button>
+    <div class="battle-support">${ultimateButton(b,manual)}
       <button type="button" data-action="battle-guard" title="${guardNote}" aria-label="방어, ${guardNote}"${disabled(manual || !guards)}>방어 <small>${guards}회 남음</small></button></div>
     ${battleBench(b.members,b.active,manual)}`;
 }

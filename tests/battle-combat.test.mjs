@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { randomStream } from '../src/engine/battle/random.ts'
-import { aiMove, applyAction, criticalChance, damageFor, dominantToolType, endureChance,
+import { aiMove, applyAction, applyTurn, criticalChance, damageFor, dominantToolType, endureChance,
   startBattle, toBattleView, typeEffectiveness } from '../src/engine/battle/index.ts'
 
 const mon = (speciesId, level = 30, friendship = 0) => ({ speciesId, level, friendship, ivs: Array(6).fill(15) })
@@ -36,7 +36,10 @@ test('damage floors, STAB, variance, critical, guard, ultimate and friendship en
   assert.equal(damageFor(32, 67, 81, 1.6, .85, true, false, true), 67)
   assert.equal(damageFor(1, 1, 100, .390625, .85), 1)
   assert.equal(damageFor(32, 67, 81, 0, 1, true), 0)
-  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 0)
+  assert.equal(damageFor(32, 67, 81, 1.6, .85, true, true, true), 33)
+  assert.equal(damageFor(32, 67, 81, 1, 1, false, false, true, 1.5, 1.5, true), 39)
+  assert.equal(damageFor(1, 1, 100, .390625, .85, false, true, true), 1)
+  assert.equal(damageFor(32, 67, 81, 0, 1, true, true, true), 0)
   assert.equal(criticalChance(0), 0.1)
   assert.equal(criticalChance(255), 0.2)
   assert.equal(endureChance(70), 0)
@@ -48,7 +51,7 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   const snapshot = structuredClone(b)
   const view = toBattleView(b, dex)
   assert.deepEqual(Object.keys(view).sort(), ['id','mode','title','opponentName','opponentClass','ally','foe','allyRemaining',
-    'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq','moveHints'].sort())
+    'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq','moveHints','ultimateHint'].sort())
   assert.deepEqual(view.moveHints, {normal:1})
   assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 68, maxHp: 68, types: ['normal'], shiny: true })
   assert.equal(view.allyRemaining, 2)
@@ -175,7 +178,7 @@ test('AI uses best own type, charged ultimate takes priority, and tool mapping f
   assert.equal(aiMove(b, 'ally', 0).type, 'ultimate')
   b.ally.members[0].hp = b.ally.members[0].maxHp
   const result = applyAction(b, { type: 'ultimate' })
-  assert.equal(result.events.find(e => e.kind === 'ultimate').moveType, 'water')
+  assert.equal(result.events.find(e => e.kind === 'ultimate').moveType, 'fire')
   assert.equal(result.state.ally.gauge, 5)
   b.toolType = null
   assert.equal(applyAction(b, { type: 'ultimate' }).events.find(e => e.kind === 'ultimate').moveType, 'fire')
@@ -183,6 +186,40 @@ test('AI uses best own type, charged ultimate takes priority, and tool mapping f
   b.foe.gauge = 100
   assert.equal(applyAction(b, { type: 'guard' }).events.find(e => e.kind === 'ultimate').side, 'foe')
   assert.equal(aiMove(match([mon(1)], [mon(35)]), 'ally', 1).moveType, 'poison')
+})
+
+test('ultimates compare own types with resonance, keep type order on ties and retarget after switches', () => {
+  const b = match([mon(1)], [mon(35),mon(7)], {gauge:100,recentTools:['read']})
+  const hint = state => toBattleView(state,dex).ultimateHint
+  assert.deepEqual(hint(b),{moveType:'poison',effectiveness:1.6,resonant:false})
+  const switched = applyTurn(b,{ally:{type:'ultimate'},foe:{type:'switch',slot:1}})
+  assert.equal(switched.events.find(e=>e.kind==='ultimate').moveType,'grass')
+  const tie = match([mon(1)], [mon(52)], {gauge:100})
+  assert.deepEqual(hint(tie),{moveType:'grass',effectiveness:1,resonant:false})
+  tie.toolType = 'poison'
+  assert.deepEqual(hint(tie),{moveType:'poison',effectiveness:1,resonant:true})
+  // Judgment still prefers normal on a tied matchup, even if another pool entry could resonate.
+  const judgment = match([mon(493),mon(4)], [mon(52)], {gauge:100,recentTools:['shell']})
+  assert.deepEqual(hint(judgment),{moveType:'normal',effectiveness:1,resonant:false})
+})
+
+test('resonance multiplies ally ultimate power before rounding, and guard halves the resulting hit', () => {
+  const b = match([mon(4)], [mon(113)], {seed:73,gauge:100,recentTools:['shell']})
+  const actor = b.ally.members[0], target = b.foe.members[0]
+  const roll = randomStream(73).next, crit = roll()<.1, variance = (85+Math.floor(roll()*16))/100
+  const base = damageFor(30,actor.stats[3],target.stats[4],1,variance,crit,false,true)
+  const boosted = damageFor(30,actor.stats[3],target.stats[4],1,variance,crit,false,true,1.5,1.5,true)
+  assert.ok(boosted>base)
+  function shot(state,foe) { return applyTurn(state,{ally:{type:'ultimate'},foe}).events.find(e=>e.kind==='ultimate') }
+  assert.equal(shot({...b,toolType:null},attack).damage,base)
+  assert.equal(shot(b,attack).damage,boosted)
+  const guarded=shot(b,{type:'guard'})
+  assert.equal(guarded.damage,Math.floor(boosted/2))
+  assert.match(guarded.line,new RegExp('방어를 뚫었다! HP −'+guarded.damage+'$'))
+  const reverse = match([mon(113)], [mon(4)], {seed:73,recentTools:['shell']})
+  reverse.foe.gauge=100
+  const foe = applyTurn(reverse,{ally:attack,foe:{type:'ultimate'}})
+  assert.equal(foe.events.find(e=>e.kind==='ultimate').damage,base)
 })
 
 test('mutual immunity at 1 HP never consumes endure and both gauges charge until an ultimate can hit', () => {
@@ -199,12 +236,13 @@ test('mutual immunity at 1 HP never consumes endure and both gauges charge until
       assert.deepEqual([hit.kind,hit.damage,hit.effectiveness,hit.critical],['attack',0,0,false])
       assert.match(hit.line,/효과가 없어요/)
     }
-    for (const team of [state.ally,state.foe]) assert.deepEqual([team.gauge,team.endured,team.members[0].hp],[5*turn,false,1])
+    for (const team of [state.ally,state.foe]) assert.deepEqual([team.gauge,team.publicCharge,team.endured,team.members[0].hp],[5*turn,5*turn,false,1])
     b = state
   }
   const charged = applyAction(b,{type:'auto'})
   assert.equal(charged.events[0].kind,'ultimate')
   assert.equal(charged.events[0].effectiveness,1)
+  assert.equal(charged.state[charged.events[0].side].publicCharge,5)
   b = charged.state
   while (b.phase==='turn' && b.seq<65) b = applyAction(b,{type:'auto'}).state
   assert.ok(['won','lost'].includes(b.phase))

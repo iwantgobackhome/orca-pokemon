@@ -36,6 +36,7 @@ export type BattleView = {
   tier?: AmbushTier; tierLabel?: string
   ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
+  ultimateHint?: AttackHint & { resonant: boolean }
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
   replacementChoices?: (Fighter & { slot: number })[]
 }
@@ -44,7 +45,7 @@ export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSp
   multiplier?: number; legacyHpLevel?: number; legacyHpSpeciesId?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
-  seen?: number[]; switchedOutOn?: number[]; heldTurns?: number }
+  seen?: number[]; switchedOutOn?: number[]; heldTurns?: number; publicCharge?: number }
 export type BattleState = {
   id: string
   startedDay?: string

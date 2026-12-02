@@ -173,12 +173,16 @@
 .typed-move svg {width:29px;height:29px;padding:6px;border-radius:50%;color:var(--on-banner);background:color-mix(in srgb,var(--tone) 67%,var(--banner-base))}
 .typed-move span {font-weight:800;line-height:1.25}
 #battle .typed-move small {display:block;color:var(--secondary);margin-top:2px;font-size:var(--fs-xs)}
-.battle-support {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.battle-support {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:6px}
 .battle-support button {font-size:var(--fs-sm);min-height:34px}
 .battle-support .ultimate-button {padding-inline:0;background:linear-gradient(to right,var(--bonus-ink) var(--charge),var(--surface) var(--charge));border-color:var(--bonus-edge)}
 .battle-support .ultimate-button:disabled {opacity:1}
 /* The caption changes ink at the same point as the fill, including mid-letter. */
-.ultimate-label {display:block;background:linear-gradient(to right,var(--surface) var(--charge),var(--ink) var(--charge));background-clip:text;color:transparent}
+.ultimate-label {display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;background:linear-gradient(to right,var(--surface) var(--charge),var(--ink) var(--charge));background-clip:text;color:transparent}
+.ultimate-type {position:relative;display:inline-flex;flex:none}
+.ultimate-type svg {width:20px;height:20px;padding:4px;border-radius:50%;color:var(--on-banner);background:color-mix(in srgb,var(--tone) 67%,var(--banner-base))}
+.ultimate-type.resonant::after {content:"✦";position:absolute;right:-3px;top:-4px;color:var(--on-banner-gold);background:var(--banner-base);border-radius:50%;font:700 10px/12px system-ui;width:12px}
+.ultimate-hint {font-size:var(--fs-xs)}
 #battle .battle-support small {margin-left:3px;font-variant-numeric:tabular-nums}
 #battle .ultimate-label small {color:inherit}
 .battle-support .ultimate-button.ready:enabled {background:var(--red-fill);border-color:var(--red-fill)}
@@ -192,7 +196,7 @@
 .switch-team button[data-evolving] {opacity:1;background:var(--bonus-wash);border-color:var(--bonus-edge)}
 .switch-team .art {width:36px;height:32px}
 .switch-team strong {font-size:var(--fs-caption)}
-#battle .switch-team small {font-size:var(--fs-xs)}
+#battle .switch-team small {font-size:var(--fs-xs);white-space:nowrap}
 .battle-bench .switch-team {min-width:0;margin:0}
 .battle-bench button {grid-template-columns:28px minmax(0,1fr);align-content:center;align-items:center;justify-items:start;gap:0 4px;padding:3px 5px;text-align:left}
 .battle-bench .art {width:28px;height:28px;grid-row:span 2}

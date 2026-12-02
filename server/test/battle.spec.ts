@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MatchController, newMatch, GRACE, MATCH, REPLACE, TURN } from '../src/match'
 import { engine, hpWinner } from '../src/engine-adapter'
+import { randomStream } from '../../src/engine/battle/random'
+import { damageFor } from '../../src/engine/battle/rules'
 import type { Side, Wire } from '../src/protocol'
 import { team, players, fake } from './fixtures'
 
@@ -51,6 +53,27 @@ describe('battle deadlines on the server clock', () => {
       const side = recipient === 'ally' ? 'ally' : 'foe'
       expect(frame).toMatchObject({ type: 'battle.turn', view: { [side]: { hp: 1 + heal } } })
       expect(frame.events).toContainEqual({ kind: 'guard', side, heal, hp: 1 + heal, line: fighter.name + '의 방어! HP +' + heal })
+    }
+  })
+  it.each(['ally','foe'] as const)('resolves a guarded %s ultimate without coding resonance on the relay', attacker => {
+    const { m, c, messages } = setup(true, engine)
+    const b = m.battle!, defender = attacker === 'ally' ? 'foe' : 'ally'
+    expect(b.toolType).toBeNull()
+    for (const [,frame] of messages.slice(-2)) {
+      expect(frame).toMatchObject({view:{ultimateHint:{moveType:'poison',effectiveness:1,resonant:false}}})
+    }
+    b[attacker].gauge = 100
+    b.rng = 73
+    const roll = randomStream(b.rng).next
+    const actor = b[attacker].members[0], target = b[defender].members[0]
+    const crit = roll() < .1 + .1 * actor.friendship / 255
+    const variance = (85 + Math.floor(roll()*16))/100
+    const full = damageFor(actor.level,actor.stats![3],target.stats![4],1,variance,crit,false,true)
+    c.action(attacker,{type:'battle.move',seq:0,move:{type:'ultimate'}},1)
+    c.action(defender,{type:'battle.move',seq:0,move:{type:'guard'}},2)
+    for (const [recipient,frame] of messages.slice(-2)) {
+      expect(frame.events).toContainEqual(expect.objectContaining({kind:'ultimate',moveType:'poison',
+        side:recipient===attacker ? 'ally' : 'foe',damage:Math.floor(full/2),effectiveness:1}))
     }
   })
   it('resets the streak on manual action, and forfeits on the third consecutive missed turn', () => {
