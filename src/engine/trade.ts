@@ -39,6 +39,7 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
 
 /** Returns null if the outgoing Pokémon is unavailable. Stage both trade changes before saving. */
 export function sendTradedPokemon(game: GameState, uid: string): GameState | null {
+  if (game.box[uid]?.pendingMegaClears) return null
   if (!Object.hasOwn(game.box, uid) || game.box[uid].encrypted || isTraining(game, uid) || uid === game.buddy ||
       (game.party.length === 1 && game.party[0] === uid)) return null
   // Battle snapshots (including the results screen) require their roster UIDs to remain in the box.

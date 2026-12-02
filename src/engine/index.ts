@@ -3,6 +3,7 @@ import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferen
   encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { migrateExp } from './growth.ts'
 import { isTraining } from './isekai/lock.ts'
+import { needsTrainingTick, trainingEvent, trainingSignal } from './isekai/training.ts'
 import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
@@ -37,6 +38,8 @@ export { ballInventory, COIN_RULES, isBall, SHOP_PRICES, walletView } from './sh
 export { diagnoseGame, validateGame } from './validate.ts'
 export { weeklyReport } from './weekly.ts'
 export { journalText } from './journal.ts'
+export { advance, frames, floorView, replay } from './isekai/sim.ts'
+export { maps, risk, floorPath } from './isekai/maps.ts'
 
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return
@@ -83,6 +86,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
   Object.assign(state, creditBattleGauge(state, { type: 'tool' }, now))
   recordWork(state, now, 'tool')
+  trainingSignal(state, 'tool', now)
 }
 
 function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
@@ -92,6 +96,7 @@ function onTokens(state: GameState, sessions: { id: string; total: number }[], c
   if (state.starterId === null) return
   const after = creditedDayTokens(state.wallet, today)
   recordWork(state, now, earned, [TOKENS_PER_ROLL, 10 * TOKENS_PER_ROLL].some(mark => before < mark && after >= mark))
+  trainingSignal(state, 'tokens', now, earned)
   const gauge = state.gauge
   if (!gauge || gauge.toolMark !== state.counters.tools) {
     // First poll, or tool hooks reported this period's work: count nothing twice.
@@ -174,6 +179,7 @@ function onDone(state: GameState, id: string, outcome: string, now: number, toda
   if (outcome !== 'success' && outcome !== 'failure' && outcome !== 'cancellation' && outcome !== 'cancel') return
   recordCompletion(state, outcome, now)
   state.rewardedDone.push(id)
+  trainingSignal(state, outcome === 'success' ? 'success' : 'failure', now)
   if (outcome === 'cancel' || outcome === 'cancellation') return
   if (outcome === 'failure') {
     state.counters.failures++
@@ -257,10 +263,10 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   const friendshipDue = !!previous.buddy && !previous.box[previous.buddy].encrypted && now - previous.buddySince >= FRIENDSHIP_MS &&
     previous.box[previous.buddy].friendship < 255
   if (!expired && !expiredAmbush && !friendshipDue && !newResearchDay && !resetPickups && !newWeek && !resetStats) {
-    if (event.type === 'tick') return { state: previous, events }
+    if (event.type === 'tick' && !needsTrainingTick(previous, now)) return { state: previous, events }
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return { state: previous, events }
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return { state: previous, events }
-    if (event.type === 'tokens' && event.sessions.every(row => {
+    if (event.type === 'tokens' && !needsTrainingTick(previous, now) && event.sessions.every(row => {
       if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) return true
       const baseline = previous.tokenBaseline[row.id]
       if (Array.isArray(baseline)) return baseline.length === 2 && baseline[0] === row.total
@@ -310,6 +316,10 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     state.buddySince += periods * FRIENDSHIP_MS
   }
   switch (event.type) {
+    case 'isekai.send':
+    case 'isekai.recall':
+    case 'isekai.choose':
+    case 'isekai.guideSeen': trainingEvent(state, event, now, rng); break
     case 'anonymous.ransom':
       if (ransomHostage(state, event.uid, event.expectedPurchaseSeq, catalog, now) && state.anonymous?.ambush)
         replaceRansomedMember(state.anonymous.ambush, event.uid, catalog)
@@ -375,12 +385,19 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         state.lastResult = { kind: 'invalid', message: '출전 멤버의 진화 경로는 배틀이 끝나면 선택할 수 있어요.' }
       } else evolve(state, event.uid, event.to, catalog, now)
       break
-    case 'tick': break
+    case 'tick': trainingSignal(state, 'tick', now); break
   }
   const actionResult = state.lastResult === oldResult ? null : state.lastResult
-  // Only the previous party and a candy recipient can have earned growth.
-  // Comparing the actual stats also excludes zero EXP shares and capped gains.
+  // A trainee may have crossed an evolution level on an earlier KO. Its
+  // departure stats let us defer that evolution until the lock is released.
   const candidates = new Set(previous.party)
+  const returned = new Set<string>()
+  for (const run of previous.isekai?.runs ?? []) {
+    if (!isTraining(state, run.uid)) {
+      candidates.add(run.uid)
+      if (run.launch && state.box[run.uid].level > run.launch.level) returned.add(run.uid)
+    }
+  }
   if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
   if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
@@ -393,7 +410,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     const before = previous.box[uid]
     const after = state.box[uid]
     if (!after || before.encrypted) continue
-    if (after.level > before.level || after.exp > before.exp || after.friendship > before.friendship) {
+    if (returned.has(uid) || after.level > before.level || after.exp > before.exp || after.friendship > before.friendship) {
       const path = autoEvolve(state, after, catalog, now)
       if (path.length) evolutions.push(path.join(' → ') + ' (' + uid + ')')
     }

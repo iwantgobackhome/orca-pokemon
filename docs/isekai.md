@@ -100,6 +100,7 @@
 export type MegaStone = 'mega' | 'x' | 'y'
 // Pokemon
 megaStones?: MegaStone[]          // 귀속된 스톤. 없으면 메가 불가
+pendingMegaClears?: 1 | 2         // X/Y 계통의 미수령 횟수. 선택 시 삭제하며 그전까지 개체 교환 보류
 footprints?: Footprint[]          // 발자취. 최근 10회만 보관
 // GameState
 keyStone?: { unlockedAt: number }
@@ -111,8 +112,10 @@ isekai?: IsekaiState
 ```ts
 export type IsekaiMapId = 'forest' | 'coast' | 'cavern' | 'snowfield' | 'volcano'
 export type Risk = 'easy' | 'fair' | 'risky'            // 여유 / 적정 / 위험
-export type IsekaiInput = { turn: number; kind: 'success' | 'failure' | 'focus' }
+export type IsekaiInput = { turn: number; kind: 'success' | 'failure' } | { turn: number; kind: 'focus'; amount?: number }
+export type IsekaiLaunch = { speciesId: number; level: number; ivs: StatSpread; attempt: number }
 export type IsekaiRun = {
+  launch?: IsekaiLaunch           // 재생에 쓰는 출발 당시 능력치와 재도전 횟수
   uid: string; mapId: IsekaiMapId; seed: number; startedAt: number
   attempt: number                 // 같은 맵 재도전 횟수 (보정용)
   turns: number                   // 지금까지 소비한 턴
@@ -129,6 +132,7 @@ export type IsekaiState = {
 }
 export type Moment = { turn: number; floor: number; kind: 'enter' | 'battle' | 'treasure' | 'crisis' | 'boss' | 'clear' | 'faint' | 'recall'; speciesId?: number; text: string }
 export type Footprint = {
+  launch?: IsekaiLaunch
   mapId: IsekaiMapId; seed: number; startedAt: number; endedAt: number
   outcome: 'clear' | 'faint' | 'recall'; floor: number; turns: number
   inputs: IsekaiInput[]; moments: Moment[]   // moments ≤ 30
@@ -146,6 +150,12 @@ export type Frame = {
   moment?: Moment
 }
 ```
+
+출발 때 `launch`를 한 번 기록하고 발자취에도 복사한다. 수련 중에 얻은 경험치나 이후 진화가 과거 전투를 바꾸지 않는다. 초기 계약으로 저장된 기록에 `launch`가 없으면 이상해씨 레벨 10, 개체값 각 15, 재도전 0회로 재생한다. 집중 입력의 `amount`는 실제 충전량(0 초과, 100 이하)이며 생략하면 100이다.
+
+X/Y 보상은 개체별로 미수령 횟수를 저장한다. 두 슬롯이 함께 완료되거나 발자취가 최근 10회에서 밀려나도 선택권을 유지한다. `isekai.pendingChoice`는 지금 선택할 개체와 스톤 목록이다.
+
+수련 이벤트는 `isekai.send { uid, mapId }`, `isekai.recall { uid }`, `isekai.choose { uid, stone }`, `isekai.guideSeen { id }`이다.
 
 ## 8. 단계와 파일 소유
 
