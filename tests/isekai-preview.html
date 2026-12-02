@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>이세계 수련 관전 미리보기</title>
+  <link rel="stylesheet" href="../panel/isekai-view.css">
+  <style>
+    :root { color-scheme: dark; background: #121718; color: #d5dcd8; font: 14px/1.45 system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { max-width: 548px; margin: 24px auto; padding: 0 14px; }
+    form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+    select, button { padding: 5px 7px; border: 1px solid #47514e; border-radius: 4px; background: #222a29; color: inherit; font: inherit; }
+    @media (max-width: 420px) { body { margin: 10px auto; padding: 0 6px; } }
+  </style>
+  <script src="../panel/isekai-view.js" defer></script>
+</head>
+<body>
+  <form>
+    <select id="biome" aria-label="맵"><option value="forest">의존성 숲</option><option value="coast">스트림 해안</option><option value="cavern">레거시 동굴</option><option value="snowfield">캐시 설원</option><option value="volcano">오버클럭 화산</option></select>
+    <select id="mode" aria-label="재생 방식"><option value="live">실시간 관전</option><option value="trail">발자취 타임랩스</option></select>
+    <button type="submit">처음부터 재생</button>
+  </form>
+  <main></main>
+  <script type="module">
+    const fixtures = await (await fetch('./preview/isekai-fixtures.json')).json();
+    const form = document.querySelector('form'), biome = document.querySelector('#biome'), mode = document.querySelector('#mode');
+    const query = new URLSearchParams(location.search);
+    if (Object.hasOwn(fixtures, query.get('map'))) biome.value = query.get('map');
+    if (query.get('mode') === 'trail') mode.value = 'trail';
+    let view;
+    function play() {
+      view?.destroy();
+      const { speciesId, floors, frames } = fixtures[biome.value];
+      view = createIsekaiView(document.querySelector('main'), { speciesId });
+      view.setFloor(floors[0]);
+      if (mode.value === 'trail') view.playFootprint(frames, { floors, timelapse: true });
+      else view.push(frames, { floors });
+    }
+    form.addEventListener('change', play);
+    form.addEventListener('submit', event => { event.preventDefault(); play(); });
+    play();
+  </script>
+</body>
+</html>
