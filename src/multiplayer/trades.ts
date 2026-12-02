@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { legacyNextLevelExp, nextLevelExp, rescaleExp } from '../engine/growth.ts'
 import { allyIvs } from '../engine/battle/stats.ts'
 import { speciesIndex } from '../engine/evolution.ts'
 import { receiveTradedPokemon, sendTradedPokemon } from '../engine/trade.ts'
@@ -18,7 +19,8 @@ export function teamMember(game: GameState, uid: string): Member {
 export function tradeOffer(game: GameState, uid: string): Offer {
   if (!sendTradedPokemon(game, uid)) throw unavailable()
   const p = game.box[uid]
-  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp: p.exp, ...(p.ball && { ball: p.ball }) }
+  const exp = game.expVersion === 2 ? rescaleExp(p.exp, nextLevelExp(p.level, p.speciesId), legacyNextLevelExp(p.level)) : p.exp
+  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }) }
 }
 
 export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]): string {

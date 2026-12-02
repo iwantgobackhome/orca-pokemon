@@ -16,11 +16,14 @@ import { crc32 } from 'node:zlib'
 test('locked ownership changes the local renderer seed and hides stats without replacing species artwork',()=>{
   const raw=mockGame('battle-won').snapshot(0), project=projection()
   raw.lead=raw.party[0];raw.agents=[{id:'agent',kind:'codex',state:'working',changedAt:0}]
+  Object.assign(raw.lead,{exp:394,nextLevelExp:500})
   const original=project(raw,0), member={...raw.lead,encrypted:true,uid:'p-99',name:'?#@'}
   raw.lead=member;raw.party=[member];raw.battle.foe.hostage=true
   const locked=project(raw,0)
   assert.equal(locked.lead.art,original.lead.art);assert.equal(locked.party[0].art,original.party[0].art)
   assert.equal(locked.lead.lv,0);assert.equal(locked.party[0].love,0)
+  for (const member of [original.lead,original.party[0]]) assert.deepEqual([member.exp,member.nextLevelExp],[394,500])
+  for (const member of [locked.lead,locked.party[0]]) assert.ok(!('exp' in member) && !('nextLevelExp' in member))
   assert.ok(locked.lead.seed>0);assert.equal(locked.workers[0].seed,locked.lead.seed)
   assert.deepEqual(projection()(raw,0).lead,locked.lead)
   assert.equal(locked.battle.foe.hostage,true);assert.equal(locked.battle.foe.name,original.battle.foe.name)

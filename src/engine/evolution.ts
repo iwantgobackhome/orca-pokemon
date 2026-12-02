@@ -1,6 +1,7 @@
 import { seedFor } from './battle/random.ts'
 import type { GameState, Pokemon, Species } from './types.ts'
 import { recordJournal } from './journal.ts'
+import { nextLevelExp, rescaleExp } from './growth.ts'
 import { registerCaught } from './dex.ts'
 
 type WildStage = { species: Species; minLevel: number }
@@ -78,6 +79,8 @@ export function tradeEvolution(speciesId: number, partnerSpeciesId: number, cata
 }
 
 export function changeSpecies(state: GameState, member: Pokemon, target: Species, now: number) {
+  // Dipplin and its adjacent stages have different growth rates in the catalog.
+  member.exp = rescaleExp(member.exp, nextLevelExp(member.level, member.speciesId), nextLevelExp(member.level, target.id))
   member.speciesId = target.id
   if (!target.forms?.some(form => form.name === member.form)) delete member.form
   registerCaught(state, member)

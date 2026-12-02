@@ -88,6 +88,9 @@ function workshopWorkers(seats, rows, party) {
       ...(a.focusable && (a.state==='waiting-input' || a.state==='failed') && {focusable:true})}
   })
 }
+function experience(p) {
+  return !p.encrypted && p.exp !== undefined ? {exp:p.exp,nextLevelExp:p.nextLevelExp} : {}
+}
 export function projection() {
   const seats = Array(6).fill(null)
   let lastActive = -Infinity
@@ -114,10 +117,10 @@ export function projection() {
       scene:wild?'wild':workers.length?'work':'desk',
       weather:s.weather,time:s.timeOfDay,
       ...(s.keyReceipt && {keyReceipt:{id:s.keyReceipt.id,line:displayLine(s.keyReceipt.line,96)}}),
-      lead:s.lead ? {...lockFields(s.lead),name:s.lead.name,lv:s.lead.encrypted?0:s.lead.level,love:s.lead.encrypted?0:s.lead.affection,art:spriteKey(s.lead,0),shiny:s.lead.shiny}:null,
+      lead:s.lead ? {...lockFields(s.lead),...experience(s.lead),name:s.lead.name,lv:s.lead.encrypted?0:s.lead.level,love:s.lead.encrypted?0:s.lead.affection,art:spriteKey(s.lead,0),shiny:s.lead.shiny}:null,
       line:(s.line||'').replace(/^.*?[“「]/,'').replace(/[”」]$/,''),
       workers, restArt:spriteKey(s.lead,3),
-      party:party.map((p,i)=>({...lockFields(p),name:p.name,lv:p.encrypted?0:p.level,love:p.encrypted?0:p.affection,shiny:p.shiny,art:spriteKey(p,6),clockArt:spriteKey(p,i<3?4:5)})),
+      party:party.map((p,i)=>({...lockFields(p),...experience(p),name:p.name,lv:p.encrypted?0:p.level,love:p.encrypted?0:p.affection,shiny:p.shiny,art:spriteKey(p,6),clockArt:spriteKey(p,i<3?4:5)})),
       tasks:s.research.slice(0,3).map(t=>({name:t.title,n:t.progress,max:t.target})),
       today:{catches:s.today?.catches??0,coins:s.today?.earnedToday??0,cap:s.today?.dailyCap??500,
         hint:s.today?.nextEncounter?.kind==='cooldown'?'풀숲이 쉬는 중 · '+Math.ceil(s.today.nextEncounter.remainingMs/60000)+'분':

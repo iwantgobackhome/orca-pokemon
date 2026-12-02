@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { candyFor, transition, walletView } from '../src/engine/index.ts'
+import { migrateExp } from '../src/engine/growth.ts'
 import { researchSnapshot } from '../src/engine/research.ts'
 import { beginChallenge, playBattleAction } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
@@ -58,7 +59,7 @@ test('pre-candy v1 local signature and Firestore restore on a fresh PC without r
   const attempt = transition(restored, { type: 'candy', uid: restored.buddy, expectedCount: 1 }, catalog, restored.buddySince, () => 0)
   for (const [uid, { ivs, ...member }] of Object.entries(attempt.box)) {
     assert.equal(ivs.length, 6)
-    assert.deepEqual(member, expected.box[uid])
+    assert.deepEqual(member, migrateExp(expected).box[uid])
   }
   assert.deepEqual(Object.keys(attempt.box), Object.keys(expected.box))
   assert.equal(candyFor(attempt, restored.buddy, catalog).count, 0)
@@ -106,10 +107,10 @@ test('a signed level 50 save round-trips unchanged and resumes growth on the nex
   assert.equal(pc.host.data.get(primary), signed)
 
   const view = snapshot(loaded, catalog, await restarted.save.status(), 1, at)
-  assert.equal(view.state.box[uid].nextLevelExp, 5228)
-  assert.equal(candyFor(loaded, uid, catalog).expGain, 2614)
+  assert.equal(view.state.box[uid].nextLevelExp, 7766)
+  assert.equal(candyFor(loaded, uid, catalog).expGain, 3883)
   const first = await session.action({ type: 'candy', uid, expectedCount: 2 })
-  assert.deepEqual([first.box[uid].speciesId, first.box[uid].level, first.box[uid].exp], [3, 50, 2614])
+  assert.deepEqual([first.box[uid].speciesId, first.box[uid].level, first.box[uid].exp], [3, 50, 3883])
   const second = await session.action({ type: 'candy', uid, expectedCount: 1 })
   assert.deepEqual([second.box[uid].level, second.box[uid].exp], [51, 0])
   assert.deepEqual(await device(g, pc.host).save.load(), second)
@@ -309,7 +310,7 @@ test('shiny catches, family candy and the evolved individual survive local resta
   const uid = original.buddy
   const spent = transition(restored, { type: 'candy', uid, expectedCount: 2 }, catalog, restored.cooldownUntil, () => 0)
   assert.deepEqual(spent.candies, { 1: 1 })
-  assert.deepEqual(spent.box[uid], { ...restored.box[uid], speciesId: 2, level: 16, exp: 220 })
+  assert.deepEqual(spent.box[uid], { ...restored.box[uid], speciesId: 2, level: 16, exp: 144 })
   assert.equal(spent.dex[2], 'caught')
   await b.save.write(spent, restored)
   const afterSpend = device(g, b.host)

@@ -207,7 +207,7 @@ function battleResult(b) {
   const won=b.phase==='won', {reward,opponent}=b, league=game.battleBoard.league;
   const progress=b.mode==='gym' && won ? opponent.badge+' 보유 · 배지 '+league.badges+'/8' :
     ['elite','champion'].includes(b.mode) ? '리그 '+league.clears+'회 클리어 · 현재 '+league.eliteWins+'연승' : '';
-  const stats=reward ? [['팀 경험치',reward.totalExp ?? reward.expPerMember*b.members.length,'','+'],
+  const stats=reward ? [['팀 경험치',reward.totalExp,'','+'],
     ['레벨 업',reward.levelsGained,'회',''],['친밀도',reward.friendshipPerMember,'','+'],
     won ? ['상금',reward.coins,'P','+'] : ['잃은 돈',reward.coinsLost,'P','−']].filter(([,value])=>value>0) : [];
   const raidLines=b.outcome ?? [];

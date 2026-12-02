@@ -1,4 +1,5 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
+import { legacyNextLevelExp } from './growth.ts'
 import { autoCatchIssue } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
@@ -13,7 +14,7 @@ import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
 import { ANONYMOUS, AMBUSH_TIERS, AMBUSH_TOLL_CAP, encryptedMembers, validAmbushTier } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
-import { DAILY_KO_COUNT_CAP, MAX_KO_EXP, winBonusExp } from './battle/experience.ts'
+import { DAILY_KO_COUNT_CAP, MAX_KO_EXP } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { speciesIndex } from './evolution.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
@@ -76,7 +77,7 @@ function validDex(value: unknown): value is GameState['dex'] {
     key === String(Number(key)) && (mark === 'seen' || mark === 'caught'))
 }
 
-export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species) {
+export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species, legacyExp = false) {
   if (value.uid !== uid) return 'uid'
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value, species)) return 'form'
@@ -84,7 +85,8 @@ export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, s
   if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
   if (!integer(value.level, 1, MAX_LEVEL)) return 'level'
-  if (!integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : nextLevelExp(value.level) - 1)) return 'exp'
+  const needed = legacyExp ? legacyNextLevelExp(value.level) : nextLevelExp(value.level, value.speciesId)
+  if (!integer(value.exp, 0, value.level === MAX_LEVEL ? 0 : needed - 1)) return 'exp'
   if (!integer(value.friendship, 0, 255)) return 'friendship'
   if (!integer(value.partyExpRemainder, 0, 9)) return 'partyExpRemainder'
   if ('encrypted' in value && (!record(value.encrypted) || !integer(value.encrypted.takenAt) || Object.keys(value.encrypted).length !== 1)) return 'encrypted'
@@ -347,7 +349,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
       if (typeof member.uid !== 'string' || !Object.hasOwn(box, member.uid) || participants.has(member.uid)) return p + '.uid'
       if ((box as GameState['box'])[member.uid].encrypted &&
           !(anonymous && battle.phase === 'lost' && record(battle.reward) && battle.reward.stolen === member.uid)) return p + '.uid'
-      if (Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP + winBonusExp(MAX_LEVEL))) return p + '.earnedExp'
+      if (Object.hasOwn(member, 'earnedExp') && !integer(member.earnedExp, 0, 3 * MAX_KO_EXP)) return p + '.earnedExp'
       if (Object.hasOwn(member, 'levelsGained') && !integer(member.levelsGained, 0, member.level - 1)) return p + '.levelsGained'
       participants.add(member.uid)
     } else if (Object.hasOwn(member, 'uid')) {
@@ -478,9 +480,10 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if ((!won && battle.phase !== 'lost') || !record(r) || !integer(r.friendshipPerMember, 1, 2)) return 'battle.reward'
     if (anonymous || ['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
       const cap = prizeFor(battle.opponent), members = ally.members
-      const bonusCap = won ? winBonusExp(Math.max(...foe.members.map(p => p.level))) : 0
+      // Completed battles from the previous release can still carry their paid bonus.
+      const oldBonusCap = won ? Math.floor(legacyNextLevelExp(Math.max(...foe.members.map(p => p.level))) / 10) : 0
       if (!integer(r.coins, 0, won ? cap : 0) || !integer(r.coinsLost, 0, won ? 0 : lossCapFor(battle.opponent)) ||
-          !integer(r.expPerMember, 0, bonusCap) || r.friendshipPerMember !== (won ? 2 : 1) ||
+          ('expPerMember' in r && !integer(r.expPerMember, 0, oldBonusCap)) || r.friendshipPerMember !== (won ? 2 : 1) ||
           r.totalExp !== members.reduce((sum, p) => sum + (p.earnedExp ?? 0), 0) ||
           r.levelsGained !== members.reduce((sum, p) => sum + (p.levelsGained ?? 0), 0)) return 'battle.reward'
     } else if (!integer(r.coins, 0, 100) || !integer(r.expPerMember, 1, 210)) return 'battle.reward'
@@ -511,6 +514,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
 function gameFieldIssue(value: unknown): string | null {
   if (!record(value)) return ''
   if (value.version !== 1) return 'version'
+  if (Object.hasOwn(value, 'expVersion') && value.expVersion !== 2) return 'expVersion'
   if (!integer(value.nextId, 1)) return 'nextId'
   if (Object.hasOwn(value, 'achievements')) {
     const a = value.achievements
@@ -609,7 +613,7 @@ function gameFieldIssue(value: unknown): string | null {
   for (const [uid, member] of Object.entries(box)) {
     if (!issuedId(uid, 'p-', nextId)) return 'box'
     if (!record(member)) return 'box.' + uid
-    const issue = pokemonFieldIssue(member, uid)
+    const issue = pokemonFieldIssue(member, uid, undefined, value.expVersion !== 2)
     if (issue) return 'box.' + uid + '.' + issue
     if (dex[String(member.speciesId)] !== 'caught') return 'dex.' + member.speciesId
   }

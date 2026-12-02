@@ -214,6 +214,9 @@ async function experienceEffect(s,e,ally) {
     track.setAttribute('aria-valuemax',e.nextLevelExp ?? 1);
     track.setAttribute('aria-valuenow',e.nextLevelExp ? e.exp : 1);
     Object.assign(ally,{exp:e.exp,nextLevelExp:e.nextLevelExp,level:e.level});
+  } else {
+    const reserve=s.party.find(member=>member.uid===e.uid);
+    Object.assign(reserve,{exp:e.exp,nextLevelExp:e.nextLevelExp});
   }
   await s.pause(active ? 700 : 520);
   if (e.leveledUp) {
@@ -246,7 +249,7 @@ async function evolutionEffect(s,e,ally,remaining) {
   Object.assign(member,e.incoming);
   if (strip) strip.innerHTML=benchMember(member);
   if (active) {
-    // Keep the EXP bar at the preceding level-up, even on a turn with two grants.
+    // Evolution can change the growth group and the EXP bar's scale.
     delete ally.abilityName;
     Object.assign(ally,e.incoming);
     if (!e.incoming.form) delete ally.form;

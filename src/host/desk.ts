@@ -3,6 +3,7 @@ import { trainerSnapshot } from '../../desk/bridge/trainer-art.mjs'
 import { throwCount } from '../engine/auto-catch.ts'
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
+import { nextLevelExp } from '../engine/growth.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
 import { ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
@@ -231,7 +232,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     const p = game.box[uid]
     const name = catalog[p.speciesId - 1].name
     return { uid, speciesId: p.speciesId, name: p.encrypted ? encryptedName(uid, name) : name, level: p.level, affection: p.friendship,
-      shiny: !!p.shiny, ...(p.encrypted && { encrypted: true }) }
+      shiny: !!p.shiny, ...(p.encrypted ? { encrypted: true } : { exp: p.exp, nextLevelExp: nextLevelExp(p.level, p.speciesId) || null }) }
   }
   const lead = game.buddy ? member(game.buddy) : null
   const receipt = game.journal?.slice().reverse().find(entry => entry.kind === 'decrypted' && entry.keyPrice && now >= entry.at && now - entry.at < 10_000)

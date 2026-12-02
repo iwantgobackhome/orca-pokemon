@@ -266,9 +266,9 @@ test('interactive TUI reports a stale spend, actual EXP and evolution, and lets 
     setup: `
       const now=Date.now()
       state=transition(state,{type:'starter',speciesId:4},rows,now,()=>0)
-      Object.assign(state.box[state.buddy], {level:15,exp:nextLevelExp(15)-1})
+      Object.assign(state.box[state.buddy], {level:15,exp:nextLevelExp(15,4)-1})
       addPokemon(state,290,19,now)
-      Object.assign(state.box[state.party.pop()], {exp:nextLevelExp(19)-1,friendship:80})
+      Object.assign(state.box[state.party.pop()], {exp:nextLevelExp(19,290)-1,friendship:80})
       addPokemon(state,26,MAX_LEVEL,now)
       state.party.pop()
       state.candies={4:2,290:1,172:1}
@@ -280,12 +280,12 @@ test('interactive TUI reports a stale spend, actual EXP and evolution, and lets 
       }
     `,
   })
-  assert.match(output,/p-1 · 도감 4번 · 레벨 15 · 동행 · 계열 사탕 2개 · 1개 사용 시 경험치 \+381/)
-  assert.match(output,/사탕 수량을 확인하고 다시 선택해 주세요\.[\s\S]*?p-1 · 레벨 16 · 경험치 380 · 남은 계열 사탕 1개/)
+  assert.match(output,/p-1 · 도감 4번 · 레벨 15 · 동행 · 계열 사탕 2개 · 1개 사용 시 경험치 \+250/)
+  assert.match(output,/사탕 수량을 확인하고 다시 선택해 주세요\.[\s\S]*?p-1 · 레벨 16 · 경험치 249\/585 · 남은 계열 사탕 1개/)
   assert.match(output,/최근 소식 · [^\n]*파이리[^\n]*리자드/)
-  assert.match(output,/p-3 · 도감 290번 · 레벨 19 · 보관함 · 계열 사탕 1개 · 1개 사용 시 경험치 \+556/)
-  assert.match(output,/토중몬[^\n]*556/)
-  assert.match(output,/p-3 · 레벨 20 · 경험치 555 · 남은 계열 사탕 0개/)
+  assert.match(output,/p-3 · 도감 290번 · 레벨 19 · 보관함 · 계열 사탕 1개 · 1개 사용 시 경험치 \+845/)
+  assert.match(output,/토중몬[^\n]*845/)
+  assert.match(output,/p-3 · 레벨 20 · 경험치 844\/1832 · 남은 계열 사탕 0개/)
   assert.match(output,/p-3 · 도감 290번 · 레벨 20/)
   assert.match(output,/진화했어요! 껍질몬/)
   assert.match(output,/p-3 · 도감 292번 · 레벨 20/)

@@ -51,7 +51,10 @@ async function act(event) {
   console.log(lastActionMessage || '진행을 확인했어요.')
   if (event.type === 'candy') {
     const member = state.box[event.uid], candy = candyByMember[event.uid]
-    if (member && candy) console.log(member.uid + ' · 레벨 ' + member.level + ' · 경험치 ' + member.exp + ' · 남은 계열 사탕 ' + candy.count + '개')
+    if (member && candy) {
+      const progress = member.nextLevelExp === null ? '최고 레벨' : '경험치 ' + member.exp + '/' + member.nextLevelExp
+      console.log(member.uid + ' · 레벨 ' + member.level + ' · ' + progress + ' · 남은 계열 사탕 ' + candy.count + '개')
+    }
   }
 }
 

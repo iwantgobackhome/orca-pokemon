@@ -2,6 +2,7 @@ import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, Le
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
+export type GrowthRate = 'slow' | 'medium-fast' | 'fast' | 'medium-slow' | 'erratic' | 'fluctuating'
 export type Species = {
   id: number
   name: string
@@ -9,6 +10,8 @@ export type Species = {
   generation: number
   types: string[]
   stats: StatSpread
+  growthRate: GrowthRate
+  baseExp: number
   captureRate: number
   special: boolean
   sublegendary?: boolean
@@ -35,6 +38,7 @@ export type Pokemon = {
   shiny?: boolean
 }
 
+// Relay v1 stores exp in units of the legacy level threshold.
 export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt'> & { ivs: StatSpread }
 export const APPLIED_TRADE_LIMIT = 200
 
@@ -80,6 +84,7 @@ export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 
 export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string }
 export type GameState = {
   version: 1
+  expVersion?: 2
   starterId: number | null
   box: Record<string, Pokemon>
   party: string[]
