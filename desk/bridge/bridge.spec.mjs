@@ -324,6 +324,76 @@ test('session keeps its party member across reordered, joined and completed turn
   assert.equal(new Set(view(s,start+12000).workers.map(a=>a.art)).size,1)
 })
 
+function busyWorkshop(count) {
+  const game=mockGame('work-6').snapshot()
+  game.agents=game.agents.slice(0,count).map(a=>({...a,state:'working',changedAt:0}))
+  return game
+}
+
+test('expired roster rows free their desk and party member without moving their neighbors',()=>{
+  for(const [state,expires] of [['idle',15_000],['done',90_000],['failed',90_000]]){
+    const game=busyWorkshop(3), project=projection()
+    const original=project(game,0).workers
+    game.agents[1].state=state
+    assert.deepEqual(project(game,expires).workers.map(w=>w.id),['mock-0','mock-2'])
+    game.agents.push({...game.agents[0],id:'new'})
+    const workers=project(game,expires+1).workers
+    assert.deepEqual(workers.map(w=>w.id),['mock-0','new','mock-2'])
+    assert.deepEqual(workers.map(w=>w.art),original.map(w=>w.art))
+  }
+})
+
+test('successive prioritized arrivals reuse the displaced desk in a roster larger than six',()=>{
+  const game=busyWorkshop(6), project=projection()
+  let previous=project(game,0).workers
+  for(let i=1;i<=7;i++){
+    const id='new-'+i
+    game.agents.push({id,state:'waiting-input',changedAt:i,kind:'claude'})
+    const workers=project(game,i).workers
+    assert.equal(workers.length,6)
+    assert.ok(workers.some(w=>w.id===id))
+    assert.equal(new Set(workers.map(w=>w.art)).size,6)
+    for(const [slot,w] of workers.entries()){
+      if(w.id!==id)assert.equal(w.id,previous[slot].id)
+      assert.equal(w.art,previous[slot].art)
+    }
+    previous=workers
+  }
+})
+
+test('short parties cycle, keep visible assignments, and stop sharing once a member is free',()=>{
+  const game=busyWorkshop(5), project=projection()
+  game.party=game.party.slice(0,2)
+  const [first,second]=game.party.map(p=>p.name)
+  const names=()=>project(game,0).workers.map(w=>w.name)
+  assert.deepEqual(names(),[first,second,first,second,first])
+  game.agents.splice(1,1)
+  assert.deepEqual(names(),[first,first,second,first])
+  game.agents.pop()
+  assert.deepEqual(names(),[first,first,second])
+  game.agents.pop()
+  assert.deepEqual(names(),[first,second])
+  game.party=[];game.lead=null
+  assert.deepEqual(names(),['알','알'])
+})
+
+test('party edits keep members at their desks and only replace a member removed from the party',()=>{
+  const game=busyWorkshop(3), project=projection()
+  const [a,b,c,d]=game.party.map((p,i)=>({...p,uid:'p-'+i}))
+  const twin={...c,speciesId:b.speciesId,name:b.name}
+  game.party=[a,b,twin,d]
+  const desks=()=>project(game,0).workers.map(w=>[w.id,w.name])
+  const initial=desks()
+  game.party=[d,twin,b,a]
+  assert.deepEqual(desks(),initial)
+  // Only one of two individuals with the same artwork evolves.
+  const evolved={...twin,speciesId:2,name:'이상해풀'}
+  game.party=[evolved,a,d]
+  assert.deepEqual(desks(),[initial[0],['mock-1',d.name],['mock-2',evolved.name]])
+  assert.deepEqual(project(game,0).party.map(p=>p.name),[evolved.name,a.name,d.name])
+  assert.doesNotMatch(JSON.stringify(project(game,0)),/"uid"/)
+})
+
 test('finished workers rest after 75 seconds and leave after 90 while a colleague works',()=>{
   const game=mockGame('work-6').snapshot(), project=projection(), start=Date.now()
   for(const a of game.agents)a.changedAt=start

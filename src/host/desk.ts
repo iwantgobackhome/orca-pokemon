@@ -226,8 +226,8 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
   const member = (uid: string) => {
     const p = game.box[uid]
     const name = catalog[p.speciesId - 1].name
-    return { speciesId: p.speciesId, name: p.encrypted ? encryptedName(uid, name) : name, level: p.level, affection: p.friendship,
-      shiny: !!p.shiny, ...(p.encrypted && { encrypted: true, uid }) }
+    return { uid, speciesId: p.speciesId, name: p.encrypted ? encryptedName(uid, name) : name, level: p.level, affection: p.friendship,
+      shiny: !!p.shiny, ...(p.encrypted && { encrypted: true }) }
   }
   const lead = game.buddy ? member(game.buddy) : null
   const receipt = game.journal?.slice().reverse().find(entry => entry.kind === 'decrypted' && entry.keyPrice && now >= entry.at && now - entry.at < 10_000)
