@@ -51,7 +51,7 @@ export type WorkActivity = {
   lastToolAt?: number
   notice?: { kind: WorkNotice; at: number; index?: number }
 }
-export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number }
+export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number; laterTokensPerCoin?: number }
 // An ordinary increasing session needs only one number. An old, unobserved
 // session keeps [last], and a rolled-back session keeps [last, highWater].
 export type TokenBaseline = number | [last: number] | [last: number, highWater: number]

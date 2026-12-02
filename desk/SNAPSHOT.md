@@ -15,7 +15,7 @@
 | `tokens` | 정수 | 첫 동행을 고른 뒤 오늘 관측한 토큰 사용량의 근삿값. 1,000토큰 단위로 집계하며, 500P 달성 후에도 증가한다. 현지 자정부터 새 날짜로 표시한다. 전날 채우지 못한 1,000토큰 미만의 나머지는 다음 집계로 이월된다. |
 | `earnedToday`, `coins` | 정수(P) | 오늘 토큰으로 적립한 금액. 기존 필드 `coins`도 같은 값이다. |
 | `dailyCap`, `capReached` | 정수(P), 불리언 | 토큰 적립 한도(500P)와 달성 여부. `true`이면 “오늘 적립 완료 500/500P”로 표시할 수 있다. |
-| `dayTokens`, `maxDayTokens` | 정수 | 오늘 지갑 적립에 반영한 토큰 수와 집계 상한(4,100,000). 오늘 토큰 사용량을 표시할 때는 `tokens`를 쓴다. |
+| `dayTokens`, `maxDayTokens` | 정수 | 오늘 지갑 적립에 반영한 토큰 수와 집계 상한(1,100,000). 오늘 토큰 사용량을 표시할 때는 `tokens`를 쓴다. |
 | `balance` | 정수(P) | 현재 지갑 잔액. 리서치 보상과 상점 구매도 반영한다. |
 | `cooldownUntil` | 정수 | 재등장 대기가 끝나는 절대 시각. 첫 조우 전에는 0이며 이미 지난 시각일 수도 있다. |
 | `nextEncounter` | 객체 또는 `null` | 패널의 **다음 조우** 표시. `kind: "cooldown"`이면 `remainingMs`가 남은 시간이다. 대기가 끝나고 게이지에 토큰이 있으면 `kind: "tokens"`와 함께 `current`(현재 토큰), `target`(조우 기회당 100,000토큰)을 준다. 첫 동행 선택 전, 야생 포켓몬을 만나는 중, 표시할 진행도가 없을 때는 `null`이다. |
@@ -97,8 +97,8 @@ USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 
     "earnedToday": 500,
     "dailyCap": 500,
     "capReached": true,
-    "dayTokens": 4100000,
-    "maxDayTokens": 4100000,
+    "dayTokens": 1100000,
+    "maxDayTokens": 1100000,
     "balance": 680,
     "cooldownUntil": 1795834720000,
     "nextEncounter": { "kind": "tokens", "current": 23000, "target": 100000 },
@@ -117,9 +117,9 @@ USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 
   "weather": "clear",
   "timeOfDay": "day",
   "research": [
-    { "title": "야생 포켓몬 3마리 만나기", "progress": 3, "target": 3, "claimed": true, "reward": { "coins": 20 } },
-    { "title": "작업 2회 성공하기", "progress": 1, "target": 2, "claimed": false, "reward": { "coins": 30 } },
-    { "title": "첫 투구에 퀵볼로 포켓몬 잡기", "progress": 1, "target": 1, "claimed": false, "reward": { "coins": 60 } }
+    { "title": "야생 포켓몬 3마리 만나기", "progress": 3, "target": 3, "claimed": true, "reward": { "coins": 30 } },
+    { "title": "작업 2회 성공하기", "progress": 1, "target": 2, "claimed": false, "reward": { "coins": 45 } },
+    { "title": "첫 투구에 퀵볼로 포켓몬 잡기", "progress": 1, "target": 1, "claimed": false, "reward": { "coins": 90 } }
   ]
 }
 ```

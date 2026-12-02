@@ -65,6 +65,8 @@ test('legacy saves, bounded settings and host-only throws', () => {
   assert.ok(validateGame({...game,settings}))
   const legacy=wild()
   legacy.items={ball:0,greatBall:0}
+  assert.equal(autoCatchPlan({...legacy,settings},catalog,now).status,'empty')
+  legacy.encounter.level=6
   assert.equal(autoCatchPlan({...legacy,settings},catalog,now).ball,'quickBall')
   const roll=autoEvent({...game,settings})
   assert.throws(()=>playerAction(roll))
@@ -72,6 +74,37 @@ test('legacy saves, bounded settings and host-only throws', () => {
     const rejected=transition({...game,settings},{...roll,...override},catalog,now,()=>0)
     assert.deepEqual(rejected.items,game.items)
   }
+})
+
+test('common openings use the first stocked standard ball and keep Quick and Master Balls in reserve', () => {
+  const game = wild()
+  for (const preferRare of [true, false]) {
+    game.settings = {autoCatch:{...enabled, preferRare}}
+    game.items = {ball:1, greatBall:1, ultraBall:1, quickBall:1, masterBall:1}
+    for (const ball of ['ball', 'greatBall', 'ultraBall']) {
+      assert.equal(autoCatchPlan(game,catalog,now).ball, ball)
+      game.items[ball] = 0
+    }
+    assert.equal(autoCatchPlan(game,catalog,now).status, 'empty')
+    assert.equal(autoCatchPlan({...game, encounter:null},catalog,now).status, 'waiting')
+  }
+})
+
+test('rare openings can use Quick Balls and prefer the cheaper equal chance when rare priority is on', () => {
+  const game = wild()
+  game.encounter.shiny = true
+  game.items.quickBall = 1
+  game.settings = {autoCatch:{...enabled}}
+  const choose = () => autoCatchPlan(game,catalog,now).ball
+  assert.equal(choose(), 'quickBall')
+  game.encounter.captureRate = 255 // Great, Ultra and Quick all reach 95%.
+  assert.equal(choose(), 'greatBall')
+  game.items.greatBall = 0
+  assert.equal(choose(), 'ultraBall')
+  game.settings.autoCatch.preferRare = false
+  assert.equal(choose(), 'quickBall')
+  game.encounter.hasThrown = true
+  assert.equal(choose(), 'ball')
 })
 
 test('manual and automatic throws share one attempt even when a miss keeps the encounter live', async () => {
@@ -110,6 +143,7 @@ test('expired, capped and cancelled automatic attempts spend no stock', async ()
 
 test('an automatic catch records the same collection, journal and weekly progress as the neutral manual roll', () => {
   const game=wild()
+  game.encounter.level=6
   game.settings={autoCatch:enabled}
   for (const ball of ['ball','greatBall','ultraBall','quickBall']) {
     game.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:2,[ball]:1}

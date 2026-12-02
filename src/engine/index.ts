@@ -4,7 +4,7 @@ import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferen
 import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, buyEventProduct, isBall, localDay } from './shop.ts'
+import { ballInventory, buyBall, buyEventProduct, creditedDayTokens, isBall, localDay } from './shop.ts'
 import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
@@ -81,10 +81,10 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
 
 function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
   const today = localDay(now)
-  const before = state.wallet?.date === today ? state.wallet.dayTokens : 0
+  const before = creditedDayTokens(state.wallet, today)
   const earned = collectTokens(state, sessions, catalog, now, rng)
   if (state.starterId === null) return
-  const after = state.wallet?.date === today ? state.wallet.dayTokens : 0
+  const after = creditedDayTokens(state.wallet, today)
   recordWork(state, now, earned, [TOKENS_PER_ROLL, 10 * TOKENS_PER_ROLL].some(mark => before < mark && after >= mark))
   const gauge = state.gauge
   if (!gauge || gauge.toolMark !== state.counters.tools) {

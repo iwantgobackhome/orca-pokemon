@@ -807,10 +807,10 @@ def check_trainer_battle(page, base):
     tab.click()
     expect(board.locator(".battle-result.won")).to_be_visible()
     won = game_snapshot(page)["battle"]
-    assert won["seq"] > before_auto["seq"] and won["reward"]["coins"] == 30
+    assert won["seq"] > before_auto["seq"] and won["reward"]["coins"] == 50
     expect(board.locator(".battle-quote")).to_contain_text(won["opponent"]["lines"]["defeat"])
     expect(board.locator(".battle-quote img")).to_have_attribute("src",re.compile(r"/jobs/.+-idle\.png$"))
-    expect(board.locator(".battle-payout")).to_contain_text("+30P")
+    expect(board.locator(".battle-payout")).to_contain_text("+50P")
     expect(board.locator('.battle-rewards [data-total="0"]')).to_have_count(0)
     capture("battle-won")
     assert click_action("dismiss")["battle"] is None
@@ -847,8 +847,8 @@ def check_trainer_battle(page, base):
     expect(board.locator(".battle-result.lost")).to_be_visible()
     expect(board.locator(".battle-quote")).to_contain_text(lost["opponent"]["lines"]["victory"])
     assert lost["reward"]["friendshipPerMember"] == 1
-    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 22, lost["reward"]
-    expect(board.locator(".loss-amount")).to_contain_text("−22P")
+    assert lost["reward"]["totalExp"] > 0 and lost["reward"]["coinsLost"] == 24, lost["reward"]
+    expect(board.locator(".loss-amount")).to_contain_text("−24P")
     expect(board.locator('.battle-rewards [data-total="0"]')).to_have_count(0)
     capture("battle-lost")
     click_action("dismiss")
@@ -880,7 +880,7 @@ def check_season(page, base):
     gift = page.locator(".shop-item.snowGift")
     expect(gift).to_contain_text("몬스터볼 2개 · 슈퍼볼 1개")
     gift.get_by_role("button").click()
-    expect(page.locator("#shop-wallet .wallet-balance")).to_contain_text("130P")
+    expect(page.locator("#shop-wallet .wallet-balance")).to_contain_text("400P")
     assert game_snapshot(page)["state"]["items"]["greatBall"] == 4
     page.goto(base + "?scene=season-wild&date=2026-12-26")
     expect(page.locator(".festival-label")).to_have_text("크리스마스 · 오늘까지")
@@ -1986,9 +1986,9 @@ def check_shop(page, base):
     expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
     rules = shop.locator("details")
     rules.locator("summary").press("Enter")
-    for term in ("첫 100P", "1,000토큰당 1P", "10,000토큰당 1P", "500P", "현지 자정", "새로 관측한 토큰 증가분"):
+    for term in ("첫 100P", "1,000토큰당 1P", "2,500토큰당 1P", "500P", "현지 자정", "새로 관측한 토큰 증가분"):
         expect(rules).to_contain_text(term)
-    for total, earned in ((210_000, 0), (360_000, 105)):
+    for total, earned in ((210_000, 0), (360_000, 120)):
         page.evaluate("total => window.orca.plugin.request('fixture.tokens',{total})", total)
         expect(wallet).to_have_text(f"{earned}P")
         expect(today).to_have_attribute("value", str(earned))
@@ -2042,22 +2042,22 @@ def check_shop(page, base):
     packet = {"type":"buy", "ball":"greatBall", "expectedPurchaseSeq":initial["shop"]["purchaseSeq"]}
     assert page.evaluate("window.buyRequests") == [packet]
     page.evaluate("window.releaseBuy()")
-    expect(wallet).to_have_text("70P")
-    expect(today).to_have_attribute("value","105")
+    expect(wallet).to_have_text("85P")
+    expect(today).to_have_attribute("value","120")
     expect(buy).to_be_focused()
     expect(great).to_contain_text("보유 4개")
     expect(page.locator("#event-toast")).to_contain_text("슈퍼볼 1개")
-    expect(page.locator("#event-toast")).to_contain_text("70P")
+    expect(page.locator("#event-toast")).to_contain_text("85P")
     page.evaluate("window.replayBuy = true")
     buy.press("Enter")
     expect(page.locator("#event-toast")).to_contain_text("다시")
     assert game_snapshot(page)["shop"]["purchaseSeq"] == packet["expectedPurchaseSeq"] + 1
-    expect(wallet).to_have_text("70P")
+    expect(wallet).to_have_text("85P")
     expect(great).to_contain_text("보유 4개")
     page.reload()
     expect(page.locator("#home .hero")).to_be_visible()
     page.locator("#home [data-nav=shop]:visible").click()
-    expect(wallet).to_have_text("70P")
+    expect(wallet).to_have_text("85P")
     expect(great).to_contain_text("보유 4개")
 
 
@@ -2214,7 +2214,7 @@ def check_field_guide(page, base):
     assert shiny_counts == {"seen":2,"caught":1}
     expect(page.locator("#trainer-card dt",has_text="이로치 포획").locator("+ dd")).to_have_text(f"{shiny_counts['caught']}종")
     expect_shiny_art(page.locator("#trainer-card img"),"sprites/dex-shiny/1.png")
-    expect(page.locator("#trainer-card")).to_contain_text("포켓머니190P")
+    expect(page.locator("#trainer-card")).to_contain_text("포켓머니460P")
     expect(page.locator("#research")).to_be_hidden()
     expect(page.locator("#trainer-metrics dt")).to_have_count(3)
     check_width(page)
@@ -2306,7 +2306,7 @@ def check_explore_journal(page, base):
         expect(rows.first).to_contain_text("10분이 지나 고라파덕이 떠났어요")
         expect(rows.first.locator("time")).to_have_text(re.compile(r"^\d{2}:\d{2}$"))
         expect(page.locator("#today-numbers dt")).to_have_text(["오늘 포획", "오늘 적립", "오늘 토큰"])
-        expect(page.locator("#today-numbers dd")).to_have_text(["5", "102 / 500P", "12.3만"])
+        expect(page.locator("#today-numbers dd")).to_have_text(["5", "109 / 500P", "12.3만"])
         expect(page.locator("#journal-announcement")).to_be_empty()
         expect(page.locator("#buddy-art canvas")).to_be_visible()
         # Offscreen or collapsed rows stay unread until they can actually be seen.
@@ -2434,7 +2434,7 @@ def check_auto_catch(page, base):
     switch=page.get_by_role("switch", name="자동 포획")
     switch.click()
     warning=page.locator("#auto-empty")
-    expect(warning).to_contain_text("볼이 없어 자동 포획을 멈췄어요.")
+    expect(warning).to_contain_text("지금 자동으로 쓸 수 있는 볼이 없어요.")
     page.locator("#home [data-nav=shop]:visible").click()
     page.locator('.shop-buy[data-ball="ball"]').click()
     page.get_by_role("navigation").get_by_role("button",name="탐험").click()

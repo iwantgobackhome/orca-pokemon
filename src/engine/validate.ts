@@ -1,7 +1,7 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { autoCatchIssue } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
-import { isBall, MAX_DAY_TOKENS } from './shop.ts'
+import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
 import { APPLIED_TRADE_LIMIT, journalKinds } from './types.ts'
@@ -202,7 +202,9 @@ function walletIssue(value: unknown) {
   if (!record(value)) return 'wallet'
   if (!integer(value.balance)) return 'wallet.balance'
   if (!integer(value.purchaseSeq)) return 'wallet.purchaseSeq'
-  if (!integer(value.dayTokens, 0, MAX_DAY_TOKENS)) return 'wallet.dayTokens'
+  const legacy = !Object.hasOwn(value, 'laterTokensPerCoin')
+  if (!legacy && value.laterTokensPerCoin !== COIN_RULES.laterTokensPerCoin) return 'wallet.laterTokensPerCoin'
+  if (!integer(value.dayTokens, 0, legacy ? LEGACY_MAX_DAY_TOKENS : MAX_DAY_TOKENS)) return 'wallet.dayTokens'
   return validDate(value.date) ? null : 'wallet.date'
 }
 

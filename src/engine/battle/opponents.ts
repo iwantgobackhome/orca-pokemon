@@ -14,7 +14,8 @@ import type { Ambush, Difficulty, LeagueProgress, Opponent } from './types.ts'
 
 const difficulties = ['easy', 'normal', 'hard'] as const
 export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 3 } as const
-export const TRAINER_PRIZE = { easy: 30, normal: 60, hard: 100 } as const
+export const TRAINER_PRIZE = { easy: 50, normal: 100, hard: 160 } as const
+const TRAINER_LOSS_CAP = { easy: 30, normal: 60, hard: 100 } as const
 const leagueRoster = league as Opponent[]
 export const gymIds = Object.freeze(leagueRoster.filter(row => row.mode === 'gym').map(row => row.id))
 export const leagueRunIds = Object.freeze(leagueRoster.filter(row => row.mode !== 'gym').map(row => row.id))
@@ -26,16 +27,21 @@ export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
   if (opponent.mode === 'anonymous') return ANONYMOUS.prize
   if (opponent.mode === 'legend') return 300
   if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
+  if (opponent.mode === 'gym') return 80 + 20 * gymIds.indexOf(opponent.id)
+  return opponent.mode === 'elite' ? 200 : 300
+}
+
+export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
+  if (opponent.mode === 'friend') return 0
+  if (opponent.mode === 'anonymous') return ANONYMOUS.lossCap
+  if (opponent.mode === 'legend') return 300
+  if (opponent.mode === 'trainer') return TRAINER_LOSS_CAP[opponent.difficulty!]
   if (opponent.mode === 'gym') return 40 + 10 * gymIds.indexOf(opponent.id)
   return opponent.mode === 'elite' ? 140 : 200
 }
 
 function draw<T>(pool: T[], roll: () => number): T {
   return pool.splice(Math.floor(roll() * pool.length), 1)[0]
-}
-
-export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
-  return opponent.mode === 'anonymous' ? ANONYMOUS.lossCap : prizeFor(opponent)
 }
 
 // Follow all eligible branches from family roots, keeping only stages a

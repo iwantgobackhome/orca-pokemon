@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { createGame, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { COIN_RULES, createGame, markShinyEncounter, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { encounterRolls } from './encounter-rolls.mjs'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
@@ -280,7 +280,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.shinyDex={1:'caught',5:'seen'}
   }
   if (['trainer','toast-buy','season','season-wild'].includes(scene))
-    state.wallet={balance:190,purchaseSeq:0,date:state.daily.date,dayTokens:1_000_000}
+    state.wallet={balance:460,purchaseSeq:0,date:state.daily.date,dayTokens:1_000_000,laterTokensPerCoin:COIN_RULES.laterTokensPerCoin}
   if (['toast-hatch','toast-hatch-encounter'].includes(scene)) {
     state.eggs[0].tokens=199_500
     state.tokenBaseline={'shop-demo':200_000}

@@ -13,7 +13,7 @@ import { journalText } from '../engine/journal.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { researchSnapshot } from '../engine/research.ts'
-import { ballInventory, localDay, MAX_DAY_TOKENS, walletView } from '../engine/shop.ts'
+import { ballInventory, creditedDayTokens, localDay, MAX_DAY_TOKENS, walletView } from '../engine/shop.ts'
 import { journalToday } from './catalog.ts'
 import { invalidRequest } from './requests.ts'
 
@@ -253,7 +253,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],
       catches, tokens, coins: earnedToday, earnedToday, dailyCap, capReached,
-      dayTokens: game.wallet?.date === date ? game.wallet.dayTokens : 0, maxDayTokens: MAX_DAY_TOKENS, balance,
+      dayTokens: creditedDayTokens(game.wallet, date), maxDayTokens: MAX_DAY_TOKENS, balance,
       cooldownUntil: game.cooldownUntil, nextEncounter,
       researchBonus: research.tasks.length ? research.bonus : null,
       news: (game.journal ?? []).slice(-3).reverse().map(entry => journalText(entry, catalog)),

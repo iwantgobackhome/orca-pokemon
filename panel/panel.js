@@ -503,7 +503,7 @@ function homeView() {
   const status={ready:'자동 포획 중',waiting:'조우 대기 중',manual:'이번 조우는 수동 포획',limit:'최대 투구 수 도달',empty:'볼 부족'};
   const label=status[state.autoCatchStatus] ?? '';
   if ($('auto-status').textContent!==label) $('auto-status').textContent=label;
-  replace('auto-empty',state.autoCatchStatus==='empty' ? '<div class="auto-stock" role="status">볼이 없어 자동 포획을 멈췄어요.'+(active ? '' : nav('상점','shop'))+'</div>' : '');
+  replace('auto-empty',state.autoCatchStatus==='empty' ? '<div class="auto-stock" role="status">지금 자동으로 쓸 수 있는 볼이 없어요.'+(active ? '' : nav('상점','shop'))+'</div>' : '');
   const scene=fieldScene(state.environment,state.settings?.weather);
   const buddyName=member.encrypted?.name ?? shinyName(buddy.name,member.shiny);
   const mainHero=active ? catchView() : '<div class="hero wild buddy-hero"'+scene.attrs+'>'+scene.landscape+
