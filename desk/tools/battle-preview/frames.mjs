@@ -4,17 +4,26 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { mockGame } from '../../bridge/mock.mjs'
 import { projection } from '../../bridge/view.mjs'
-import { spriteSource } from '../../bridge/link.mjs'
+import { packedSprite } from '../../bridge/link.mjs'
 import { trainerSnapshot } from '../../bridge/trainer-art.mjs'
 import roster from '../../../data/anonymous.json' with { type:'json' }
 import { ANONYMOUS, ambushTerms, coordinateLine, ransomPrice } from '../../../src/engine/battle/anonymous.ts'
 import { screenshot } from '../../bridge/protocol.mjs'
-import { startBattle, applyTurn, toBattleView } from '../../../src/engine/battle/combat.ts'
+import { startBattle, applyAction, applyTurn, toBattleView } from '../../../src/engine/battle/combat.ts'
+import { createGame } from '../../../src/engine/index.ts'
+import { addPokemon } from '../../../src/engine/progression.ts'
+import { legendOpponents } from '../../../src/engine/battle/opponents.ts'
+import { deskBattleFeed } from '../../../src/host/desk.ts'
 import dex from '../../../data/pokedex.json' with {type:'json'}
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
 const out=path.join(desk,'firmware','.pio','battle-preview')
 const python=process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python3')
+const megaDuels=[
+  {name:'charizard-x',species:6,stone:'x',day:'2026-01-22',legend:0,shiny:false},
+  {name:'charizard-y',species:6,stone:'y',day:'2026-01-01',legend:0,shiny:true},
+  {name:'lucario',species:448,stone:'mega',day:'2026-01-08',legend:1,shiny:false},
+]
 mkdirSync(out,{recursive:true})
 if(process.argv[2]==='prepare'){
   const keys=new Set()
@@ -93,12 +102,42 @@ if(process.argv[2]==='prepare'){
     for (const e of display.battle.turn.events) if (e.incoming) keys.add(e.incoming.art)
     writeFileSync(path.join(out,name+'.json'),JSON.stringify(display))
   }
+  for(const {name,species,stone,day,legend,shiny} of megaDuels){
+    const game=createGame(time), lead=addPokemon(game,species,100,time,undefined,shiny,()=>.5)
+    game.keyStone={unlockedAt:time};lead.megaStones=[stone]
+    const opponent=legendOpponents(day)[legend]
+    opponent.party.sort((a,b)=>Number(b.speciesId===opponent.signatureMega)-Number(a.speciesId===opponent.signatureMega))
+    opponent.party[0].shiny=shiny
+    game.battle=startBattle({id:'preview-'+name,ally:[lead],opponent,seed:14},dex)
+    const feed=deskBattleFeed(dex)
+    const save=(stage,state)=>{
+      const display=projection()(feed.snapshot(state,[]),time)
+      for(const side of ['ally','foe'])keys.add(display.battle[side].art)
+      writeFileSync(path.join(out,name+'-'+stage+'.json'),JSON.stringify(display))
+    }
+    save('intro',game)
+    const turn=applyAction(game.battle,{type:'guard',mega:stone},dex,game.box,undefined,game.keyStone)
+    const next={...game,battle:turn.state}
+    feed.publish(next,game,false,turn.events)
+    save('turn',next)
+  }
   for(const key of keys){
     const rows=key===wildView.wild.art?[0,4]:key===locked.lead.art?[0,3]:[0]
     for(const motion of rows){
-      const row=execFileSync(python,[path.join(desk,'bridge','sprites.py'),String(key),String(motion)],{input:await spriteSource(key,motion)})
+      const row=await packedSprite(key,motion)
       writeFileSync(path.join(out,key+'-'+motion+'.bin'),row)
     }
+  }
+}else if(process.argv[2]==='export-megas'){
+  for(const {name} of megaDuels){
+    const frames=mkdtempSync(path.join(out,name+'-frames-'))
+    const count=Number(readFileSync(path.join(out,name+'-frames.txt'),'utf8'))
+    for(let i=0;i<count;i++){
+      writeFileSync(path.join(frames,i+'.png'),screenshot(readFileSync(path.join(out,name+'-frame-'+i+'.rgb'))))
+    }
+    writeFileSync(path.join(desk,'screenshots','preview-mega-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
+    execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','mega-'+name+'.gif'),
+      '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   }
 }else if(process.argv[2]==='export-friend'){
   const shots=path.join(desk,'..','.orca','desk-shots')
@@ -139,4 +178,4 @@ if(process.argv[2]==='prepare'){
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
-}else throw Error('Use prepare, export, export-friend or export-anonymous')
+}else throw Error('Use prepare, export, export-megas, export-forms, export-friend or export-anonymous')

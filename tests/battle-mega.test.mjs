@@ -41,7 +41,7 @@ test('a Mega action and enemy Stance Change share a turn and survive save valida
   assert.equal(diagnoseGame(state),null)
 })
 
-test('PokeDesk projects Mega Charizard X with the original rear art during the event and on reconnect', () => {
+test('PokeDesk projects Mega Charizard X with its own rear art during the event and on reconnect', () => {
   const start = battle()
   const desk = deskBattleFeed(dex)
   const {state,events} = act(start,{type:'guard',mega:'x'})
@@ -51,10 +51,10 @@ test('PokeDesk projects Mega Charizard X with the original rear art during the e
   const form = live.turn.events.find(event => event.kind === 'form')
   assert.equal(form.side,'ally')
   assert.match(form.line,/메가리자몽X/)
-  const expected = ['메가리자몽X',spriteKey({speciesId:6},battleAllyRole)]
+  const expected = ['메가리자몽X',spriteKey({speciesId:10034-8500},battleAllyRole),spriteKey({speciesId:6},battleAllyRole)]
   desk.publish(state,undefined,true)
   for (const fighter of [form.incoming,live.ally,read().ally]) {
-    assert.deepEqual([fighter.name,fighter.art],expected)
+    assert.deepEqual([fighter.name,fighter.art,fighter.baseArt],expected)
   }
 })
 

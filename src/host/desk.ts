@@ -6,8 +6,9 @@ import type { GameState, Species } from '../engine/types.ts'
 import { nextLevelExp } from '../engine/growth.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
+import { megaForm } from '../engine/battle/mega.ts'
 import { ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
-import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
+import type { BattleEvent, BattleState, BattleView, Fighter } from '../engine/battle/types.ts'
 import type { BattleFrame } from '../multiplayer/protocol.ts'
 import { seasonState } from '../engine/season.ts'
 import { journalText } from '../engine/journal.ts'
@@ -105,6 +106,9 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
   } }
 }
 
+function deskForm(f: Fighter) {
+  return (f.mega && megaForm(f.speciesId, f.mega)?.pokemonId) ?? f.battleForm
+}
 function deskEvent(e: BattleEvent, activeUid?: string) {
   const base = { kind: e.kind, line: e.line }
   switch (e.kind) {
@@ -113,7 +117,8 @@ function deskEvent(e: BattleEvent, activeUid?: string) {
         effectiveness: e.effectiveness ?? 1, critical: !!e.critical }
     case 'mega': case 'form': case 'switch': case 'evolve': {
       if (!e.incoming || (e.kind === 'evolve' && e.uid !== activeUid)) return base
-      const { speciesId, name, level, hp, maxHp, shiny, hostage, battleForm } = e.incoming
+      const { speciesId, name, level, hp, maxHp, shiny, hostage } = e.incoming
+      const battleForm = deskForm(e.incoming)
       return { ...base, kind: e.kind === 'form' || e.kind === 'mega' ? 'form' : 'switch', side: e.side, ...(shiny && e.kind === 'evolve' && { evolved: true }),
         incoming: { speciesId, name, level, hp, maxHp, shiny: !!shiny, ...(battleForm && {battleForm}), ...(hostage && { hostage }) } }
     }
@@ -155,6 +160,10 @@ function deskBattle(game: GameState, catalog: Species[], latest?: DeskTurn): Des
       prize: battle.phase === 'won' && battle.reward ? battle.reward.coins : ambushTerms(battle.opponent.tier).prize,
       ...(battle.reward && { outcome: anonymousOutcome(game,battle,catalog).map(e=>e.line) })
     }) }
+  for (const f of [view.ally, view.foe]) {
+    const form = deskForm(f)
+    if (form) f.battleForm = form
+  }
   if (latest?.id !== view.id || latest.seq !== view.seq) return view
   return { ...view, turn: { seq: latest.seq, events: latest.events } }
 }

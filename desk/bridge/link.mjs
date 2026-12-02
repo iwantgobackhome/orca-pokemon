@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { frame,decoder,T } from './protocol.mjs'
-import { balls,projection,battleAllyRole } from './view.mjs'
+import { balls,projection,battleAllyRole,megaSpecies } from './view.mjs'
 import { mockGame,scenarios } from './mock.mjs'
 import { isMaintained } from './maintenance.mjs'
 
@@ -26,6 +26,32 @@ export async function spriteSource(key,row) {
     catch(e) { if(e.code!=='ENOENT')throw e }
   }
   return readFile(path.join(root,'pets',species+'.codex-pet','spritesheet.webp'))
+}
+// A partial bundle can answer a Mega ART request with base pixels. Convert
+// using the source key so its shiny palette and rear-strip rules still apply.
+export async function packedSprite(key,row,signal,source=spriteSource) {
+  let sourceKey=key, bytes
+  try { bytes=await source(key,row) }
+  catch(e) {
+    const base=megaSpecies.get((key&2047)+8500)
+    if(e.code!=='ENOENT' || !base)throw e
+    sourceKey=(key&~2047)|base
+    bytes=await source(sourceKey,row)
+  }
+  return new Promise((resolve,reject)=>{
+    const p=spawn(process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python3'),
+      [path.join(root,'desk','bridge','sprites.py'),String(sourceKey),String(row)],{signal,windowsHide:true,stdio:['pipe','pipe','pipe']})
+    const parts=[],errors=[]
+    p.stdout.on('data',d=>parts.push(d));p.stderr.on('data',d=>errors.push(d))
+    p.on('error',reject);p.on('close',code=>{
+      if(code!==0)return reject(Error('Python 종료 코드 '+code+' · '+(Buffer.concat(errors).toString().split(/\r?\n/).filter(l=>l.trim()).at(-1)||'오류 출력 없음')))
+      const payload=Buffer.concat(parts)
+      if(payload.length<6)return reject(Error('ART 헤더 누락'))
+      payload.writeUInt16LE(key)
+      resolve(payload)
+    })
+    p.stdin.on('error',()=>{});p.stdin.end(bytes)
+  })
 }
 // Plugin logs omit absolute paths (MIDNIGHT.md), so keep the reason but reduce paths to file names.
 export function artFailure(e){
@@ -124,16 +150,6 @@ export function startLink({request,focusWorker,portName,managed=false,mock=false
     } finally { inflight=false }
   }
 
-  function convert(bytes,key,row) {
-    return new Promise((resolve,reject)=>{
-      const p=spawn(process.env.DESK_PYTHON || (process.platform==='win32'?'py':'python3'),
-        [path.join(root,'desk','bridge','sprites.py'),String(key),String(row)],{signal:conversions.signal,windowsHide:true,stdio:['pipe','pipe','pipe']})
-      const parts=[],errors=[]
-      p.stdout.on('data',d=>parts.push(d));p.stderr.on('data',d=>errors.push(d))
-      p.on('error',reject);p.on('close',c=>c?reject(Error('Python 종료 코드 '+c+' · '+(Buffer.concat(errors).toString().split(/\r?\n/).filter(l=>l.trim()).at(-1)||'오류 출력 없음'))):resolve(Buffer.concat(parts)))
-      p.stdin.on('error',()=>{});p.stdin.end(bytes)
-    })
-  }
   async function serve(key,row) {
     const token=key*16+row
     if (row>8 || ![current?.lead?.art,current?.wild?.art,current?.battle?.ally.art,current?.battle?.foe.art,
@@ -143,8 +159,7 @@ export function startLink({request,focusWorker,portName,managed=false,mock=false
     const owner=transport
     try {
       if (!assets.has(token)) {
-        const atlas=await spriteSource(key,row)
-        const value=await convert(atlas,key,row)
+        const value=await packedSprite(key,row,conversions.signal)
         if(assets.size>=96)assets.delete(assets.keys().next().value)
         assets.set(token,value)
       }

@@ -1,0 +1,1451 @@
+{
+  "tracker": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/tracker.json",
+  "forms": {
+    "10033": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/venusaur-mega.png",
+            "sha256": "085699b024c38143d2abb8ae247cda43a1fcdb173da6c1c8b5b8663fd2ce12aa"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/venusaur-mega.png",
+            "sha256": "dd46590744faef25518fdbcd7d27acaf0ab5f8d9f06236d743c07058cde7a57a"
+          }
+        },
+        "outputs": {
+          "10033.webp": "b14f11e36e51df56203ac9532068de5d31381dc195397778640c69fb1022d5ee",
+          "10033-back.webp": "1d223efd3d6d9aa1e2bb2a9a2fe2f254a6c3cfa96f50d10d8db2542f49cceb68"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/venusaur-mega.png",
+            "sha256": "30c0ea82ca3a42ee94228fc92e9da9c75a92ff63e7fa738948b224bc0a6eda5c"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/venusaur-mega.png",
+            "sha256": "52d2733db1ba07297678f59d21c43be89b6f83eac5c14b3247d0879d2abc51cd"
+          }
+        },
+        "outputs": {
+          "10033-shiny.webp": "e1dbe6d93446cbfef21b3e4315236078049633c57af8fe625b58d063b5bc144d",
+          "10033-shiny-back.webp": "48cb329dd0596193357d9ca595bb07020dd32405bba3d0f14c184bf628e1ec33"
+        }
+      }
+    },
+    "10034": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0006/0001",
+        "credits": [
+          "2021-11-04 23:42:49.305726\tKEVIN0ITACHI\tCUR\tPMDCollab_1\tWalk,Attack,Shoot,SpAttack,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Cringe",
+          "2026-03-22 18:33:18.762140\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Cringe",
+          "2026-03-29 23:00:48.129950\t<@!479925530129596426>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10034.webp": "eee07b3a22495a1484d0f1f5fe00c7b83ec5d555020beb9eaf25a792c6a62ce0",
+          "10034-back.webp": "19db9ea1229ec196e57f8d9e1840b6c1198bfccda80626fbcfc24b7ab73771ac"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0006/0001/0001",
+        "credits": [
+          "2021-12-21 11:23:55.047308\t<@!593113130213572610>\tCUR\tPMDCollab_1\tWalk,Attack,Shoot,SpAttack,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Cringe",
+          "2026-11-01 04:53:36.959312\t<@!1519393734008115314>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10034-shiny.webp": "20a83b2690e4a5404588203e745bb2ab35f4bf76922f624c7d77c6cdb559b54b",
+          "10034-shiny-back.webp": "696af384d9b90deeda384d2fe53fee92de458310d2ce5a9fea4bb5363d63f404"
+        }
+      }
+    },
+    "10035": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/charizard-megay.png",
+            "sha256": "8d74345ecb86f73b8d2b5d4c049bbeba28c7a5d130cd675a318218e0b2632618"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/charizard-megay.png",
+            "sha256": "2db6f6cbf7975660684be0e7100b820009af1a80b60645d8b03584bb25eb94d8"
+          }
+        },
+        "outputs": {
+          "10035.webp": "a61f05a7a766325a0b25781f70f4c285c36275054728f391eada2fe66a70a1a9",
+          "10035-back.webp": "1e9c05a354863a3a6b63fd7da5471ee1e7cad22ff7713f6987db8873fdb86755"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/charizard-megay.png",
+            "sha256": "bffad72f118b2c1aea277c0ad23299027ac0a4ef64e5b38ea1a8ae6ae95ddb10"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/charizard-megay.png",
+            "sha256": "dbf3e385b17a281c6483f5c144e022c0dde13c5a79a881a1e6e1f74a303393dd"
+          }
+        },
+        "outputs": {
+          "10035-shiny.webp": "395cc2a75c858246363bf0843bf4e1dbca5e0e2d1362cb55c0eddadc00289cb5",
+          "10035-shiny-back.webp": "1917906556f41c8d1b90802d5b893ec4e014e3880dccda4f378799b7732e8e98"
+        }
+      }
+    },
+    "10036": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/blastoise-mega.png",
+            "sha256": "9520927731abe549a0033887a7f1e76db0cfd4045ba2d5b1574997fc9f7422fc"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/blastoise-mega.png",
+            "sha256": "e27285471a1c624f28c93647b083baedd846e7a41339bf840ad22f6d2c151463"
+          }
+        },
+        "outputs": {
+          "10036.webp": "192277df25fcf2d0c27460c442cab33cd1557c5824a51127fee6bd88d35e2fbc",
+          "10036-back.webp": "feb180dee9ff3fdf5edb37ecd8a7cc11eaadb4f48261b059b94e6cfb7b4c8e8a"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/blastoise-mega.png",
+            "sha256": "5eab248dc35767cac016187e07b72ba6ab6ffa07b131fe5c644a70ec9a1f8ed5"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/blastoise-mega.png",
+            "sha256": "f56d4bde43a19b64fcb9a210a625ed1c4173e98ffa3903795c4cb1abb2c3027c"
+          }
+        },
+        "outputs": {
+          "10036-shiny.webp": "87af2874666e949eb3f5ae5c884cb812a1e214c283bfb58999af091847e424f0",
+          "10036-shiny-back.webp": "fb3a65acefb996cd2c4b421dfc2c46b43b92e101da088256c7cb831e841c843a"
+        }
+      }
+    },
+    "10090": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/beedrill-mega.gif",
+            "sha256": "40dcf5d5f4e24acfff15d14d2756653f6083ad884d398cbeb0e55cbfa6304755"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/beedrill-mega.png",
+            "sha256": "38fa1a65eea059a6ded37b35d2fca670feb0fa14add12c3898c110ab290039d1"
+          }
+        },
+        "outputs": {
+          "10090.webp": "8424fbbec1b3e760b43c2bb85c6e5a3a9584122afb93979d7998bc3fe42b990d",
+          "10090-back.webp": "8f59dbe69ed348777b96e76888d5d4ba1571e0e7f4e3eb6755756768261e655a"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/beedrill-mega.gif",
+            "sha256": "f3d04c8541b7cd460eb6944e0b7706034a0c24ff98782c3d6595e2cad376f20a"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/beedrill-mega.png",
+            "sha256": "d873ee07d4b1bcb70c75e060e7ecbb31f237b6d9ccd9002ef1743ee34e50837d"
+          }
+        },
+        "outputs": {
+          "10090-shiny.webp": "bc1c22c5ac4705f4618f9e0d8d53d0ffe9b76fbbd900a3d96e9e30069807db7d",
+          "10090-shiny-back.webp": "60a37b5b5a9caeb821aca224ff2f68fd47a9d756a9be4fb48e3237d05b2c1336"
+        }
+      }
+    },
+    "10073": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/pidgeot-mega.png",
+            "sha256": "828ee55eac9c1832ae889e1a4882c1dbc5b4f155d96931e43db1cc553b2abab2"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/pidgeot-mega.png",
+            "sha256": "8859b4678868f0673ff20c188ded303c31edc328362e1d8aca58875e3f96734c"
+          }
+        },
+        "outputs": {
+          "10073.webp": "8d69d31c691ab24f39484d99322f3abd898a51bf14b3854d7aaf41978d98d621",
+          "10073-back.webp": "fa9a7fe3cdfca4b9aff0efe5fdbe1366718c1f0a2f0d7a31f08bbe18a138bc79"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/pidgeot-mega.png",
+            "sha256": "800297ad7d389a18e97fe9c5ae48d3cff56551f1ef2b95c4369e458385f051a3"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/pidgeot-mega.png",
+            "sha256": "277fb9fc87c097777f11fc6a05462d9caafe2d8e029b4bde8c974aa9f6b3d685"
+          }
+        },
+        "outputs": {
+          "10073-shiny.webp": "f799d94eebc93a4e1ebf3b30acd7547ef9b5efd51dd80c2ac266c339efebb78a",
+          "10073-shiny-back.webp": "44614a64aae22c6636c7718ef3435ec07eaf1ecf8fce2e031feba0fa7fea60df"
+        }
+      }
+    },
+    "10037": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0065/0001",
+        "credits": [
+          "2024-12-21 22:41:02.694768\t<@!653416391201783856>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop",
+          "2024-12-27 20:16:05.477251\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Attack,Charge,Shoot,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10037.webp": "40561a5862edc61737164e7b5efe4e07d08daefc7d3ce58aaf0ccb9879ef0756",
+          "10037-back.webp": "72056cc9d690b440c528ee87c811a46c84c3d59c5101ec6c6b3b9137a6b1aba9"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0065/0001/0001",
+        "credits": [
+          "2025-01-31 23:13:55.165418\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10037-shiny.webp": "049de2f0380f08e90caa5cbf74a03740f3dfcc27ce522482cf76a68d73cd8ec8",
+          "10037-shiny-back.webp": "3d3869fd44aac20db9a77c7d849843b07770a9358f9c77f8f073aa8336e9331e"
+        }
+      }
+    },
+    "10071": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/slowbro-mega.png",
+            "sha256": "53d6a72d7247817b019d7be86e13d98622e662b76d6440ef8c2fea2dbfa4f626"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/slowbro-mega.png",
+            "sha256": "a0bccf85ecdb943450966c6c1fd975f7bc1e5daa189f885974b787ad9ce8c526"
+          }
+        },
+        "outputs": {
+          "10071.webp": "391e4c837735a307659d9cc830c2661064f67fdc1cc6e3d352a69898b1d7608d",
+          "10071-back.webp": "f0b140c2c55e4af78215d4340109e23570b3506d033108c3b91555957d71357f"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/slowbro-mega.png",
+            "sha256": "44218fd4325331b51e9adcdd3f46b338917f1b4e52931e635c2d9719d8414cf6"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/slowbro-mega.png",
+            "sha256": "da2b0e45b0259812c89c7d703704ed91ae19669d9f4faff2c78b05ee4e8be087"
+          }
+        },
+        "outputs": {
+          "10071-shiny.webp": "9e65cded008b8a3a24cc26a9f29f388d54e5506a08aedb1aa8a9620ccfc610a9",
+          "10071-shiny-back.webp": "b4d509d7cc48dbcbe0e7afa8157592ec1058bd5a751e10805f6b1f8a74e65006"
+        }
+      }
+    },
+    "10038": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0094/0001",
+        "credits": [
+          "2024-09-30 22:42:15.037570\t<@!653416391201783856>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Charge,Twirl,Swing,Double,Rotate",
+          "2024-10-22 02:17:17.065530\t<@!237286997645983744>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Charge,Swing,Double,Rotate",
+          "2024-12-21 22:32:40.814474\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Lick,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10038.webp": "41aae730b6f1451deae0c14d065fb2f8aca09e41ca5104b624afa181f30075d2",
+          "10038-back.webp": "a20081d82ecf632381fc016cb810c3a100d81e64ea71bd61ac7a5be1ad4b103d"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0094/0001/0001",
+        "credits": [
+          "2025-01-31 23:13:20.161934\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Lick,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10038-shiny.webp": "a50c2a55d35483545e6a875d203c2120344c41816a3319a612aa2f5b5a34e65b",
+          "10038-shiny-back.webp": "1f0d2f0f9286dd07e69e893ba5f2bd9c708d9308ec8652c36453c61793dc6461"
+        }
+      }
+    },
+    "10039": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0115/0001",
+        "credits": [
+          "2024-05-11 15:25:35.069290\t<@!157796074457661440>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10039.webp": "e143acfb7a98275e96f35da1823c3cb555a21e556d5de234b5db9d64d8d82682",
+          "10039-back.webp": "dc6c6370b9e2f35f6e0b0e3a67c2b2f26726a645db76ff8cd18241a3c204f3ea"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0115/0001/0001",
+        "credits": [
+          "2025-05-18 04:44:16.758946\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10039-shiny.webp": "7989c354bde050edd02f9cb304a49c1611f33ab26e05a0af55ff553e1a178dc9",
+          "10039-shiny-back.webp": "f16783ef70744c73e8f0a30fa68818d61ce05205b99c0430d1930f845cdc571c"
+        }
+      }
+    },
+    "10040": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/pinsir-mega.png",
+            "sha256": "b455f99afbb61f8825f297c4dfb86e62e56ca67f94bd6eb854e2e349a855229b"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/pinsir-mega.png",
+            "sha256": "60248a864db1f974deb568550a8f24352ac6bc3110bf1670183d526d126690b3"
+          }
+        },
+        "outputs": {
+          "10040.webp": "11b0ca1946c5cbc9cccf828c9091a71d93aefd64603e1f6648092ce713e21723",
+          "10040-back.webp": "7ab1b3e283b0a37e52ded1c7bdac55192109607c04025f10cff33c7967ba61be"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/pinsir-mega.png",
+            "sha256": "f6fc24f3a0d5c24fba1d04a18e038af07e295b9a83f4f4ac4a5121572f8df9c8"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/pinsir-mega.png",
+            "sha256": "8885205b2b1d18a8173798ef8f10a59c4b10fd3b9578417536608723e1221fc1"
+          }
+        },
+        "outputs": {
+          "10040-shiny.webp": "be0c379fb9ecfb9e2aa0811a93ec69603bdf429f1599de86cc5af0422fd76c47",
+          "10040-shiny-back.webp": "1cb29c7bf19df8f4f52f80f5143ffd5554360a6196995a48100f5dc4d64ac1d0"
+        }
+      }
+    },
+    "10041": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/gyarados-mega.png",
+            "sha256": "bb575c030a35e5956610f097475c9108943fcd9a4aad7c0440e7c0048c1169c1"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/gyarados-mega.png",
+            "sha256": "dd8d4f699d7652ae2de3235ef2f920441cebb1a94ecdec08b72e4b3b6b64ca33"
+          }
+        },
+        "outputs": {
+          "10041.webp": "fc87f46e0996e83eab580bff8c583d4d897b1c62d0f58282da5402200e9a97e7",
+          "10041-back.webp": "6e06be540bbcd4b6d72b17b5e7694d73f310d8972182a37d10d47640c359ed17"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/gyarados-mega.png",
+            "sha256": "34fbb290b925a2fcf21431afd66aea039bc2f87a47189d26c5affab0aa48a420"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/gyarados-mega.png",
+            "sha256": "26b5cce3040800a4e09537583c4876e9e50749ddd24b3e6e129d48a10668db55"
+          }
+        },
+        "outputs": {
+          "10041-shiny.webp": "b78d9c66db2215a0a5935654ae21854e4e4be4e5e0fa26c3128b2b9eb7fede81",
+          "10041-shiny-back.webp": "bc0ac1ad3fc5b595245f2b95b0d5c98fac37d8f2a6bd55483899bc57fa778809"
+        }
+      }
+    },
+    "10042": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0142/0001",
+        "credits": [
+          "2024-11-15 18:56:52.716945\t<@!330751862590406656>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop,Hover"
+        ],
+        "outputs": {
+          "10042.webp": "740bda98c933a4918a4e5a058af628a40a2bf88669d2ac37e8178539576d123c",
+          "10042-back.webp": "06ce20194124bf139d1d35b96dc3612ecec68ba200e15e79587fd17cf901cf06"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0142/0001/0001",
+        "credits": [
+          "2024-11-16 04:26:51.175108\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop,Hover"
+        ],
+        "outputs": {
+          "10042-shiny.webp": "a1ac6c7ceb7e5e0f0ef0fa9173d30f3e1017885851be5dcc4a4436fe548cc26b",
+          "10042-shiny-back.webp": "1162f6aa2cf1f8abdd014a284a959dafe68dd6511a7b2a83b566c30501a6f7cf"
+        }
+      }
+    },
+    "10043": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/mewtwo-megax.gif",
+            "sha256": "8bedd95654d7f66e7aeb6a804e79da092c23120964c44fe8583dce2112042407"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/mewtwo-megax.png",
+            "sha256": "a49770a4033787d9d6225067c194a42574c2fef1e5963d3f828a4291477fe5c9"
+          }
+        },
+        "outputs": {
+          "10043.webp": "181eb8cebf4a7215fe8bf5f37f9d505343f1f0246d3f9f08c6991beb577e8c0a",
+          "10043-back.webp": "0e84fac94667354b8e6ad81e7d85e92be94b62277f13e1366024c8afe70be443"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/mewtwo-megax.gif",
+            "sha256": "76a11e2f0b3a07581a74855ec5ee9968f583cdf56cd88aee9c8677f4204c69d1"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/mewtwo-megax.png",
+            "sha256": "3fef87eb0acaeece5265238acbfc752610a229bd41e69916a2eb5d019939df3f"
+          }
+        },
+        "outputs": {
+          "10043-shiny.webp": "b37f0dc21bf10cb8d826c4df03246aa97cbc055929f47816da00b4f00332928f",
+          "10043-shiny-back.webp": "093f36cfcc0511d1fd89199bdfbc82b00b599b26215619e9bd2b2fd378c9b04a"
+        }
+      }
+    },
+    "10044": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0150/0002",
+        "credits": [
+          "2021-01-26 00:31:23.245153\t<@!702275233125630042>\tCUR\tPMDCollab_1\tAttack,Charge,Double,Hop,Hurt,Idle,Pose,Rotate,Shoot,Sleep,Swing,Walk",
+          "2021-10-11 02:41:52.936504\t<@!702275233125630042>\tCUR\tPMDCollab_1\tAttack,Charge,Double,Hop,Idle,Pose,Rotate,Shoot,Walk"
+        ],
+        "outputs": {
+          "10044.webp": "71d966b9e3d1125074c7db8c948e526d4d91e67c0120bc7bb9aa2b9c2914e3ed",
+          "10044-back.webp": "0e3b2edb19e183f32573fd060dd6322bf4670f1aeef3e6adf238a4bc13088471"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0150/0002/0001",
+        "credits": [
+          "2021-10-17 00:57:43.955923\t<@!593113130213572610>\tCUR\tPMDCollab_1\tWalk,Attack,Shoot,Pose,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+        ],
+        "outputs": {
+          "10044-shiny.webp": "913937bdd5688ad974a8e4c01a5d2e4e603538b200119f0c0985b98385d34298",
+          "10044-shiny-back.webp": "bd3793206cea9dabf7e194a70e792287529c161db101887ba4d179f9b8884cf6"
+        }
+      }
+    },
+    "10045": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/ampharos-mega.gif",
+            "sha256": "087932a0a7aeccb20579f7ad3825562a3e620ec16790458fdeed2ddbee26733f"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back/ampharos-mega.gif",
+            "sha256": "24ff5277c4eeb895f8d25d2e89a5e2c02249e33475e5fab1374441b4bd7b141c"
+          }
+        },
+        "outputs": {
+          "10045.webp": "aedf81a9f533b56a8ed2b549fae0ce85f34af6c60d247e6e9ade003800572b20",
+          "10045-back.webp": "2296b2d110614e85e902aeee1cf38ff7528d24584190b3e122a69afa30e93be0"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/ampharos-mega.gif",
+            "sha256": "d47877f6c8b328268c6e4744d701ed8c1ce291cab020433cc2af32d7b8b758e0"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back-shiny/ampharos-mega.gif",
+            "sha256": "84a2073287d8ee5737238c39179cf85c0daa4f7b893f2ee7f5c8994098b6b4fd"
+          }
+        },
+        "outputs": {
+          "10045-shiny.webp": "f47d88a0928bb7c96392c520ca81808b2757fc04f7bc5a948289269b3a5d11d0",
+          "10045-shiny-back.webp": "5caf95aee784b1da4f848cfcaec3c769c396d90f3810b67a2f885ae5a6523bc4"
+        }
+      }
+    },
+    "10072": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0208/0001",
+        "credits": [
+          "2024-06-21 18:28:05.222321\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,Dance,Emit,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10072.webp": "6aadc7ee22d18e4612fe19e02536d362866375e155c471d615a0373c58a1f3db",
+          "10072-back.webp": "18f01bc07c1ec6eb00fb5cc3852618e8b9c812894a9ae557cee81605c720ebe1"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0208/0001/0001",
+        "credits": [
+          "2025-08-24 02:58:17.650439\t<@!823932975916777512>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,Dance,Emit,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10072-shiny.webp": "9b45662178b61cde5bf237584435bee7572d06e024fc29a62b1ddd278cb0dc97",
+          "10072-shiny-back.webp": "9e54b82b9e4af8cfe2c2eb947e073973fdbafb753b39ff4036d887a652cd5a89"
+        }
+      }
+    },
+    "10046": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/scizor-mega.gif",
+            "sha256": "83e55e92eddf792f76c0add773db7e5c6632e8b73bbe1190eea1b0acf5e84e71"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back/scizor-mega.gif",
+            "sha256": "003c7c3e6cd0d9f3114e9430f4b150126d7b030973e8b00b10540e78f65f4461"
+          }
+        },
+        "outputs": {
+          "10046.webp": "2e45719aa281bf5ce6787cf82bc16a229d0e3abcdb2d1b0d022ea43dcdb5ff8b",
+          "10046-back.webp": "5c148e2c9ddc201d3877500841e928648d6622a18eeaf9395cac5ca08d4b6828"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/scizor-mega.gif",
+            "sha256": "4e309d4a79e03ebe06252097781d2ee9e3545bb46c636f437d39863cdfcc71d2"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back-shiny/scizor-mega.gif",
+            "sha256": "54883e0b7fea7ed6ac88bce9d4a1fabdb6a9021ba574581d9d2f1247db05e0f1"
+          }
+        },
+        "outputs": {
+          "10046-shiny.webp": "f8192717fc6c640821597cf3cf5b211e79a6b9282281c6eaae67c9616a0a8e9b",
+          "10046-shiny-back.webp": "cf737a763703a51cd57d3b7cd8676b7045d9470ce11bbc1ab12bc6fb94551381"
+        }
+      }
+    },
+    "10047": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/heracross-mega.png",
+            "sha256": "c3b86aa317e799c2414c2a320db0c0bb4f111462b871568254c85b0f7ab9a8c8"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/heracross-mega.png",
+            "sha256": "35336dfc58befd30b192e4364bc7a76bf97350abb738bf8b94f7421db249d5d3"
+          }
+        },
+        "outputs": {
+          "10047.webp": "353b558763312ba09912eaa0f52c5d274544b5a9c809a7871cdd238dc02800f9",
+          "10047-back.webp": "5b0bda725f5cfd9c365ca16f078dad7501f3bf0a84ad80d871908bcf40d1dccc"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/heracross-mega.png",
+            "sha256": "24220cd90cac83b5e73239f400c60ef50b7294b2495734ed02bbfaa37416f726"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/heracross-mega.png",
+            "sha256": "9f42b6d846ad2573fb36928f3f757e25e76f20e4a903f2db4f91691f62c3382d"
+          }
+        },
+        "outputs": {
+          "10047-shiny.webp": "412c6accefd5dd64b1d788409e334a23a98577e3b8749d7475bebd591a11aa95",
+          "10047-shiny-back.webp": "93f2c401a0fa0295f79f6951dd438167e69de88f84cfddb4b5bb424a8920a1ea"
+        }
+      }
+    },
+    "10048": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0229/0001",
+        "credits": [
+          "2021-11-03 10:57:45.255498\t<@!276369635304275968>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,Dance,Shake,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Injured,Special0,Fainted"
+        ],
+        "outputs": {
+          "10048.webp": "1d54fa6a48d5bb14991d6d5fd788cfef8fce6812728c90a37a1378ff976b1b13",
+          "10048-back.webp": "f22d97613c5d06e86a8208e179074aeec2d0a53414a35373dd8f8ef71793a399"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0229/0001/0001",
+        "credits": [
+          "2021-12-06 17:08:21.834511\t<@!593113130213572610>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,Dance,Shake,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Injured,Special0,Fainted",
+          "2023-08-08 07:23:21.854973\t<@!593113130213572610>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Shake,Swing,Double,Rotate,Hop,Fainted,Injured,Special0"
+        ],
+        "outputs": {
+          "10048-shiny.webp": "e48cf2310d1bbeee793a09e9eb44e49d0c030a62818ade6e19f2b73f7c5e4ed3",
+          "10048-shiny-back.webp": "4b68fa94a436fb90fa3457dc1c092bd19b0c0483efea6f73b6549f887ad6fb46"
+        }
+      }
+    },
+    "10049": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0248/0001",
+        "credits": [
+          "2025-11-09 04:13:31.835683\t<@!702275233125630042>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10049.webp": "181929b67e9efb00db2024af1f7460151cb548fa7ec1099d4a01141defdbf82a",
+          "10049-back.webp": "4055874959b5f8d1eff305ddfb9192edb4623dcc60f20311fdfea69379b0fde1"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/tyranitar-mega.gif",
+            "sha256": "00cb3d4487b1407d9d5397832accd3a6c51bae721908a90ab955ef562872302c"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back-shiny/tyranitar-mega.gif",
+            "sha256": "396d145bca3370d0c9aff08098773fd590d6067bc9f4c495430133fd01204ad6"
+          }
+        },
+        "outputs": {
+          "10049-shiny.webp": "a5d94d88b6d461e9ec49b361c4411c951c637653b162c1bb670fbe8a60185c1b",
+          "10049-shiny-back.webp": "40168f76ddd80506cb333958050ca191271d4f021633f131879cd55d3f2b18a8"
+        }
+      }
+    },
+    "10065": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/sceptile-mega.png",
+            "sha256": "c246e1da887ba942ce4f27dd964de05022d43c600c0664a284318ebaecb20afd"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/sceptile-mega.png",
+            "sha256": "4865508060f80785db55ccc133eed926cedee51f0858f6ef26bbf2d360ef07b8"
+          }
+        },
+        "outputs": {
+          "10065.webp": "9856eb354122615e394b0fbfd2fe92f00728f018c09a391ac3cd38b17cd507c2",
+          "10065-back.webp": "8c352b870e759c288249b586361711c0c1ab6c6c54bb2bf26f4394a9553e44cc"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/sceptile-mega.png",
+            "sha256": "8ab4829e0d4acd52574341c87801e4f074a26df1540146cc84111afa754475eb"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/sceptile-mega.png",
+            "sha256": "d4d2e1b66b247aa4673e94d3f35f6b796e368c8f85645db014ac38e3c38b0045"
+          }
+        },
+        "outputs": {
+          "10065-shiny.webp": "6135e0ff77a892a17ce8cf16679a8e2bb6ed0d39cb63f3f981ce3867eb9fa5f4",
+          "10065-shiny-back.webp": "ed058d91a21170a6180cc427cc707e12789cef6d1910ee1bd186f54880c8432b"
+        }
+      }
+    },
+    "10050": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/blaziken-mega.gif",
+            "sha256": "1f7173df424ce4b3d69931d01c282ab08f5f85811cc5fe3e29ef54564f52a120"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/blaziken-mega.png",
+            "sha256": "6b8040c783cc6fa0c25c30cc5f685817cf777bcf8d475a3d62c23067b8db2c80"
+          }
+        },
+        "outputs": {
+          "10050.webp": "d93abc6f8fc2258f153e7fce186379a208b7a81e50d2b4c750646751b25c78ac",
+          "10050-back.webp": "188fb2eb44c7c1baae199728d3e8c5a8ef3c047ae0526d0b9a2109f4ea2cacba"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/blaziken-mega.gif",
+            "sha256": "47930226a32b08d7376dd88aa356c98675f896002727aea8c67e11646bef180e"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/blaziken-mega.png",
+            "sha256": "5da0c497a4ddb3aea555ecdbe9f0d3f65fabfc128ad57c72363d6a8e16cfc73d"
+          }
+        },
+        "outputs": {
+          "10050-shiny.webp": "a50ac7ed9f33274c78654649940c86b5302beaab9d92cd8790212ee4a9f12efa",
+          "10050-shiny-back.webp": "8339083c9f56f2537d02886ba1c813155bf564f2e13f98826f6b80ef64c03702"
+        }
+      }
+    },
+    "10064": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/swampert-mega.png",
+            "sha256": "256aa57db96b64309c046aafd8444908e1c3fcf13a9e50e8d36512a37327e255"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/swampert-mega.png",
+            "sha256": "ad97efbdbaa8db0cceb976395030d58b6450ca0fa3ff1d49ffbc631a461a7ff0"
+          }
+        },
+        "outputs": {
+          "10064.webp": "78c3eb9cb0dccd6e84fd19d55c3be55469b1bb2cac5d7753f7365d52e7ecdc8a",
+          "10064-back.webp": "04fd8918ee470c736a42eeb2c5a99e73a1c5967e793a8fb5bacd618669035641"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/swampert-mega.png",
+            "sha256": "74131a04d43ad1a9629b9ebb183e0316be3058a2c2a4a512ed0e4c6cde30cbab"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/swampert-mega.png",
+            "sha256": "833fc9bc04431b0d53e779e75691a3ffd35688bc78f5c863479a4b08ed1e1bd7"
+          }
+        },
+        "outputs": {
+          "10064-shiny.webp": "2239c1f135bedba2b67d7bf425001c5329349e5fa4fd8aa3110bfa3693a7948f",
+          "10064-shiny-back.webp": "94916bca55de60e40c6e6c149c24768b004081fad7c983d4ca1de27ee9298acc"
+        }
+      }
+    },
+    "10051": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0282/0001",
+        "credits": [
+          "2022-08-08 13:03:15.832469\t<@!544245909639397378>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10051.webp": "5b923a0eb7141df1f8eaccf84786b68254837837e4d4247169e5d067ab7310a4",
+          "10051-back.webp": "11edf293d294fc8c2c0389fb06cd40036acb36dd4994c6151501d2945de5698e"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0282/0001/0001",
+        "credits": [
+          "2022-08-08 22:41:25.678818\t<@!544245909639397378>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10051-shiny.webp": "10ef7e92288aab5edbaa208dc08411727564bb1d86473d496121aafb72311bb4",
+          "10051-shiny-back.webp": "9c750eb33c6bced84fe26856d27a3d2a5d771afc93f17ff3fe87c4d2fd944131"
+        }
+      }
+    },
+    "10066": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0302/0001",
+        "credits": [
+          "2024-02-25 22:19:30.353099\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10066.webp": "af0323620756e5c8a47f7285a32986fe8a3b59925c39be75f672de02e24abc0c",
+          "10066-back.webp": "a5dee0c9a1775a4440b1bf19a8c66b2f9fede14312fe2fea7fa9cd4aeb619add"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0302/0001/0001",
+        "credits": [
+          "2024-02-26 06:00:54.633993\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10066-shiny.webp": "8e897177cc3d0c34cd8a2c7f7858aaec0adc5263ab5d29cd7ec0f7b43e3f8f3b",
+          "10066-shiny-back.webp": "5fdc5f7ad6e2db293cb8a4a8ca5891b6993ff6e002236c68a5fbce77057f2c07"
+        }
+      }
+    },
+    "10052": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0303/0001",
+        "credits": [
+          "2025-05-13 05:18:40.673894\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Bite,Twirl,Swing,Double,Rotate,Hop,EventSleep,Wake,Eat,Tumble,Pose,Pull,Pain,Float,DeepBreath,Nod,Sit,LookUp,Sink,Trip,Laying,LeapForth,Head,Cringe,LostBalance,TumbleBack,HitGround,Faint"
+        ],
+        "outputs": {
+          "10052.webp": "18105d0e23c449dd022079936bab9db25fab71e59c0d67a4277e05a1081e89bc",
+          "10052-back.webp": "356a127e68ae20e82564ad463f165c3eff24a9f4752e2d69e77d85ab98f8c288"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0303/0001/0001",
+        "credits": [
+          "2025-09-10 06:45:50.611725\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Bite,Twirl,Swing,Double,Rotate,Hop,EventSleep,Wake,Eat,Tumble,Pose,Pull,Pain,Float,DeepBreath,Nod,Sit,LookUp,Sink,Trip,Laying,LeapForth,Head,Cringe,LostBalance,TumbleBack,HitGround,Faint"
+        ],
+        "outputs": {
+          "10052-shiny.webp": "cbe9d51e16a6788e8fbf401c3cc66559a2bc615b4a5195fe2afadaca873efc9c",
+          "10052-shiny-back.webp": "e1414cf964892ca52f498a20bf9e796adfe141ba1fcea8648cebf4a5d08d3d30"
+        }
+      }
+    },
+    "10053": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/aggron-mega.png",
+            "sha256": "95fe84d3fc40c7a8e1757039c4e476fb2f4cd5ed5395475a00ae2704e23b284e"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/aggron-mega.png",
+            "sha256": "c597e1aec6014a029755d44e62542dc96c5b1ac44f0cb88a57eb227e6d7a4a38"
+          }
+        },
+        "outputs": {
+          "10053.webp": "b7707b3c739c8ee0b94e58327bbe7b057409dc8adceb93dd50b41bbe26830e5e",
+          "10053-back.webp": "37b2b139ba71faccc6e5aa79e44a0854cecd660d0ac97cc600fe0b811e4e6c2a"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/aggron-mega.png",
+            "sha256": "b9db1400f2b22df1dece120d59ecb665a9bcd3d3d10016d274742de550f2fd33"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/aggron-mega.png",
+            "sha256": "a6a998ed20088fdf923c79437a339dd1c531dea398973c3c25a8fc055f6a8d58"
+          }
+        },
+        "outputs": {
+          "10053-shiny.webp": "174bc79dc032fe2da77a3b34d289a5bd8cd11e460512d8ecc22d3771fcb8b551",
+          "10053-shiny-back.webp": "e5af8c418c312b0a63a4626a1afb3800b60020d67555de04af1e67b54370291c"
+        }
+      }
+    },
+    "10054": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0308/0001",
+        "credits": [
+          "2025-08-24 03:06:06.558431\t<@!702275233125630042>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Punch,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10054.webp": "d68089f68f865d72314026aad97f31357709baba9bdf5c6450a619fe59e6daff",
+          "10054-back.webp": "15a6c45b7fc25dafbdff5019081b10e4f68c286ab45165e6473798b37e2ba327"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/medicham-mega.gif",
+            "sha256": "43a728dc6545c75341065a3e505918d40b5ec016c795f24dcf8c690a3a3ea59e"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/medicham-mega.png",
+            "sha256": "00d9dac3c2bf56c86b7e0fd407fed5e076d45f730abaf2b616fb76ef0a056557"
+          }
+        },
+        "outputs": {
+          "10054-shiny.webp": "aa117b360d617a7cb71a981d0d824cc7ad6d73100c2583414164a3cfe97d37fd",
+          "10054-shiny-back.webp": "09856af487295710201574c6a535da35c7d80334fb7e3fb734460a845ea41e3a"
+        }
+      }
+    },
+    "10055": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0310/0001",
+        "credits": [
+          "2024-07-27 05:10:06.697140\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Shock,Swing,Double,Rotate,Hop,QuickStrike,Cringe"
+        ],
+        "outputs": {
+          "10055.webp": "a98675acd98bd9cb49ebf33f7e4dce2518d36d9e3998ec1b8bf906c29c8e4417",
+          "10055-back.webp": "9141bb747d57dc8017e73c3c8f35443a6a4ffa992446eb332397beb74aeacd3e"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0310/0001/0001",
+        "credits": [
+          "2024-07-28 04:54:17.150052\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Shock,Swing,Double,Rotate,Hop,QuickStrike,Cringe"
+        ],
+        "outputs": {
+          "10055-shiny.webp": "2e7b5413a22e25d55a0fc3dae84bdc82fad5204d16c3c5d9f7de0f1dd80b618a",
+          "10055-shiny-back.webp": "4ee54db89c865ab043409344a070dde13359a46424bc72087bef3ffa6692a8f3"
+        }
+      }
+    },
+    "10070": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/sharpedo-mega.png",
+            "sha256": "a7fc94f557f460a44bfaa0eeb0b2175dae08c1baca327ea8c19b1d2c0c657a32"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/sharpedo-mega.png",
+            "sha256": "ee206720538cafa5c73258e76b1f614b5ae98f4ad65c220f8babc3b44e758af8"
+          }
+        },
+        "outputs": {
+          "10070.webp": "3fe7711dc0fb1d0cebb3524c8a12b0e9f0cf86dba30c2332a6e78c735746d626",
+          "10070-back.webp": "bff0e1bc2fd20bc8bb2310d4ff93f3072ab893949ba189d017ce2d3cbd312d6d"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/sharpedo-mega.png",
+            "sha256": "42798700c1d8550ec24450bc0e7c1ca9542db7107c8c1a438950efd9014bffe6"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/sharpedo-mega.png",
+            "sha256": "e6774b2b569a6f7ac0a746462257f1d5ab9b385206419f9267bdca41fcb10844"
+          }
+        },
+        "outputs": {
+          "10070-shiny.webp": "929cfee55d57641359e682687afe31476db44714216edb1c885cf57280a87efc",
+          "10070-shiny-back.webp": "9ac0df8d7cdfad66335cda72ecba1748a1b78edcdfcfe809eab9741cea539b5c"
+        }
+      }
+    },
+    "10087": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0323/0001",
+        "credits": [
+          "2023-11-06 03:29:34.095387\t<@!330751862590406656>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop",
+          "2023-11-08 21:27:42.819953\t<@!330751862590406656>\tCUR\tPMDCollab_2\tIdle,Walk,Attack,Shoot,Hop"
+        ],
+        "outputs": {
+          "10087.webp": "a40f3b496bbce210566d423cf5895f2a7bb7db8c9c12e5f20c304980fe5c4b65",
+          "10087-back.webp": "5e053c3cf12b16730b5b9519c58982789ed105df71789a27882a10f099950268"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0323/0001/0001",
+        "credits": [
+          "2023-11-18 02:39:31.197901\t<@!330751862590406656>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10087-shiny.webp": "7b5e3e18db2b4b728d578b20820c1f2786756ca4a6d148777ab7c8c09e03f784",
+          "10087-shiny-back.webp": "e6ee8fa270ee7d4c4f7f09931de07741b543b73ea0d6c397d275f517112c01a1"
+        }
+      }
+    },
+    "10067": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0334/0001",
+        "credits": [
+          "2025-10-05 01:36:50.721905\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop,Hover"
+        ],
+        "outputs": {
+          "10067.webp": "a05b09bb9c1af269d5d6e6bfd5c82db2a37e0abf99d2fe46dceae540d540bb8b",
+          "10067-back.webp": "c7d12b4dc03154a96df34bd61c3e461000f5316c9c2ee925f567ce37c16a99ce"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0334/0001/0001",
+        "credits": [
+          "2025-10-06 00:35:45.671200\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop,Hover"
+        ],
+        "outputs": {
+          "10067-shiny.webp": "af7fb0b4f34d7de1c7c0d37321af9819cc298e567dcfbbf6435e8d0247b3534d",
+          "10067-shiny-back.webp": "207142807946719893ce2119faa46e2e565115c6d433a6796cda0bc926f9fa62"
+        }
+      }
+    },
+    "10056": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0354/0001",
+        "credits": [
+          "2022-10-21 23:43:32.715751\t<@!544245909639397378>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10056.webp": "45cf5e99c09c523ea10e9763ed18c163f4392567da891521f73f6f3d31346d06",
+          "10056-back.webp": "9f0ef80de19bf6456f78ca1f285557c204df0af337e8883abc36c0dc860ed291"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0354/0001/0001",
+        "credits": [
+          "2023-04-30 22:23:43.060124\t<@!356635814668664832>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10056-shiny.webp": "8a10090647ed066d9988dd7cc0c7fae596e0aa1077816e4c022cb7ef3711c69e",
+          "10056-shiny-back.webp": "c242e583a19777a8c2a875e434c92762ca4122e72935b3f3d324fd139264ee24"
+        }
+      }
+    },
+    "10057": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0359/0001",
+        "credits": [
+          "2021-11-28 16:00:27.251906\t<@!237286997645983744>\tCUR\tPMDCollab_1\tWalk,Attack,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+        ],
+        "outputs": {
+          "10057.webp": "343f67cac213b13a80eb7715d4611522e8ea1266e65d7d2662f2457c5a7b7f65",
+          "10057-back.webp": "4f7dbc18221fd451c572b04cece16e2e6df44586776b4bcfdef728fce43e92c3"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0359/0001/0001",
+        "credits": [
+          "2021-12-06 17:08:41.167067\t<@!593113130213572610>\tOLD\tPMDCollab_1\tWalk,Attack,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate",
+          "2023-08-09 07:06:15.139933\t<@!157796074457661440>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Swing,Double,Rotate,Hop",
+          "2023-08-11 17:22:22.800585\t<@!157796074457661440>\tCUR\tPMDCollab_2\tIdle,Attack,Charge",
+          "2024-01-19 03:35:31.458633\t<@!157796074457661440>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10057-shiny.webp": "ab994d8f102b21f9f583e30a339a7d03bb9905d90ab45e75a47583ec1a972fe0",
+          "10057-shiny-back.webp": "140a461fdc047eb07dad44838b59da8c8af0a25c8733e8f0b56c83a97f28b4bf"
+        }
+      }
+    },
+    "10074": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0362/0001",
+        "credits": [
+          "2024-12-21 21:50:25.709445\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Bite,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10074.webp": "7591a29947d08431e1b91c5ff4961b71acf99db4e71bc4545171b1a21c44890c",
+          "10074-back.webp": "9cf41f234f4db4e86946800e0643185dce54ac63b78d3ec953b1e6a26a2b32fa"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0362/0001/0001",
+        "credits": [
+          "2025-02-01 20:03:54.471029\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Bite,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10074-shiny.webp": "fded5c0ca7c92b968754e74b432af52c3da3c787b900b4d82c84c2f911a4958a",
+          "10074-shiny-back.webp": "627286a96752bc9d7ac53409e0b1a13f693f1c99329045eaf2968067ddb7dcca"
+        }
+      }
+    },
+    "10089": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/salamence-mega.gif",
+            "sha256": "7763aa3f640cbfa7fb81851b937fe950eed875adfd476f739fe0b834d50b4e03"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/salamence-mega.png",
+            "sha256": "430f5c7c273a07364f79a4cf14a7fc3717a40d9768437decf294fe24d5a3dc40"
+          }
+        },
+        "outputs": {
+          "10089.webp": "76bff51c81ae0574a8b8de558223cf8d0f091f133a3e142a489161e90707235f",
+          "10089-back.webp": "f6953968c15b89a0daf80bc7aba45f1ce7304c9796dbfd12d1b970adafde0f6a"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/salamence-mega.gif",
+            "sha256": "2d0392af492bf09e1e6e40c9dfff08d59f14571433021f39be5884e62357de7c"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/salamence-mega.png",
+            "sha256": "34aaf0432601a5a071afceba9d6854f0f020d1a160912c86f366eafeb6746692"
+          }
+        },
+        "outputs": {
+          "10089-shiny.webp": "cbabc0743ad205ab3b66a36ed78622e130b668fe1024b9abade17108f99e6101",
+          "10089-shiny-back.webp": "0e3147c76c67112937e4f323ff5f15afd9a107b64b2c1a6bce9e65982bf0de4e"
+        }
+      }
+    },
+    "10076": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/metagross-mega.png",
+            "sha256": "79923dfae8a7824ba7d2ae0f8bf7e7d350dae6ce3854a8fb13ea977b02aa3dd5"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/metagross-mega.png",
+            "sha256": "a9159a6948aa028a166c611caa307e09ad07c64fadd4dd524b905af830dc943a"
+          }
+        },
+        "outputs": {
+          "10076.webp": "0677a29f047d202ded30f963ba12e744e407d27c70627e4e6163b04a51bc7154",
+          "10076-back.webp": "ae6a5427266262e153c2e47d67969038212a202b304525d743cefec52274db8b"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/metagross-mega.png",
+            "sha256": "212a878550a605b3bf5db2b71039321fa192dd4cc8a019ffa9e3e31dd165a210"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/metagross-mega.png",
+            "sha256": "a9159a6948aa028a166c611caa307e09ad07c64fadd4dd524b905af830dc943a"
+          }
+        },
+        "backPalette": "paired Showdown front sprites",
+        "outputs": {
+          "10076-shiny.webp": "202a9e490494ae2836a8acf0e3d21703079a0d575d1ed4c3680c3b481ec86173",
+          "10076-shiny-back.webp": "cbe22df8f69bd375c6e8ad4b2bb40242b373777d4b212dca8183645572d5d29f"
+        }
+      }
+    },
+    "10062": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0380/0001",
+        "credits": [
+          "2025-07-06 16:11:50.850656\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,SpAttack,RearUp,Swing,Double,Rotate,Hop,Cringe",
+          "2025-07-13 18:49:14.260548\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tHurt,Charge,Shoot,RearUp,Swing,Double,Hop"
+        ],
+        "outputs": {
+          "10062.webp": "533773f2e7f79d759da6f8c6be23b95a13145a8b21329919c2b23149343ace3f",
+          "10062-back.webp": "f3dd395b0139c6a7ab66c35db8175239fe2a2f9a49405c4195e50acced443ef7"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0380/0001/0001",
+        "credits": [
+          "2025-07-14 01:31:27.632632\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,SpAttack,RearUp,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10062-shiny.webp": "92df73d03ab467725c30e33acad395db1620957121c2bdbb4d303ba37937f0cf",
+          "10062-shiny-back.webp": "6cce5bc4707504aa64b97f37ccabc96345ecefdde40d417583a5d4fb945d446f"
+        }
+      }
+    },
+    "10063": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0381/0001",
+        "credits": [
+          "2025-07-06 15:58:29.601778\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,SpAttack,RearUp,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10063.webp": "83f1096911a669feb53119258fb000b313377d553329877e1140b1d55a46b60c",
+          "10063-back.webp": "4871cb49f656a664b03b89cfe24860091db5b24bae4c449474cffb930b059cad"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0381/0001/0001",
+        "credits": [
+          "2025-07-14 01:31:50.710994\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,SpAttack,RearUp,Swing,Double,Rotate,Hop,Cringe"
+        ],
+        "outputs": {
+          "10063-shiny.webp": "b8930534caf894e7603b047b08fa7f22a4a761cd5b5cf67ab7e81bff6bebea40",
+          "10063-shiny-back.webp": "081ebcb336c5148d41b57d2bfd2ed648f119f7ab2bd5462911e866466b2bf54a"
+        }
+      }
+    },
+    "10079": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0384/0001",
+        "credits": [
+          "2022-12-07 22:03:09.429206\t<@!276369635304275968>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop",
+          "2022-12-09 04:20:38.462915\t<@!276369635304275968>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10079.webp": "d8c1e2133742c50d2e94f14d093415a71092a1bc8bc2be145c5ba1d21b779e8d",
+          "10079-back.webp": "88c3a192e6a690b51b4917094ea4639c0fb7db868e1dbfcc232d840d7c7c65be"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0384/0001/0001",
+        "credits": [
+          "2022-12-08 12:14:59.886564\t<@!276369635304275968>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10079-shiny.webp": "fc2bd84088e79d06a55dcdcc461cac7b63c7d672431466501c9fd658e781960c",
+          "10079-shiny-back.webp": "2c63794a044de9c3d02261581def4f732948ff425a3af3c65e4e1d0eb00eeb8e"
+        }
+      }
+    },
+    "10088": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0428/0001",
+        "credits": [
+          "2021-07-01 02:05:51.826544\t<@!702275233125630042>\tCUR\tPMDCollab_1\tWalk,Attack,QuickStrike,Shoot,Appeal,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Fainted,StandingUp,Pose,Jump,Special1"
+        ],
+        "outputs": {
+          "10088.webp": "dd43400892ab00dc94cc407d0a1bee87d929ed4fbf021a541e9838e6aa7b59c5",
+          "10088-back.webp": "676f096d32823cce3807c0a0aa9633eba26521de80b348a6b539122ade72d64c"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0428/0001/0001",
+        "credits": [
+          "2021-09-08 03:22:19.476492\t<@!593113130213572610>\tCUR\tPMDCollab_1\tWalk,Attack,QuickStrike,Shoot,Appeal,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate,Fainted,StandingUp,Pose,Jump,Special1"
+        ],
+        "outputs": {
+          "10088-shiny.webp": "6599811da3625322d66bb0bc692fe074166a385452ab3075eac836787d703761",
+          "10088-shiny-back.webp": "67fe4b812565bc87cae0310bc6c1517daf48bb918fcab2cff3a5564de819f1da"
+        }
+      }
+    },
+    "10058": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/garchomp-mega.gif",
+            "sha256": "aab6c8c1cae8c0b861efb1b06dbb74b56c841d3d8b65ab212d04a146a85ec7d9"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back/garchomp-mega.gif",
+            "sha256": "59623bc57dd1a2d246e400779146eba79eefda8f4b38fee094b3f58f8f753acd"
+          }
+        },
+        "outputs": {
+          "10058.webp": "d9484cf345de11719875dd800fa425a2476cbcb1e62a7ad591de7d92988cc051",
+          "10058-back.webp": "b7bd4ed60fa79e440789d0cede7d2dcde2d1d87d806007ee4065fda7b3596737"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/garchomp-mega.gif",
+            "sha256": "b594a743af773ded04b2dfda3499ed6d5fae840cdc6847aaf25c238d0e7fd2ed"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back-shiny/garchomp-mega.gif",
+            "sha256": "7cc071e944f4053e34febfaf10d99c0af68c723fe37d010e745023da36d3dae4"
+          }
+        },
+        "outputs": {
+          "10058-shiny.webp": "a4d2e432baf320f212bae6eaca4d1cc06795acbc5ee998ef50197e229844994a",
+          "10058-shiny-back.webp": "a8888efaa3c621872577ed9375e5a026c2105b2712421a4646830e71b6128df7"
+        }
+      }
+    },
+    "10059": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0448/0001",
+        "credits": [
+          "2024-12-04 02:53:03.211208\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop,QuickStrike",
+          "2024-12-22 17:19:58.807592\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tAttack",
+          "2025-03-30 19:04:45.150996\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tStrike"
+        ],
+        "outputs": {
+          "10059.webp": "804e13fa6239fd30d30ce762b969a87e2dd6ba10e1738a34716557a9cb4fe5c3",
+          "10059-back.webp": "3d8fadbbc82503a5b804ab9a21c716d8133567114e5700ae1c88b97009d53ff5"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0448/0001/0001",
+        "credits": [
+          "2025-03-29 07:55:37.162370\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop,QuickStrike",
+          "2025-03-30 19:34:54.563764\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tStrike"
+        ],
+        "outputs": {
+          "10059-shiny.webp": "4dba0505dcf54d8a144fac028a19f0c359f94e6586255e7b311ce470f2e43bee",
+          "10059-shiny-back.webp": "a2318dcb37ccea304d3619b184f8bbd3a8b2908a7d0053de33a3c8eb00bd9949"
+        }
+      }
+    },
+    "10060": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani/abomasnow-mega.gif",
+            "sha256": "35bab68cb52d4f53a3efd4b3abfac22738cf7ee5ce550c44d3cf74bbcaedf6f9"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back/abomasnow-mega.gif",
+            "sha256": "b10db715c98522b1a4ff28f5ade29b61651e50ec604d97c7fa6860b3e488b09d"
+          }
+        },
+        "outputs": {
+          "10060.webp": "8fb67f6bdd814b7473da425a8a7573f0a90d85870ffbd435df37ff36308edfaf",
+          "10060-back.webp": "89d2b29ab3eb47301682c7dbc1718b03947a2a073fb4c39a793ef3c9d085a837"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-shiny/abomasnow-mega.gif",
+            "sha256": "af81c1ef8aa554629fd1becc5b0e9822f1cb2bd0d50d119109acab94648b489d"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5ani-back-shiny/abomasnow-mega.gif",
+            "sha256": "f85f05b170f23b2bd3765dd6d89d9189b6d244f3305cf8dacf954fa6bfe4953b"
+          }
+        },
+        "outputs": {
+          "10060-shiny.webp": "21453064bee40a09f087c97b862ee38315716a5c1c16150a8b76c8c3f87e4234",
+          "10060-shiny-back.webp": "9d49c222dc82fc9b85fbf6a4245168737dc8b9a7c7d0bca23e1d5b2ce3843dd2"
+        }
+      }
+    },
+    "10068": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0475/0001",
+        "credits": [
+          "2021-07-06 16:15:07.678946\t<@!702275233125630042>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,RearUp,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+        ],
+        "outputs": {
+          "10068.webp": "55ee4438eab250e77b48ad4ee027819aed130ea93750f2730fa3d2c3b8647db1",
+          "10068-back.webp": "f9b56987426ee1cc5a75f021d09f54de651689af9deb5b9a68def5f9f5c922eb"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0475/0001/0001",
+        "credits": [
+          "2021-09-08 03:22:45.104123\t<@!593113130213572610>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,RearUp,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+        ],
+        "outputs": {
+          "10068-shiny.webp": "28e2f20564b50d40e8965fb2fa493b98e59e6d8a1e7fb1ee5905d0bc2abd7cc7",
+          "10068-shiny-back.webp": "ecb08c4eb9eb6bc48e7cc6f06dc5fab3df365262ca7cba49b049b90f5397c177"
+        }
+      }
+    },
+    "10069": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5/audino-mega.png",
+            "sha256": "02438c9897c0c572c6eb4569cf5430c317f83ae80324362aee9228ac1cd78d0e"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back/audino-mega.png",
+            "sha256": "5139135e51be71af79feaf5ff6fc63e27102bd9d1261f162d4f3cccb21c3c386"
+          }
+        },
+        "outputs": {
+          "10069.webp": "e0e10221c602967217c1b8e6e06c23ef877682a85f916e94fb438b7b04f1f73c",
+          "10069-back.webp": "7dac575c71e0942069158d5e875f389f4d6dbe90bbaa30e2fdfe72f5ac0ba363"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-shiny/audino-mega.png",
+            "sha256": "715f02a6bc3249049cea48fa5a4e7c9b92fabb1a4116783f74825815e6655c3a"
+          },
+          "back": {
+            "url": "https://play.pokemonshowdown.com/sprites/gen5-back-shiny/audino-mega.png",
+            "sha256": "38d60b7f7b37f7bc0ad51102de4d75ccda235c4aec03020e9b2d3dd800eb346c"
+          }
+        },
+        "outputs": {
+          "10069-shiny.webp": "164ef60ff0efc1cefc2d3e47bb712d450ade12b6b22823a431cd8730193e7ee7",
+          "10069-shiny-back.webp": "e0a2071940c70520416bf01dc36dfe98cdaf928f40a10d02404169eb9118f389"
+        }
+      }
+    },
+    "10075": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0719/0001",
+        "credits": [
+          "2024-07-02 14:56:18.178010\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10075.webp": "758f1071a42dde31bb9ad517af51b35b65e5cb352faa4e06f66695e3f7bfb666",
+          "10075-back.webp": "177842bbe343ad5daaec0e4c32e116756b244f3f86aae8763561b15ee9606e94"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0719/0001/0001",
+        "credits": [
+          "2025-09-02 19:21:36.869964\t<@!823932975916777512>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10075-shiny.webp": "208b1c293e2f90ca2d788f65a7c72a11257c0583362717e1ad715b942ac08c9e",
+          "10075-shiny-back.webp": "5d1dc71cb4bc3661f2b244e777f51c49446a3971f3340ba78c0a83ecbe1dc0cd"
+        }
+      }
+    }
+  }
+}

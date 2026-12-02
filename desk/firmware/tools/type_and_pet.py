@@ -16,7 +16,7 @@ def make_fonts(font_dir, converter):
     sources=["desk/firmware/src/ui.cpp","desk/bridge/mock.mjs","desk/bridge/view.mjs","src/engine/research.ts","src/engine/journal.ts"]
     common=names+"".join((ROOT/file).read_text("utf8") for file in sources)
     lines=(ROOT/"data/buddy-lines.json").read_text("utf8")
-    for suffix,file,size,source in [("symbols","Galmuri11",12,"−"),("small","Galmuri11",12,common+lines),("title","Galmuri14",15,common)]:
+    for suffix,file,size,source in [("symbols","Galmuri11",12,"−→"),("small","Galmuri11",12,common+lines),("title","Galmuri14",15,common)]:
         font=font_dir/(file+".ttf")
         cmap=TTFont(font).getBestCmap()
         symbols="".join(sorted({c for c in source+"".join(map(chr,range(32,127))) if ord(c) in cmap and ord(c)>=32}))
@@ -24,7 +24,7 @@ def make_fonts(font_dir, converter):
         ranges=",".join(hex(ord(c)) for c in symbols)
         extra=[]
         if suffix=="symbols":
-            ranges="0x2212"
+            ranges=",".join(hex(ord(c)) for c in source)
         if suffix=="small":
             # Battle logs and trainer names arrive at runtime. A range keeps the
             # complete set of modern Hangul syllables within the CLI length limit.

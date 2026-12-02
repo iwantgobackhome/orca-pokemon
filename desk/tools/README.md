@@ -14,6 +14,8 @@ node desk/tools/battle-preview/frames.mjs export
 
 `node desk/tools/battle-preview/frames.mjs export-anonymous`는 세 등급의 습격 알림·요원 등장·상대 이름표·승리 상금·복호화 자막을 `desk/screenshots/preview-anonymous-*.png`로, 암호화된 동행을 `desk/screenshots/preview-encrypted-buddy.png`로 내보낸다.
 
+`node desk/tools/battle-preview/frames.mjs export-megas`는 리자몽X·이로치 리자몽Y·루카리오가 전설 트레이너의 대표 포켓몬과 같은 턴에 메가진화하는 장면을 저장한다. 정지 화면은 `desk/screenshots/preview-mega-*.png`, 애니메이션은 `desk/media/mega-*.gif`에 있다.
+
 ## 장치에서 캡처한 프레임
 
 장치에서 캡처한 PNG를 장면별로 `desk/media/frames/<장면 이름>/`에 모으세요. 저장소 루트에서 다음 명령을 실행하면 각 장면이 `desk/media/<장면 이름>.gif`로 저장됩니다. Python 3.11과 Pillow가 필요합니다.
