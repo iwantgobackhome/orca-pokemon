@@ -75,7 +75,7 @@ def companion_frames(data, key, limit):
 
 # Maximum row width and target silhouette height in logical panel pixels.
 # Front and rear clock lanes intentionally have different physical depth.
-DISPLAY_SIZES = ((78,60), (61,34), (78,57), (77,53), (35,22), (44,29), (57,34))
+DISPLAY_SIZES = ((78,60), (61,34), (78,57), (77,53), (35,22), (44,29), (57,34), (78,57))
 
 
 def grounded(frames):
@@ -109,7 +109,7 @@ def fit_motion(frames, width_limit, target):
     return [sample(f,xs,ys) for f in frames]
 
 
-def trim_scale(poses, key, limit, normalize=False):
+def trim_scale(poses, key, limit, normalize=False, rear=False):
     mask = Image.new("L", poses[0].size)
     for f in poses:
         alpha = f.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
@@ -120,7 +120,7 @@ def trim_scale(poses, key, limit, normalize=False):
     if not bounds:
         raise ValueError("Empty companion strip")
     frames = [f.crop(bounds) for f in poses]
-    if smooth_source(key):
+    if smooth_source(key & ~2048 if rear else key):
         # A few companion strips were rendered. Give them one small grid and a
         # palette shared by all poses so colours and outlines stay steady.
         frames = stride_frames(frames, (32, 32))
@@ -133,7 +133,7 @@ def trim_scale(poses, key, limit, normalize=False):
             pixel = colors.crop((i*w, 0, (i+1)*w, h)).convert("RGBA")
             pixel.putalpha(f.getchannel("A"))
             frames[i] = pixel
-    else:
+    elif not rear:
         frames = native_frames(frames)
     if normalize:
         return fit_motion(grounded(frames),*limit)
@@ -147,14 +147,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from buddy_pmd import ROWS
 
 
-def shiny_poses(poses, species, row):
+def shiny_poses(poses, species, row, rear=False):
     # The plugin ships shiny panel strips only. Transfer the measured idle
     # palette to motion cells when no original shiny motion sheet is available.
     def strip(directory):
         with Image.open(ROOT / "pets" / directory / f"{species}.webp") as im:
             return im.convert("RGBA")
     shiny = strip("panel-idle-shiny")
-    if row == 0:
+    if row == 0 and not rear:
         return [shiny.crop((i*96, 0, (i+1)*96, 104)) for i in range(len(poses))]
     normal = strip("panel-idle")
     votes = defaultdict(Counter)
@@ -191,17 +191,35 @@ def pose_signature(pose):
 def pack(data, key, row=0):
     limit = DISPLAY_SIZES[(key >> 12) & 7]
     delays = ROWS[row][1]
+    original_shiny = False
+    if ((key >> 12) & 7) == 7 and key & 2048 and row == 0:
+        try:
+            data = (ROOT/"pets"/"battle-back-shiny"/f"{key & 2047}.webp").read_bytes()
+            original_shiny = True
+        except FileNotFoundError:
+            pass
     with Image.open(BytesIO(data)) as atlas:
-        if atlas.size != (1536,1872):
+        rear = ((key >> 12) & 7) == 7 and row == 0 and atlas.size != (1536,1872)
+        if rear:
+            if atlas.width % len(delays) or atlas.n_frames != 1:
+                raise ValueError("Unexpected rear idle strip dimensions")
+            width = atlas.width // len(delays)
+            poses = [atlas.crop((i*width,0,(i+1)*width,atlas.height)).convert("RGBA") for i in range(len(delays))]
+            idle = poses
+        elif atlas.size != (1536,1872):
             raise ValueError("Unexpected motion atlas dimensions")
-        poses = [atlas.crop((192*i,208*row,192*(i+1),208*(row+1))).convert("RGBA").resize((96,104),NEAREST)
-                 for i in range(len(delays))]
-        idle = [atlas.crop((192*i,0,192*(i+1),208)).convert("RGBA").resize((96,104),NEAREST) for i in range(6)]
+        else:
+            poses = [atlas.crop((192*i,208*row,192*(i+1),208*(row+1))).convert("RGBA").resize((96,104),NEAREST)
+                     for i in range(len(delays))]
+            idle = [atlas.crop((192*i,0,192*(i+1),208)).convert("RGBA").resize((96,104),NEAREST) for i in range(6)]
     signatures = {pose_signature(p) for p in poses}
     sparse = len(signatures)<=2 or signatures.issubset({pose_signature(p) for p in idle})
-    if key & 2048:
+    if key & 2048 and not rear:
         poses = shiny_poses(poses,key & 2047,row)
-    frames = trim_scale(poses,key,limit,normalize=True)
+    frames = trim_scale(poses,key,limit,normalize=True,rear=rear)
+    if key & 2048 and rear and not original_shiny:
+        # Transfer the on-device palette after rendered backs reach their 24-colour grid.
+        frames = shiny_poses(frames,key & 2047,row,rear=True)
     out = bytearray(struct.pack("<HBBBB", key, *frames[0].size, len(frames),row | (0x80 if sparse else 0)))
     for f, ms in zip(frames, delays):
         out.extend(struct.pack("<H", ms))

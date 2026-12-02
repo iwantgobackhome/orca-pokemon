@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import time
+import struct
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.error import HTTPError
@@ -92,6 +93,46 @@ def encode(poses, starts, elapsed, bounds, side, limit, quality):
                    duration=durations, loop=0, quality=quality, alpha_quality=68, method=4,
                    background=(0, 0, 0, 0))
     return output.getvalue()
+
+
+def render_back(data, side=128, frame_limit=16, quality=61):
+    """Sample the real rear cycle at source timestamps, retaining its full duration."""
+    durations = []
+    offset = 12
+    while offset + 8 <= len(data):
+        tag, size = struct.unpack_from("<4sI", data, offset)
+        if tag == b"ANMF":
+            durations.append(int.from_bytes(data[offset + 20:offset + 23], "little"))
+        offset += 8 + size + size % 2
+    with Image.open(io.BytesIO(data), formats=("WEBP",)) as source:
+        count = source.n_frames
+        if count > 1 and (len(durations) != count or min(durations) <= 0):
+            raise ValueError("Invalid back animation timing")
+        elapsed = sum(durations)
+        limit = min(count, frame_limit, max(2, round(elapsed * .014)))
+        indices = [i * count // limit for i in range(limit)]
+        frames = []
+        for i in indices:
+            source.seek(i)
+            frames.append(source.convert("RGBA"))
+    boxes = [frame.getbbox() for frame in frames]
+    bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+              max(b[2] for b in boxes), max(b[3] for b in boxes))
+    starts = [sum(durations[:i]) for i in indices]
+    return encode(frames, starts, elapsed, bounds, side, limit, quality), count, elapsed
+
+
+def back_stats(data):
+    with Image.open(io.BytesIO(data), formats=("WEBP",)) as image:
+        duration = 0
+        for i in range(image.n_frames):
+            image.seek(i)
+            image.load()
+            duration += image.info.get("duration", 0)
+            if not image.convert("RGBA").getbbox():
+                raise ValueError(f"Empty rear pose {i}")
+        return dict(frames=image.n_frames, width=image.width, height=image.height,
+                    durationMs=duration, bytes=len(data))
 
 
 def render(data, pixel_art=False, pixel_side=172):
@@ -199,8 +240,10 @@ def download(url):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true", help="Validate shipped files offline")
+    parser.add_argument("--back", action="store_true", help="Rebuild both battle backs instead of fronts")
+    parser.add_argument("--offline", action="store_true", help="Only use previously cached sources")
     parser.add_argument("--cache", type=Path, default=Path(tempfile.gettempdir()) / "orca-battle-sources")
-    parser.add_argument("--output", type=Path, default=TARGET)
+    parser.add_argument("--output", type=Path, help="Front directory, or the parent of both back directories")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("ids", type=int, nargs="*", help="National Dex IDs (default: all 1025)")
     args = parser.parse_args()
@@ -209,6 +252,44 @@ def main():
     ids = list(dict.fromkeys(args.ids)) or list(range(1, 1026))
     if args.jobs < 1 or any(id < 1 or id > 1025 for id in ids):
         parser.error("Use positive --jobs and National Dex IDs from 1 to 1025")
+    if args.back:
+        shiny = json.loads((ROOT / "data/shiny-sources.json").read_bytes())
+        for suffix, index, hash_field in (("", manifest, "webpSha256"), ("-shiny", shiny, "sha256")):
+            directory = (args.output or TARGET.parent) / ("battle-back" + suffix)
+            if args.verify and not args.ids:
+                expected = {f"{n}.webp" for n in ids if index["species"][str(n)]["back"]}
+                if {p.name for p in directory.glob("*.webp")} != expected:
+                    raise ValueError(f"Incorrect inventory in {directory}")
+            def rebuild_back(n):
+                row = index["species"][str(n)]["back"]
+                if row is None:
+                    return
+                collection = manifest["sources"][row["source"]]
+                tail = ("back/shiny/" if suffix else "back/") + f"{n}.webp"
+                if row["url"] != collection["baseUrl"] + "/" + tail:
+                    raise ValueError(f"#{n}: unexpected back URL")
+                path = directory / f"{n}.webp"
+                if args.verify:
+                    output = path.read_bytes()
+                else:
+                    cached = args.cache / row["source"] / tail
+                    data = cached.read_bytes() if cached.exists() or args.offline else download(row["url"])
+                    if sha256(data) != row["sourceSha256"]:
+                        raise ValueError(f"#{n}: back source SHA-256 mismatch")
+                    if not cached.exists():
+                        write_atomic(cached, data)
+                    output, count, _ = render_back(data)
+                    if count != row["sourceFrames"]:
+                        raise ValueError(f"#{n}: back source frame count mismatch")
+                if sha256(output) != row[hash_field] or any(row[k] != v for k,v in back_stats(output).items()):
+                    raise ValueError(f"#{n}: back WebP differs from manifest")
+                if not args.verify:
+                    write_atomic(path, output)
+            with ThreadPoolExecutor(args.jobs) as pool:
+                list(pool.map(rebuild_back, ids))
+            print(f"Verified {directory.name}")
+        return
+    args.output = args.output or TARGET
     catalog = json.loads((ROOT / "data" / "companion-sources.json").read_bytes())["species"]
     if set(species) != {str(i) for i in range(1, 1026)}:
         raise ValueError("Incomplete battle species map")
@@ -229,7 +310,7 @@ def main():
                 output = path.read_bytes()
             else:
                 cache_file = args.cache / row["source"] / filename
-                if cache_file.exists():
+                if cache_file.exists() or args.offline:
                     data = cache_file.read_bytes()
                 else:
                     data = download(row["url"])

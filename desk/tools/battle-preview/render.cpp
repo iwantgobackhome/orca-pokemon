@@ -190,7 +190,7 @@ int main(int argc,char**argv){
   // Replace a fainted ally with the same shiny Eevee used by the opposing trainer.
   uiSleep();uiState(view("won2"));advance(600);
   auto replacement=view("won3");auto b=replacement["battle"];
-  b["ally"].set(intro["battle"]["foe"]);b["lastLine"]="이브이, 출전!";
+  b["ally"].set(view("shiny-replacement"));b["lastLine"]="이브이, 출전!";
   for(JsonObject e:b["turn"]["events"].as<JsonArray>())if(e["kind"]=="switch"){
     e["incoming"].set(b["ally"]);e["line"]=b["lastLine"];
   }

@@ -152,6 +152,23 @@ def _bounds(frames):
             max(f.x + f.image.width for f in frames), max(f.y + f.image.height for f in frames))
 
 
+def rear_idle(fetch_file):
+    anims = _animations(fetch_file("AnimData.xml"))
+    name = _original(anims, "Idle")
+    anim = _load_animation(name, anims[name], fetch_file)
+    if anim.sheet.height == anim.height:
+        return None
+    # PMD row 3 is northeast: the lower-left fighter looks toward the opponent.
+    poses = [anim.frame(3, i) for i in range(len(anim.durations))]
+    row = _playback(poses, anim.durations, ROWS[0][1])
+    left, top, right, bottom = _bounds(row)
+    width, height = right-left, bottom-top
+    strip = Image.new("RGBA", (len(row)*width, height))
+    for i, pose in enumerate(row):
+        strip.paste(pose.image, (i*width+pose.x-left, pose.y-top))
+    return strip
+
+
 def render_pmd(entry, fetch_file):
     """Render one source entry. fetch_file receives only local PMD filenames."""
     kind = entry.get("kind")

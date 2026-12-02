@@ -254,7 +254,7 @@ async function evolutionEffect(s,e,ally,remaining) {
     delete ally.abilityName;
     Object.assign(ally,e.incoming);
     if (!e.incoming.form) delete ally.form;
-    s.art('ally').innerHTML=battleSprite(ally);
+    s.art('ally').innerHTML=battleSprite(ally,'ally');
     s.arena.querySelector('.fighter-plate.ally').outerHTML=fighterPlate(ally,remaining.ally,'ally');
   }
   s.animate(sprite(),[{filter:'brightness(3)',opacity:.3},{filter:'none',opacity:1}],340);
@@ -300,7 +300,7 @@ async function playEvent(s,e,fighters,remaining,after) {
     } else {
       fighters.foe={...e.incoming};
     }
-    unit.innerHTML=battleSprite(e.incoming);
+    unit.innerHTML=battleSprite(e.incoming,side);
     if (e.incoming.activeType) unit.dataset.type=e.incoming.activeType;
     else delete unit.dataset.type;
     s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighters[side],remaining[side],side);

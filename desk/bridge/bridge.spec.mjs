@@ -51,7 +51,7 @@ test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bound
   assert.equal(b.foe.art,0x8000|2<<12|2048|133)
   assert.equal(b.foe.shiny,true)
   assert.equal(b.ally.shiny,undefined)
-  assert.equal(b.ally.art,0x8000|2<<12|25)
+  assert.equal(b.ally.art,0x8000|7<<12|25)
   assert.deepEqual([b.foe.hp,b.foe.maxHp,b.foe.lv,b.foeRemaining,b.gauge],[0,70,100,0,100])
   assert.equal(Array.from(b.foe.name).length,40)
   assert.ok(b.foe.name.endsWith('…') && !b.foe.name.includes('\ufffd'))
@@ -213,7 +213,9 @@ test('active evolution plays its switch caption and sprite while a reserve evolu
   const wire=projection()(raw).battle
   assert.deepEqual(wire.turn.events,[{kind:'switch',side:'ally',incoming:wire.ally,line,evolved:true},bench])
   assert.equal(wire.turn.events[0].incoming.shiny,true)
-  assert.equal(wire.ally.art,spriteKey(incoming,2))
+  assert.equal(wire.ally.art,spriteKey(incoming,7))
+  b.foe=incoming
+  assert.equal(projection()(raw).battle.foe.art,spriteKey(incoming,2))
 })
 
 test('a guard carries the healed fighter HP and an older relay can omit it',()=>{

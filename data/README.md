@@ -52,6 +52,10 @@
 
 ## 배틀 데이터
 
+패널의 일반·이로치 후면은 기존 정면과 같은 PokéAPI/sprites 리비전 `c0542f7c`의 게임별 `back/`·`back/shiny/`에서 가져온다. 원작 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity가 제작했다. 종별 `back` 항목에 원본 URL·SHA-256, 결과 해시와 프레임 정보를 기록한다. `python scripts/build-battle.py --back`으로 원본을 캐시에 받은 뒤 같은 명령에 `--offline`을 더해 재생성할 수 있다. [일반 출처](battle-sources.json) · [이로치 출처](shiny-sources.json)
+
+포케데스크의 배틀 전용 도트는 SpriteCollab의 북동쪽 Idle, Showdown의 후면 GIF·PNG, PokéAPI의 흑백·스칼렛/바이올렛 후면에서 만든다. 브리지가 이로치 대기 그림의 색을 후면 도트에 옮긴다. 카르본·파라블레이즈는 뒤에서 보이는 눈 색을 보존하도록 SpriteCollab의 이로치 후면 원본을 사용한다. `python scripts/build-desk-back.py`로 생성하고 `--offline`으로 원본 캐시에서 재생성한다. [종별 후면 출처와 해시](desk-back-sources.json) · [SpriteCollab 작가와 이용 조건](companion-credits/README.md)
+
 오늘의 트레이너는 직업 36종의 선호 타입과 대사를 사용한다. 출전 세 마리의 레벨을 낮은 순서로 정렬한 뒤 쉬움 −3, 보통 0, 어려움 +3을 각 슬롯에 적용한다. 팀 후보는 진화 단계와 종별 최소 레벨(20·35·50)을 모두 만족해야 한다. 리그 13명의 팀과 레벨은 별도 명단에서 읽는다. [직업과 이름](trainers.json) · [최소 레벨](trainer-species.json) · [리그](league.json)
 
 개체치로 실능력치를 구해 물리·특수 피해와 선공을 정한다. KO 경험치는 상대 종의 기초경험치와 양쪽 레벨로 계산해 트레이너 배율 1.5를 적용한다. 당일 18 KO까지 전량, 36 KO까지 절반, 이후 1/5을 지급한다. 막타는 전량을, 살아 있는 출전 동료는 각자 계산한 경험치의 절반을 받는다. 승리 보너스 경험치는 없으며 친밀도는 승리 시 2, 패배 시 1 오른다. 패배 손실은 잔액 10% 내림과 상대별 패배 손실 상한 중 작은 값이다. [배틀 규칙과 보상](../README.md#배틀) · [난이도별 개체치와 승률](../docs/battle-balance.md)

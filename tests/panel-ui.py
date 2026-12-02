@@ -804,7 +804,8 @@ def check_trainer_battle(page, base):
     start = click_action("start")["battle"]
     assert [p["speciesId"] for p in start["members"]] == [1,25,7]
     expect(board.locator(".caption-text")).to_have_text(start["opponent"]["lines"]["greeting"])
-    expect(board.locator(".fighter-art picture source")).to_have_count(2)
+    expect(board.locator(".fighter-art.ally picture source")).to_have_count(2)
+    expect(board.locator(".fighter-art.foe picture source")).to_have_count(1)
     expect(board.locator('.fighter-art img').first).to_have_js_property("currentSrc", base.rsplit("/panel/",1)[0]+f'/sprites/dex/{start["foe"]["speciesId"]}.png')
     expect(board.locator(".fighter-plate.ally .hp-number")).to_be_visible()
     expect(board.locator(".fighter-plate.foe .hp-number, .battle-charge")).to_have_count(0)
@@ -2259,6 +2260,64 @@ def expect_shiny_art(image, path):
     expect(image).to_have_attribute("src",re.compile("^data:image/"+Path(path).suffix[1:]+";base64,"))
     assert b64decode(image.get_attribute("src").split(",",1)[1]) == (ROOT/path).read_bytes(), path
     expect(image).to_have_css("filter","none")
+
+
+def check_battle_backs(page, base):
+    field = page.locator(".battle-field")
+    ally = field.locator(".fighter-art.ally img")
+    foe = field.locator(".fighter-art.foe img")
+    route = "**/sprites/battle-back/38.webp"
+    def missing_back(request):
+        if request.request.post_data_json["name"]=="battle.allyBack":
+            request.fulfill(json={"url":None})
+        else:
+            request.continue_()
+    for name,scene,source in (
+        ("normal","battle-ultimate","battle-back/6.webp"),
+        ("shiny","battle-ultimate&shiny=1","battle-back-shiny/6.webp"),
+        ("fallback","battle-ability","battle/38.webp")
+    ):
+        if name == "fallback":
+            page.route(route,lambda request: request.abort())
+            page.route("**/fixture/*",missing_back)
+        page.goto(base+"?scene="+scene)
+        page.locator('.tabs [data-nav=battle]').click()
+        expect(ally).to_be_visible()
+        page.wait_for_function("""tail=>{
+          const img=document.querySelector('.fighter-art.ally img');
+          return img?.currentSrc.endsWith('/sprites/'+tail) && img.complete && img.naturalWidth>0
+        }""", arg=source)
+        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)" if name=="fallback" else "none")
+        assert "/sprites/battle/" in foe.evaluate("img=>img.currentSrc")
+        for width in (320,390,840):
+            page.set_viewport_size({"width":width,"height":850})
+            for theme in ("light","dark"):
+                page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",theme=="dark")
+                assert field.evaluate("""e=>e.scrollWidth<=e.clientWidth &&
+                  document.documentElement.scrollWidth<=innerWidth &&
+                  [...e.querySelectorAll('.fighter-art img')].every(img=>{
+                    const r=img.getBoundingClientRect(),b=e.getBoundingClientRect();
+                    return r.left>=b.left && r.right<=b.right && r.top>=b.top && r.bottom<=b.bottom;
+                  })""")
+                if SHOTS:
+                    output=SHOTS/"battle-backs"
+                    output.mkdir(parents=True,exist_ok=True)
+                    field.scroll_into_view_if_needed()
+                    page.screenshot(path=output/f"{name}-{theme}-{width}.png")
+        if name=="fallback":
+            page.unroute(route)
+            page.unroute("**/fixture/*",missing_back)
+        page.emulate_media(reduced_motion="reduce")
+        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)")
+        page.wait_for_function("""()=>{
+          const img=document.querySelector('.fighter-art.ally img');
+          return img?.complete && img.naturalWidth>0 && (img.currentSrc.endsWith('.png') || img.currentSrc.startsWith('data:image/png;'));
+        }""")
+        page.emulate_media(reduced_motion="no-preference")
+    page.goto(base+"?scene=battle-ultimate&shiny=1&images=data")
+    page.locator('.tabs [data-nav=battle]').click()
+    page.wait_for_function("""()=>document.querySelector('.fighter-art.ally img')?.currentSrc.startsWith('data:image/webp;base64,')""")
+    assert b64decode(ally.evaluate("img=>img.currentSrc").split(",")[1])==(ROOT/"sprites/battle-back-shiny/6.webp").read_bytes()
 
 
 def check_shiny_cues(page, base):
@@ -3816,6 +3875,7 @@ if __name__ == "__main__":
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 shiny = browser.new_page(locale="ko-KR")
                 shiny.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_battle_backs(shiny, url)
                 check_shiny_cues(shiny, url)
                 shiny.close()
                 check_achievements(page, url)

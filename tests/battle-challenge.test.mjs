@@ -391,7 +391,7 @@ test('chained evolutions update the Arceus pool and each desk sprite, while elig
   for (const stage of stages) {
     const {line,incoming:p} = stage
     assert.deepEqual(wire.events.find(e=>e.line===line),{kind:'switch',line,side:'ally',
-      incoming:{art:spriteKey(p,2),name:p.name,lv:p.level,hp:p.hp,maxHp:p.maxHp}})
+      incoming:{art:spriteKey(p,7),name:p.name,lv:p.level,hp:p.hp,maxHp:p.maxHp}})
   }
 })
 
@@ -844,7 +844,7 @@ test('a manual replacement survives signed save and restart, and reaches the des
   const wire = projection()(desk.snapshot(state,[]),at).battle
   const p = next.ally.members[2]
   assert.deepEqual(wire.turn,{seq:next.seq,events:[{kind:'switch',side:'ally',line:p.name+', 출전!',
-    incoming:{art:spriteKey(p,2),name:p.name,lv:p.level,hp:p.hp,maxHp:p.maxHp}}]})
+    incoming:{art:spriteKey(p,7),name:p.name,lv:p.level,hp:p.hp,maxHp:p.maxHp}}]})
 })
 
 test('legacy signed saves recover only active or damaged slots; invalid strategy memory is rejected', async t => {
