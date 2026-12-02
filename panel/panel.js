@@ -396,7 +396,7 @@ function catchView() {
   }).join('');
   return '<div class="hero wild"'+scene.attrs+'>'+scene.landscape+
     '<div class="field-heading">'+scene.label+'<span class="timer" id="wild-countdown"></span></div>'+
-    '<div class="encounter-stage"><div class="ring-stage">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
+    '<div class="encounter-stage"><div class="ring-stage'+(encounter.shiny ? ' shiny-ring' : '')+'">'+art(wild.id,'',encounter.shiny)+'<i class="timing-ring" id="timing-ring" aria-hidden="true"></i></div>'+
     (companion ? '<div class="field-companion">'+(state.buddyView?.reaction?.text ? '<button type="button" class="buddy-thumb" popovertarget="companion-line" aria-label="동행의 말 듣기">'+
       companion+'</button><div id="companion-line" popover>'+reactionSlot('party-reaction')+'</div>' : companion)+'</div>' : '')+'</div>'+
     '<div class="field-caption wild-caption"><span class="number">야생 포켓몬 · Lv. '+num(encounter.level ?? 1)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
@@ -516,6 +516,12 @@ function homeView() {
   const guideOpen=$('ball-guide')?.open;
   const guideFocused=document.activeElement===$('ball-guide')?.querySelector('summary');
   replace('home-hero',mainHero);
+  if (state.encounter?.shiny && !document.hidden) {
+    const stage=$('home-hero').querySelector('.ring-stage'), now=performance.now();
+    if (firstShinyAppearance(state.encounter,'Stage')) shinyStageAt=now;
+    // Ball selection can replace the hero while its original glow is still fading.
+    if (now-shinyStageAt<shinyCueMs && !stage.querySelector('.shiny-fx')) playShinyCue(stage,false,now-shinyStageAt);
+  }
   if (guideOpen && $('ball-guide')) $('ball-guide').open=true;
   if (guideFocused) $('ball-guide')?.querySelector('summary').focus({preventScroll:true});
   if (!active) {
@@ -1270,10 +1276,15 @@ function navigate(target) {
   if (!['home','shop','battle','multiplayer','party','dex','trainer'].includes(next)) return;
   if (page==='home' && next!=='home') {
     clearCitySearch(); editingRealWeather=false; $('explore-settings').open=false;
+    $('home-hero').querySelector('.shiny-fx')?.remove();
+    shinyStageAt=-Infinity;
   }
   if (['sync','report','achievements'].includes(target)) trainerSection=target;
   if (page!==next) {
-    if (page==='battle') stopBattlePlayback();
+    if (page==='battle') {
+      stopBattlePlayback();
+      for (const fx of $('battle').querySelectorAll('.shiny-fx')) fx.remove();
+    }
     cancelCapture?.(); clearEvolutionScene(); showNotice('');
   }
   page=next;
@@ -1305,8 +1316,15 @@ function renderPage() {
   scheduleAutoBattle();
   renderStatus();
   const encountered = game?.encounterSpecies;
-  $('wild-link').hidden = page==='home' || !encountered;
-  if (encountered) $('wild-link').textContent = '야생 '+shinyName(encountered.name,game.state.encounter?.shiny)+' 발견 · 포획하러 가기 ›';
+  const link=$('wild-link'), wild=game?.state.encounter;
+  link.hidden=page==='home' || !encountered;
+  link.classList.toggle('shiny-link',!!wild?.shiny);
+  if (encountered) {
+    const label='야생 '+shinyName(encountered.name,wild?.shiny)+' 발견 · 포획하러 가기 ›';
+    if (link.textContent!==label) link.textContent=label;
+  }
+  if (link.hidden || !wild?.shiny) link.querySelector('.shiny-fx')?.remove();
+  else if (!document.hidden && firstShinyAppearance(wild,'Link')) playShinyCue(link,true);
   if (page==='trainer') trainerSections();
   if (!game) return;
   if (page==='home') homeView();
@@ -1402,16 +1420,32 @@ let toastTimer=0, toastRevision=0;
 const fieldToastQueue=[];
 const lastToastByKind=new Map();
 const milestoneTitles={friendship:'친밀도가 올랐어요!',pickup:'동행이 주워 왔어요!','research.auto':'리서치 보상 도착',weekly:'지난 주 리포트 도착'};
-let lastShinyCue;
-function firstShinyAppearance(encounter) {
+const lastShinyCue=new Map();
+const shinyCueMs=2800;
+let shinyStageAt=-Infinity;
+function firstShinyAppearance(encounter,surface='') {
   const key=encounter.id+'@'+encounter.expiresAt;
-  if (lastShinyCue===key) return false;
-  lastShinyCue=key;
+  if (lastShinyCue.get(surface)===key) return false;
+  lastShinyCue.set(surface,key);
   try {
-    if (sessionStorage.getItem('pokemon.shinyEncounter')===key) return false;
-    sessionStorage.setItem('pokemon.shinyEncounter',key);
+    const item='pokemon.shinyEncounter'+surface;
+    if (sessionStorage.getItem(item)===key) return false;
+    sessionStorage.setItem(item,key);
   } catch { /* Opaque panel frames retain the cue in memory. */ }
   return true;
+}
+
+function playShinyCue(target,glint=false,elapsed=0) {
+  const fx=document.createElement('span');
+  fx.className=glint ? 'shiny-fx link-glint' : 'shiny-fx';
+  fx.setAttribute('aria-hidden','true');
+  fx.style.setProperty('--elapsed',elapsed+'ms');
+  if (!glint && !buddyMotion.matches) {
+    for (let i=0;i<8;i++) fx.append(document.createElement('i'));
+  }
+  target.querySelector('.shiny-fx')?.remove();
+  target.append(fx);
+  setTimeout(()=>fx.remove(),(glint ? 950 : shinyCueMs)-elapsed);
 }
 function eventStack() {
   const stack=$('event-stack');
@@ -1510,6 +1544,7 @@ function presentEvent(previous,result,fromAction) {
     const shiny=roll.shiny || old.encounter.shiny;
     const caught=roll.message.replace(/^잡았어요!\s*/,'');
     toast(shiny ? 'shiny' : 'caught',shiny ? '✦ 이로치 포획!' : '포획 성공!',caught+'\n'+ballNames[roll.ball],throwStats);
+    if (shiny) playShinyCue($('event-toast').querySelector('.toast-icon'));
   } else if (outcome==='fled' || (outcome==='missed' && (fromAction || state.items[roll.ball]<old.items[roll.ball] || !old.encounter.hasThrown)) ||
     (old.encounter && !wild && (roll.kind==='expired' || old.encounter.expiresAt<=Date.now()))) {
     toast('fled',outcome==='missed' ? '볼에서 빠져나왔어요' : '야생 포켓몬이 떠났어요',

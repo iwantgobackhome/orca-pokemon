@@ -2,6 +2,9 @@
 #include "desk.h"
 
 namespace battle {
+constexpr uint32_t shinyBurstMs=820;
+void drawShinyBurst(lv_layer_t *layer,int x,int y,int rx,int ry,uint32_t elapsed);
+
 // Slots follow the desk's drawing order: opponent above, ally below.
 struct Pose { int dx=0,dy=0,scale=256,white=0,opacity=255; };
 extern Pose poses[2];

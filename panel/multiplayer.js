@@ -429,6 +429,7 @@ function renderFriendBattle() {
   if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
   updateMultiplayerClocks();
   if (battlePlayback) { battlePlayback.mounted=true; void playBattleSequence(battlePlayback); }
+  else if (f.view && f.members && f.opponent && f.type!=='battle.end') showBattleGlints(friendView(f));
 }
 function multiplayerBusyControls() {
   for (const button of document.querySelectorAll('[data-mp-busy]')) {

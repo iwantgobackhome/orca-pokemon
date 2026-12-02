@@ -49,6 +49,8 @@ test('battle and season travel in a UTF-8 v3 frame with a verified CRC and bound
   assert.deepEqual(got,[[T.FULL,65535,envelope]])
   const b=got[0][2].view.battle
   assert.equal(b.foe.art,0x8000|2<<12|2048|133)
+  assert.equal(b.foe.shiny,true)
+  assert.equal(b.ally.shiny,undefined)
   assert.equal(b.ally.art,0x8000|2<<12|25)
   assert.deepEqual([b.foe.hp,b.foe.maxHp,b.foe.lv,b.foeRemaining,b.gauge],[0,70,100,0,100])
   assert.equal(Array.from(b.foe.name).length,40)
@@ -207,9 +209,10 @@ test('active evolution plays its switch caption and sprite while a reserve evolu
   const line='오잉!? 파이리가 리자드로 진화했다!'
   const bench={kind:'evolve',line:'오잉!? 피카츄가 라이츄로 진화했다!'}
   b.ally=incoming
-  b.turn={seq:b.seq,events:[{kind:'switch',side:'ally',incoming,line},bench]}
+  b.turn={seq:b.seq,events:[{kind:'switch',side:'ally',incoming,line,evolved:true},bench]}
   const wire=projection()(raw).battle
-  assert.deepEqual(wire.turn.events,[{kind:'switch',side:'ally',incoming:wire.ally,line},bench])
+  assert.deepEqual(wire.turn.events,[{kind:'switch',side:'ally',incoming:wire.ally,line,evolved:true},bench])
+  assert.equal(wire.turn.events[0].incoming.shiny,true)
   assert.equal(wire.ally.art,spriteKey(incoming,2))
 })
 

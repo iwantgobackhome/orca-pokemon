@@ -31,6 +31,8 @@ JsonArrayConst queue;
 uint32_t start,total,weight,weightPassed;
 int index,side,hpBefore,captionBytes;
 bool switched,settled;
+bool shining[2];
+uint32_t shinyAt[2];
 TrainerFrame trainers[3]; // Idle, throw and result share immutable, flash-backed pixel planes.
 bool hasTrainer,resultStarted,resultEntered;
 uint32_t resultAt,stepTime;
@@ -90,6 +92,7 @@ void typeCaption(float p){
 void beginEvent(){
   event=queue[index].as<JsonObjectConst>(); kind=eventKind(event);
   side=event["side"]=="ally"?1:0;hpBefore=units[1-side].hp;switched=false;
+  if(kind==Switch || kind==Faint)shining[side]=false;
   const char *type=event["moveType"]|"normal";art=types;
   for(const auto &entry:types)if(!strcmp(type,entry.type)){art=&entry;break;}
   snprintf(damageText,sizeof(damageText),"-%d",event["damage"]|0);
@@ -101,7 +104,11 @@ void beginEvent(){
 }
 void incoming(){
   auto f=event["incoming"].as<JsonObjectConst>();
-  if(!switched && !f.isNull()){loadUnit(side,f,units[side].remaining);switched=true;}
+  if(!switched && !f.isNull()){
+    loadUnit(side,f,units[side].remaining);switched=true;
+    shining[side]=(f["shiny"] | bool((f["art"]|0)&2048)) && event["evolved"]!=true;
+    shinyAt[side]=stepTime;
+  }
 }
 void finishEvent(){
   if(kind==Attack || kind==Ultimate){
@@ -300,8 +307,24 @@ void draw(lv_event_t *e){
       if(i%4==0)glint(c,cx,cy,4,cream);else c.rect(cx,cy,2+i%3,4,colors[i%4],1);
     }
   }else if(kind==Lost)c.rect(0,41,240,136,0x394357,0,38);
+  for(int i=0;i<2;i++)if(shining[i] && !units[i].fallen)
+    drawShinyBurst(c.layer,c.ox+xAnchor[i],c.oy+yAnchor[i],36,26,stepTime-shinyAt[i]);
 }
 } // namespace
+
+void drawShinyBurst(lv_layer_t *layer,int x,int y,int rx,int ry,uint32_t elapsed){
+  if(elapsed>=shinyBurstMs)return;
+  Canvas c{layer,x,y};
+  for(int i=0;i<8;i++){
+    const float t=portion(elapsed,(i%3)*36,shinyBurstMs-(i%2)*90);
+    const int size=lroundf((i%3==0?6:4)*sinf(t*PI));
+    if(size<1)continue;
+    const float angle=i*PI/4+.30f,spread=.21f+.78f*(1-(1-t)*(1-t));
+    const int cx=lroundf(rx*cosf(angle)*spread),cy=lroundf(ry*sinf(angle)*spread);
+    glint(c,cx,cy,size,0xdfa447);
+    c.rect(cx-1,cy-1,3,3,0xfff2c3);
+  }
+}
 
 void reset(){
   for(auto &frame:trainers){
@@ -311,6 +334,7 @@ void reset(){
   hasTrainer=resultStarted=resultEntered=false;trainerPose=-1;
   overlay=caption=callout=nullptr;queue=JsonArrayConst();snapshot=event=JsonObjectConst();
   kind=Idle;total=0;
+  shining[0]=shining[1]=false;
 }
 uint32_t duration(){return total;}
 void mount(lv_obj_t *parent,lv_obj_t *line,lv_obj_t *emphasis,JsonObjectConst current,
@@ -332,6 +356,11 @@ void mount(lv_obj_t *parent,lv_obj_t *line,lv_obj_t *emphasis,JsonObjectConst cu
   if(weight){total=constrain(weight,2000U,3750U);beginEvent();}
   else if(intro){
     kind=Intro;total=hasTrainer?2180:950;
+    for(int i=0;i<2;i++){
+      const auto f=units[i].member;
+      shining[i]=f["shiny"] | bool((f["art"]|0)&2048);
+      shinyAt[i]=now+uint32_t(total*(hasTrainer?(i?.87f:.61f):.36f+i*.23f));
+    }
     startCaption(hasTrainer?(trainer["challengeLine"]|""):(current["lastLine"]|""));
   }
   step(now);
@@ -340,7 +369,9 @@ void step(uint32_t now){
   if(!overlay)return;
   uint32_t elapsed=now-start;
   stepTime=now;
-  if(settled && kind!=Won && !(hasTrainer && resultStarted && !resultEntered))return;
+  bool paintStars=shining[0] || shining[1];
+  for(int i=0;i<2;i++)if(shining[i] && int32_t(now-shinyAt[i])>=int32_t(shinyBurstMs))shining[i]=false;
+  if(settled && !paintStars && kind!=Won && !(hasTrainer && resultStarted && !resultEntered))return;
   if(queue.size() && index<(int)queue.size()){
     uint32_t cursor=total?uint64_t(min(elapsed,total))*weight/total:weight;
     while(index<(int)queue.size() && cursor>=weightPassed+dwell(kind)){

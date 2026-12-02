@@ -119,6 +119,7 @@
 .fighter-art.ally {left:0;bottom:7.5%;width:47%;height:55%}
 .fighter-art picture,.fighter-art img,.ultimate-cut picture,.ultimate-cut img {width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated}
 .fighter-art.ally picture {transform:scaleX(-1)}
+.fighter-art .shiny-fx {inset:-3% -1%;border-radius:50%}
 .fighter-art[data-type]::before {content:"";position:absolute;z-index:-1;inset:22% 19% 12%;border-radius:50%;background-color:var(--tone);box-shadow:0 0 15px 6px var(--flare);filter:blur(9px);opacity:.72}
 @media(prefers-reduced-motion:no-preference) {
   .fighter-art[data-type]::before {transition:background-color .35s,box-shadow .35s}

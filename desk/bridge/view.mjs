@@ -18,7 +18,7 @@ function lockFields(p) {
 function fighter(p) {
   const maxHp = bounded(p.maxHp,1,65535)
   return {art:spriteKey(p,2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
-    hp:bounded(p.hp,0,maxHp), maxHp,...(p.hostage && {hostage:true})}
+    hp:bounded(p.hp,0,maxHp), maxHp,...(p.shiny && {shiny:true}),...(p.hostage && {hostage:true})}
 }
 function battleEvent(e) {
   const base={kind:displayLine(e.kind,24),line:displayLine(e.line,96)}
@@ -27,7 +27,7 @@ function battleEvent(e) {
     case 'attack': case 'ultimate':
       return {...base,side:e.side,moveType:displayLine(e.moveType,12),damage:bounded(e.damage,0,65535),
         effectiveness:Number.isFinite(e.effectiveness)?e.effectiveness:1,critical:!!e.critical}
-    case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming)}:base
+    case 'switch': return e.incoming?{...base,side:e.side,incoming:fighter(e.incoming),...(e.evolved && {evolved:true})}:base
     case 'guard': return {...base,side:e.side,...(Number.isFinite(e.hp) && {hp:bounded(e.hp,0,65535)})}
     case 'endure': case 'faint': case 'won': case 'lost': return {...base,side:e.side}
     default: return base

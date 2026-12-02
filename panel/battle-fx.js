@@ -66,12 +66,12 @@ function scenePlayer(replay) {
     el.style.left=x+'px'; el.style.top=y+'px';
     return el;
   }
-  return {board,arena,layer,reduced,signal,animate,caption,pause,at,point,skip:()=>advance?.(),
+  return {id:replay.before.id,board,arena,layer,reduced,signal,animate,caption,pause,at,point,skip:()=>advance?.(),
     active:replay.before.active,party:replay.before.members.map(p=>({...p})),
     lastAllySwitch:replay.events.findLast(e=>e.kind==='switch' && e.side==='ally'),
     art:side=>arena.querySelector('.fighter-art.'+side)};
 }
-async function releaseFighter(s,side,thrower) {
+async function releaseFighter(s,side,fighter,thrower) {
   const unit=s.art(side);
   const ball=s.at(side,'fx-ball',ballIcon('ball'));
   unit.style.opacity='0';
@@ -93,11 +93,12 @@ async function releaseFighter(s,side,thrower) {
     s.animate(plate,[{transform:'translateX('+(side==='foe' ? '-110%' : '110%')+')'},
       {transform:'translateX(0)'}],300);
   }
-  const ring=s.at(side,'fx-burst');
+  const ring=fighter.shiny ? null : s.at(side,'fx-burst');
   s.animate(ring,[{transform:'translate(-50%,-50%) scale(.15)',opacity:1},{transform:'translate(-50%,-50%) scale(1.8)',opacity:0}],275);
   s.animate(unit,[{transform:'scale(.12)',filter:'brightness(3)'},{transform:'scale(1.12)',offset:.7},{transform:'scale(1)',filter:'none'}],300);
+  showFighterGlint(s.id,side,side==='ally' ? s.active : fighter.speciesId,fighter,unit,true);
   await s.pause(300);
-  ring.remove();
+  ring?.remove();
 }
 async function introBattle(s,b) {
   const trainer=b.opponent, title=trainer.trainerTitle ?? ({gym:'관장',elite:'사천왕',champion:'챔피언'}[trainer.mode]) ?? trainer.className;
@@ -119,9 +120,9 @@ async function introBattle(s,b) {
   await s.pause(1050); bubble.remove();
   actor.innerHTML=portrait(trainer,'throw');
   s.caption((b.mode==='anonymous' ? '요원이' : particleWord(trainer.name,'은','는'))+' '+particleWord(b.foe.name,'을','를')+' 내보냈다!');
-  await releaseFighter(s,'foe',actor);
+  await releaseFighter(s,'foe',b.foe,actor);
   s.caption('가랏, '+b.ally.name+'!');
-  await releaseFighter(s,'ally');
+  await releaseFighter(s,'ally',b.ally);
   await s.pause(360);
 }
 function badgeEffect(s,side,css,label) {
@@ -303,7 +304,7 @@ async function playEvent(s,e,fighters,remaining,after) {
     if (e.incoming.activeType) unit.dataset.type=e.incoming.activeType;
     else delete unit.dataset.type;
     s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighters[side],remaining[side],side);
-    return releaseFighter(s,side);
+    return releaseFighter(s,side,e.incoming);
   }
   if (kind==='faint') {
     s.animate(unit,[{transform:'translateY(0)',opacity:1},{transform:'translateY(25px) scale(.8)',opacity:0}],350);
