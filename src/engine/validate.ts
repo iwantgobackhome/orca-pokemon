@@ -416,7 +416,9 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!record(member)) return p
     if (!speciesId(member.speciesId)) return p + '.speciesId'
     const form = 'mega' in member ? megaForm(member.speciesId, member.mega) : undefined
-    if ('mega' in member && (!form || side !== 'ally' || battle.phase !== 'turn' || 'multiplier' in member)) return p + '.mega'
+    if ('mega' in member && (!form || battle.phase !== 'turn' || 'multiplier' in member)) return p + '.mega'
+    if (form && side === 'foe' && (!record(battle.opponent) || battle.opponent.mode !== 'legend' ||
+        battle.opponent.signatureMega !== member.speciesId || form.stone !== 'mega')) return p + '.mega'
     const expectedAbility = speciesAbility(member.speciesId, form?.stone)
     if ((form || 'ability' in member) && member.ability !== expectedAbility) return p + '.ability'
     for (const key of ['attackStage','speedStage']) {
@@ -483,6 +485,8 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
   if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
+  if ('signatureMega' in opponent && (opponent.mode !== 'legend' ||
+      !legends.some(row => row.id === opponent.id && row.mega === opponent.signatureMega))) return false
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
@@ -565,7 +569,8 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (battle.opponent.mode === 'legend') {
     const id = battle.opponent.id
-    const opponent = legendOpponents(battle.startedDay).find(row => row.id === id)!
+    // Older signed battles keep their two original daily draws through settlement.
+    const opponent = legendOpponents(battle.startedDay, battle.opponent.signatureMega !== undefined).find(row => row.id === id)!
     if (!foe.members.every((member, i) => member.speciesId === opponent.party[i].speciesId && member.level === 100 &&
         member.ivs?.every(iv => iv === 31) && (member.speciesId !== ARCEUS_ID || member.typePool))) return 'battle.foe.members'
   }

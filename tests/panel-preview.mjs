@@ -11,6 +11,7 @@ import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
+import { legendOpponents } from '../src/engine/battle/opponents.ts'
 import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { trainingImage, trainingRead } from '../src/host/isekai.ts'
@@ -38,6 +39,7 @@ const fields={
 }
 function sceneTime(scene,params,wallTime) {
   if (scene==='battle-legend') return new Date(2026,0,3,12).getTime()
+  if (scene==='legend-mega') return new Date(2026,0,21,12).getTime()
   if (['battle','battle-fire','battle-replacement','anonymous'].includes(scene)) return new Date(2026,10,21,14,0).getTime()
   if (scene==='season' || scene==='season-wild') {
     const date=params.get('date') ?? process.env.ORCA_POKEMON_PREVIEW_DATE
@@ -320,13 +322,19 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)
     state.battle.startedDay=state.daily.date
   }
-  if (scene==='battle-mega') {
+  if (scene==='battle-mega' || scene==='legend-mega') {
     state.isekai={runs:[],attempts:{},guideSeen:['first-stone']}
-    const allies=[6,3,9].map(id=>addPokemon(state,id,50,now,undefined,params.has('shiny'),()=>.5))
+    const legend=scene==='legend-mega'
+    const allies=[6,3,9].map(id=>addPokemon(state,id,legend ? 100 : 50,now,undefined,params.has('shiny'),()=>.5))
     state.keyStone={unlockedAt:now}
     state.battleGauge=0
     allies[0].megaStones=['x','y']
-    const opponent={...leagueOpponents()[0],party:[143,52,91].map(speciesId=>({speciesId,level:50}))}
+    const opponent=legend ? legendOpponents(state.daily.date)[0] :
+      {...leagueOpponents()[0],party:[143,52,91].map(speciesId=>({speciesId,level:50}))}
+    if (legend) {
+      state.league={badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
+      if (params.has('shiny')) opponent.party[0].shiny=true
+    }
     state.battle=startBattle({id:'battle-'+state.nextId++,ally:allies,opponent,seed:4},catalog)
     Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn'})
   }

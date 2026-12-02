@@ -1027,6 +1027,43 @@ def check_mega_battle(page, base):
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
 
 
+def check_legend_mega(page, base):
+    from datetime import datetime, timedelta, timezone
+    page.set_viewport_size({"width":390,"height":820})
+    clock = datetime.now(timezone.utc)
+    page.clock.install(time=clock)
+    page.clock.pause_at(clock+timedelta(seconds=1))
+    board = page.locator("#battle")
+    for shiny in (False,True):
+        page.emulate_media(reduced_motion="reduce" if shiny else "no-preference")
+        page.goto(base+"?scene=legend-mega"+("&shiny&images=data" if shiny else ""))
+        page.locator('.tabs [data-nav="battle"]').evaluate("e=>e.click()")
+        expect(board.locator(".fighter-plate.foe")).to_contain_text("레쿠쟈")
+        board.locator('[data-stone="x"]').evaluate("e=>e.click()")
+        with page.expect_response(lambda r:r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as response:
+            board.locator('[data-action="battle-guard"]').evaluate("e=>e.click()")
+        events = response.value.json()["battleEvents"]
+        assert [(e["side"],e["incoming"]["name"]) for e in events if e["kind"]=="mega"] == [("foe","메가레쿠쟈"),("ally","메가리자몽X")]
+        for _ in range(160):
+            page.clock.run_for(25)
+            if board.locator(".fighter-art.foe source[data-form-art=mega]").count():
+                break
+        image = board.locator(".fighter-art.foe img.art")
+        if shiny:
+            page.wait_for_function("()=>document.querySelector('.fighter-art.foe img').currentSrc.startsWith('data:image/webp;')")
+            assert b64decode(image.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/shiny/384-mega-still.webp").read_bytes()
+        else:
+            page.wait_for_function("()=>document.querySelector('.fighter-art.foe img').currentSrc.endsWith('/mega/normal/384-mega.webp')")
+        expect(board.locator(".fighter-plate.foe")).to_contain_text("메가레쿠쟈")
+        expect(image.locator("..")).to_have_attribute("style","--battle-span:"+str(page.evaluate("battleMegaSpan['384-mega']"))+"cqmin")
+        expect(board.locator(".caption-text")).to_contain_text("메가레쿠쟈")
+        page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",shiny)
+        screenshot(page,"legend-mega-"+("shiny-reduced" if shiny else "rayquaza"))
+        page.clock.run_for(6500)
+        expect(board.locator(".fighter-plate.ally")).to_contain_text("메가리자몽X")
+    print("PASS: Legend Mega front, shiny poster, transformation caption and simultaneous ally Mega.")
+
+
 def check_arceus_battle(page, base):
     page.set_viewport_size({"width":320,"height":760})
     page.emulate_media(reduced_motion="no-preference")
@@ -4306,6 +4343,10 @@ if __name__ == "__main__":
                 check_ultimate_controls(battle, url)
                 check_replacement_picker(battle, url)
                 check_mega_battle(battle, url)
+                legend_mega = browser.new_page(locale="ko-KR")
+                legend_mega.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_legend_mega(legend_mega, url)
+                legend_mega.close()
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)
                 check_anonymous(battle, url)

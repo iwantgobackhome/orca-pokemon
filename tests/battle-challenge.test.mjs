@@ -3,16 +3,17 @@ import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import trainers from '../data/trainers.json' with { type: 'json' }
 import legends from '../data/legends.json' with { type: 'json' }
-import { createGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
+import megas from '../data/megas.json' with { type: 'json' }
+import { createGame, diagnoseGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
-import { candidates, lossCapFor, prizeFor } from '../src/engine/battle/opponents.ts'
+import { candidates, legendOpponents, lossCapFor, prizeFor } from '../src/engine/battle/opponents.ts'
 import { dailyKoDivisor, koExp, MAX_KO_EXP } from '../src/engine/battle/experience.ts'
 import { attackCategory, statsFor } from '../src/engine/stats.ts'
 import { opponentIvs } from '../src/engine/battle/stats.ts'
 import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { isoWeek } from '../src/engine/weekly.ts'
-import { beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
+import { applyTurn, beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
   leagueOpponents, leagueRunIds, listChallenges, playBattleAction, startBattle } from '../src/engine/battle/index.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { deskBattleFeed } from '../src/host/desk.ts'
@@ -74,20 +75,22 @@ test('legend rotation uses ISO weeks and repeats five fixed pairs, including acr
   }
 })
 
-test('each legend leads with its ace, draws two stable daily teammates and enters at level 100 with perfect IVs', () => {
+test('each legend keeps its ace and signature Mega in a stable daily trio at level 100 with perfect IVs', () => {
   const g = player(100)
   g.league = {badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
   const variety = new Map()
   for (let i = 0; i < 35; i++) {
     const morning = new Date(2025,11,29+i,0).getTime(), night = new Date(2025,11,29+i,23,59).getTime()
     for (const row of listChallenges(g,dex,morning).filter(r => r.mode === 'legend')) {
-      const {ace, pool} = legends.find(l => l.id === row.id)
+      const {ace, pool, mega} = legends.find(l => l.id === row.id)
       assert.ok(row.available && !row.silhouette)
       const ids = row.party.map(p => p.speciesId)
       assert.equal(ids.length,3)
       assert.equal(ids[0],ace)
       assert.equal(new Set(ids).size,3)
-      assert.ok(ids.slice(1).every(id => pool.includes(id)))
+      assert.equal(ids[ace===mega ? 0 : 1],mega)
+      assert.equal(row.signatureMega,mega)
+      assert.ok(ids.slice(1).every(id => id===mega || pool.includes(id)))
       if (!variety.has(row.id)) variety.set(row.id,new Set())
       variety.get(row.id).add(ids.join(','))
       const started = beginChallenge(g,row.id,dex,night,123)
@@ -141,6 +144,11 @@ test('legacy signed saves load and active legend battles resume with strictly bo
   const g = {...old,league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
   const id = 'legend-turing', other = 'legend-carmack'
   const started = beginChallenge(g,id,dex,date,123)
+  const legacyOpponent = legendOpponents(localDay(date),false).find(r=>r.id===id)
+  const legacyBattle = startBattle({id:started.battle.id,ally:started.battle.ally.members,opponent:legacyOpponent,seed:123},dex)
+  const oldBattle = {...started,battle:{...legacyBattle,startedDay:localDay(date)}}
+  assert.equal(validateGame(oldBattle),true)
+  assert.equal(validateGame(act(oldBattle,{type:'auto'},date).state),true)
   const turn = act(started,{type:'auto'},date).state
   await pc.save.write(turn,old)
   const restored = await device(env,pc.host).save.load()
@@ -157,6 +165,43 @@ test('legacy signed saves load and active legend battles resume with strictly bo
   const invalidBattle = structuredClone(turn)
   invalidBattle.battle.opponent.id = 'legend-hopper'
   assert.equal(validateGame(invalidBattle),false)
+})
+
+test('all ten signatures change on first deployment, keep Mega stats across switches and revert at battle end', () => {
+  for (let week=0; week<5; week++) {
+    const date = new Date(2025,11,29+week*7,12).getTime()
+    const game = {...player(100),league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
+    for (const opponent of legendOpponents(localDay(date))) {
+      const start = beginChallenge(game,opponent.id,dex,date,14)
+      const slot = opponent.party.findIndex(p=>p.speciesId===opponent.signatureMega)
+      const first = applyTurn(start.battle,{ally:{type:'guard'},foe:slot ? {type:'switch',slot} : {type:'guard'}},dex)
+      const form = megas.find(f=>f.speciesId===opponent.signatureMega && f.stone==='mega')
+      const fighter = first.state.foe.members[slot]
+      const events = first.events.filter(e=>e.kind==='mega')
+      assert.equal(events.length,1)
+      assert.deepEqual([events[0].side,events[0].incoming.name],['foe',form.name])
+      assert.deepEqual(fighter.stats,statsFor(form,100,fighter.ivs))
+      assert.deepEqual(fighter.types,form.types)
+      assert.equal(fighter.ability,form.ability ?? undefined)
+      const evolved = {...start,battle:first.state,battleGauge:first.state.ally.gauge}
+      assert.equal(diagnoseGame(evolved),null,opponent.id)
+      const desk = deskBattleFeed(dex)
+      desk.publish(evolved,start,false,first.events)
+      const view = projection()(desk.snapshot(evolved,[]),date).battle
+      for (const p of [view.foe,view.turn.events.find(e=>e.kind==='form').incoming]) {
+        assert.deepEqual([p.name,p.art],[form.name,spriteKey({speciesId:form.speciesId},2)])
+      }
+      const turn = (state,slot) => applyTurn(state,{ally:{type:'attack',moveType:state.ally.members[0].types[0]},foe:{type:'switch',slot}},dex)
+      const away = turn(first.state,(slot+1)%3)
+      const back = turn(away.state,slot)
+      assert.equal(back.state.foe.members[slot].mega,'mega')
+      assert.ok(!back.events.some(e=>e.kind==='mega'))
+      assert.equal(lastTurn(evolved,false,date).state.battle.foe.members[slot].mega,undefined)
+      const invalid = structuredClone(evolved)
+      invalid.battle.opponent.signatureMega=25
+      assert.equal(validateGame(invalid),false)
+    }
+  }
 })
 
 test('daily generator uses distinct jobs and names, preferred types and reachable evolution stages', () => {

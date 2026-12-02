@@ -157,12 +157,13 @@ export function weeklyLegends(week: string) {
   return legends.filter(row => row.pair === pair)
 }
 
-export function legendOpponents(day: string): Opponent[] {
-  return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool }) => {
+export function legendOpponents(day: string, signatures = true): Opponent[] {
+  return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool, mega }) => {
     const roll = randomStream(seedFor(day + '/' + id)).next
-    const candidates = [...pool]
-    const party = [ace, draw(candidates, roll), draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
-    return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party }
+    const candidates = signatures ? pool.filter(id => id !== mega) : [...pool]
+    const partner = signatures && ace !== mega ? mega : draw(candidates, roll)
+    const party = [ace, partner, draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
+    return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party, ...(signatures && {signatureMega:mega}) }
   })
 }
 

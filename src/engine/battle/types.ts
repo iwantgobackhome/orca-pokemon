@@ -23,6 +23,7 @@ export type Opponent = {
   difficulty?: Difficulty
   tier?: AmbushTier
   badge?: string
+  signatureMega?: number
 }
 
 export type Fighter = {
@@ -82,7 +83,7 @@ export type BattleEvent = {
   effectiveness?: number
 } & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter & Pick<ExpEvent, 'exp' | 'nextLevelExp'> } |
   { kind: 'coinsLost'; side: 'ally'; amount: number } |
-  { kind: 'mega'; side: 'ally'; incoming: Fighter } |
+  { kind: 'mega'; incoming: Fighter } |
   { kind: 'shift'; type: string } |
   { kind: 'form'; incoming: Fighter } |
   { kind: 'guard'; heal: number; hp: number } |

@@ -187,6 +187,7 @@ function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, 
   events.push({ kind: 'switch', side, line: incoming.name + suffix, incoming })
   changeForm(battle, side, 'entry', events)
   intimidate(battle, side, events)
+  if (side === 'foe') evolveLegend(battle, events)
 }
 
 function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]) {
@@ -270,7 +271,7 @@ function readyForTurn(state: BattleState) {
   return (state.phase === 'intro' || state.phase === 'turn') && current(state.ally).hp > 0 && current(state.foe).hp > 0
 }
 
-function changeBattleForm(fighter: Battler, base: Species, mega?: MegaStone) {
+function setMega(fighter: Battler, base: Species, mega?: MegaStone) {
   const species = battleSpecies(base, mega)
   const stats = statsFor(species, fighter.level, fighter.ivs!)
   // Keep the old HP offset on resumed battles. All 48 forms retain base HP.
@@ -282,6 +283,19 @@ function changeBattleForm(fighter: Battler, base: Species, mega?: MegaStone) {
   resolveAbility(fighter)
   delete fighter.flashFire
   delete fighter.absorbUsed
+}
+
+function evolveMega(battle: BattleState, side: Side, stone: MegaStone, events: BattleEvent[], catalog: Species[]) {
+  const actor = current(battle[side]), base = speciesIndex(catalog).byId.get(actor.speciesId)!
+  setMega(actor, base, stone)
+  initializeTypePools(battle[side])
+  events.push({ kind:'mega', side, incoming:displayFighter(battle[side],false), line:'메가진화! ' + base.name + ' → ' + actor.name })
+  intimidate(battle, side, events)
+}
+
+function evolveLegend(battle: BattleState, events: BattleEvent[]) {
+  if (battle.opponent.mode === 'legend' && battle.opponent.signatureMega === current(battle.foe).speciesId &&
+      !battle.foe.members.some(member => member.mega)) evolveMega(battle,'foe','mega',events,battleDex)
 }
 
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
@@ -305,15 +319,7 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   const turn = prepareTurn(previous, catalog, box)
   const moves = { ally: action.type === 'auto' ? aiMove(turn.state, 'ally', turn.rng.next(), catalog, tiers?.ally) : action,
     foe: aiMove(turn.state, 'foe', turn.rng.next(), catalog, tiers?.foe) }
-  if (form) {
-    const actor = current(turn.state.ally)
-    const base = speciesIndex(catalog).byId.get(actor.speciesId)!
-    changeBattleForm(actor, base, form.stone)
-    initializeTypePools(turn.state.ally)
-    turn.events.push({ kind: 'mega', side: 'ally', incoming: displayFighter(turn.state.ally, false),
-      line: '메가진화! ' + base.name + ' → ' + form.name })
-    intimidate(turn.state, 'ally', turn.events)
-  }
+  if (form) evolveMega(turn.state,'ally',form.stone,turn.events,catalog)
   return resolveTurn(turn, moves, catalog, tiers, action.type === 'auto' || previous.auto ? 'ai' : 'manual')
 }
 
@@ -348,6 +354,7 @@ function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState[
     }
   }
   if (state.phase === 'intro') for (const side of ['ally','foe'] as const) intimidate(state, side, events, true)
+  evolveLegend(state, events)
   return { previous, state, events, rng: randomStream(state.rng) }
 }
 
@@ -392,10 +399,12 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
   state.turns = completedTurns(previous) + 1
   state.phase = !remaining(state.foe) ? 'won' : !remaining(state.ally) ? 'lost' : 'turn'
   if (state.phase !== 'turn') {
-    const transformed = state.ally.members.find(fighter => fighter.mega)
-    if (transformed) {
-      changeBattleForm(transformed, speciesIndex(catalog).byId.get(transformed.speciesId)!)
-      initializeTypePools(state.ally)
+    for (const team of [state.ally,state.foe]) {
+      const transformed = team.members.find(fighter => fighter.mega)
+      if (transformed) {
+        setMega(transformed, speciesIndex(catalog).byId.get(transformed.speciesId)!)
+        initializeTypePools(team)
+      }
     }
     const won = state.phase === 'won'
     events.push({ kind: state.phase, side: won ? 'ally' : 'foe', line: (won ? '승리! ' : '패배. ') +

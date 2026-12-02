@@ -6,7 +6,7 @@ import abilities from '../data/abilities.json' with { type: 'json' }
 import { createGame, diagnoseGame } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { statsFor } from '../src/engine/stats.ts'
-import { beginChallenge, gymIds, playBattleAction, toBattleView } from '../src/engine/battle/index.ts'
+import { beginChallenge, gymIds, playBattleAction, startBattle, toBattleView } from '../src/engine/battle/index.ts'
 import { syncBattleLevel } from '../src/engine/battle/experience.ts'
 import { playerAction, battleMove } from '../src/host/requests.ts'
 import { device } from './save-fixtures.mjs'
@@ -28,6 +28,18 @@ function battle(id = 6, stones = ['x','y']) {
 }
 const act = (state, action) => playBattleAction(state, state.battle.id, state.battle.seq, action, dex, now)
 const view = state => toBattleView(state.battle, dex, state)
+
+test('a Mega action and enemy Stance Change share a turn and survive save validation', () => {
+  const g = battle(), previous = g.battle
+  const opponent = {...previous.opponent,party:[681,681,681].map(speciesId=>({speciesId,level:50}))}
+  g.battle = {...startBattle({id:previous.id,ally:previous.ally.members,opponent,seed:14},dex),startedDay:previous.startedDay}
+  const {state,events} = act(g,{type:'guard',mega:'x'})
+  assert.deepEqual(events.filter(e=>e.kind==='mega' || e.kind==='form').map(e=>[e.side,e.kind]),
+    [['ally','mega'],['foe','form']])
+  const {ally,foe} = view(state)
+  assert.deepEqual([ally.speciesId,ally.mega,foe.speciesId,foe.battleForm],[6,'x',681,10026])
+  assert.equal(diagnoseGame(state),null)
+})
 
 test('PokeDesk projects Mega Charizard X with the original rear art during the event and on reconnect', () => {
   const start = battle()

@@ -227,9 +227,39 @@ function megaParty(party, id, stone) {
   return {team,owner,stone}
 }
 
-export function megaBenchmark(seeds = 70) {
+function pairedLegendBenchmark(seeds, signatures) {
+  const days = Array.from({length:35},(_,i) => legendOpponents(day(i),signatures))
+  const results = {}
+  // Keep the published A–D trios. B promotes Rayquaza; C has no eligible species.
+  const picks = [[150,'y'],[384,'mega'],[644,undefined],[445,'mega']]
+  for (let i=0; i<seeds; i++) for (const [j,{name,party}] of legendTeams.entries()) {
+    const {team,owner,stone} = megaParty(party,...picks[j])
+    for (let week=0; week<5; week++) for (const foe of days[week*7+i%7]) {
+      const {signatureMega,...unpowered} = foe
+      const key = foe.id+'/'+name, seed = seedFor('mega/battle/'+key+'/'+i)
+      const play = (opponent, useStone) => fight(team,opponent,seed,0,undefined,undefined,{owner,stone:useStone}).won
+      const off = play(unpowered), on = play(unpowered,stone)
+      const row = results[key] ??= {pairs:0,off:0,on:0,gained:0,lost:0,...(signatures && {both:0,foeGained:0,foeLost:0})}
+      row.pairs++
+      row.off += Number(off)
+      row.on += Number(on)
+      row.gained += Number(!off && on)
+      row.lost += Number(off && !on)
+      if (signatures) {
+        const both = play(foe,stone)
+        row.both += Number(both)
+        row.foeGained += Number(!on && both)
+        row.foeLost += Number(on && !both)
+      }
+    }
+  }
+  return results
+}
+
+export function megaBenchmark(seeds = 70, legendOnly = false) {
   if (!Number.isSafeInteger(seeds) || seeds < 1) throw new RangeError('Expected a positive seed count')
-  const matchups = {}, forms = {}, legend = {}
+  if (legendOnly) return {seeds,legend:pairedLegendBenchmark(seeds,true)}
+  const matchups = {}, forms = {}
   function tally(group,key,off,on) {
     const row = group[key] ??= {pairs:0, off:0, on:0, gained:0, lost:0}
     row.pairs++
@@ -266,24 +296,13 @@ export function megaBenchmark(seeds = 70) {
       }
       tally(matchups,'league-run',...alive)
     }
-    // Keep the published A–D trios. B moves Rayquaza to the lead. C is the
-    // paired control: none of its three species can Mega Evolve.
-    const picks = [[150,'y'],[384,'mega'],[644,undefined],[445,'mega']]
-    for (const [j,{name,party}] of legendTeams.entries()) {
-      const roster = megaParty(party,...picks[j])
-      for (let week=0; week<5; week++) for (const foe of legends[week*7+i%7]) {
-        const key = foe.id+'/'+name, seed = seedFor('mega/battle/'+key+'/'+i)
-        const [off,on] = pair(roster,foe,seed)
-        tally(legend,key,off.won,on.won)
-      }
-    }
   }
-  return {seeds,matchups,forms,legend}
+  return {seeds,matchups,forms,legend:pairedLegendBenchmark(seeds,false)}
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === '--mega') {
-    console.log(JSON.stringify(megaBenchmark(Number(process.argv[3] ?? 70)), null, 2))
+  if (['--mega','--mega-legends'].includes(process.argv[2])) {
+    console.log(JSON.stringify(megaBenchmark(Number(process.argv[3] ?? 70),process.argv[2] === '--mega-legends'), null, 2))
   } else if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
   } else if (process.argv[2] === '--forms') {
