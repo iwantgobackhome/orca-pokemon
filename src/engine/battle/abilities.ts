@@ -54,7 +54,7 @@ function defenseFactor(target: Field, type: string, effectiveness: number) {
 
 // Received damage before the friendship roll. Forecasts use the same floors and Sturdy cap.
 export function abilityHit(actor: Field & {level: number}, target: Field, physical: boolean, attack: number, defense: number,
-    type: string, effectiveness: number, variance: number, critical: boolean, guarded: boolean, ultimate: boolean) {
+    type: string, effectiveness: number, variance: number, critical: boolean, guarded: boolean, ultimate: boolean, resonant = false) {
   const immune = !ultimate && !guarded && blocksType(target.ability, type)
   const absorbs = immune && !target.absorbUsed && target.ability !== 'levitate' && target.ability !== 'flash-fire'
   const offense = offenseFactor(actor, type, effectiveness), reduction = defenseFactor(target, type, effectiveness)
@@ -62,7 +62,7 @@ export function abilityHit(actor: Field & {level: number}, target: Field, physic
   if (physical) attack *= stageMultiplier(actor.attackStage) * (power ? 2 : 1)
   const adapt = actor.ability === 'adaptability', sniper = critical && actor.ability === 'sniper'
   const raw = damageFor(actor.level, attack, defense, effectiveness * offense * reduction, variance,
-    critical, guarded, ultimate, adapt ? 2 : 1.5, sniper ? 2.25 : 1.5)
+    critical, guarded, ultimate, adapt ? 2 : 1.5, sniper ? 2.25 : 1.5, resonant)
   const sturdy = target.ability === 'sturdy' && target.hp === target.maxHp && raw >= target.hp
   return { damage: sturdy ? target.hp - 1 : raw, immune, absorbs, heal: absorbs ? abilityHeal(target, 4) : 0, sturdy,
     offense: raw > 0 && (offense !== 1 || power || adapt || sniper),

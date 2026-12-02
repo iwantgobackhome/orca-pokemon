@@ -413,14 +413,18 @@ def check_battle_presentation(page, base):
     expect(guard).to_have_attribute("title","이번 배틀의 방어 2회를 모두 사용했어요.")
     page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size({"width":320,"height":730})
-    turn=action("attack")
-    # The low-HP opponent can spend its remaining guards before the finishing hit.
-    for _ in range(turn["battle"]["foeGuardsLeft"]+1):
-        if not any(e["kind"]=="guard" and e["side"]=="foe" for e in turn["battleEvents"]):
-            break
-        assert next(e["damage"] for e in turn["battleEvents"] if e["kind"]=="attack" and e["side"]=="ally")==0
+    # The interrupted fire ultimate already evolved both allies. Play a fresh KO to see their frames.
+    page.goto(base+"?scene=battle-fire")
+    tab.click()
+    board.locator(".gym-card").first.click()
+    action("start")
+    for _ in range(6):
         until('.battle-moves button:enabled')
         turn=action("attack")
+        if any(e["kind"]=="evolve" for e in turn["battleEvents"]):
+            break
+        if any(e["kind"]=="guard" and e["side"]=="foe" for e in turn["battleEvents"]):
+            assert next(e["damage"] for e in turn["battleEvents"] if e["kind"]=="attack" and e["side"]=="ally")==0
     gain=next(e for e in turn["battleEvents"] if e["kind"]=="exp" and e["leveledUp"])
     until(".exp-gain")
     expect(board.locator(".caption-text")).to_have_text(gain["line"])
@@ -489,13 +493,63 @@ def check_battle_presentation(page, base):
     print("PASS: Trainer portraits, ordered combat, active and reserve evolution, reduced motion and snapshot recovery.")
 
 
+def check_ultimate_controls(page, base):
+    page.emulate_media(reduced_motion="reduce")
+    board = page.locator("#battle")
+    button = board.locator(".ultimate-button")
+    guard = board.locator('[data-action="battle-guard"]')
+    def capture(name):
+        heights = set()
+        for width in (320, 360, 760):
+            page.set_viewport_size({"width":width, "height":800})
+            for theme in ("light", "dark"):
+                page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+                check_width(page)
+                heights.add(button.bounding_box()["height"])
+                assert button.bounding_box()["y"] == guard.bounding_box()["y"]
+                assert board.locator(".ultimate-label, .battle-support button").evaluate_all(
+                    "els=>els.every(el=>el.scrollWidth<=el.clientWidth)")
+                assert board.locator(".battle-bench small").evaluate_all("""els=>els.every(el=>{
+                    const range=document.createRange(); range.selectNodeContents(el);
+                    const rects=range.getClientRects(), card=el.closest('button').getBoundingClientRect();
+                    return rects.length===1 && rects[0].left>=card.left && rects[0].right<=card.right;
+                })""")
+                screenshot(page, f"battle-{name}-{width}-{theme}")
+        return heights
+
+    heights = set()
+    for resonant in (False, True):
+        page.goto(base+"?scene=battle-ultimate"+("&resonance=1" if resonant else ""))
+        page.locator('.tabs [data-nav="battle"]').click()
+        expect(button).to_be_enabled()
+        expect(button.locator(".ultimate-type")).to_have_attribute("data-type","fire")
+        expect(button.locator(".ultimate-type.resonant")).to_have_count(int(resonant))
+        expect(button.locator(".ultimate-hint")).to_have_text("굉장")
+        expect(button).to_have_accessible_name("필살기 사용, 게이지 100/100, 불꽃 타입, 효과 굉장"+(", 공명" if resonant else ""))
+        members = game_snapshot(page)["battle"]["members"]
+        for slot in (1,2):
+            member = members[slot]
+            expect(board.locator(f'[data-action="battle-slot"][data-slot="{slot}"] small')).to_have_text(
+                f'Lv.{member["level"]} · HP {member["hp"]}/{member["maxHp"]}')
+        heights.update(capture("ready-"+("resonant" if resonant else "plain")))
+    with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as reply:
+        guard.click()
+    shot = next(e for e in reply.value.json()["battleEvents"] if e["kind"]=="ultimate")
+    assert shot["damage"] > 0 and f'방어를 뚫었다! HP −{shot["damage"]}' in shot["line"]
+    expect(board.locator(".caption-text")).to_have_text(shot["line"])
+    expect(button).to_be_enabled()
+    heights.update(capture("guard-pierced"))
+    assert len(heights)==1, heights
+    print("PASS: Ultimate types, resonance, guarded damage caption and reserve levels at 320/360/760px in both themes.")
+
+
 def check_replacement_picker(page, base):
     board = page.locator("#battle")
     group = board.get_by_role("group", name="다음에 내보낼 포켓몬을 골라 주세요.")
     buttons = group.get_by_role("button")
     toggle = board.locator('[data-action="battle-toggle"]')
     page.emulate_media(reduced_motion="reduce")
-    for width in (320, 420):
+    for width in (320, 360, 420):
         page.set_viewport_size({"width":width, "height":800})
         page.goto(base+"?scene=battle-replacement")
         page.locator('.tabs [data-nav="battle"]').click()
@@ -554,7 +608,7 @@ def check_replacement_picker(page, base):
         assert after["seq"] == before["seq"]+1 and after["auto"] == auto and not after.get("replacementChoices")
         assert auto or after["active"] == choices[-1]["slot"]
         assert [(e["kind"],e["line"]) for e in result["battleEvents"]] == [("switch",after["ally"]["name"]+", 출전!")]
-    print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/420px in both themes.")
+    print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/360/420px in both themes.")
 
 
 def check_arceus_battle(page, base):
@@ -779,12 +833,12 @@ def check_trainer_battle(page, base):
     foe=board.locator(".fighter-art.foe").bounding_box()
     assert ally["x"] < foe["x"] and ally["y"] > foe["y"]
     assert board.locator(".hp-track").evaluate_all("els=>els.map(e=>Number(e.getAttribute('aria-valuenow')))") == [guarded["foe"]["hp"],guarded["ally"]["hp"]]
-    expect(ultimate).to_have_accessible_name("필살기 사용, 게이지 100/100")
+    expect(ultimate).to_have_accessible_name(re.compile(r"필살기 사용, 게이지 100/100, .+ 타입, 효과 "))
     expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 1회 남음")
     capture("battle-turn")
     gauge=click_action("ultimate")["battle"]["gauge"]
     assert gauge < 100
-    expect(ultimate).to_have_accessible_name(f"필살기, 게이지 {gauge}/100")
+    expect(ultimate).to_have_accessible_name(re.compile(f"필살기, 게이지 {gauge}/100, .+ 타입, 효과 "))
     expect(ultimate).to_be_disabled()
     assert click_action("slot", slot=1)["battle"]["active"] == 1
     click_action("attack", move="electric")
@@ -3608,6 +3662,7 @@ if __name__ == "__main__":
                 battle = browser.new_page(locale="ko-KR")
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_trainer_battle(battle, url)
+                check_ultimate_controls(battle, url)
                 check_replacement_picker(battle, url)
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)

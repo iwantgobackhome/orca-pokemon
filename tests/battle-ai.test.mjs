@@ -244,6 +244,36 @@ test('all tiers can guard to catch up in the damage race without spending a fore
   assert.equal(aiMove(b,'foe',0.30,battleDex,'basic').type,'attack')
 })
 
+test('expert spends a charged ultimate for a second-type weakness and for a resonance-only KO', () => {
+  const weak = match([35],[1])
+  weak.foe.gauge = 100
+  const move = choose(weak)
+  assert.deepEqual(move,{type:'ultimate'})
+  const hit = applyAction(weak,{type:'attack',moveType:'fairy'}).events.find(e=>e.kind==='ultimate')
+  assert.deepEqual([hit.moveType,hit.effectiveness],['poison',1.6])
+  const neutral = match([52],[52])
+  neutral.ally.gauge = 100
+  neutral.foe.members[0].hp = 56 // A neutral ultimate forecasts 54 HP, or 65 with resonance.
+  const expert = () => aiMove(neutral,'ally',.5,battleDex,'expert')
+  assert.equal(expert().type,'attack')
+  neutral.toolType='normal'
+  assert.equal(expert().type,'ultimate')
+})
+
+test('AI discounts guard healing against a publicly charged ultimate without inspecting the opposing gauge', () => {
+  const b = match([52],[52])
+  b.foe.members[0].hp=44
+  b.ally.members[0].hp=63
+  Object.defineProperty(b.ally,'gauge',{get(){throw Error('private opposing gauge')}})
+  for (const tier of ['basic','standard','expert','master']) {
+    const decide = () => aiMove(b,'foe',.29,battleDex,tier).type
+    b.ally.publicCharge=95
+    assert.equal(decide(),'guard')
+    b.ally.publicCharge=100
+    assert.equal(decide(),'attack')
+  }
+})
+
 test('auto vs each tier terminates and serialized replays reproduce every event and saved cursor', t => {
   const pool = [3,6,9,25,26,31,46,52,65,68,76,94,113,130,143,149,200,212,282,493]
   for (const [mode,difficulty] of [['trainer','easy'],['gym'],['elite'],['legend']]) {

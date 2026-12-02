@@ -97,7 +97,7 @@ test('guard heals immediately even without an incoming attack, capped at the mis
   b.foe.gauge = 100
   const small = applyTurn(b, {ally:guard,foe:{type:'ultimate'}})
   assert.deepEqual(small.events[0], {kind:'guard',side:'ally',heal:1,hp:2,line:'나옹의 방어! HP +1'})
-  assert.deepEqual([small.events[1].kind,small.events[1].damage,small.state.ally.members[0].hp], ['ultimate',0,2])
+  assert.deepEqual([small.events[1].kind,small.events[1].damage,small.state.ally.members[0].hp], ['ultimate',2,0])
 })
 
 test('either player chooses a reserve after a KO, and a single surviving reserve enters immediately', () => {

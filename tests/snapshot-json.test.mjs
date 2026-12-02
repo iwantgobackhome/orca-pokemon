@@ -118,6 +118,11 @@ test('panel snapshots during a gym battle are strict JSON for Orca', () => {
   const view = snapshot(started, dex, sync, 1, at)
   assert.equal(view.battle.ally.maxHp,view.state.box[game.buddy].stats[0])
   assert.equal(view.battle.moveHints.fire,1.6)
+  assert.deepEqual(view.battle.members.map(p=>p.level), started.battle.ally.members.map(p=>p.level))
+  started.battle.phase = 'turn'
+  started.battle.ally.members[0].hp = 0
+  const pending = snapshot(started, dex, sync, 2, at).battle
+  assert.deepEqual(pending.replacementChoices.map(p=>p.level), pending.members.slice(1).map(p=>p.level))
   assert.deepEqual(strictJsonProblems(view), [])
 })
 

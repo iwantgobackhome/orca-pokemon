@@ -28,11 +28,10 @@ test('256 seeded single-player battles replay byte-for-byte', () => {
   // SHA-256 of the initial state and every serialized {state, events} through the final KO.
   // Odd seeds mix manual and auto moves and choose the last eligible replacement after a manual KO.
   const expected = {
-    trainer: '169a8ac37804bc233e7ddc3f189df09534b8ae3da2b55cec2a4c736b09c49295',
-    gym: 'b0952f17d14358faa2bcb89cbd3791acfbc73808e9f5b8ec242c52854e437e55',
-    legend: 'c346e568875c096ff744aa5400fd65e71461c58f0c3545b07380a6f94bb90c36',
-    // A tierless invitation now uses the high-rank expert controller.
-    anonymous: 'cf380bfec445f580fc16341c4ac3c187b1e0335d42822fa45d6edef92fe874c8',
+    trainer: 'ad5def2d9af83c50079c976e63b37372a3f5c57b5b97dcccb633c6fd5f1aec93',
+    gym: '7836506a25bf1bac63451d43f67128f53e5b93d1507a27244f0c4c053838447e',
+    legend: 'dd3155a135949c15c46f59d9e8bd5287db60c01abcfb6a06f2ca117419aa70c5',
+    anonymous: '202944bc4a5520cb4df4ad64a064e13e6bfb2787d68107f23ac7d4fe68539bb2',
   }
   const actual = {}
   for (const { mode, ally, party } of scenarios) {

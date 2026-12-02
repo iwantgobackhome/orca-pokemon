@@ -10,7 +10,7 @@ import { randomStream } from './random.ts'
 import { abilityHeal, abilityHit, abilityName, changeStage, effectiveSpeed, resolveAbility, scrappyApplies, speciesAbility } from './abilities.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
-import { attackOptions, bestAttack, initializeTypePools, resolveAttack, typePoolFor } from './matchup.ts'
+import { attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: string[]): string | null {
@@ -89,6 +89,7 @@ export function displayFighter(team: Team, hostage: boolean, catalog?: Species[]
 export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
   const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
   const options = attackOptions(ally, foe)
+  const { moveType, effectiveness, resonant } = resolveUltimate(combatTypes(ally), combatTypes(foe), resonanceType(battle, 'ally'))
   function fighter(team: Team, target: Team, moves?: ReturnType<typeof attackOptions>): BattleView['ally'] {
     const view = displayFighter(team, team === foe && opponent.mode === 'anonymous' && !!current(team).uid, catalog)
     if (!view.typePool) return view
@@ -101,6 +102,7 @@ export function toBattleView(battle: BattleState, catalog: Species[]): BattleVie
       member.hp > 0 ? [{ slot, ...displayFighter(ally, false, catalog, slot) }] : []) }),
     ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
     moveHints: Object.fromEntries(options.map(({ moveType, effectiveness }) => [moveType, effectiveness])),
+    ultimateHint: { moveType, effectiveness, resonant },
     gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
     lastLine, phase, auto, seq }
 }
@@ -184,23 +186,23 @@ function performMove(battle: BattleState, side: Side, move: Move, guarded: boole
     events.push({ kind: 'hesitate', side, line: actor.name + subject(actor.name, '은', '는') + ' 망설이고 있다…' })
     return
   }
-  const requestedType = move.type === 'attack' ? move.moveType : (side === 'ally' && battle.toolType) || actor.types[0]
-  const { moveType, effectiveness, defenseType } = resolveAttack(actor, target, requestedType, ultimate)
+  const matchup = ultimate ? resolveUltimate(actor, target, resonanceType(battle, side)) : resolveAttack(actor, target, move.moveType)
+  const { moveType, effectiveness, defenseType } = matchup
   if (actor.typePool) shift(actor, side, moveType, events)
   if (defenseType) shift(target, other(side), defenseType, events)
-  if (ultimate) team.gauge = 0
+  if (ultimate) team.gauge = team.publicCharge = 0
   const critical = roll() < criticalChance(actor.friendship) && effectiveness > 0
   const physical = actor.category === 'physical'
   const attack = actor.stats![physical ? 1 : 3], defense = target.stats![physical ? 2 : 4]
   const hit = abilityHit(actor, target, physical, attack, defense, moveType, effectiveness,
-    (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate)
+    (85 + Math.floor(roll() * 16)) / 100, critical, guarded, ultimate, matchup.resonant)
   const damage = hit.damage
   const endure = damage > 0 && damage >= target.hp && !targetTeam.endured && roll() < endureChance(target.friendship)
   const hp = Math.max(endure ? 1 : 0, target.hp - damage)
   const dealt = target.hp - hp
   target.hp = hp
   const line = actor.name + (ultimate ? '의 필살기! ' : '의 공격! ') + (effectiveness === 0 ? target.name + '에게는 효과가 없어요.' :
-    guarded ? target.name + ', 방어로 막아냈어요!' :
+    guarded ? (ultimate ? '방어를 뚫었다! HP −' + dealt : target.name + ', 방어로 막아냈어요!') :
     target.name + ' HP −' + dealt + (critical ? ' · 급소!' : ''))
   events.push({ kind: move.type, side, moveType, damage: dealt, critical, effectiveness, line })
   if (hit.immune && (hit.absorbs || target.ability === 'levitate' || (target.ability === 'flash-fire' && !target.flashFire))) {
@@ -297,15 +299,17 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
   for (const side of ['ally', 'foe'] as const) {
     if (moves[side].type === 'guard') state[side].guardsLeft = (state[side].guardsLeft ?? GUARDS_PER_BATTLE) - 1
   }
-  // Guard blocks every hit for the entire turn, and a fainted battler's
-  // replacement never gets its queued move.
+  // A fainted battler's replacement never gets its queued move.
   performMove(state, first, moves[first], moves[second].type === 'guard', rng.next, events)
   if (current(state[second]).hp > 0) performMove(state, second, moves[second], moves[first].type === 'guard', rng.next, events)
   for (const side of ['ally', 'foe'] as const) {
     const team = state[side]
     if (team.gauge === 100) team.heldTurns = Math.min(2, (team.heldTurns ?? 0) + 1)
     else delete team.heldTurns
-    team.gauge = Math.min(100, team.gauge + 5 + (moves[side].type === 'guard' ? 10 : 0))
+    const charge = moves[side].type === 'guard' ? 15 : 5
+    team.gauge = Math.min(100, team.gauge + charge)
+    // Only charge earned in sight of the opponent counts toward its guard forecast.
+    team.publicCharge = Math.min(100, (team.publicCharge ?? 0) + charge)
     const active = current(team)
     if (active.hp > 0) {
       if (moves[side].type !== 'switch' && active.ability === 'speed-boost' && active.speedStage !== 6) {

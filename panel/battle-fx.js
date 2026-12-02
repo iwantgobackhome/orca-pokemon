@@ -226,7 +226,7 @@ async function experienceEffect(s,e,ally) {
       updateHp(s,ally,'ally');
     } else {
       const slot=s.party.findIndex(p=>p.uid===e.uid);
-      Object.assign(s.party[slot],{hp:e.hp,maxHp:e.maxHp});
+      Object.assign(s.party[slot],{level:e.level,hp:e.hp,maxHp:e.maxHp});
       const strip=s.board.querySelector('.battle-bench [data-slot="'+slot+'"]');
       if (strip) strip.innerHTML=benchMember(s.party[slot]);
     }

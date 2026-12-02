@@ -30,16 +30,20 @@ export function typeEffectiveness(attack: string, defending: readonly string[], 
 }
 
 export const MOVE_POWER = 50
+export const ULTIMATE_MULTIPLIER = 1.7
+export const RESONANCE_MULTIPLIER = 1.2
 export function guardHeal(hp: number, maxHp: number): number {
   return Math.min(maxHp - hp, Math.max(1, Math.floor(maxHp / 4)))
 }
 
 export function damageFor(level: number, attack: number, defense: number, effectiveness: number,
-  variance: number, critical = false, guarded = false, ultimate = false, stab = 1.5, critMultiplier = 1.5): number {
-  if (guarded || effectiveness === 0) return 0
+  variance: number, critical = false, guarded = false, ultimate = false, stab = 1.5, critMultiplier = 1.5, resonant = false): number {
+  if ((guarded && !ultimate) || effectiveness === 0) return 0
   const scaled = Math.floor(Math.floor(2 * level / 5 + 2) * MOVE_POWER * attack / defense)
   const base = Math.floor(scaled / 50) + 2
-  return Math.max(1, Math.floor(base * stab * effectiveness * variance * (critical ? critMultiplier : 1) * (ultimate ? 1.7 : 1)))
+  const power = ultimate ? ULTIMATE_MULTIPLIER * (resonant ? RESONANCE_MULTIPLIER : 1) : 1
+  const damage = Math.floor(base * stab * effectiveness * variance * (critical ? critMultiplier : 1) * power)
+  return Math.max(1, guarded ? Math.floor(damage / 2) : damage)
 }
 
 export function criticalChance(friendship: number): number {

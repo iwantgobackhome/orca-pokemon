@@ -453,7 +453,7 @@ test('a KO on a voluntary switch awards experience for the incoming battler leve
   const ally = [g.party[2],g.party[0],g.party[1]].map(uid => ({...g.box[uid],ivs:Array(6).fill(15)}))
   const party = [[4,20],[3,35],[4,20]].map(([speciesId,level])=>({speciesId,level,ivs:Array(6).fill(15)}))
   const b = startBattle({id:g.battle.id,seed:4,gauge:100,ally,opponent:{...g.battle.opponent,party}},dex)
-  Object.assign(b,{phase:'turn',startedDay:day,toolType:'fire'})
+  Object.assign(b,{phase:'turn',startedDay:day,toolType:'water'})
   b.foe.members[1].hp = 13
   b.ally.seen = [0,1]
   g.battle = b

@@ -1,5 +1,6 @@
 import { effectivenessFor, speciesAbility } from './abilities.ts'
-import type { AttackHint, Battler, Team } from './types.ts'
+import { RESONANCE_MULTIPLIER } from './rules.ts'
+import type { AttackHint, BattleState, Battler, Side, Team } from './types.ts'
 
 export const ARCEUS_ID = 493
 
@@ -22,7 +23,7 @@ export function initializeTypePools(team: Team) {
 }
 
 export type CombatTypes = Pick<Battler, 'types' | 'typePool' | 'ability'>
-type Matchup = AttackHint & { defenseType?: string }
+type Matchup = AttackHint & { defenseType?: string; resonant?: boolean }
 
 export function combatTypes(team: Team, slot = team.active): CombatTypes {
   const fighter = team.members[slot]
@@ -51,9 +52,21 @@ export function attackOptions(team: Team, target: Team, ultimate = false) {
 }
 
 // Judgment chooses again at execution, including after a priority switch.
-export function resolveAttack(actor: CombatTypes, target: CombatTypes, requestedType: string, ultimate: boolean) {
-  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, ultimate, actor.ability))) :
-    attackMatchup(requestedType, target, ultimate, actor.ability)
+export function resolveAttack(actor: CombatTypes, target: CombatTypes, requestedType: string) {
+  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, false, actor.ability))) :
+    attackMatchup(requestedType, target, false, actor.ability)
+}
+
+export function resonanceType(battle: BattleState, side: Side) {
+  return side === 'ally' && battle.opponent.mode !== 'friend' ? battle.toolType : null
+}
+
+export function resolveUltimate(actor: CombatTypes, target: CombatTypes, toolType: string | null = null) {
+  const options = (actor.typePool ?? actor.types).map(type => attackMatchup(type, target, true, actor.ability))
+  const score = (option: Matchup) => option.effectiveness * (option.moveType === toolType ? RESONANCE_MULTIPLIER : 1)
+  // Judgment keeps its existing type selection and only checks resonance after shifting.
+  const chosen = actor.typePool ? bestAttack(options) : options.reduce((best, option) => score(option) > score(best) ? option : best)
+  return { ...chosen, resonant: chosen.moveType === toolType }
 }
 
 // Pools start with normal. Strict comparisons preserve that priority and teammate order on ties.

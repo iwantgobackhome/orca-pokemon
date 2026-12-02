@@ -273,7 +273,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, hp, maxHp, speciesId, shiny, exp: member?.exp ?? 0,
+        return { uid, name, level, hp, maxHp, speciesId, shiny, exp: member?.exp ?? 0,
           nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel) : null }
       }),
       log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,

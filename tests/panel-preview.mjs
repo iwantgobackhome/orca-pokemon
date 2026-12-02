@@ -263,6 +263,15 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)
     Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn',turns:50,seq:50})
   }
+  if (scene==='battle-ultimate') {
+    const ally=[6,154,91].map((id,i)=>addPokemon(state,id,[50,100,48][i],now,undefined,false,()=>.5))
+    const opponent={...leagueOpponents()[0],party:[182,52,91].map(speciesId=>({speciesId,level:50}))}
+    state.battleGauge=100
+    const recentTools=[params.has('resonance') ? 'shell' : 'web']
+    state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:73,gauge:100,recentTools},catalog)
+    state.battle.foe.gauge=100
+    Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn'})
+  }
   if (scene==='toast-bigTask') state.toolsSinceCompletion=BIG_TASK_TOOLS
   if (scene==='toast-streak') state.successStreak=SHINY_STREAK-1
   if (scene==='weather-settings') {
