@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import forms from '../data/megas.json' with { type: 'json' }
+import dex from '../data/pokedex.json' with { type: 'json' }
+import abilities from '../data/abilities.json' with { type: 'json' }
+import { createGame, diagnoseGame } from '../src/engine/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import { statsFor } from '../src/engine/stats.ts'
+import { beginChallenge, gymIds, playBattleAction, toBattleView } from '../src/engine/battle/index.ts'
+import { syncBattleLevel } from '../src/engine/battle/experience.ts'
+import { playerAction, battleMove } from '../src/host/requests.ts'
+import { device } from './save-fixtures.mjs'
+
+const now = Date.UTC(2026, 11, 2, 3)
+function battle(id = 6, stones = ['x','y']) {
+  const state = createGame(now)
+  state.starterId = 4
+  state.dex[4] = 'caught'
+  const allies = [id,3,9].map(species => addPokemon(state, species, 50, now, undefined, false, () => .5))
+  state.keyStone = { unlockedAt: now }
+  allies[0].megaStones = stones
+  allies[1].megaStones = ['mega']
+  const result = beginChallenge(state, gymIds[0], dex, now, 14)
+  assert.ok(result.battle)
+  return result
+}
+const act = (state, action) => playBattleAction(state, state.battle.id, state.battle.seq, action, dex, now)
+const view = state => toBattleView(state.battle, dex, state)
+
+test('Generation VI catalog includes precisely the 48 Mega Pokémon IDs and supported abilities', () => {
+  const ids = Array.from({ length: 58 }, (_, i) => 10033+i).filter(id => id !== 10061 && (id <= 10076 || id === 10079 || id >= 10087))
+  assert.deepEqual(forms.map(f => f.pokemonId).sort((a,b) => a-b), ids)
+  assert.equal(new Set(forms.map(f => f.speciesId)).size, 46)
+  assert.equal(new Set(forms.map(f => f.speciesId+'-'+f.stone)).size, 48)
+  const types = new Set(dex.flatMap(s => s.types))
+  for (const f of forms) {
+    const dual = f.speciesId === 6 || f.speciesId === 150
+    assert.ok((dual ? ['x','y'] : ['mega']).includes(f.stone))
+    assert.equal(f.name, '메가'+dex[f.speciesId-1].name+(dual ? f.stone.toUpperCase() : ''))
+    assert.equal(f.stats.length, 6)
+    assert.equal(f.stats[0], dex[f.speciesId-1].stats[0])
+    assert.ok(f.stats.every(s => Number.isInteger(s) && s > 0 && s <= 255))
+    assert.ok(f.types.length && f.types.length <= 2 && f.types.every(t => types.has(t)))
+    assert.ok(f.ability === null || Object.hasOwn(abilities.names, f.ability))
+  }
+})
+
+test('key, active species, held stone, battle mode and manual action gate both offer and execution', () => {
+  for (const change of [
+    g => delete g.keyStone, g => delete g.box[g.buddy].megaStones, g => g.box[g.buddy].megaStones=['mega'],
+    g => g.battle.auto=true, g => g.battle.opponent.mode='friend', g => g.battle.ally.members[0].hp=0,
+  ]) {
+    const g = battle()
+    change(g)
+    assert.equal(view(g).megaOptions, undefined)
+    assert.equal(act(g, {type:'attack',moveType:'fire',mega:'x'}).state, g)
+  }
+  const baby = battle(4, ['x'])
+  assert.equal(view(baby).megaOptions, undefined)
+  assert.equal(act(baby,{type:'attack',moveType:'fire',mega:'x'}).state, baby)
+  for (const [id,stones] of [[6,['y']], [150,['x','y']], [384,['mega']]]) {
+    const g = battle(id,stones)
+    assert.deepEqual(view(g).megaOptions.map(f => f.stone),stones)
+    const result = act(g,{type:'guard',mega:stones.at(-1)})
+    assert.equal(result.events.find(e=>e.kind==='mega').incoming.mega, stones.at(-1))
+    assert.ok(!result.state.battle.foe.members.some(f=>f.mega))
+  }
+  const g = battle()
+  assert.equal(act(g,{type:'attack',moveType:'flying',mega:'x'}).state,g)
+  assert.equal(act(g,{type:'switch',slot:1,mega:'x'}).state,g)
+  assert.equal(act(g,{type:'ultimate',mega:'x'}).state,g)
+  assert.ok(!act(g,{type:'auto'}).events.some(e=>e.kind==='mega'))
+})
+
+test('form, current HP, new stats, attack category and ability take effect before the selected move', async () => {
+  for (const [id, stone, move, ability, category] of [
+    [6,'x','dragon',undefined,'physical'], [6,'y','flying',undefined,'special'], [3,'mega','grass','thick-fat','special'],
+    [310,'mega','electric','intimidate','special'],
+  ]) {
+    const g = battle(id,[stone])
+    const original = structuredClone(g.box[g.buddy])
+    const before = g.battle.ally.members[0]
+    before.hp -= 7
+    const option = view(g).megaOptions[0]
+    assert.ok(Object.hasOwn(option.moveHints, move))
+    const selected = playerAction({type:'battle.act',id:g.battle.id,seq:g.battle.seq,action:{type:'attack',moveType:move,mega:stone}})
+    const {state,events} = act(g,selected.action)
+    const transformed = events.findIndex(e=>e.kind==='mega')
+    assert.ok(transformed >= 0 && transformed < events.findIndex(e=>['attack','guard','switch','ultimate'].includes(e.kind)))
+    assert.ok(events.some(e=>e.side==='ally' && e.kind==='attack' && e.moveType===move))
+    const incoming = events[transformed].incoming
+    assert.deepEqual([incoming.mega,incoming.hp,incoming.maxHp,incoming.ability],[stone,before.hp,before.maxHp,ability])
+    assert.deepEqual([view(state).ally.name,view(state).ally.types],[option.name,option.types])
+    const actor = state.battle.ally.members[0]
+    const form = forms.find(f => f.speciesId===id && f.stone===stone)
+    assert.deepEqual(actor.stats,statsFor(form,actor.level,actor.ivs))
+    assert.equal(actor.category,category)
+    assert.equal(view(state).megaOptions,undefined)
+    assert.equal(act(state,{type:'guard',mega:stone}).state,state)
+    assert.equal(before.mega,undefined)
+    assert.equal(state.box[g.buddy].speciesId,original.speciesId)
+    assert.deepEqual(state.box[g.buddy].megaStones,original.megaStones)
+    assert.ok(!('mega' in state.box[g.buddy]))
+    assert.deepEqual(g.box[g.buddy],original)
+    assert.equal(diagnoseGame(state),null)
+    const pc = device({})
+    await pc.save.write(state)
+    assert.equal(view(await device({},pc.host).save.load()).ally.mega,stone)
+    pc.save.dispose()
+    const tampered = structuredClone(state)
+    tampered.battle.ally.members[0].stats[1]++
+    assert.match(diagnoseGame(tampered),/stats/)
+    if (id===310) assert.ok(events.some(e=>e.kind==='ability' && e.ability==='intimidate'))
+  }
+  assert.throws(()=>battleMove({type:'guard',mega:'x'})) // Friend protocol has its own move parser.
+})
+
+test('switching, leveling and resuming preserve the form through this battle only', () => {
+  const start = battle()
+  let g = act(start,{type:'guard',mega:'x'}).state
+  const actor = g.battle.ally.members[0], member = g.box[g.buddy]
+  member.level++
+  syncBattleLevel(actor,member,dex[5])
+  assert.deepEqual(actor.stats,statsFor(forms.find(f=>f.speciesId===6 && f.stone==='x'),51,actor.ivs))
+  g = act(g,{type:'switch',slot:1}).state
+  assert.equal(view(g).megaOptions,undefined)
+  assert.equal(act(g,{type:'guard',mega:'mega'}).state,g)
+  g = act(g,{type:'switch',slot:0}).state
+  assert.equal(view(g).ally.mega,'x')
+  assert.equal(view(g).ally.ability,undefined)
+  assert.equal(diagnoseGame(g),null)
+  const saved = structuredClone(g)
+  delete saved.keyStone
+  assert.match(diagnoseGame(saved),/battle\.ally/)
+  for (let i=0; i<100 && !['won','lost'].includes(g.battle.phase); i++) g=act(g,{type:'auto'}).state
+  assert.ok(['won','lost'].includes(g.battle.phase))
+  assert.equal(view(g).megaOptions,undefined)
+  assert.equal(g.battle.ally.members[0].name,dex[5].name)
+  assert.deepEqual(g.battle.ally.members[0].types,dex[5].types)
+  assert.equal(g.battle.ally.members[0].ability,'blaze')
+  assert.deepEqual(g.battle.ally.members[0].stats,statsFor(dex[5],member.level,g.battle.ally.members[0].ivs))
+  assert.equal(diagnoseGame(g),null)
+})

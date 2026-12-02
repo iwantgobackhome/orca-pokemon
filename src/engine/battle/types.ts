@@ -1,4 +1,4 @@
-import type { StatSpread } from '../types.ts'
+import type { MegaStone, StatSpread } from '../types.ts'
 
 export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
@@ -28,7 +28,7 @@ export type Opponent = {
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
   typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
-  ability?: string; abilityName?: string
+  ability?: string; abilityName?: string; mega?: MegaStone
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
@@ -37,6 +37,7 @@ export type BattleView = {
   ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   ultimateHint?: AttackHint & { resonant: boolean }
+  megaOptions?: { stone: MegaStone; name: string; types: string[]; moveHints: Record<string, number>; ultimateHint: AttackHint & { resonant: boolean } }[]
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
   replacementChoices?: (Fighter & { slot: number })[]
 }
@@ -64,7 +65,8 @@ export type BattleState = {
 }
 export type Move = { type: 'attack'; moveType: string } | { type: 'guard' } | { type: 'ultimate' }
   | { type: 'switch'; slot: number }
-export type BattleAction = Move | { type: 'replace'; slot: number } | { type: 'auto' } | { type: 'setAuto'; enabled: boolean }
+export type BattleAction = (Exclude<Move, { type: 'switch' }> & { mega?: MegaStone }) | Extract<Move, { type: 'switch' }>
+  | { type: 'replace'; slot: number } | { type: 'auto' } | { type: 'setAuto'; enabled: boolean }
 export type ExpEvent = { kind: 'exp'; side: 'ally'; uid: string; name: string; amount: number; leveledUp: boolean
   level: number; exp: number; nextLevelExp: number | null; hp: number; maxHp: number; line: string; levelLine?: string }
 export type BattleEvent = {
@@ -77,7 +79,7 @@ export type BattleEvent = {
   effectiveness?: number
 } & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter & Pick<ExpEvent, 'exp' | 'nextLevelExp'> } |
   { kind: 'coinsLost'; side: 'ally'; amount: number } |
-  { kind: 'shift'; type: string } |
+  { kind: 'mega'; side: 'ally'; incoming: Fighter } | { kind: 'shift'; type: string } |
   { kind: 'guard'; heal: number; hp: number } |
   { kind: 'ability'; ability: string; heal?: number; hp?: number } |
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })

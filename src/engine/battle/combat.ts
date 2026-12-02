@@ -2,7 +2,7 @@ import { speciesIndex } from '../evolution.ts'
 import { AMBUSH_TIERS, ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
 import { typeWeights } from '../odds.ts'
-import type { GameState, Species, StatSpread } from '../types.ts'
+import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
 import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
@@ -10,7 +10,8 @@ import { randomStream } from './random.ts'
 import { abilityHeal, abilityHit, abilityName, changeStage, effectiveSpeed, resolveAbility, scrappyApplies, speciesAbility } from './abilities.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
-import { attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
+import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
+import { availableMegas, battleSpecies } from './mega.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: string[]): string | null {
@@ -78,18 +79,27 @@ function awaitingPlayerReplacement(state: BattleState) {
 }
 
 export function displayFighter(team: Team, hostage: boolean, catalog?: Species[], slot = team.active): Fighter {
-  const { speciesId, name, level, hp, maxHp, types, shiny, form, activeType = 'normal' } = team.members[slot]
+  const { speciesId, name, level, hp, maxHp, types, shiny, form, mega, activeType = 'normal' } = team.members[slot]
   const pool = typePoolFor(team, slot)
-  const ability = team.members[slot].ability ?? speciesAbility(speciesId)
-  return { speciesId, name: (catalog && speciesIndex(catalog).byId.get(speciesId)?.name) ?? name, level, hp, maxHp,
+  const ability = team.members[slot].ability ?? speciesAbility(speciesId, mega)
+  const displayName = mega || !catalog ? name : speciesIndex(catalog).byId.get(speciesId)?.name ?? name
+  return { speciesId, name: displayName, level, hp, maxHp,
     types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
-    ...(form && { form }), ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
+    ...(form && { form }), ...(mega && { mega }), ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
 }
 
-export function toBattleView(battle: BattleState, catalog: Species[]): BattleView {
+export function toBattleView(battle: BattleState, catalog: Species[], owner?: Pick<GameState, 'box' | 'keyStone'>): BattleView {
   const { id, phase, auto, seq, lastLine, opponent, ally, foe } = battle
   const options = attackOptions(ally, foe)
-  const { moveType, effectiveness, resonant } = resolveUltimate(combatTypes(ally), combatTypes(foe), resonanceType(battle, 'ally'))
+  const target = combatTypes(foe), tool = resonanceType(battle, 'ally')
+  const { moveType, effectiveness, resonant } = resolveUltimate(combatTypes(ally), target, tool)
+  const megaOptions = availableMegas(battle, owner?.box, owner?.keyStone).map(({ stone, name, types, ability }) => {
+    const actor = { types, ability: ability ?? undefined }
+    const hit = resolveUltimate(actor, target, tool)
+    return { stone, name, types: [...types], moveHints: Object.fromEntries(types.map(type =>
+      [type, attackMatchup(type, target, false, actor.ability).effectiveness])),
+      ultimateHint: { moveType: hit.moveType, effectiveness: hit.effectiveness, resonant: hit.resonant } }
+  })
   function fighter(team: Team, target: Team, moves?: ReturnType<typeof attackOptions>): BattleView['ally'] {
     const view = displayFighter(team, team === foe && opponent.mode === 'anonymous' && !!current(team).uid, catalog)
     if (!view.typePool) return view
@@ -102,7 +112,7 @@ export function toBattleView(battle: BattleState, catalog: Species[]): BattleVie
       member.hp > 0 ? [{ slot, ...displayFighter(ally, false, catalog, slot) }] : []) }),
     ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
     moveHints: Object.fromEntries(options.map(({ moveType, effectiveness }) => [moveType, effectiveness])),
-    ultimateHint: { moveType, effectiveness, resonant },
+    ultimateHint: { moveType, effectiveness, resonant }, ...(megaOptions.length && { megaOptions }),
     gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
     lastLine, phase, auto, seq }
 }
@@ -113,9 +123,9 @@ function other(side: Side): Side {
 
 export { aiMove } from './ai.ts'
 
-function allowed(team: Team, move: Move): boolean {
+function allowed(team: Team, move: Move, attackTypes?: string[]): boolean {
   switch (move.type) {
-    case 'attack': return (typePoolFor(team) ?? current(team).types).includes(move.moveType)
+    case 'attack': return (attackTypes ?? typePoolFor(team) ?? current(team).types).includes(move.moveType)
     case 'ultimate': return team.gauge === 100
     case 'switch': return Number.isInteger(move.slot) && move.slot !== team.active && (team.members[move.slot]?.hp ?? 0) > 0
     case 'guard': return (team.guardsLeft ?? GUARDS_PER_BATTLE) > 0
@@ -238,8 +248,24 @@ function readyForTurn(state: BattleState) {
   return (state.phase === 'intro' || state.phase === 'turn') && current(state.ally).hp > 0 && current(state.foe).hp > 0
 }
 
+function changeBattleForm(fighter: Battler, base: Species, mega?: MegaStone) {
+  const species = battleSpecies(base, mega)
+  const stats = statsFor(species, fighter.level, fighter.ivs!)
+  // Keep the old HP offset on resumed battles. All 48 forms retain base HP.
+  const maxHp = fighter.maxHp + stats[0] - fighter.stats![0]
+  if (fighter.hp) fighter.hp = Math.max(1, Math.round(fighter.hp * maxHp / fighter.maxHp))
+  Object.assign(fighter, { name: species.name, types: [...species.types], stats, category: attackCategory(species), maxHp })
+  if (mega) fighter.mega = mega
+  else delete fighter.mega
+  resolveAbility(fighter)
+  delete fighter.flashFire
+  delete fighter.absorbUsed
+}
+
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
-    tiers?: Record<Side, Tier>): BattleTurnResult {
+    tiers?: Record<Side, Tier>, keyStone?: GameState['keyStone']): BattleTurnResult {
+  const form = 'mega' in action ? availableMegas(previous, box, keyStone).find(form => form.stone === action.mega) : undefined
+  if ('mega' in action && (!form || !['attack','guard','ultimate'].includes(action.type))) return { state: previous, events: [] }
   if (awaitingPlayerReplacement(previous)) {
     if (action.type === 'replace') return applyReplacement(previous, 'ally', action.slot)
     if (action.type === 'setAuto' && action.enabled === true) {
@@ -253,10 +279,19 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   if (action.type === 'replace' || !readyForTurn(previous)) return { state: previous, events: [] }
   if (action.type === 'setAuto') return { state: typeof action.enabled !== 'boolean' || previous.auto === action.enabled ? previous :
     { ...previous, auto: action.enabled, seq: previous.seq + 1 }, events: [] }
-  if (action.type !== 'auto' && !allowed(previous.ally, action)) return { state: previous, events: [] }
+  if (action.type !== 'auto' && !allowed(previous.ally, action, form?.types)) return { state: previous, events: [] }
   const turn = prepareTurn(previous, catalog, box)
   const moves = { ally: action.type === 'auto' ? aiMove(turn.state, 'ally', turn.rng.next(), catalog, tiers?.ally) : action,
     foe: aiMove(turn.state, 'foe', turn.rng.next(), catalog, tiers?.foe) }
+  if (form) {
+    const actor = current(turn.state.ally)
+    const base = speciesIndex(catalog).byId.get(actor.speciesId)!
+    changeBattleForm(actor, base, form.stone)
+    initializeTypePools(turn.state.ally)
+    turn.events.push({ kind: 'mega', side: 'ally', incoming: displayFighter(turn.state.ally, false),
+      line: '메가진화! ' + base.name + ' → ' + form.name })
+    intimidate(turn.state, 'ally', turn.events)
+  }
   return resolveTurn(turn, moves, catalog, tiers, action.type === 'auto' || previous.auto ? 'ai' : 'manual')
 }
 
@@ -328,6 +363,11 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
   state.turns = completedTurns(previous) + 1
   state.phase = !remaining(state.foe) ? 'won' : !remaining(state.ally) ? 'lost' : 'turn'
   if (state.phase !== 'turn') {
+    const transformed = state.ally.members.find(fighter => fighter.mega)
+    if (transformed) {
+      changeBattleForm(transformed, speciesIndex(catalog).byId.get(transformed.speciesId)!)
+      initializeTypePools(state.ally)
+    }
     const won = state.phase === 'won'
     events.push({ kind: state.phase, side: won ? 'ally' : 'foe', line: (won ? '승리! ' : '패배. ') +
       state.opponent.name + ' “' + (won ? state.opponent.lines.defeat : state.opponent.lines.victory) + '”' })

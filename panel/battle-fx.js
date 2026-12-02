@@ -265,6 +265,20 @@ async function playEvent(s,e,fighters,remaining,after) {
   s.caption(e.line);
   const {side,kind}=e, unit=s.art(side);
   if (kind==='exp') return experienceEffect(s,e,fighters.ally);
+  if (kind==='mega') {
+    const sigil=s.at(side,'fx-mega',megaMark);
+    s.animate(sigil,[{scale:'.6',opacity:0},{scale:'1.15',opacity:1},{scale:'1',opacity:1}],240);
+    s.animate(unit,[{filter:'none'},{filter:'brightness(2.2)',opacity:.45}],240);
+    await s.pause(240);
+    const {uid,exp,nextLevelExp}=fighters.ally;
+    fighters.ally={...e.incoming,uid,exp,nextLevelExp};
+    s.party[s.active]={...s.party[s.active],...fighters.ally};
+    unit.innerHTML=battleSprite(fighters.ally);
+    s.arena.querySelector('.fighter-plate.ally').outerHTML=fighterPlate(fighters.ally,remaining.ally,'ally');
+    s.animate(unit,[{opacity:.55,scale:'.9'},{opacity:1,scale:'1'}],290);
+    s.animate(sigil,[{opacity:1},{opacity:0,translate:'0 -12px'}],290);
+    await s.pause(290); sigil.remove(); return;
+  }
   if (kind==='evolve') return evolutionEffect(s,e,fighters.ally,remaining);
   if (kind==='ability') {
     if (e.heal>0) {

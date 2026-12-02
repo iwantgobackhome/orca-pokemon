@@ -22,6 +22,7 @@ import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { speciesAbility } from './battle/abilities.ts'
+import { battleSpecies, megaForm } from './battle/mega.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
 import buddyLines from '../../data/buddy-lines.json' with { type: 'json' }
@@ -333,7 +334,7 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   let origin = species
   if (Object.hasOwn(member, 'legacyHpSpeciesId')) {
     const stage = speciesIndex(pokedex).wildStages.get(species.id)?.find(s => s.species.id === member.legacyHpSpeciesId)
-    if (!stage || stage.species === species || !Object.hasOwn(member, 'legacyHpLevel')) return 'legacyHpSpeciesId'
+    if (!stage || stage.species.id === species.id || !Object.hasOwn(member, 'legacyHpLevel')) return 'legacyHpSpeciesId'
     origin = stage.species
   }
   const oldHp = (at: number) => Math.floor((30 + 2 * at) * oldHpMultiplier(origin))
@@ -400,7 +401,10 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     const p = path + '.members[' + i + ']'
     if (!record(member)) return p
     if (!speciesId(member.speciesId)) return p + '.speciesId'
-    if ('ability' in member && member.ability !== speciesAbility(member.speciesId)) return p + '.ability'
+    const form = 'mega' in member ? megaForm(member.speciesId, member.mega) : undefined
+    if ('mega' in member && (!form || side !== 'ally' || battle.phase !== 'turn' || 'multiplier' in member)) return p + '.mega'
+    const expectedAbility = speciesAbility(member.speciesId, form?.stone)
+    if ((form || 'ability' in member) && member.ability !== expectedAbility) return p + '.ability'
     for (const key of ['attackStage','speedStage']) {
       if (key in member && !integer(member[key], -6, 6)) return p + '.' + key
     }
@@ -410,7 +414,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!integer(member.level, 1, MAX_LEVEL)) return p + '.level'
     if (!integer(member.friendship, 0, 255)) return p + '.friendship'
     if (!validShiny(member)) return p + '.shiny'
-    const species = pokedex[member.speciesId - 1], hp = member.maxHp, types = member.types
+    const species = battleSpecies(pokedex[member.speciesId - 1], member.mega), hp = member.maxHp, types = member.types
     if (member.name !== species.name) return p + '.name'
     if (!integer(hp, 1)) return p + '.maxHp'
     const stats = fighterStatsIssue(member, species, member.level)
@@ -516,6 +520,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  const transformed = ally.members.filter(member => member.mega)
+  if (transformed.length > 1 || transformed.some(member => {
+    const owner = (box as GameState['box'])[member.uid!]
+    return !state.keyStone || owner.speciesId !== member.speciesId || !owner.megaStones?.includes(member.mega!)
+  })) return 'battle.ally.members'
   const captives = foe.members.flatMap(p => p.uid ? [p.uid] : [])
   if (anonymous && captives.some(uid => ally.members.some(p => p.uid === uid))) return 'battle.foe.members'
   if (anonymous && (battle.phase === 'intro' || battle.phase === 'turn')) {
