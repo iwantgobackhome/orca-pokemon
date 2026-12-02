@@ -269,6 +269,40 @@ def check_battle_forms(browser, base):
         page.clock.install(time=now)
         page.clock.pause_at(now + timedelta(seconds=1))
         board = page.locator("#battle")
+        sizes = {}
+        def check_size(name, art_id, span):
+            page.set_viewport_size({"width":320,"height":820})
+            page.wait_for_function("""id => {
+                const img=document.querySelector('.fighter-art.ally img');
+                return img?.complete && img.naturalWidth &&
+                    (img.currentSrc.endsWith('/'+id+'.webp') || img.currentSrc.endsWith('/'+id+'.png') ||
+                    img.currentSrc.endsWith('/'+id+'-still.webp'));
+            }""", arg=art_id)
+            rect = board.locator(".fighter-art.ally img").evaluate("""img => {
+                const slot=img.closest('.fighter-art').getBoundingClientRect(), box=img.getBoundingClientRect();
+                const card=document.querySelector('.fighter-plate.ally').getBoundingClientRect();
+                const perch=document.querySelector('.perch.ally').getBoundingClientRect();
+                const c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+                const ctx=c.getContext('2d'); ctx.drawImage(img,0,0);
+                const alpha=ctx.getImageData(0,0,c.width,c.height).data;
+                let left=c.width,top=c.height,right=-1,bottom=-1;
+                for(let y=0;y<c.height;y++) for(let x=0;x<c.width;x++) if(alpha[(y*c.width+x)*4+3]>=32){
+                    left=Math.min(left,x); right=Math.max(right,x); top=Math.min(top,y); bottom=Math.max(bottom,y);
+                }
+                const scale=Math.min(box.width/c.width,box.height/c.height);
+                const x=box.left+(box.width-c.width*scale)/2, y=box.bottom-c.height*scale;
+                return {span:100*box.width/Math.min(slot.width,slot.height),w:(right-left+1)*scale,
+                    h:(bottom-top+1)*scale,gap:card.left-x-(right+1)*scale,
+                    onPerch:y+(bottom+1)*scale>=perch.top && y+(bottom+1)*scale<=perch.bottom};
+            }""")
+            assert abs(rect["span"]-span)<.1 and rect["gap"]>0 and rect["onPerch"], (name,rect)
+            sizes[name]=rect
+            if SHOTS and not reduced:
+                folder=SHOTS/"battle-size"
+                folder.mkdir(parents=True,exist_ok=True)
+                for theme in ("light","dark"):
+                    page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",theme=="dark")
+                    page.screenshot(path=folder/f"{name}-{theme}-320.png",animations="allow")
         def capture(action, label, form, name):
             regions = board.locator(".battle-arena, .battle-caption")
             def geometry():
@@ -317,9 +351,26 @@ def check_battle_forms(browser, base):
                 (351,"slot","빗방울의 모습",10014,"rain"), (746,"attack","단독의 모습",746,"solo")]:
                 page.goto(base+f"?scene=battle-form&id={species}")
                 page.locator('.tabs [data-nav="battle"]').click()
+                if species==778:
+                    check_size("mimikyu-disguised",778,50)
+                if species==681:
+                    check_size("aegislash-shield",681,76)
                 capture(action,label,form,name)
+                if species==778:
+                    check_size("mimikyu-busted",10143,47)
+                if species==681:
+                    check_size("aegislash-blade",10026,79)
                 if species==746:
+                    check_size("wishiwashi-solo",746,39)
                     capture("guard","군집의 모습",10127,"school")
+                    check_size("wishiwashi-school",10127,98)
+            page.goto(base+"?scene=battle-form&id=1024")
+            page.locator('.tabs [data-nav="battle"]').click()
+            check_size("terapagos-terastal",10276,80)
+            assert sizes["mimikyu-busted"]["h"] < sizes["mimikyu-disguised"]["h"] < sizes["aegislash-shield"]["h"]
+            assert sizes["wishiwashi-solo"]["w"]*2 < sizes["wishiwashi-school"]["w"]
+            if SHOTS and not reduced:
+                (SHOTS/"battle-size"/"browser-measurements.json").write_text(json.dumps(sizes,indent=2))
             page.goto(base+"?scene=battle-form&id=746&images=data")
             page.locator('.tabs [data-nav="battle"]').click()
             image=board.locator(".fighter-art.ally img")
@@ -327,6 +378,24 @@ def check_battle_forms(browser, base):
             data=b64decode(image.evaluate("i=>i.currentSrc").split(",")[1])
             filename="10127-still.webp" if reduced else "10127.webp"
             assert data==(ROOT/"sprites/battle-back/forms"/filename).read_bytes()
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:98cqmin")
+            page.goto(base+"?scene=battle-form&id=746&shiny=1")
+            page.locator('.tabs [data-nav="battle"]').click()
+            page.wait_for_function("tail=>document.querySelector('.fighter-art.ally img')?.currentSrc.endsWith(tail)",
+                                   arg="/battle-back-shiny/forms/"+filename)
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:98cqmin")
+            # Losing a form asset must also restore the default species' drawing size.
+            page.route("**/sprites/*/forms/*",lambda route:route.abort())
+            def missing_form(route):
+                if route.request.post_data_json["name"]=="battle.formArt":
+                    route.fulfill(json={"url":None})
+                else:
+                    route.continue_()
+            page.route("**/fixture/*",missing_form)
+            page.goto(base+"?scene=battle-form&id=746")
+            page.locator('.tabs [data-nav="battle"]').click()
+            expect(image.locator("..")).to_have_attribute("style","--battle-span:39cqmin")
+            page.wait_for_function("()=>{const i=document.querySelector('.fighter-art.ally img');return i.complete && i.naturalWidth && !i.currentSrc.includes('/forms/')}")
         finally:
             page.close()
 

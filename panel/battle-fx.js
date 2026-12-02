@@ -59,6 +59,12 @@ function scenePlayer(replay) {
   }
   function point(side) {
     const node=arena.querySelector('.fighter-art.'+side);
+    const picture=node.querySelector('picture'), image=picture?.querySelector('img');
+    if (image?.naturalWidth) {
+      const height=Math.min(picture.offsetHeight,picture.offsetWidth*image.naturalHeight/image.naturalWidth);
+      return {x:node.offsetLeft+picture.offsetLeft+picture.offsetWidth/2,
+        y:node.offsetTop+picture.offsetTop+picture.offsetHeight-height/2};
+    }
     return {x:node.offsetLeft+node.offsetWidth/2,y:node.offsetTop+node.offsetHeight*.52};
   }
   function at(side,klass,html='') {

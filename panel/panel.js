@@ -163,8 +163,8 @@ document.addEventListener('error', async event => {
       if (art?.url) { source.srcset=art.url; return; }
       battleBackData.delete(key);
     }
-    picture.innerHTML=battleSprite({speciesId:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')},
-      source.dataset.facing==='back' ? 'ally' : 'foe').replace(/^<picture>|<\/picture>$/g,'');
+    picture.outerHTML=battleSprite({speciesId:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')},
+      source.dataset.facing==='back' ? 'ally' : 'foe');
     return;
   }
   if (source?.hasAttribute('data-battle-back') && !source.srcset.startsWith('data:') && matchMedia(source.media).matches) {

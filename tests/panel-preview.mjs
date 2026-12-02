@@ -268,7 +268,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   if (scene==='battle-form') {
     const id=Number(params.get('id'))
     const ids=id===351 ? [681,351,91] : [id,154,91]
-    const ally=ids.map(n=>addPokemon(state,n,50,now,undefined,false,()=>.5))
+    const ally=ids.map(n=>addPokemon(state,n,50,now,undefined,params.has('shiny'),()=>.5))
     const opponent={...leagueOpponents()[0],party:[id===746?8:324,154,91].map(speciesId=>({speciesId,level:28}))}
     state.battleGauge=0
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:10,weather:'rain'},catalog)
@@ -652,7 +652,7 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
+      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
       const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }

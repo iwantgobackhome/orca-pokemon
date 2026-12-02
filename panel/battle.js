@@ -180,15 +180,17 @@ function teamPicker(row) {
 }
 function battleSprite(p,side) {
   const image=art(p.speciesId,'',p.shiny);
+  const span=battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
+  const picture='<picture style="--battle-span:'+span+'cqmin">';
   if (Number.isInteger(p.battleForm)) {
     const facing=side==='ally' ? 'back' : 'front';
     const directory='battle'+(facing==='back' ? '-back' : '')+(p.shiny ? '-shiny' : '');
     const path='../sprites/'+directory+'/forms/'+p.battleForm;
     const source=still=>`<source data-form-art="${p.battleForm}" data-facing="${facing}" ${facing==='back' ? 'data-battle-back ' : ''}data-still="${still}" media="(prefers-reduced-motion: ${still ? 'reduce' : 'no-preference'})" srcset="${path}${still ? '-still' : ''}.webp">`;
-    return '<picture>'+source(false)+source(true)+image+'</picture>';
+    return picture+source(false)+source(true)+image+'</picture>';
   }
   const source=(directory,back=false)=>`<source ${back ? 'data-battle-back ' : ''}media="(prefers-reduced-motion: no-preference)" srcset="../sprites/${directory}${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">`;
-  return `<picture>${side==='ally' ? source('battle-back',true) : ''}${source('battle')}${image}</picture>`;
+  return picture+(side==='ally' ? source('battle-back',true) : '')+source('battle')+image+'</picture>';
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
 function poolIcons(pool,selected) {

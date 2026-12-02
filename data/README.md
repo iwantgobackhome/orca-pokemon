@@ -67,6 +67,8 @@
 
 패널의 일반·이로치 후면은 기존 정면과 같은 PokéAPI/sprites 리비전 `c0542f7c`의 게임별 `back/`·`back/shiny/`에서 가져온다. 원작 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity가 제작했다. 종별 `back` 항목에 원본 URL·SHA-256, 결과 해시와 프레임 정보를 기록한다. `python scripts/build-battle.py --back`으로 원본을 캐시에 받은 뒤 같은 명령에 `--offline`을 더해 재생성할 수 있다. [일반 출처](battle-sources.json) · [이로치 출처](shiny-sources.json)
 
+배틀 필드에서 보이는 상대 크기는 같은 리비전의 96×96 정면 도트에서 가져온다. 1,025종과 11개 폼마다 불투명도 32/255 이상인 실루엣의 긴 변이 원본 캔버스에서 차지하는 비율을 잰다. 아군과 상대 모두 자기 자리의 짧은 변에 이 비율을 적용하며, 일반·이로치와 동작 줄이기도 같은 기준을 쓴다. `python scripts/build-battle-sizes.py`로 크기표를 생성하고 `--offline --verify`로 캐시와 대조한다. [96×96 원본](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon) · [크기표와 원본 해시](../panel/battle-sizes.js)
+
 포케데스크의 배틀 전용 도트는 SpriteCollab의 북동쪽 Idle, Showdown의 후면 GIF·PNG, PokéAPI의 흑백·스칼렛/바이올렛 후면에서 만든다. 브리지가 이로치 대기 그림의 색을 후면 도트에 옮긴다. 카르본·파라블레이즈는 뒤에서 보이는 눈 색을 보존하도록 SpriteCollab의 이로치 후면 원본을 사용한다. `python scripts/build-desk-back.py`로 생성하고 `--offline`으로 원본 캐시에서 재생성한다. [종별 후면 출처와 해시](desk-back-sources.json) · [SpriteCollab 작가와 이용 조건](companion-credits/README.md)
 
 오늘의 트레이너는 직업 36종의 선호 타입과 대사를 사용한다. 출전 세 마리의 레벨을 낮은 순서로 정렬한 뒤 쉬움 −3, 보통 0, 어려움 +3을 각 슬롯에 적용한다. 팀 후보는 진화 단계와 종별 최소 레벨(20·35·50)을 모두 만족해야 한다. 리그 13명의 팀과 레벨은 별도 명단에서 읽는다. [직업과 이름](trainers.json) · [최소 레벨](trainer-species.json) · [리그](league.json)
