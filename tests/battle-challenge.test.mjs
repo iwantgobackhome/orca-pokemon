@@ -189,7 +189,7 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       desk.publish(evolved,start,false,first.events)
       const view = projection()(desk.snapshot(evolved,[]),date).battle
       for (const p of [view.foe,view.turn.events.find(e=>e.kind==='form').incoming]) {
-        assert.deepEqual([p.name,p.art],[form.name,spriteKey({speciesId:form.speciesId},2)])
+        assert.deepEqual([p.name,p.art,p.baseArt],[form.name,spriteKey({speciesId:form.pokemonId-8500},2),spriteKey({speciesId:form.speciesId},2)])
       }
       const turn = (state,slot) => applyTurn(state,{ally:{type:'attack',moveType:state.ally.members[0].types[0]},foe:{type:'switch',slot}},dex)
       const away = turn(first.state,(slot+1)%3)

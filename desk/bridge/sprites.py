@@ -15,7 +15,7 @@ NEAREST = Image.Resampling.NEAREST
 
 def smooth_source(key):
     if (key & 2047) > 1025:
-        return False  # Battle form keys reference native PMD pixels.
+        return False  # Battle form keys reference PMD or Showdown pixel art.
     shiny = bool(key & 2048)
     file = "shiny-sources.json" if shiny else "companion-sources.json"
     species = json.loads((ROOT / "data" / file).read_text("utf8"))["species"][str(key & 2047)]

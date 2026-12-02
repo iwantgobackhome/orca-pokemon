@@ -22,10 +22,12 @@ void saveSlide(int){}
 void drawSlide(int){}
 void jsonPacket(Packet type,uint16_t,const JsonDocument &){assert(type!=Throw);}
 static std::string dir;
+static int delayedArt=0;
 void packet(Packet type,uint16_t,const void *data,size_t n){
   if(type!=Need)return;
   const uint8_t *p=(const uint8_t*)data;
   int key=p[0]+256*p[1];
+  if(key==delayedArt)return;
   std::ifstream f(dir+"/"+std::to_string(key)+"-"+std::to_string(p[2])+".bin",std::ios::binary);
   std::vector<uint8_t> art{std::istreambuf_iterator<char>(f),{}};
   if(!art.empty())cacheSprite(art.data(),art.size());
@@ -69,6 +71,16 @@ bool hasLabel(lv_obj_t *o,const char *s){
   for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)if(hasLabel(lv_obj_get_child(o,i),s))return true;
   return false;
 }
+bool showsSprite(lv_obj_t *o,const Sprite *sprite){
+  if(!sprite || lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN))return false;
+  if(lv_obj_check_type(o,&lv_image_class)){
+    const void *src=lv_image_get_src(o);
+    for(int i=0;i<sprite->frames;i++)if(src==&sprite->images[i])return true;
+  }
+  for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)
+    if(showsSprite(lv_obj_get_child(o,i),sprite))return true;
+  return false;
+}
 int main(int argc,char**argv){
   if(argc!=2)return 1;
   dir=argv[1];lv_init();for(int i=0;i<6;i++)lv_mem_add_pool(malloc(48*1024),48*1024);
@@ -88,6 +100,47 @@ int main(int argc,char**argv){
     }
   }
   assert(bladeShot && disguiseShot);uiSleep();
+  {
+    auto before=view("charizard-x-intro"),after=view("charizard-x-turn");
+    before["battle"]["id"]="delayed-mega";after["battle"]["id"]="delayed-mega";
+    const auto foe=after["battle"]["foe"];
+    const int mega=foe["art"],base=foe["baseArt"];
+    uiState(before);advance(2700);delayedArt=mega;
+    uiState(after);advance(500);
+    assert(hasLabel(lv_screen_active(),foe["name"]|"") && !findSprite(mega,0));
+    assert(showsSprite(lv_screen_active(),findSprite(base,0)));
+    delayedArt=0;advance(600);
+    assert(showsSprite(lv_screen_active(),findSprite(mega,0)));
+    uiSleep();
+  }
+  for(std::string name:{"charizard-x","charizard-y","lucario"}){
+    auto before=view(name+"-intro"),after=view(name+"-turn");
+    uiState(before);advance(2700);scene("battle");
+    auto battle=after["battle"];
+    for(const char *side:{"ally","foe"}){
+      assert(battle[side]["baseArt"]==before["battle"][side]["art"]);
+      assert(battle[side]["art"]!=before["battle"][side]["art"]);
+    }
+    int frames=0;
+    shot(name+"-frame-"+std::to_string(frames++));
+    uiState(after);
+    const int duration=stats()["turnMs"].as<int>();assert(duration>=2000);
+    bool captions[2]={};
+    for(int at=100;at<=duration+200;at+=100){
+      advance(100);
+      if(stats()["missing"].as<int>())continue;
+      shot(name+"-frame-"+std::to_string(frames++));
+      for(JsonObjectConst event:battle["turn"]["events"].as<JsonArrayConst>()){
+        if(event["kind"]!="form" || !hasLabel(lv_screen_active(),event["line"]|""))continue;
+        bool ally=event["side"]=="ally";
+        if(ally && !captions[1])shot(name);
+        captions[ally]=true;
+      }
+    }
+    assert(captions[0] && captions[1]);
+    std::ofstream(dir+"/"+name+"-frames.txt")<<frames;
+    uiSleep();
+  }
   auto intro=view("friend-intro"),turn=view("friend-turn"),replace=view("friend-replace");
   uiState(intro);advance(1000);scene("battle");
   assert(hasLabel(lv_screen_active(),"QA 엔지니어 보리가 승부를 걸어왔다!"));shot("friend-intro");
@@ -146,7 +199,7 @@ int main(int argc,char**argv){
     }
   }
   uiSleep();
-  for(char32_t glyph:std::u32string(U"포케데스크")){
+  for(char32_t glyph:std::u32string(U"포케데스크→")){
     lv_font_glyph_dsc_t d{};
     assert(lv_font_get_glyph_dsc(&desk_small,&d,glyph,0) && !d.is_placeholder);
   }

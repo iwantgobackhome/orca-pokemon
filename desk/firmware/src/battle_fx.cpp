@@ -166,7 +166,8 @@ void motion(float p){
         effect<1?(crit?"급소!  효과가 별로인 듯하다…":"효과가 별로인 듯하다…"):crit?"급소!":"");
     }
   }else if(kind==Form){
-    incoming();
+    // Switch the Mega silhouette at the crest of the existing form flash.
+    if(!event["incoming"]["baseArt"] || p>=.24f)incoming();
     actor.white=lroundf(205*sinf(PI*portion(p,0,.48f)));
   }else if(kind==Switch){
     if(p>=.48f)incoming();

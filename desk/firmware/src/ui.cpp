@@ -32,7 +32,7 @@ static lv_obj_t *root,*bubble,*bubbleTail,*petNote,*floatMark,*flight,*spark,*wi
 static lv_obj_t *wildStars;
 static String lastShinyWild;
 static uint32_t wildStarsAt;
-struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt,lockSeed; lv_image_dsc_t distorted; uint8_t *pixels; size_t capacity; String id,state; };
+struct Actor {lv_obj_t *image,*egg,*desk,*badge,*shadow,*tag,*effect,*name; uint16_t key,baseArt,shownKey; int x,y,fromX,fromY,frame,row,shown; uint32_t rowAt,lockSeed; lv_image_dsc_t distorted; uint8_t *pixels; size_t capacity; String id,state; };
 static Actor actors[6];
 static constexpr int holidayFlakes=24;
 static bool christmasRoom=false,christmasPeak=false;
@@ -433,8 +433,8 @@ static void fighterCard(int slot,int x,int y){
   auto &p=plates[slot];
   auto *card=box(root,x,y,137,49,paper,4);border(card,0x987c66);
   p.card=card;
-  p.name=oneLine(card,6,3,87,"",ink);
-  p.level=oneLine(card,91,3,39,"",moss);
+  p.name=oneLine(card,6,3,81,"",ink);
+  p.level=oneLine(card,87,3,44,"",moss);
   lv_obj_set_style_text_align(p.level,LV_TEXT_ALIGN_RIGHT,0);
   box(card,6,20,123,5,0xd2c6ac,2);
   p.trail=box(card,6,20,123,5,0xe5aa80,2);p.fill=box(card,6,20,123,5,moss,2);
@@ -450,6 +450,7 @@ void battle::slidePlate(int slot,int dx){
 void battle::fighter(int slot,JsonObjectConst f,int remaining){
   auto &a=actors[slot];auto &p=plates[slot];
   uint16_t key=f["art"]|0;
+  a.baseArt=f["baseArt"]|0;
   if(key!=a.key){
     lv_image_set_src(a.image,nullptr);a.key=key;a.frame=a.shown=-1;a.rowAt=uiNow();
     hide(a.image,true);
@@ -1072,6 +1073,7 @@ bool visibleKey(uint16_t key,uint8_t row){
   for(int i=0;i<count;i++)if(actors[i].key==key && (actors[i].row==row || actors[i].shown==row))return true;
   // Keep the arriving row in cache while the outgoing fighter finishes its move.
   if(scene=="battle" && row==0){
+    for(int i=0;i<count;i++)if(actors[i].baseArt==key)return true;
     for(JsonObjectConst e:battleView["turn"]["events"].as<JsonArrayConst>())
       if((e["incoming"]["art"]|0)==key)return true;
   }
@@ -1270,6 +1272,7 @@ void uiStep(){
     }else if(scene=="wild")row=lastResult=="missed"?5:age<1200?4:0;
     if(row!=a.row){a.row=row;a.rowAt=now;}
     Sprite *s=findSprite(a.key,row);
+    if(!s && a.baseArt)s=findSprite(a.baseArt,row);
     if(!s && a.shown>=0)s=findSprite(a.key,a.shown);
     const int floorY=py;
     if(scene=="party")py-=roundf(1.4f*sinf(age*.003f+i));
@@ -1329,7 +1332,10 @@ void uiStep(){
     int period=0;for(int f=0;f<s->frames;f++)period+=s->delays[f];
     int phase=((now-a.rowAt)+i*180)%period,f=0;
     while(f+1<s->frames && phase>=s->delays[f])phase-=s->delays[f++];
-    if(f!=a.frame || a.shown!=s->row){lv_image_set_src(a.image,lockedFrame(a,s->images[f]));lv_obj_invalidate(a.image);a.frame=f;a.shown=s->row;}
+    if(f!=a.frame || a.shown!=s->row || a.shownKey!=s->key){
+      lv_image_set_src(a.image,lockedFrame(a,s->images[f]));lv_obj_invalidate(a.image);
+      a.frame=f;a.shown=s->row;a.shownKey=s->key;
+    }
     hide(a.egg,true);hide(a.image,invisible || (throwAt && now-throwAt>440 && lastResult!="missed"));
     if(scene=="work"){px-=count==1?9:6;py+=count==1?2:3;}
     int left=px-s->images[f].header.w/2;

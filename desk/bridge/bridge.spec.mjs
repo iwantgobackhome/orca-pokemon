@@ -8,8 +8,24 @@ import { trainerSnapshot,trainerFrames } from './trainer-art.mjs'
 import manifest from '../../data/trainer-art.json' with {type:'json'}
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { startLink,localSeconds,spriteSource } from './link.mjs'
+import { startLink,localSeconds,spriteSource,packedSprite } from './link.mjs'
 import { SerialPortMock } from 'serialport'
+
+test('a missing Mega view sends the base pixels and shiny palette under the requested ART key',async()=>{
+  for(const role of [2,7]){
+    const key=spriteKey({speciesId:10035-8500,shiny:true},role)
+    const base=spriteKey({speciesId:6,shiny:true},role)
+    const missing=async(request,row)=>{
+      if(request===key)throw Object.assign(new Error('missing fixture'),{code:'ENOENT'})
+      return spriteSource(request,row)
+    }
+    const fallback=await packedSprite(key,0,undefined,missing)
+    const original=await packedSprite(base,0)
+    assert.equal(fallback.readUInt16LE(),key)
+    assert.deepEqual(fallback.subarray(2),original.subarray(2))
+    assert.notDeepEqual(fallback,await packedSprite(key,0))
+  }
+})
 
 test('battle form events carry a distinct ally rear and opponent atlas, with base shiny fallback',async()=>{
   const snap=mockGame('battle-won').snapshot(0), b=snap.battle

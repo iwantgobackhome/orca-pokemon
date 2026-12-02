@@ -1,9 +1,11 @@
 import { trainerFrames } from './trainer-art.mjs'
 import formSources from '../../data/battle-form-sources.json' with {type:'json'}
+import megas from '../../data/megas.json' with {type:'json'}
 const balls = ['ball','greatBall','ultraBall','quickBall','masterBall']
 export { balls }
 export const spriteKey = (p,role) => p ? 0x8000 | p.speciesId | (p.shiny ? 2048 : 0) | (role<<12) : 0
 export const battleAllyRole = 7
+export const megaSpecies = new Map(megas.map(f=>[f.pokemonId,f.speciesId]))
 const priorities = {'waiting-input':0, working:1, failed:2, done:3, idle:4}
 const celebrateMs=75_000, departMs=90_000, idleMs=15_000, farewellMs=8_000
 const bounded = (value, min, max) => Math.max(min, Math.min(max, Math.trunc(value) || 0))
@@ -20,8 +22,10 @@ function lockFields(p) {
 function fighter(p,side) {
   const maxHp = bounded(p.maxHp,1,65535)
   const atlas='pets/battle-forms/'+p.battleForm+(p.shiny?'-shiny':'')+'.webp'
-  const artId=formSources[p.battleForm]?.outputs[atlas] ? p.battleForm-8500 : p.speciesId
-  return {art:spriteKey({...p,speciesId:artId},side==='ally'?battleAllyRole:2), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
+  const mega=!!p.battleForm && megaSpecies.get(p.battleForm)===p.speciesId
+  const artId=mega || formSources[p.battleForm]?.outputs[atlas] ? p.battleForm-8500 : p.speciesId
+  const role=side==='ally'?battleAllyRole:2
+  return {art:spriteKey({...p,speciesId:artId},role), ...(mega && {baseArt:spriteKey(p,role)}), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
     hp:bounded(p.hp,0,maxHp), maxHp,...(p.shiny && {shiny:true}),...(p.hostage && {hostage:true})}
 }
 function battleEvent(e) {
