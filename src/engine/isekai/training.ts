@@ -3,7 +3,7 @@ import { validId } from '../progression.ts'
 import { legacyIvs } from '../stats.ts'
 import type { GameEvent, GameState } from '../types.ts'
 import { WORK_GAP } from '../work-activity.ts'
-import { maps } from './maps.ts'
+import { maps, nextDestination } from './maps.ts'
 import type { IsekaiInput, IsekaiRun } from './contract.ts'
 import { chooseStone, refreshChoice } from './rewards.ts'
 import { advance, recall } from './sim.ts'
@@ -32,17 +32,24 @@ export function trainingEvent(state: GameState, event: TrainingEvent, now: numbe
     else state.lastResult = { kind: 'isekai.stone', message: '메가스톤 ' + event.stone.toUpperCase() + '를 얻었어요.' }
     return
   }
-  const { uid, mapId } = event
+  const { uid } = event
+  const proto = Object.getPrototypeOf(event)
+  if (event.type !== 'isekai.send' || (proto !== Object.prototype && proto !== null) ||
+      !Object.hasOwn(event, 'type') || !Object.hasOwn(event, 'uid') ||
+      !validId(uid) || Reflect.ownKeys(event).some(k => k !== 'type' && k !== 'uid' && k !== 'mapId')) {
+    return invalid(state, '수련을 보낼 개체를 확인해 주세요.')
+  }
   const battle = state.battle
   const fighting = battle && (battle.phase === 'intro' || battle.phase === 'turn') &&
     [battle.ally, battle.foe].some(team => team.members.some(p => p.uid === uid))
-  if (!Object.hasOwn(maps, mapId) || !Object.hasOwn(state.box, uid) || state.box[uid].encrypted || state.buddy === uid ||
+  if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted || state.buddy === uid ||
       fighting || state.isekai?.runs.some(r => r.uid === uid)) {
-    invalid(state, '지금 수련을 떠날 수 있는 포켓몬과 맵을 골라 주세요.')
+    invalid(state, '지금 수련을 떠날 수 있는 포켓몬을 골라 주세요.')
     return
   }
   const training = state.isekai ??= { runs: [], attempts: {} }
   if (training.runs.length >= 2) return invalid(state, '두 수련 슬롯이 모두 사용 중이에요.')
+  const mapId = nextDestination(state, uid, now)
   const attempt = training.attempts[uid + ':' + mapId] ?? 0, member = state.box[uid]
   const rested = !state.workActivity || now - state.workActivity.lastAt >= WORK_GAP
   training.runs.push({ uid, mapId, seed: Math.floor(rng() * 0x100000000) >>> 0, attempt, startedAt: now,

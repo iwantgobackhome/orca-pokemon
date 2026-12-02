@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import dex from '../data/pokedex.json' with { type: 'json' }
-import { advance, candyFor, createGame, diagnoseGame, floorPath, floorView, frames, maps, replay, risk,
+import { advance, candyFor, createGame, diagnoseGame, floorPath, floorView, frames, maps, nextDestination, replay, risk,
   sendTradedPokemon, transition } from '../src/engine/index.ts'
-import { randomStream } from '../src/engine/battle/random.ts'
+import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 import { layout, route } from '../src/engine/isekai/dungeon.ts'
 import { clearChance, encounterFor } from '../src/engine/isekai/maps.ts'
 import { finish } from '../src/engine/isekai/rewards.ts'
@@ -21,18 +21,126 @@ function roster(ids = [1,4,7,25,150]) {
   for (const id of ids) addPokemon(state, id, 12, now, undefined, undefined, () => .4)
   return state
 }
-function send(state, uid, mapId = 'forest', seed = 0) {
-  trainingEvent(state, { type: 'isekai.send', uid, mapId }, now, () => seed / 2**32)
+const day = 86_400_000
+function visit(mapId, outcome = 'recall', at = now - day) {
+  return { mapId, outcome, seed: 9, startedAt: at, endedAt: at, floor: 1, turns: 0, inputs: [], moments: [] }
+}
+function send(state, uid, seed = 0, at = now) {
+  trainingEvent(state, { type: 'isekai.send', uid }, at, () => seed / 2**32)
   return state.isekai.runs.find(r => r.uid === uid)
 }
-function guaranteed(state, uid, mapId = 'forest') {
+function regularDayFor(state, uid, mapId) {
+  state.box[state.buddy].footprints = [visit('forest', 'recall', now - 366 * day)]
+  for (let i = 0; i < 365; i++) {
+    const at = now - i * day
+    if (nextDestination(state, uid, at) === mapId) return at
+  }
+  assert.fail('destination unavailable: ' + mapId)
+}
+function guaranteed(state, uid) {
+  const mapId = nextDestination(state, uid, now)
   state.isekai ??= { runs: [], attempts: {} }
   state.isekai.attempts[uid + ':' + mapId] = 5
-  const run = send(state, uid, mapId)
+  const run = send(state, uid)
   advance(state, uid, 2000, now + 2000)
   assert.equal(state.box[uid].footprints.at(-1).outcome, 'clear')
   return run
 }
+
+test('first and subsequent departures use shared-type weights, including every unshared map', () => {
+  const state = roster([130,4]), [,uid,other] = state.party // Gyarados is water/flying.
+  state.isekai = { runs: [], attempts: {}, guideSeen: ['intro'] }
+  const original = structuredClone(state)
+  function frequencies() {
+    const counts = Object.fromEntries(Object.keys(maps).map(id => [id, 0]))
+    for (let i = 0; i < 4000; i++) counts[nextDestination(state, uid, now + day * i)]++
+    return counts
+  }
+  const first = frequencies()
+  assert.ok(Math.abs(first.coast / 4000 - 3/4) < .03)
+  assert.equal(first.forest + first.coast, 4000)
+  assert.deepEqual(state, original)
+  send(state, other)
+  const regular = frequencies()
+  for (const [id,n] of Object.entries(regular)) assert.ok(Math.abs(n / 4000 - (id === 'coast' ? 3 : 1)/7) < .03)
+  trainingEvent(state, { type: 'isekai.recall', uid: other }, now, () => 0)
+  assert.deepEqual(frequencies(), regular)
+})
+
+test('the latest faint pins its own map across days, and clearing releases the retry destination', () => {
+  const state = roster(), uid = state.party[1]
+  const at = regularDayFor(state, uid, 'snowfield')
+  state.box[uid].footprints = [visit('volcano', 'clear', at - 2 * day), visit('volcano', 'faint', at - day)]
+  state.isekai = { runs: [], attempts: { [uid + ':volcano']: 1 } }
+  assert.equal(nextDestination(state, uid, at), 'volcano')
+  assert.equal(nextDestination(state, uid, at + 20 * day), 'volcano')
+  const run = send(state, uid, 5, at)
+  assert.equal(run.attempt, 1)
+  finish(state, run, 'clear', 15, [], at)
+  assert.equal(nextDestination(state, uid, at), 'snowfield')
+})
+
+test('recalling cannot reroll a first departure or a retry on the departure day, even across save restore', async () => {
+  for (const retry of [false,true]) {
+    const state = roster(), [,uid,other] = state.party
+    const at = regularDayFor(state, uid, 'snowfield')
+    delete state.box[state.buddy].footprints
+    if (retry) state.box[uid].footprints = [visit('volcano', 'faint', at - day)]
+    const assigned = send(state, uid, 99, at).mapId
+    if (retry) assert.equal(assigned, 'volcano')
+    else assert.ok(['forest','coast'].includes(assigned))
+    send(state, other, 5, at)
+    trainingEvent(state, { type: 'isekai.recall', uid }, at + 1, () => 0)
+    const pc = device({})
+    await pc.save.write(state)
+    const restored = await pc.save.load()
+    assert.equal(send(restored, uid, 1000, at + 2).mapId, assigned)
+    trainingEvent(restored, { type: 'isekai.recall', uid }, at + 3, () => 0)
+    const later = new Set(Array.from({length: 64}, (_,i) => nextDestination(restored, uid, at + (i+1) * day)))
+    assert.equal(later.size, 5)
+  }
+})
+
+test('send accepts only the uid and an ignored legacy mapId; invalid requests leave the slot free', () => {
+  const state = roster(), uid = state.party[1]
+  const expected = act(state, { type: 'isekai.send', uid })
+  for (const mapId of ['volcano','coast','not-a-map',null]) {
+    assert.deepEqual(act(state, { type: 'isekai.send', uid, mapId }), expected)
+  }
+  for (const extra of [{seed: 8}, {attempt: 5}, {force: false, mapId: 'forest'}, {uid: 2}, {uid: null},
+      {uid: ''}, {uid:'__proto__'}]) {
+    const result = act(state, { type: 'isekai.send', uid, ...extra })
+    assert.equal(result.isekai, undefined)
+    assert.equal(result.lastResult.kind, 'invalid')
+  }
+  assert.equal(act(state, { type:'isekai.send' }).lastResult.kind, 'invalid')
+  trainingEvent(state, { type:'isekai.unknown', uid }, now, () => 0)
+  assert.equal(state.isekai, undefined)
+})
+
+test('five consecutive volcano defeats of a level-one Scizor still yield its first stone within fourteen light days', () => {
+  const state = roster([212]), uid = state.party[1], member = state.box[uid]
+  member.level = 1
+  member.ivs.fill(0)
+  const start = regularDayFor(state, uid, 'volcano')
+  // Force a near-maximum boss opening on every run to exercise the whole
+  // retry chain, including a destination decision on each new local day.
+  let seed = 0
+  while (randomStream(seedFor(seed + '/volcano/overload')).next() < .999) seed++
+  let calls = 0
+  for (let attempt = 0; attempt <= 5; attempt++) {
+    const run = send(state, uid, seed, start + Math.floor(calls / 45) * day)
+    assert.equal(run.mapId, 'volcano')
+    assert.equal(run.attempt, attempt)
+    while (state.isekai.runs.length) {
+      trainingSignal(state, 'tool', start + Math.floor(calls / 45) * day + calls % 45 * 60_000)
+      assert.ok(++calls <= 590)
+    }
+    assert.equal(member.footprints.at(-1).outcome, attempt < 5 ? 'faint' : 'clear')
+  }
+  assert.deepEqual(member.megaStones, ['mega'])
+  assert.ok(Math.ceil(calls / 45) <= 14)
+})
 
 test('seeded rooms connect to all destinations without traversing walls or water; paths share their prefix', () => {
   for (const map of Object.values(maps)) {
@@ -67,7 +175,7 @@ test('seeded rooms connect to all destinations without traversing walls or water
 
 test('departure enforces slots, active battle, buddy, encryption and existing use locks', () => {
   const state = roster(), [buddy, a, b, c, d] = state.party
-  const leave = (s, uid) => act(s, { type: 'isekai.send', mapId: 'cavern', uid })
+  const leave = (s, uid) => act(s, { type: 'isekai.send', uid })
   assert.equal(leave(state, buddy).isekai, undefined)
   assert.equal(leave(state, 'missing').isekai, undefined)
   const encrypted = structuredClone(state)
@@ -92,7 +200,7 @@ test('departure enforces slots, active battle, buddy, encryption and existing us
 
 test('work signals apply at their exact boundary, deduplicate completions and polls, and respect camp and burst limits', () => {
   let state = roster(), uid = state.party[1]
-  state = act(state, { type: 'isekai.send', uid, mapId: 'forest' })
+  state = act(state, { type: 'isekai.send', uid })
   const event = (e, at = now) => { state = act(state, e, at); return state.isekai.runs[0] }
   const tokens = total => event({ type: 'tokens', sessions: [{ id: 's', total }] })
   assert.equal(tokens(10_000).focus, 0)
@@ -121,7 +229,7 @@ test('work signals apply at their exact boundary, deduplicate completions and po
 })
 
 test('signed mid-run restore, different chunk sizes and cold replay reproduce combat, fog, focus and KO experience', async () => {
-  const state = roster(), uid = state.party[1], run = send(state, uid, 'volcano', 123)
+  const state = roster(), uid = state.party[1], run = send(state, uid, 123, regularDayFor(state, uid, 'volcano'))
   const inputs = [{ turn: 0, kind: 'focus', amount: 23.45 }, { turn: 4, kind: 'success' },
     { turn: 12, kind: 'failure' }, { turn: 16, kind: 'focus', amount: 90 }, { turn: 25, kind: 'success' }]
   run.inputs = inputs.slice(0,3)
@@ -168,7 +276,7 @@ test('training level-ups become eligible for automatic evolution on return', () 
   // Start one experience point below the level-16 evolution threshold.
   state.box[uid].level = 15
   state.box[uid].exp = nextLevelExp(15, 4) - 1
-  const run = send(state, uid, 'volcano')
+  const run = send(state, uid)
   while (state.box[uid].level < 16 && run.turns < 100) advance(state, uid, 1)
   assert.equal(state.box[uid].speciesId, 4)
   assert.ok(state.box[uid].level >= 16)
@@ -189,7 +297,7 @@ test('retry protection reaches certainty for every species and the hardest route
   state.box[uid].level = 1
   state.box[uid].ivs = [0,0,0,0,0,0]
   state.isekai = { runs: [], attempts: { [uid + ':volcano']: 5 } }
-  send(state, uid, 'volcano')
+  send(state, uid, 0, regularDayFor(state, uid, 'volcano'))
   for (let i = 0; i < 11 && state.isekai.runs.length; i++) {
     trainingSignal(state, 'failure', now + i)
     trainingSignal(state, 'tool', now + i)
@@ -241,9 +349,10 @@ test('all 46 XY/ORAS mega species and reachable juveniles earn stones, including
 
 test('faint preserves KO growth, increments the matching retry and bounds signed history', () => {
   const state = roster(), uid = state.party[1]
+  const departure = regularDayFor(state, uid, 'volcano')
   let record
   for (let seed = 0; seed < 50; seed++) {
-    send(state, uid, 'volcano', seed)
+    send(state, uid, seed, departure)
     advance(state, uid, 2000, now + 2000)
     record = state.box[uid].footprints.at(-1)
     if (record.outcome === 'faint') break
@@ -253,10 +362,10 @@ test('faint preserves KO growth, increments the matching retry and bounds signed
   assert.equal(state.isekai.attempts[uid + ':volcano'], 1)
   const level = state.box[uid].level, exp = state.box[uid].exp
   assert.ok(level > 12 || exp > 0)
-  assert.equal(send(state, uid, 'volcano').attempt, 1)
+  assert.equal(send(state, uid).attempt, 1)
   for (let i = 0; i < 12; i++) {
     trainingEvent(state, { type: 'isekai.recall', uid }, now + i, () => 0)
-    if (i < 11) send(state, uid, 'forest', i + 1)
+    if (i < 11) send(state, uid, i + 1)
   }
   assert.equal(state.box[uid].footprints.length, 10)
   assert.equal(state.box[uid].footprints[0].seed, 2)
