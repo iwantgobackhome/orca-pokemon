@@ -6,12 +6,12 @@ export function validIvs(value: unknown): value is StatSpread {
   return Array.isArray(value) && value.length === 6 && [...value].every(iv => Number.isInteger(iv) && iv >= 0 && iv <= 31)
 }
 
-export function statsFor(species: Species, level: number, ivs: StatSpread): StatSpread {
+export function statsFor(species: Pick<Species, 'stats'>, level: number, ivs: StatSpread): StatSpread {
   return species.stats.map((base, index) =>
     Math.floor((2 * base + ivs[index]) * level / 100) + (index === 0 ? level + 10 : 5)) as StatSpread
 }
 
-export function attackCategory(species: Species): 'physical' | 'special' {
+export function attackCategory(species: Pick<Species, 'stats'>): 'physical' | 'special' {
   return species.stats[1] >= species.stats[3] ? 'physical' : 'special'
 }
 

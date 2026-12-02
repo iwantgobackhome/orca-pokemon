@@ -1,0 +1,500 @@
+{
+  "10013": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/10013.webp": "a711a9c109ef264eb3cb289a4ed1240596e80c63f2d60c09639f2097e5b0356a",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/10013.webp": "676c25a94a43b5f9723c6ef71c4f7a1f7d89a07b6d8a9b005de7ff5bac6ca695",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/shiny/10013.webp": "7fc8f872dd5245885878a59b5a2353d20d9f4c19daa5622225039e427de3d4e8",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/shiny/10013.webp": "28f52e2c3fd3fda32617ea433d1e4063fbe6433026de781d7aa7c42f1e77975c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/AnimData.xml": "887e15bf2c4deb75e4c276f76cf6130ba4f43d2418c09f6d0ec0999fe1d0e834",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Idle-Anim.png": "4cdbd606dfb644af642dd0fb6ec2031e167a695d0083c4185ba5e3030950810b",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Walk-Anim.png": "87a1c5240090fd192e39e0db4663bb0988c530be6c3aaf1e9308a93ec2c38a4d",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Hop-Anim.png": "b8df960dbe463e9140278a491738d9571678bf3025c3a0bea10806e6de94e375",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Hurt-Anim.png": "c6e60d83b0611e807d0556cf6e3e8952c0d83e1680cef34d45d6a261096fc912",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Sleep-Anim.png": "ee4aa30c30bad2f2e3b8886d4ea2c586653d66b88b8de021289a1c49d7c55e10",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/Rotate-Anim.png": "e1b637e6f2829a195615138997dfee7a7d7e57ff95e6932c8b8c0d1b18b349a1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/credits.txt": "fbbe048ddb5a56181211b6c65c36c0584364b43406e41e332f5d868d25fafe68",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/AnimData.xml": "887e15bf2c4deb75e4c276f76cf6130ba4f43d2418c09f6d0ec0999fe1d0e834",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Idle-Anim.png": "afff9f5d90b5f77f5cc6317eb1ddb32d17ff35bc8e7661ea8c1cb4a9908728b0",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Walk-Anim.png": "1768b12f0c7c16ef08006776db0ef2a6974d507045d3ab64c0b5fa6f976f581e",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Hop-Anim.png": "302ff72b83c88ebd0f34655ba71697aec8a5a4253c6834112a0457dd72137b90",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Hurt-Anim.png": "0b4501272b751c497e9cf87e6be51f1adb4ec2b8a2b038f9e48a1d111a247b77",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Sleep-Anim.png": "66bb745366caac58cc40d9e3b5a7c275c1bbdb65d833a4a3775c3daa9ab28457",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/Rotate-Anim.png": "b151dfd28af4cfce9f058960b764a2ca8163c8d50fad6ca761d835772f3d7230",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/credits.txt": "0eadcac0a63e61dbd7de7ffc66465b74f80f5293c032de319d4668938ea067a2"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/credits.txt": [
+        "2020-10-07 17:58:44.446043\tCHUNSOFT\tCUR\tUnspecified\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0001/0001/credits.txt": [
+        "2020-10-07 17:58:44.447040\t<@!207188665959448576>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate",
+        "2022-10-02 10:24:06.528753\t<@!576876006636519434>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Twirl,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10013.webp": "6e82a4885903c99390ea65c926471f4e34d3e7fc71fffb690cfe0bb96c8e6529",
+      "sprites/battle/forms/10013-still.webp": "78f7a520d1ff7846ffcfa9f8eaa02df7d68113fa72f0d92469705e6fa6df954b",
+      "sprites/battle-back/forms/10013.webp": "c4948501df8f9ea8e52ec4bff90f3c7b7be941f5d85203b3511b8352330b878b",
+      "sprites/battle-back/forms/10013-still.webp": "1a3fc77ef1391c35d159a99c33596711b1f6c2dcc9f9b2aec9a8d39b46f5eb63",
+      "sprites/battle-shiny/forms/10013.webp": "a36e0dd69d0d49ca2b3a7f5a2a3a9fee46d7eb163cf0e6a46dbf9b55caefff2e",
+      "sprites/battle-shiny/forms/10013-still.webp": "5d16a4094414a03c5e2f89133e3cbccdfc1a30e705c6df738ce4320e69abb302",
+      "sprites/battle-back-shiny/forms/10013.webp": "87250dc3ea95880fca86531a5800dabd4c86549c848d62a7a5687e1abcaf5dca",
+      "sprites/battle-back-shiny/forms/10013-still.webp": "00e8a9449e2c13fa709604697c1fceb870ce78eecdc640ae0d3cfb286e01230c",
+      "pets/battle-forms/10013.webp": "bed83cd9c676287b03c867986d0566074e1739752bd728c95a52e7b6032ed89d",
+      "pets/battle-forms/10013-back.webp": "45c0008d79bc08fe88f3340bba16504512d0e4a78504481f87f62a64fc766d14",
+      "pets/battle-forms/10013-shiny.webp": "c358cb1e8ce0d76f28210654fa0ab3388654dff282b8f667e421562dea4ae8e1",
+      "pets/battle-forms/10013-shiny-back.webp": "4f91c2a6674e686be418e3579a70649021bf1363deb2fdbb91b0de119a07a7dc"
+    }
+  },
+  "10014": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/10014.webp": "6e2fa0c5d6616caeedc239b6f473e8843760950e59bc37afa935a2a2daf87245",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/10014.webp": "d31b80bb1b791f9fd43be8453a5cdc2849c197df2ec69a28fad41292ac2872f2",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/shiny/10014.webp": "d74c22f35a4cc2a6b4af3324142ab9afa8ace78cea0c20c8f522bd514ddf7a2c",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/shiny/10014.webp": "00496129f0f992059750039f68997afd1722623455ff7d3f1aa523cf5965a6e0",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/AnimData.xml": "8692a09d1f4a34f7ede8e4273640b2681f80449543add7d5118a2f2c52ce716e",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Idle-Anim.png": "76e0b17ef467843c0892b21dfb9b2dfe527b613eb95c66e52063b1ab544a2544",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Walk-Anim.png": "d085caddbe96ec16d95fac4368d100cd0a4e4f78fef3814e97da86bbc4e043f3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Hop-Anim.png": "adc17de0587255b6a9ebe6456e909994c377fbfb9f5668f9374140102ffe354b",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Hurt-Anim.png": "32e35bd68f7981795b616c00f33b3d4f0f53bd86271b64a0f90f56197adb4727",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Sleep-Anim.png": "be32f038404b901d993389bded83a3d264874cd3e638539c58512d37b5e76eaf",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/Rotate-Anim.png": "6727fe77b260bc78c6ecda30981151a2101b728f0ad6ce3a48b4aeb437f1e010",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/credits.txt": "d58b8f6daa87f62c0727242dfa88555cfa51b8dccb37c817f061ad7ee243e940",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/AnimData.xml": "8692a09d1f4a34f7ede8e4273640b2681f80449543add7d5118a2f2c52ce716e",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Idle-Anim.png": "d6f252aefc3fdfdc47833a2d225f7d0229ff0d9b86009e39812abd95bf597956",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Walk-Anim.png": "3f21ff530f1cfe311e6274e39919793d18ae78ee70e124578065698cf5f4bf32",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Hop-Anim.png": "ce56ebf3898182f904badc47b4062b7d3af01f27bedb647798ec78490534bac8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Hurt-Anim.png": "6ca8c25b3688169dceb1526698f87b0b527d1e4792c42460d2716ce3818072dd",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Sleep-Anim.png": "ddd740aeeeb80edbf5688515167e3e37bb5f05920733019912a48b3a7467ce10",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/Rotate-Anim.png": "05ddc393de066c3c4614af535a4e9debf6924e0d933d2506013be9dfad2812c1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/credits.txt": "586e85bfae6d07cd8c92edcb3a4ff6c0a7aeeb95e001acb3921e75b6517826a8"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/credits.txt": [
+        "2020-10-07 17:58:44.443056\tCHUNSOFT\tCUR\tUnspecified\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0002/0001/credits.txt": [
+        "2020-10-07 17:58:44.445046\t<@!207188665959448576>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate",
+        "2022-10-02 10:23:52.649786\t<@!576876006636519434>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Twirl,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10014.webp": "4af37cc90894e4fb1fcf159741f75b02a2244cdc500da5369eed59653c40301a",
+      "sprites/battle/forms/10014-still.webp": "a0e037bc065c9d92d6605e107cb193895d0ddef9b813637123a392a32c31f412",
+      "sprites/battle-back/forms/10014.webp": "672c1a9f3066ea878361e6fc341332b27513847bd5015d90b6b73cad8e661d0b",
+      "sprites/battle-back/forms/10014-still.webp": "34a5aa3bcac1de784997087045b283367d1e0716551b52becce193199e206baa",
+      "sprites/battle-shiny/forms/10014.webp": "b014df60b7da6a4bafae3b8367be7c6dcd7fde03afaf0524f5c414531df96ef2",
+      "sprites/battle-shiny/forms/10014-still.webp": "40b532e81db10ca787e2aa91592b31b2e99d3b40501fb86b7aba7e6450f25695",
+      "sprites/battle-back-shiny/forms/10014.webp": "5826bbd696fb0e00daf549ecd7a8f5a44eb627e5db9695bc1587fa846a7b8df9",
+      "sprites/battle-back-shiny/forms/10014-still.webp": "dcbfd9c55bc5cfbc1a845187cb7bc43385dc6d10d584d6564dae5cd9041a7215",
+      "pets/battle-forms/10014.webp": "d848a31b34d823a24746cb1577a0a1b6dfcdcc38bb2b408220ce63042b671b20",
+      "pets/battle-forms/10014-back.webp": "0ecaac1d8f7407a7bf43ca9660bd22e1f3c9888137f61ed2f4a435e701d00343",
+      "pets/battle-forms/10014-shiny.webp": "ec117c73779c6af338254ef75f4e7a99cf7000ada915acef75eee2c18f926473",
+      "pets/battle-forms/10014-shiny-back.webp": "8c92d2aab27c028d948e1c41b2a73d7564b6c82b1b425aaa5adcdd54ae84129f"
+    }
+  },
+  "10015": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/10015.webp": "5946fd866933f71a51813efb9a41fbd03b6b354040b8726fdc8c54f36a179c38",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/10015.webp": "4da008559410e6a65e5916957537738800769c08bcba0816d6df1e64de55a407",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/shiny/10015.webp": "53e0b4304477e32e65716e5cf830bc3a1381a739241003ce9887f7f8b4b3a69e",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/brilliant-diamond-shining-pearl/back/shiny/10015.webp": "0bccff3cad3651d4fbd10701f6b66479d3f5f74a75df4a9175b7b58b38342f55",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/AnimData.xml": "b8b011df796a90fc810fd994682ea21e3e03d1324b1a9b41cfba46e8b44972aa",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Idle-Anim.png": "f9b3635f1565b5fb4b2a8f0e30259328fdcfd384d48219f38488214d95afe940",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Walk-Anim.png": "fa9d32929fda6e1f8fa4086118a9fd83003b17fb7a1ab04f9ede2c16f5ce75f6",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Hop-Anim.png": "f2cd41b4bf948dad00d0f27dbf78f3e187209428bc5efe06a77b64149214a585",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Hurt-Anim.png": "6d3819d04b4733818b5aab19f8e31e8a299a8852c62b4b039455a6ed005da0af",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Sleep-Anim.png": "7dcb15b8f82a2b320c26808a600862ce62d7111c0c0e987e07e094367c78131a",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/Rotate-Anim.png": "0113727cf47a4f2aa0eb5ccb7b1473b69051c8a2b9ab33137e763ad7fa2ebb3c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/credits.txt": "9ddc6e542dd8824ef3a1a79960103108fa71402f7e3f5d14cf5a81f5e9900338",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/AnimData.xml": "b8b011df796a90fc810fd994682ea21e3e03d1324b1a9b41cfba46e8b44972aa",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Idle-Anim.png": "e1460fe1f82929b789e50ec37fb11e824b4f9888abdce5e4ae3d1d778ea2b0b2",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Walk-Anim.png": "fa60fe64418bc9d0199d06f0c3051d5330e9244364ceeab7a633d495da2c64e9",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Hop-Anim.png": "910da6457b3814e52e227760b0e2c77ee5f2a4f82efc94f316d517e9664b5767",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Hurt-Anim.png": "fcfb07eb9a57f16e77f1783ba17c8dd80e12a040d2a51804c47b7fd80d1b361c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Sleep-Anim.png": "ae324d6de70936f5273f11b328518081419c2fc6008a5e71cbd31807c3aa9a5b",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/Rotate-Anim.png": "ecabdeef8cb012f1ca38da4427b67898a81b44ad326ab1fa3c94e4116957c7f1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/credits.txt": "7a695e4b1c9e783da23db4eff28d4180aa4ff78c9542d21226da4b9fa0d234f4"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/credits.txt": [
+        "2020-10-07 17:58:44.440059\tCHUNSOFT\tCUR\tUnspecified\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0351/0003/0001/credits.txt": [
+        "2020-10-07 17:58:44.442055\t<@!207188665959448576>\tCUR\tPMDCollab_1\tWalk,Attack,Strike,Shoot,Twirl,Sleep,Hurt,Idle,Swing,Double,Hop,Charge,Rotate",
+        "2022-10-02 10:24:01.977241\t<@!576876006636519434>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Twirl,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10015.webp": "48fda9e0d921bb632b0727b5cd1b2fa9af1482ccf0cfb6ea9f6df9796247996a",
+      "sprites/battle/forms/10015-still.webp": "6ee0960d82ac6335df619c3359e9ae211aae677e689b4d82f45de0df2f90cfe3",
+      "sprites/battle-back/forms/10015.webp": "3330acb896a908578ac1e72b51bf424140b913be562f5b4e91831e6cc6526560",
+      "sprites/battle-back/forms/10015-still.webp": "c89e5045e59653c753c9c4d5fe8e71818dca5db14d183b31744b1ae8a13746c8",
+      "sprites/battle-shiny/forms/10015.webp": "0f66a0e64c7656e5bfba5147327a2d22af88ed1fecab26554ff7153ba5a2e1ae",
+      "sprites/battle-shiny/forms/10015-still.webp": "74f74003c7ec457990a7ea290410e3981580485c309a012727138f758edd60e7",
+      "sprites/battle-back-shiny/forms/10015.webp": "34f6e88f44f9ac01ec60218e07d3ba598079e12a98715b237b0c1e96f644ef78",
+      "sprites/battle-back-shiny/forms/10015-still.webp": "95be86e19e0e63a9e341f69da3cc3d81c8ecb7b56cc35d302db457d11980d075",
+      "pets/battle-forms/10015.webp": "06fd1fcd5853ea0aa56fc6201c8040c2cf7e168437ae806c1d00a878becd4135",
+      "pets/battle-forms/10015-back.webp": "ab5c7d7f2136249ea0d53a7728ca44c3f15378a4a3b7f46bfbe329c855d9a692",
+      "pets/battle-forms/10015-shiny.webp": "9ebb921ef942e3107f4221a84fa5d64ca1c5eb3255ea04cb52164d01b7ddc916",
+      "pets/battle-forms/10015-shiny-back.webp": "28a99c2e280c9b1f87a708d4fb3e0f8118fe2a65f7ae5b9e181dd503174ed7dd"
+    }
+  },
+  "10017": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-v/black-white/animated/10017.gif": "3217bd14fbf2dd67dff6cab8debacbdc5b5b1845cd383a5c54a570c7bb5e46fc",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-v/black-white/animated/back/10017.gif": "c9b73960aa5b1f672cfd5a0c260deeda950d61646ce0a70061763a48aa7c6069",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-v/black-white/animated/shiny/10017.gif": "5d639e7a0efaeb3d89a61be4d1ee441cb1e0cebe119a4b658c216bb37c31e145",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-v/black-white/animated/back/shiny/10017.gif": "df074b1c72e40a0f724b075267cfeedec744072e0209c84e5b294b7e67f0260f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/AnimData.xml": "8a537285fbd6bd7872b02af9e496a9a9f421f9377ce831cac92334d5487fa297",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Idle-Anim.png": "4d4a0abbbb08411885704c01c1bfe2dbb195b5574f2c191e10d3ed43fb2eec45",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Walk-Anim.png": "132557b809ddf90d9e0818dd0884174dd326612a5d7d687b1ab66cd49bee78bf",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Hop-Anim.png": "f1c12fd0359ad620b609df472477b94c1ee363435b7ef2390c71eabf7bfd5cc8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Hurt-Anim.png": "581e9c5b2de64cda15ad11970975e769b3f655546eb04dc5381cd241b4ccc384",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Sleep-Anim.png": "ab4d830a08790190c38ddc775a676fa6794ae01048d064a590dfeacc0a170827",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/Rotate-Anim.png": "8bf780e9f8f315bd2ca2d56aed19996b16f11dc964efc2ba77d3c7f0df0e2cd9",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/credits.txt": "0163787c62a45e1dd5fb791c10fb5417fb992944ccc2ccb0068e8d79e2634b77",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/AnimData.xml": "8a537285fbd6bd7872b02af9e496a9a9f421f9377ce831cac92334d5487fa297",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Idle-Anim.png": "8e93e84333470fdaec031621889c2a026496d48ba5b67d8c9e2f4522cab23360",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Walk-Anim.png": "e6e71215ce9072515af3d5915d88aaa62bd2fa2309027971ff17302f92aa2fde",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Hop-Anim.png": "0a4b336df02f4c365f6c8855aafed3544e10de532ef333c419aad472c6268356",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Hurt-Anim.png": "795031437dbd287e1e19c1bf294d57b625e80f23ce3693587f3f7cba577cb2ae",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Sleep-Anim.png": "057b12a7c7e4b21b672573736c900741cc7007ccb77d196ca1076285ca5efec3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/Rotate-Anim.png": "b44dd3a0fa34f3696d52ee26135c8dfa574e6483f6ab73abb0d37e6cd587bdc3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/credits.txt": "f233690b76c327b8d1ecf7429f5cb241a5505b987361c01fbd56c04e352110d8"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/credits.txt": [
+        "2024-11-17 02:47:51.436934\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+        "2024-12-08 04:28:02.833995\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tAttack"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0555/0001/0001/credits.txt": [
+        "2025-02-01 20:08:21.920626\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10017.webp": "66200f28a69b456552eba5ae0dc5e92b1e041ce50ed610d075db28bf76a034a9",
+      "sprites/battle/forms/10017-still.webp": "4a845b184fb3987634a163cd5d42e8dca312d659e03efdaed98f87776d95d193",
+      "sprites/battle-back/forms/10017.webp": "6708faded25df0ca76fa9e80273364c35cfd9d9482f8d03c5dce827eba8e35a0",
+      "sprites/battle-back/forms/10017-still.webp": "c36d81c7dda702dc7e6518edca10ea78c64e5fcf494933c4d55604ab9c4ef3d2",
+      "sprites/battle-shiny/forms/10017.webp": "904578a8efa947ea365caf04238770816102f7453f3877a04171234278eb08de",
+      "sprites/battle-shiny/forms/10017-still.webp": "ef16fdcdbee31b95dc63d9cf55700b349bcad645a3d59090df3115f2daa4805d",
+      "sprites/battle-back-shiny/forms/10017.webp": "7e19aa0f0a76248b0c92a58adae3630b786e778b209760af77cb27d4dbe680dd",
+      "sprites/battle-back-shiny/forms/10017-still.webp": "119d3058a1685171a89f46ebcb5f23a5bfb5b3ae22b4c9fd4377a503839500ce",
+      "pets/battle-forms/10017.webp": "96a19453b6dcb05e7dd2f12d4da87c2987e1c268966fcc98f6d1f748c580185f",
+      "pets/battle-forms/10017-back.webp": "706a9daccc1b025002302502f38e36f914ec500cc915b1529a24dbabf9afd03c",
+      "pets/battle-forms/10017-shiny.webp": "f29a52122554f4d69f56cd099c2738ef38a3e743bcd1e1d62c179ac22ecf13fc",
+      "pets/battle-forms/10017-shiny-back.webp": "c1fd57f2a9579c0fb5dce74bd8a39d3b8ef027449ab29f425a35f3a96b55a260"
+    }
+  },
+  "10026": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/10026.webp": "fd194062fda2885ca446251ef11f43b1317bc180f4ea271df65ca58166a7e91c",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/back/10026.webp": "95b39a17af59a4ca429c9c5e7860024918f2923b40d8bad8cd3d21c4214ca06a",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/shiny/10026.webp": "7e58d48be20aa214754088fe8ae995d164cdd56979b138cb34c5003a8b2999e8",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/back/shiny/10026.webp": "913f3f6930485ccb348f3258db68cc889de28a5ba305e97ed0400dc800a43433",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/AnimData.xml": "a33b3205ac5b433857b6159c9f4eab7aee88cfbb05b777e56423e97f3383a41a",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Idle-Anim.png": "350fc0d4d77cfc5c7eb4617df2dc6b187bda1fc1b4da4c0dc8eb584d1e2cce2f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Walk-Anim.png": "14b8b303dd79c16d4e51c255b1c5c104a352a785bd70fe4c428f46cd7f455485",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Hop-Anim.png": "841a85c7e209325aeee12cb87109679ea96ef10e7d3c51c770074413fe457683",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Hurt-Anim.png": "5cc4436655f3ddb65e04efff3050a016afbe425d8f905a7f6cbe57d1f3440cb5",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Sleep-Anim.png": "d5bd8113066fb62b0eaa93b3d5e7485c251bd632adca3c929043f33d463a580f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/Rotate-Anim.png": "e87e2bd239143938b5aaa0661028f35875a796694c2a77e75b756f3ff602883c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/credits.txt": "33a76b31d7e1ca680e7812be5d9f3f1a3eb2064b045881ec2435eefd941fd70f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/AnimData.xml": "a33b3205ac5b433857b6159c9f4eab7aee88cfbb05b777e56423e97f3383a41a",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Idle-Anim.png": "09e297d77279eaae18c50846565acf400f5b9bee08a1324f8d8c685410c4f3bf",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Walk-Anim.png": "e9a228a74a0630654e0f98c402d0f1be97d4a7242b2f88499d66683f119ba97a",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Hop-Anim.png": "018ab38a78334f8e63b0f42a14906f6dee2d6870dde4935a75320b2440c104e9",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Hurt-Anim.png": "bf68853d2efeaf9138dce40d20b210273c4c5ee8110b6d26cfc0e1a341b3d768",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Sleep-Anim.png": "1610240786cfadc35c9289f3df574c708ef3dccef952b0feb42ae3fce3e6b8e9",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/Rotate-Anim.png": "c8f19ab2c04f8e6f69c9afae69b442cb19a804a459b138be1e3010ced20be899",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/credits.txt": "e29d46968b96dd4b2dff085dc282f329bd0a5b7b2f96ff0d0ca4a68e2e3e76f6"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/credits.txt": [
+        "2022-08-08 02:04:00.326796\t<@!276369635304275968>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Special0",
+        "2024-01-25 18:55:27.440305\t<@!276369635304275968>\tCUR\tPMDCollab_2\tSpecial0",
+        "2025-04-01 21:00:01.727465\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Special0"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0681/0001/0001/credits.txt": [
+        "2022-08-08 22:35:33.569820\t<@!276369635304275968>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Special0",
+        "2025-03-25 23:03:47.087185\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tSpecial0",
+        "2025-04-03 17:30:38.379922\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop,Special0"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10026.webp": "8fdffade1ceaeb83cb70bfff665d1f429906161bf76bf72ab2177c4ccbba1af8",
+      "sprites/battle/forms/10026-still.webp": "22a1a723c89cc254454c16e91cc5b372d7d16084811f875f6e8fe3486dbdb12e",
+      "sprites/battle-back/forms/10026.webp": "fc54fccec4a42b484614b97cce6b3406f59a347c55700c014b2cf6caf7a326e3",
+      "sprites/battle-back/forms/10026-still.webp": "fd6098951287c33cf99308764688dbd95821bb09a9205416814b07bbeb7b9fa4",
+      "sprites/battle-shiny/forms/10026.webp": "1d529a30725825fa54e491befc78916e970dd7e458603ec4c3f781786082c339",
+      "sprites/battle-shiny/forms/10026-still.webp": "05cf6f31fbb1c271d5e6336edc4a226115d621b5e3da2e88a98f8cdc539b584b",
+      "sprites/battle-back-shiny/forms/10026.webp": "bd79691e32c81e92c509edcab705aeee62778019c0f631eced3e956741c28ae8",
+      "sprites/battle-back-shiny/forms/10026-still.webp": "039adfc98e44b4b0883ac34c532902033596d71229989a822a89dbe24f1f444e",
+      "pets/battle-forms/10026.webp": "c4bffe1478b0105d4f711e6cfca38f79cad82c0466944663a47f391cfe9b2327",
+      "pets/battle-forms/10026-back.webp": "d4f340a1b32a74a2ffacd952f9bd1b02b9b704e5c2949dd829620b3fc667d9ff",
+      "pets/battle-forms/10026-shiny.webp": "3d93c6198f862e8df15546cf1c854a6a2089baff39862f625208a9f273dd545f",
+      "pets/battle-forms/10026-shiny-back.webp": "16b77f0fc75579b83216f92f103262bc5bf213d8ba8cb806675610fe7eb89ba0"
+    }
+  },
+  "10127": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/10127.webp": "228232cb857f178ee7bdedb215e38399d42ef1aa960f555b4ff4a00d58358966",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/back/10127.webp": "0f74433c7deeff387d48e40d98498cb998395e6f00467126c56c5d82a5bddcd9",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/shiny/10127.webp": "b46234a2046f9fb6da6734a5592ff5172aae146dba148bfece2f93aa3143d4ee",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-viii/sword-shield/back/shiny/10127.webp": "e9c063b1342561c94083a256f89d6d0adc1dc81af0c81519ff94b1087da4e4b6",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/AnimData.xml": "8e1d64584f6d3c7c9c8ce7d759b75608969a67c83562b1bbbb5cd19385520ed1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Idle-Anim.png": "f2083dfe08bc9ae9dabf1f41b9a6c7f35e46769ea4729210957c1f51ff6c02ed",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Walk-Anim.png": "c793c9d40182f8d9ce6b683478da22b1abf20fffcef4c33bd376720ec3dacbec",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Hop-Anim.png": "5b0df89fd532be947410aade974dffa99ac96404d01220904ce658b2c60f8c11",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Hurt-Anim.png": "a10b628db1809d4a7940d7b500929406aae4e0758954c4515cd20d564f900927",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Sleep-Anim.png": "1776a4db1f791f4465a381f4dae0ff0c8e575b76c1469c7a21d9720c0003d429",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/Rotate-Anim.png": "69199dc3fb20536add229b4585aea831fda2de6c96454e4824ed7e99a04d8ce2",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/credits.txt": "2c29733f3992e9d39596539a299e3388eb52eab130f7105361e51a9435fb1220",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/AnimData.xml": "8e1d64584f6d3c7c9c8ce7d759b75608969a67c83562b1bbbb5cd19385520ed1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Idle-Anim.png": "5596f3b03f1ec068fdfa0ae8e2eb063596a1e229eff637913e475a662c5bd6f2",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Walk-Anim.png": "e942c45ce5349d87a0dfa706962ae7dd4a58ba30a999e9aa377df5c0bac2b68b",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Hop-Anim.png": "d203f2e3178456c38e578b6820eaff66163e738714da7a1468314be750b02baf",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Hurt-Anim.png": "be24c98aaece95bd723318f9bf7479500c53608ba89bbffcdf89f7c817addc19",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Sleep-Anim.png": "d15b278d446e829923f9a0b41ad18491b64617ddae2b1c724d1a46ab77bc6d76",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/Rotate-Anim.png": "20c3bea14704b7691807e4b0a379098d338f353c0e7856d5d75ebb704fb6fd48",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/credits.txt": "d50b6d23f12c7c95e5008072e78567d7a6fc638d76b76b9e82fa10620283b1b2"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/credits.txt": [
+        "2024-08-31 03:21:42.493787\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,RearUp,Swing,Double,Rotate,Hop"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0746/0001/0001/credits.txt": [
+        "2024-09-03 00:06:42.022622\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Rumble,RearUp,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10127.webp": "3b23e50f20510158fc7d49aea65090eedf8279ffc4670894cf3e28a406d11eb9",
+      "sprites/battle/forms/10127-still.webp": "f1131aed89e2166f8b1253c223fecc43f5afc753bef295d2a9fe4006884b836a",
+      "sprites/battle-back/forms/10127.webp": "9415c63764d0c1327a47770c4820cfa418ae0844251c935303eba68d614ec4d0",
+      "sprites/battle-back/forms/10127-still.webp": "be5244b6b2da90cb19f2b281cd0249c03d8559cbbcec3cc01e9e689c2b0b91da",
+      "sprites/battle-shiny/forms/10127.webp": "0c8c8358c80cecc95241f7785d9c6ec28b7899d5d578237dcd699f78499448d6",
+      "sprites/battle-shiny/forms/10127-still.webp": "c760c623da686457931b7b9a3a226006da4758ab67cd12d36c94bcdb45e72c2b",
+      "sprites/battle-back-shiny/forms/10127.webp": "1f0ce978efa9335dbc43756e10509cc240b73295b04699df82f3231d1a2f6ff0",
+      "sprites/battle-back-shiny/forms/10127-still.webp": "720a045aa834ef786626545b84be1ca8025a6a479b2f0a88d14c6ffb38b8281a",
+      "pets/battle-forms/10127.webp": "190f70f653b9d7ea756a6152e4372df17db6ddf428fb7516da371f27d3dabc3c",
+      "pets/battle-forms/10127-back.webp": "bcdcd0f39b7b791dd8d5d8f437b0a21d474358336b097db4d3c46eda7b58a8c6",
+      "pets/battle-forms/10127-shiny.webp": "0bdf738017e129fc22851e086739f4a0465b89b905567f74ed36a9cde7acd62c",
+      "pets/battle-forms/10127-shiny-back.webp": "5a1cbebbe704b92b2e7f8cd265042b387fa0a8f9ebda668513b40e05133e652e"
+    }
+  },
+  "10136": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/10136.webp": "cf4d2b44490af3a6a6bbfd031c41a4d8b44513fa2cbefad2a8aab999b9b570df",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/10136.webp": "894001d060c7291c4c048c65ff4b2a3c7188a8849f166db88a4197b9c6d0a5f2",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/shiny/10136.webp": "ecbb76579dcd96671ead8ccaf24a56929c3db95007f5f66b5f9909ca2fad2721",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/shiny/10136.webp": "d43e1c4200f055624eaeaad97371224081fda28df482090ac89d93b72c8f7dc1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/AnimData.xml": "a35cc6f92e0eee9276463d44e930c48717e6ea01c83d61b6a474f2fcd2d79dc7",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Idle-Anim.png": "97ab178679619646d8fb81952422a875bfa772df9a7461d5389f86897403b289",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Walk-Anim.png": "97ab178679619646d8fb81952422a875bfa772df9a7461d5389f86897403b289",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Hop-Anim.png": "3792d46c85fd7723b92d0612751fd1d89a633eac909c166d5b4d696a6d012d8f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Hurt-Anim.png": "f8dcd6393acbcd959c495a65fece5ce7c5f773e1d392aa8c9ee1e3784b3767aa",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Sleep-Anim.png": "63d1ca9b98e796a10660a5a6009f203b6d973db34bfa544b3fa022d6acdbb0db",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/Rotate-Anim.png": "9ad1058a59103abfd9dd244607c003a304ea3891254e1cc0aaed987c862cca93",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/credits.txt": "8c3dfc74ee21929dda730eea9d8df0b6258cdc33ceafdfa4ba6eec07a4c16b89"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0774/0001/credits.txt": [
+        "2022-06-15 14:52:37.811815\t<@!237286997645983744>\tCUR\tPMDCollab_1\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10136.webp": "94d3a8b5c340de7c22e303d4fe97912086d1aac47b92d4098fe8e30fadcf0f94",
+      "sprites/battle/forms/10136-still.webp": "40b46468a72b8d496bdd69442f99b12ba33728521a658316dcfa0b3af13f8602",
+      "sprites/battle-back/forms/10136.webp": "1de846c2a189e1ffc7f9e1a32777fa4a3830e121067a64572b59c882b18f4dc5",
+      "sprites/battle-back/forms/10136-still.webp": "12cabdccd72dece3c778b6a8249f8b6a7ab76515c82f69cca884b8b157d5b9d9",
+      "sprites/battle-shiny/forms/10136.webp": "15f478b566f1cd010021821311f5262099d4b40f2044f1a44b2607b85a5eafb0",
+      "sprites/battle-shiny/forms/10136-still.webp": "d9491081a92c63ff37f0ac337522ce7fc5fa32a658f6f176c367ccf4130a424e",
+      "sprites/battle-back-shiny/forms/10136.webp": "9a4437184805342ec66abb02278530954ea4ac47b1e52487144a6c7bd390b2f8",
+      "sprites/battle-back-shiny/forms/10136-still.webp": "df4952aa7fe3386898bfd11a9b40dade3de24927ef4ff6f89ec529ab39d20db6",
+      "pets/battle-forms/10136.webp": "8f4538704831d87b9693b8e90a0c9c73ffce3582deadab0fbc79e98efee1ac89",
+      "pets/battle-forms/10136-back.webp": "a27e1040e14c167f12dfcebf691d2b6ede3450f9ad2d5218abad27bf5ec300b3"
+    }
+  },
+  "10143": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/10143.webp": "9052157409ba923caa56c881d5714fe9fca9f1d2bdfc4b11c163291ae0dcf8c8",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/10143.webp": "327f0f0a72e20a1857fbbb87dbb5c246288f017e8687f856504d62d3b88afafa",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/shiny/10143.webp": "4bb164f97ede5ffc3161bedd00b2771df9e170ceba7179ad17deefe1e3c5a456",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/shiny/10143.webp": "cb43fa3181980f75fae65fd13ed5367d27ad713e6a5b31c74622f6e5b813e512",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/AnimData.xml": "a0db068319e5e782a6fdc15c14525c4f666a13f502c66ce8e39557ea32ecc3b3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Idle-Anim.png": "255ad8b241ca3d85799f1c605f9151eda80fdc7ef815700ff7cd2c9fb1d9468c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Walk-Anim.png": "b3775761932e4f7b6cd81d29d6e0c2fd4c1fec1fa367869f846680fc215afd8c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Hop-Anim.png": "87e6c3214c5cf3d92b976a4aba263aa5fd8b343c63ef929a46f47029d2b8e8e0",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Hurt-Anim.png": "b5faa49e5fe0826a6eb1d06482ddf37528c6a3017c67e0aa7cef750cf9e56429",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Sleep-Anim.png": "a167bae2038f78b7119ad91dc587cfd14a7f365f2e8dcfebc4e666a3409d409c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/Rotate-Anim.png": "078cc3d412b063a626f9e61456fbd87c3afdc92bae92effe5a4a78372680b929",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/credits.txt": "a77d0d29b56d885a96155cc6e7a66c07bc864f8847510db6ca0de10b1855d767",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/AnimData.xml": "a0db068319e5e782a6fdc15c14525c4f666a13f502c66ce8e39557ea32ecc3b3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Idle-Anim.png": "be0ad147d10b4c39fdd596f9181b7ac4ec9292fc2465d242f4be95c0bb614095",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Walk-Anim.png": "4782876df55ff826721edf23524360d4c8c6f04dfe87b0880a4e2991b27655a8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Hop-Anim.png": "003f888c0351e44315aec1daa8536a4f1d31822eeccfae36f1ec58264eab41f3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Hurt-Anim.png": "ea5512ddc21791fd06ebf666dfc74d794412067f6c6e738ce865af993a2596bc",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Sleep-Anim.png": "81bed15bae0c1ae1c3d56d5d00d3c98032f53ac7919c439498680acb502121f8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/Rotate-Anim.png": "95004152e1e1ede8c5c52777f13a3bee4ca44704ab8ca7ce641628c82801d231",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/credits.txt": "38245f0b26f4c0e59318baeea469df022fc6a335f544cc315349ed96fd1d55e1"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/credits.txt": [
+        "2023-08-15 00:01:35.318202\t<@!544245909639397378>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0778/0001/0001/credits.txt": [
+        "2023-08-27 19:54:27.765132\t<@!576876006636519434>\tCUR\tPMDCollab_2\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10143.webp": "43cdf0ea1454d26166d13713ac64bb0e5991c02f2d07de064504898ee8bf28c9",
+      "sprites/battle/forms/10143-still.webp": "5f366946851ef0ec06a1a05927c9761a626aafe55e59ba07d14677a68195b26c",
+      "sprites/battle-back/forms/10143.webp": "86161b0a4e356e5c2ef1f0e7377ccb8db3d444d1cd13cde04961e77bb5dfbc9a",
+      "sprites/battle-back/forms/10143-still.webp": "c10238e24ac7b9288ca51864f7a4b40cac9bb53f280d3df17d9644168d1f4867",
+      "sprites/battle-shiny/forms/10143.webp": "b15d2ca264d3a4ef6390dfdbb8829fd6075079c8e0c100924441a118cecdcea4",
+      "sprites/battle-shiny/forms/10143-still.webp": "c241555973e889a44073683eeb18233726cb0848626033c0146b6ef90631e3a1",
+      "sprites/battle-back-shiny/forms/10143.webp": "d2b0d67ea12529cb67b89485328b018b242564045fb8a9cc15a79fdebb45a6e3",
+      "sprites/battle-back-shiny/forms/10143-still.webp": "095e2635a737db40dd547259cf8a0bf2d5abd9561e6143d7adab9c404a6e18f1",
+      "pets/battle-forms/10143.webp": "bad6e0b55d9fe0df154954e46a482c23d2570b187a7c2e258757b20b0ffab3f4",
+      "pets/battle-forms/10143-back.webp": "36a09611e54dfdf37eb09904164c40c20bb7e26128a2d4932bd03b5f489f0230",
+      "pets/battle-forms/10143-shiny.webp": "16cc492ddf8fb2036b6568b2dc9c56389974764b5b6f01ff6bcccd8775e09b5e",
+      "pets/battle-forms/10143-shiny-back.webp": "2a696f640f2ecffff96d6f34b5c2c006130df5a8ac918f6aff45453adca158f5"
+    }
+  },
+  "10185": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/10185.webp": "06765e8f0b63ad840118782de1b0e5bdafa6bf94542f1eea82672d184ad83b91",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/10185.webp": "9f20a349ecd1a206d8f8eeaad3f9f3b63c660b75f21ffff8c1b6a3172445f8ec",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/shiny/10185.webp": "d01ce158a89eb94d881ccd34b7758183863e7ed76db4d979fb58d4f74f6a02d0",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/shiny/10185.webp": "5d524388d790653232042eba5be08f0840aea71039c5cb7d11201f10b6d832ba",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/AnimData.xml": "3375145a6e371ba8d85326fef77bd300076d069f74e6ad3bf22afb4a27244975",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Idle-Anim.png": "6c7ec365375549a467628123741ae74557b0262a78c7aa24209da05932e86c82",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Walk-Anim.png": "6872b228a0d86e549c3e9ccbfa5fac3a57756ef663b8c5b2dd8d276426bacdc5",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Hover-Anim.png": "fb964013dc9437505180e7ca9745ae56a9c2b06d726ffdcc8b3d30e05d63ec1d",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Hop-Anim.png": "6975188be0c2eeb01d59ba9e19b05981faf71cb653ed587d8d413eaa58e2c887",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Hurt-Anim.png": "575539a1daa1db72ba9e1d44aca2690ca6206e37f26c2aac95ad2a8886fb361c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Sleep-Anim.png": "eecb55817175b9172912315436e697428650ce92694afd3198239e648fd83c7d",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/Rotate-Anim.png": "dcf7698b4304151601e4929f2002b23a6b7ede2406bf9745802992d7b7ff7bdd",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/credits.txt": "8ff7756145937b01cd487b7837c5a6dbf955ebef99286e7e4424093dcb69148e",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/AnimData.xml": "3375145a6e371ba8d85326fef77bd300076d069f74e6ad3bf22afb4a27244975",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Idle-Anim.png": "a0f6af65c19acb3885e3c2c5cdbf64527cfccf1af23961d2efdfd2d6afb223b7",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Walk-Anim.png": "379ab8836da805e7322be642aaaa5c76986336a115137ed2c41a96f9ef6ae9c6",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Hover-Anim.png": "dc5a1151956f70b68197ab775dc52381cb2de1b31ddbd8748c9b364f7cd2bb62",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Hop-Anim.png": "ea889adb650bd5a8848063e7e5cc506469f890933641ea868344eb9bce98fd45",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Hurt-Anim.png": "a0a340fc59d997f8c216b12ec844fd754a7396c57443c2b3b404a4e6381317cf",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Sleep-Anim.png": "f1345e32a9117658265bedf3de4bebfce3dece89774e0e71cef56d229bf9980d",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/Rotate-Anim.png": "da244c030fabebde445d029e7f5ea87c06dab86f6847d778638927b42e467744",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/credits.txt": "79edf90842c2d7396ee3cd738831fdab2d3825fe919069ec1a86bd3da2e75099"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/credits.txt": [
+        "2024-08-07 03:39:31.351736\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Rotate",
+        "2026-05-04 00:14:41.968374\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,Swing,Double,Rotate,Hop,Hover",
+        "2026-05-27 04:12:22.613431\t<@!544245909639397378>\tCUR\tCC_BY-NC_4\tCharge,Shoot,Double,Hop"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0875/0001/0001/credits.txt": [
+        "2024-08-08 00:15:46.222998\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Rotate",
+        "2026-05-27 14:32:20.047114\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Appeal,Swing,Double,Rotate,Hop,Hover"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10185.webp": "79f760c41b146c22d667ff42ca0e844c2a3839ba14268406cc328291bcf1f08b",
+      "sprites/battle/forms/10185-still.webp": "fa4e0df8e5c8ffefeed3c9d548a124160fc69f7839fd30150adfed1813d7ec24",
+      "sprites/battle-back/forms/10185.webp": "30510066b4cff275932aadc1f6bdd851828269fa4ab1fa15467aaeab1befa856",
+      "sprites/battle-back/forms/10185-still.webp": "5f76897d93513ce72b7b0cab3952f0465304b451dda01d940df63c3f359f5d45",
+      "sprites/battle-shiny/forms/10185.webp": "db8a912105d2149a9699d6a4573652983b42703f853035d54d89d138f4611d0c",
+      "sprites/battle-shiny/forms/10185-still.webp": "78e6e5ac1ea5943c2fa05edcf546edd587500b9fad6acd8761dd9c101cdf9110",
+      "sprites/battle-back-shiny/forms/10185.webp": "a0025c784adda595c57c2ba4e3b5546838c40cb107e8d6c8e50c28cd185c97cd",
+      "sprites/battle-back-shiny/forms/10185-still.webp": "1268c5ed0be36dd2e22e5bf3fd25647a91ca4e96ff4871bef8e33080b330ccea",
+      "pets/battle-forms/10185.webp": "15ab664eee2a0573b7404f72f70bc8b9b01fa0ce014bad70d4654444e0928bcc",
+      "pets/battle-forms/10185-back.webp": "0ccdefb946d8f128ef02211847d645d3d2a3c49b12e0bef7ddeafc5647f1c7f3",
+      "pets/battle-forms/10185-shiny.webp": "ef3aba64e97509c564200e27e6f128da4c53356df5f09cc28c88239a64d73e65",
+      "pets/battle-forms/10185-shiny-back.webp": "f047961dc0dc16b3c2c6fdbcec474afa089238d0aba6a5860bd649ea115ad134"
+    }
+  },
+  "10256": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/10256.webp": "2008cc1623c6a4b17f2b1be17699fa4f1f8d488ee28428f975a9e748b30f793b",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/10256.webp": "dd4ec6d4618f7b4925a369e53b048021a6aec81e86fd9f837febad78be0b7e02",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/shiny/10256.webp": "cc7eab6944fb4e93ad666a56924d4ff66e98ea4a96ee88bea3e027959f098820",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/shiny/10256.webp": "c1af0c7f50aa2ffb22310191b1d618e96fc04706ca9eede3636f46e44f921b7b",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/AnimData.xml": "67c1d2bee3744665865117f0e0bb96ad175b17dca869ec1b47137ddcd539cf64",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Idle-Anim.png": "4fee31fe1302bb356a2ae09bef5e652da6f41912af68835a256297102c220552",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Walk-Anim.png": "ff5502803bd01e716027fc66b3dd04c25e91f24d041ad7e90f0edc6b7f63e6a8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Swell-Anim.png": "da0837157c21d1f8355b0274dff488830c7aca473c52d3f2c857ee633af4d422",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Hop-Anim.png": "8403bd350321028d86fa10bcf9510e8ae71a01e143c19a73d284117f4cbae60f",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Hurt-Anim.png": "d78179881b3161c5772dac4460799d73f4eb62553eed9bce367a80920a6259f6",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Sleep-Anim.png": "df09f2b2a5c8851484604ee9850714bede056d4aa56b4b7cdd0557f8561ce391",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/Rotate-Anim.png": "d7c65a304871ffd7f5ec342d432df433d7dba798c84bee5ec10510f3d15f8a25",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/credits.txt": "837de5e39430795c0afa5a67b53918061bcac1041b1ea5fe1e931a62dd957932",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/AnimData.xml": "67c1d2bee3744665865117f0e0bb96ad175b17dca869ec1b47137ddcd539cf64",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Idle-Anim.png": "9c736c86de7d0eafa8b518a8d2159f5358984055913c94f76b02aa3f9d7da206",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Walk-Anim.png": "73d795a04bd8b9324d25888b928fc0513b85e50444d3ff6346bac3ea4e6d91f3",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Swell-Anim.png": "071b195cd1ccbfe658ed8003632f7bcdd93aa06375c81d45ec0c22e40c9cf940",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Hop-Anim.png": "c89ee7e57313e291f9e4e8fd4d1915010f28f0cbc31e8a157064fd9a62c082b8",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Hurt-Anim.png": "a6f365be8067908e79a6f9c22aa310d5ccd044d7b04d4c882c7ac3296b066e04",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Sleep-Anim.png": "8070c82269460482d9e278a4fb7b7a46878aea39c593b50962e133f92365e58d",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/Rotate-Anim.png": "464dd6af815f58afd9d079e4de0aaed452b5a96b6411f8420e123a485f6915cb",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/credits.txt": "adfd310c61b7427a6cc1ce5726cc1fd0ca8f3e336c39f57365c0f319e533a77d"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/credits.txt": [
+        "2024-06-27 05:52:21.641765\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,Appeal,SpAttack,Swell,Swing,Double,Rotate,Hop",
+        "2024-06-27 07:24:42.268491\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tSwing"
+      ],
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0964/0001/0001/credits.txt": [
+        "2024-06-30 07:42:16.426292\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,Appeal,SpAttack,Swell,Swing,Double,Rotate,Hop"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10256.webp": "c46d46c5d1f30c8c861e0a2e62e1ecd68a00da9f97fefb97a032e5157d635ef9",
+      "sprites/battle/forms/10256-still.webp": "48bf7ce91485f35e1197a53bda4f870fda768971231ed3d32d591fc909f498f2",
+      "sprites/battle-back/forms/10256.webp": "210fe2772d506989c0c31e691ddac6a49820b89793d76b412dc4d2b179b14051",
+      "sprites/battle-back/forms/10256-still.webp": "c18e968e670330f112d8149c9ea0c031d5d50ababbfa333f0a02a5f1c8d7535b",
+      "sprites/battle-shiny/forms/10256.webp": "0520c51c44faf9350cbbe85ac868fae67dd758b3035f591ddd4eccdb7a89bf0d",
+      "sprites/battle-shiny/forms/10256-still.webp": "b4ea5b5dc204ec30cef24d1a9957946e4d21ca567af4897398bee6797cfcedf9",
+      "sprites/battle-back-shiny/forms/10256.webp": "d70acf5909f74cf17de89eaefbddb29604b86539e7508213a69699ea7ef153d9",
+      "sprites/battle-back-shiny/forms/10256-still.webp": "37bb1ecfee63f442f90497006bb1ff177de9ca41a5d1b6b244b813f309355dc3",
+      "pets/battle-forms/10256.webp": "6a4ec0138814b216b8dc8470ceebd2c6423b035b1f1db48f4401b7184d8ef6d9",
+      "pets/battle-forms/10256-back.webp": "2274c8fe35308dc8b13b37b445595a81daadd1cba5a5548ad9ada0c81b806abb",
+      "pets/battle-forms/10256-shiny.webp": "33d988b38305e150fe3fc1261e478723673711eeb0f5721b5e42b30538a5d0a9",
+      "pets/battle-forms/10256-shiny-back.webp": "8e379d61cb984b85807b26983da4a4e4cefe1ff6fc7a6ae114a66ca947ac92af"
+    }
+  },
+  "10276": {
+    "inputs": {
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/10276.webp": "b2a3f03f97fb19d858b29f8b44005cc5effaf37820a495b942a43e86e813ea30",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/back/10276.webp": "5cfde2827c39a558a17b46bb4c9b027ec7c3c43566041d490006d95350603f28",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/scarlet-violet/shiny/10276.webp": "509ba4090683d6ab700cc3b5e9c26bf4909a08fdb08c8230bc4d24b7b93caf81",
+      "https://raw.githubusercontent.com/PokeAPI/sprites/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/back/shiny/10276.png": "fbdd68b097e55e58d068f580f18948b58616bdcef545862606e73745fac9e187",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/AnimData.xml": "8ba23ebc34602dc29f4e93f14fcae9c0c7ef1ce03895f23af71b72f9fb6b80f1",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Idle-Anim.png": "bf5962a7488c8dc41cee92c381f74952aef16ff1c8de42224a5a7187c83e0f03",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Walk-Anim.png": "bdbb8f15509bfec52c86b3e115728cefc7f497365424480505f4dc73356c3de2",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Hop-Anim.png": "0d3b376dedc2039cdb4eec9cedc683d25600dd335c76ab4fa9c1f9274193683c",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Hurt-Anim.png": "fbbcb58f7ac69ef99ed095341e2e8bb62de4aa21d0b68c8096fac7ceff7c1096",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Sleep-Anim.png": "23bcaca0b74bcbbe0cfbe17da3aabc4480b13a6a9022dce77c538cf9a8391ed7",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/Rotate-Anim.png": "6cf6f5da63ced66e113c01fb1b04c1f04048c55037bd6f0b800272041f412170",
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/credits.txt": "64cfcca127c0fada8f3768f336697f17d54916c64787ac809e3928995755b32e"
+    },
+    "credits": {
+      "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/1024/0001/credits.txt": [
+        "2026-06-19 03:30:40.860541\t<@!350050109741858829>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop",
+        "2026-06-19 07:13:01.815243\t<@!702275233125630042>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop",
+        "2026-06-24 02:49:15.278264\t<@!702275233125630042>\tCUR\tCC_BY-NC_4\tIdle,Hurt"
+      ]
+    },
+    "outputs": {
+      "sprites/battle/forms/10276.webp": "cfb1dd68677a795d87c4fcaf68f928ce3e003fa8eed3290fada6699b9cb6e013",
+      "sprites/battle/forms/10276-still.webp": "d5b97946f7b5bf7e74b10e6b39f4eaaeba4c6f49cbcb24c46bcbbdb0449558bc",
+      "sprites/battle-back/forms/10276.webp": "9fa8ad3a5891ef9d6be4c946e09e8fe2f60cc0c58c361b340d98fe3ca3db822a",
+      "sprites/battle-back/forms/10276-still.webp": "a0a33728048ce871999de0346957a3e7fbf1579062a0f8a1cd91a4f3e1c8f5b1",
+      "sprites/battle-shiny/forms/10276.webp": "b7084cb66664e4b83625a3a5bd129758a92334bd17d45cb8bd4312a5821716cd",
+      "sprites/battle-shiny/forms/10276-still.webp": "48278933e2ab645b73d95df55ffc1905f5ad29d3bc063ca2a4f1c83161bf42c5",
+      "sprites/battle-back-shiny/forms/10276.webp": "11006c9491d6cf6d3388e24a0d318a325cfc84ddd0ae275737b17fce33ba5727",
+      "sprites/battle-back-shiny/forms/10276-still.webp": "11006c9491d6cf6d3388e24a0d318a325cfc84ddd0ae275737b17fce33ba5727",
+      "pets/battle-forms/10276.webp": "4389135f96f58d735b989873d43dbb4f035d09cb45be4b3695cccc714ce981ff",
+      "pets/battle-forms/10276-back.webp": "e0458eab9a5fbd0d114d8c519626df950500c19664111f43ea3d027d721b3d98"
+    }
+  }
+}

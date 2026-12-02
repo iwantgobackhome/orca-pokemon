@@ -148,7 +148,25 @@ document.addEventListener('error', async event => {
   if (!(image instanceof HTMLImageElement) || !image.dataset.sprite || image.dataset.retried) return;
   // A constrained frame or missing shiny loop can reject a picture source.
   // Remove it so the existing Pokédex fallback can take effect.
-  const source=image.closest('picture')?.querySelector('source');
+  const picture=image.closest('picture');
+  const source=Array.from(picture?.querySelectorAll('source') ?? []).find(s=>!s.media || matchMedia(s.media).matches);
+  if (source?.dataset.formArt) {
+    const key=source.srcset;
+    if (!key.startsWith('data:')) {
+      if (!battleBackData.has(key)) {
+        battleBackData.set(key,request('battle.formArt',{id:Number(image.dataset.sprite),form:Number(source.dataset.formArt),
+          shiny:image.hasAttribute('data-shiny'),facing:source.dataset.facing,still:source.dataset.still==='true'}).catch(()=>null));
+        if (battleBackData.size>16) battleBackData.delete(battleBackData.keys().next().value);
+      }
+      const art=await battleBackData.get(key);
+      if (!source.isConnected || source.srcset!==key) return;
+      if (art?.url) { source.srcset=art.url; return; }
+      battleBackData.delete(key);
+    }
+    picture.innerHTML=battleSprite({speciesId:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')},
+      source.dataset.facing==='back' ? 'ally' : 'foe').replace(/^<picture>|<\/picture>$/g,'');
+    return;
+  }
   if (source?.hasAttribute('data-battle-back') && !source.srcset.startsWith('data:') && matchMedia(source.media).matches) {
     const key=source.srcset;
     if (!battleBackData.has(key)) {
@@ -1652,6 +1670,12 @@ async function refresh() {
   try {
     const next=await request('game.get');
     if (seq!==snapshotSeq || pendingAction) return;
+    const prior=game?.battle, battle=next.battle;
+    if (!battlePlayback && prior && prior.id===battle?.id && battle.seq===prior.seq+1 && battle.active===prior.active &&
+        battle.ally.level>prior.ally.level && battle.ally.battleForm!==prior.ally.battleForm) {
+      // Coding EXP can change the active form between two battle actions.
+      prepareBattlePlayback({type:'growth'},prior,{...next,battleEvents:[{kind:'form',side:'ally',incoming:battle.ally,line:battle.lastLine}]});
+    }
     const roll=next.lastThrow;
     if (roll && roll.source!=='panel' && roll.id!==game?.lastThrow?.id && roll.encounterId===game?.state.encounter?.id &&
         page==='home' && !document.hidden && !$('detail').open && document.querySelector('.catch-button')) {
@@ -1818,7 +1842,8 @@ async function act(event) {
     if (isThrow) cancelCapture?.();
     else if (!isBattle && event.type!=='candy') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
-    if (isBattle && battleVisit===battleViewGeneration) prepareBattlePlayback(event,previousBattle,next);
+    if ((isBattle || next.battleEvents?.some(e=>e.kind==='form')) && battleVisit===battleViewGeneration)
+      prepareBattlePlayback(event,previousBattle,next);
     pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.') && event.type!=='title.select');
     if (event.type==='title.select') showNotice(next.state.selectedTitleId!==event.id ? '달성한 업적의 칭호를 골라 주세요.' :
       event.id ? '칭호를 선택했어요.' : '칭호를 해제했어요.');

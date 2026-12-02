@@ -5,7 +5,8 @@ import { createSave, type SaveOptions, type SyncStatus } from './save/index.ts'
 import { networkFailure } from './save/firestore.ts'
 import { uploadPolicy } from './save/policy.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
-import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
+import { allyBack, battleFormArt, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
+import { formArtQuery } from './host/requests.ts'
 import { conflictChoice, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
@@ -315,6 +316,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return sprite(id, shiny, shiny ? await session.get() : undefined)
   })
   handle('buddy.encryptedAtlas', async input => encryptedPetAtlas(await session.get(), spriteQuery(input)))
+  handle('battle.formArt', async input => battleFormArt(formArtQuery(input)))
   handle('battle.allyBack', async input => {
     const { id, shiny } = dexSpriteQuery(input)
     return allyBack(await session.get(), id, shiny)

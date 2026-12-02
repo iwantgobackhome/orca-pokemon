@@ -143,6 +143,13 @@ export function spriteQuery(input: unknown) {
   return spriteId(fields(input, ['id', 'speciesId']))
 }
 
+export function formArtQuery(input: unknown) {
+  const p = fields(input, ['id','form','shiny','facing','still'])
+  if (typeof p.form !== 'number' || !Number.isSafeInteger(p.form) || typeof p.shiny !== 'boolean' ||
+      typeof p.still !== 'boolean' || (p.facing !== 'back' && p.facing !== 'front')) return invalidRequest()
+  return {id:speciesId(p.id), form:p.form, shiny:p.shiny, facing:p.facing, still:p.still}
+}
+
 export function dexSpriteQuery(input: unknown) {
   const params = fields(input, ['id', 'speciesId', 'shiny'])
   if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()

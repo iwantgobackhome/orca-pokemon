@@ -75,6 +75,19 @@ int main(int argc,char**argv){
   lv_tick_set_cb(millis);auto*d=lv_display_create(240,240);lv_display_set_color_format(d,LV_COLOR_FORMAT_RGB565);
   lv_display_set_buffers(d,buf,nullptr,sizeof(buf),LV_DISPLAY_RENDER_MODE_PARTIAL);lv_display_set_flush_cb(d,flush);
   uiInit();uiClock(1798118640);int frame=0;
+  uiState(view("form-intro"));advance(2600);
+  uiState(view("form-turn"));
+  bool bladeShot=false,disguiseShot=false;
+  for(int i=0;i<200;i++){
+    advance(20);
+    if(!bladeShot && hasLabel(lv_screen_active(),"킬가르도, 블레이드폼이 되었다!")){
+      shot("desk-blade");bladeShot=true;
+    }
+    if(!disguiseShot && hasLabel(lv_screen_active(),"따라큐의 탈이 공격을 막았다!")){
+      shot("desk-disguise");disguiseShot=true;
+    }
+  }
+  assert(bladeShot && disguiseShot);uiSleep();
   auto intro=view("friend-intro"),turn=view("friend-turn"),replace=view("friend-replace");
   uiState(intro);advance(1000);scene("battle");
   assert(hasLabel(lv_screen_active(),"QA 엔지니어 보리가 승부를 걸어왔다!"));shot("friend-intro");

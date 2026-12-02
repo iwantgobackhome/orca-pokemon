@@ -12,6 +12,8 @@ import { localDay } from '../engine/shop.ts'
 import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
+import { formData } from '../engine/battle/forms.ts'
+import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
 import { achievementView, selectedTitle } from '../engine/achievements.ts'
 import { environmentView } from '../engine/environment.ts'
@@ -146,6 +148,18 @@ export async function buddyBattle(game: GameState, id: number) {
 }
 
 /** Orca's isolated HTML panel can draw bundled artwork via a data URL. */
+export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
+  if (!formData(q.id, q.form)) return {url:null}
+  const dir = 'battle' + (q.facing === 'back' ? '-back' : '') + (q.shiny ? '-shiny' : '')
+  try {
+    const bytes = await readFile(new URL(`sprites/${dir}/forms/${q.form}${q.still ? '-still' : ''}.webp`, root))
+    return {url:'data:image/webp;base64,' + bytes.toString('base64')}
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    return {url:null}
+  }
+}
+
 export async function allyBack(game: GameState, id: number, shiny: boolean) {
   if (!Number.isSafeInteger(id) || id<1 || id>1025 ||
       !Object.values(game.box).some(p=>p.speciesId===id && !!p.shiny===shiny)) return {url:null}

@@ -14,6 +14,21 @@ function setup(start = true, adapter = fake) {
   return { m, c, messages, act }
 }
 describe('battle deadlines on the server clock', () => {
+  it('projects battle forms, incoming art and the same weatherless Forecast to both peers', () => {
+    const {m,c,messages}=setup(false,engine)
+    const register=(side: Side, ids: number[])=>c.action(side,{type:'team',team:team.map((p,i)=>({...p,speciesId:ids[i]}))},0)
+    register('ally',[681,351,964])
+    register('foe',[351,1024,778])
+    expect(messages.at(-1)?.[1]).toMatchObject({view:{ally:{types:['normal']}}})
+    c.action('ally',{type:'battle.move',seq:0,move:{type:'attack',moveType:'steel'}},1)
+    c.action('foe',{type:'battle.move',seq:0,move:{type:'switch',slot:1}},2)
+    for(const [side,frame] of messages.slice(-2)){
+      const blade=side==='ally'?'ally':'foe', turtle=side==='ally'?'foe':'ally'
+      expect(frame.view).toMatchObject({[blade]:{battleForm:10026},[turtle]:{battleForm:10276}})
+      expect(frame.events).toContainEqual(expect.objectContaining({kind:'form',side:blade,incoming:expect.objectContaining({battleForm:10026})}))
+    }
+    expect(m.battle!.weather).toBeUndefined()
+  })
   it('gives both trainers 60 seconds to register, ending before a late team can play', () => {
     const { m, c } = setup(false)
     c.action('ally', { type: 'team', team }, 100)

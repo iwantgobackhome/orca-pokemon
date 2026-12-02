@@ -9,6 +9,8 @@ import { trainerSnapshot } from '../../bridge/trainer-art.mjs'
 import roster from '../../../data/anonymous.json' with { type:'json' }
 import { ANONYMOUS, ambushTerms, coordinateLine, ransomPrice } from '../../../src/engine/battle/anonymous.ts'
 import { screenshot } from '../../bridge/protocol.mjs'
+import { startBattle, applyTurn, toBattleView } from '../../../src/engine/battle/combat.ts'
+import dex from '../../../data/pokedex.json' with {type:'json'}
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
 const out=path.join(desk,'firmware','.pio','battle-preview')
@@ -79,6 +81,18 @@ if(process.argv[2]==='prepare'){
       writeFileSync(path.join(out,outcome+seq+'.json'),JSON.stringify(view))
     }
   }
+  const team = (speciesId,level) => [{speciesId,level,ivs:Array(6).fill(15)}]
+  const duel = startBattle({id:'preview-forms',seed:10,ally:team(681,75),
+    opponent:{...friend,mode:'friend',party:team(778,25)}},dex)
+  const changed = applyTurn(duel,{ally:{type:'attack',moveType:'steel'},foe:{type:'attack',moveType:'fairy'}})
+  for (const [name,state,events] of [['form-intro',duel,[]],['form-turn',changed.state,changed.events]]) {
+    const raw=match.snapshot(0)
+    raw.battle={...toBattleView(state,dex),trainer:raw.battle.trainer,turn:{seq:state.seq,events}}
+    const display=projection()(raw)
+    keys.add(display.battle.ally.art);keys.add(display.battle.foe.art)
+    for (const e of display.battle.turn.events) if (e.incoming) keys.add(e.incoming.art)
+    writeFileSync(path.join(out,name+'.json'),JSON.stringify(display))
+  }
   for(const key of keys){
     const rows=key===wildView.wild.art?[0,4]:key===locked.lead.art?[0,3]:[0]
     for(const motion of rows){
@@ -93,6 +107,11 @@ if(process.argv[2]==='prepare'){
     const name='friend-'+stage
     writeFileSync(path.join(shots,name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
   }
+}else if(process.argv[2]==='export-forms'){
+  const shots=path.join(desk,'..','.orca','battle-forms-evidence')
+  mkdirSync(shots,{recursive:true})
+  for (const name of ['desk-blade','desk-disguise'])
+    writeFileSync(path.join(shots,name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
 }else if(process.argv[2]==='export-anonymous'){
   for(const name of ['anonymous-alert','anonymous-alert-mid','anonymous-alert-high','anonymous-won','anonymous-intro','anonymous-hostage','encrypted-buddy','anonymous-decrypted']){
     writeFileSync(path.join(desk,'screenshots','preview-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))

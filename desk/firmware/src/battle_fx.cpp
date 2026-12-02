@@ -5,7 +5,7 @@ LV_FONT_DECLARE(desk_small);
 namespace battle {
 Pose poses[2];
 namespace {
-enum Kind { Idle, Intro, Attack, Ultimate, Guard, Endure, Switch, Faint, Won, Lost, Caption };
+enum Kind { Idle, Intro, Attack, Ultimate, Guard, Endure, Switch, Faint, Won, Lost, Caption, Form };
 enum Shape { Ember, Bubble, Leaf, Bolt, Shard, Ring, Slash, Star };
 struct TypeArt { const char *type; Shape shape; int color,light; };
 constexpr TypeArt types[]={
@@ -29,6 +29,7 @@ lv_obj_t *overlay,*caption,*callout;
 JsonObjectConst snapshot,event;
 JsonArrayConst queue;
 uint32_t start,total,weight,weightPassed;
+uint32_t introDuration;
 int index,side,hpBefore,captionBytes;
 bool switched,settled;
 bool shining[2];
@@ -44,6 +45,7 @@ const char *message="";
 
 Kind eventKind(JsonObjectConst e){
   const char *name=e["kind"]|"";
+  if(!strcmp(name,"form"))return Form;
   const char *const names[]={"attack","ultimate","guard","endure","switch","faint","won","lost"};
   for(int i=0;i<8;i++)if(!strcmp(name,names[i]))return static_cast<Kind>(Attack+i);
   return Caption;
@@ -106,7 +108,7 @@ void incoming(){
   auto f=event["incoming"].as<JsonObjectConst>();
   if(!switched && !f.isNull()){
     loadUnit(side,f,units[side].remaining);switched=true;
-    shining[side]=(f["shiny"] | bool((f["art"]|0)&2048)) && event["evolved"]!=true;
+    shining[side]=kind!=Form && (f["shiny"] | bool((f["art"]|0)&2048)) && event["evolved"]!=true;
     shinyAt[side]=stepTime;
   }
 }
@@ -114,7 +116,7 @@ void finishEvent(){
   if(kind==Attack || kind==Ultimate){
     auto &u=units[1-side];u.hp=max(0,hpBefore-(event["damage"]|0));
     health(1-side,u.hp,u.maximum,u.hp);
-  }else if(kind==Switch)incoming();
+  }else if(kind==Switch || kind==Form)incoming();
   else if(kind==Faint){
     auto &u=units[side];u.fallen=true;u.remaining=max(0,u.remaining-1);
     fighter(side,u.member,u.remaining);
@@ -163,6 +165,9 @@ void motion(float p){
       setCallout(effect>1?(crit?"급소!  효과가 굉장했다!":"효과가 굉장했다!"):
         effect<1?(crit?"급소!  효과가 별로인 듯하다…":"효과가 별로인 듯하다…"):crit?"급소!":"");
     }
+  }else if(kind==Form){
+    incoming();
+    actor.white=lroundf(205*sinf(PI*portion(p,0,.48f)));
   }else if(kind==Switch){
     if(p>=.48f)incoming();
     float size=p<.48f?1-portion(p,.03f,.43f):portion(p,.50f,.91f);
@@ -355,11 +360,12 @@ void mount(lv_obj_t *parent,lv_obj_t *line,lv_obj_t *emphasis,JsonObjectConst cu
   for(JsonObjectConst ev:queue)weight+=dwell(eventKind(ev));
   if(weight){total=constrain(weight,2000U,3750U);beginEvent();}
   else if(intro){
-    kind=Intro;total=hasTrainer?2180:950;
+    kind=Intro;introDuration=hasTrainer?2180:950;total=introDuration;
     for(int i=0;i<2;i++){
+      if(current["openingForms"][sides[i]].is<const char *>())total+=900;
       const auto f=units[i].member;
       shining[i]=f["shiny"] | bool((f["art"]|0)&2048);
-      shinyAt[i]=now+uint32_t(total*(hasTrainer?(i?.87f:.61f):.36f+i*.23f));
+      shinyAt[i]=now+uint32_t(introDuration*(hasTrainer?(i?.87f:.61f):.36f+i*.23f));
     }
     startCaption(hasTrainer?(trainer["challengeLine"]|""):(current["lastLine"]|""));
   }
@@ -379,7 +385,7 @@ void step(uint32_t now){
       if(++index<(int)queue.size())beginEvent();
     }
     if(index<(int)queue.size())progress=float(cursor-weightPassed)/dwell(kind);
-  }else if(kind==Intro)progress=portion(elapsed,0,total);
+  }else if(kind==Intro)progress=portion(elapsed,0,introDuration);
   if(elapsed>=total && !settled){
     settled=true;sync(snapshot);
     kind=snapshot["phase"]=="won"?Won:snapshot["phase"]=="lost"?Lost:Idle;
@@ -403,6 +409,18 @@ void step(uint32_t now){
   if(!settled){
     float captionTime=kind==Intro && hasTrainer?portion(progress,.08f,.60f):progress;
     typeCaption(captionTime);motion(progress);
+    if(kind==Intro && elapsed>=introDuration){
+      uint32_t offset=elapsed-introDuration;
+      for(int i=0;i<2;i++){
+        const char *line=snapshot["openingForms"][sides[i]]|"";
+        if(!*line)continue;
+        if(offset<900){
+          if(message!=line)startCaption(line);
+          typeCaption(1);poses[i].white=lroundf(205*sinf(PI*portion(offset,0,340)));break;
+        }
+        offset-=900;
+      }
+    }
   }
   else progress=(elapsed-total)%1800/1800.f;
   if(hasTrainer && resultStarted){

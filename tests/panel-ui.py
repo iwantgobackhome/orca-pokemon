@@ -260,6 +260,77 @@ def check_ability_cards(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_battle_forms(browser, base):
+    from datetime import datetime, timedelta, timezone
+    for reduced in (False, True):
+        page = browser.new_page(locale="ko-KR", viewport={"width":520,"height":820},
+                                reduced_motion="reduce" if reduced else "no-preference")
+        now = datetime.now(timezone.utc)
+        page.clock.install(time=now)
+        page.clock.pause_at(now + timedelta(seconds=1))
+        board = page.locator("#battle")
+        def capture(action, label, form, name):
+            regions = board.locator(".battle-arena, .battle-caption")
+            def geometry():
+                return regions.evaluate_all("els=>els.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight])")
+            before = {}
+            for width in (320,520,900):
+                page.set_viewport_size({"width":width,"height":820})
+                before[width] = geometry()
+            button = board.locator(f'[data-action="battle-{action}"]').first
+            with page.expect_response(lambda r: r.request.method=="POST" and r.request.post_data_json["name"]=="game.action") as reply:
+                button.evaluate("e=>e.click()")
+            payload = reply.value.json()
+            assert any(e["kind"]=="form" and label in e["line"] for e in payload["battleEvents"]), payload["battleEvents"]
+            caption = board.locator(".caption-text")
+            for _ in range(240):
+                if label in caption.inner_text():
+                    break
+                page.clock.run_for(25)
+            assert label in caption.inner_text(), label
+            if form==10014:
+                expect(board.locator(".fighter-plate.ally .fighter-affinity")).to_have_text("물")
+                expect(board.locator(".battle-arena")).to_have_attribute("data-weather","rain")
+            unit = board.locator(".fighter-art.ally")
+            page.wait_for_function("()=>{const i=document.querySelector('.fighter-art.ally img');return i.complete && i.naturalWidth>0}")
+            src = unit.locator("img").evaluate("e=>e.currentSrc")
+            assert f'/{form}' in src and ("-still" in src)==(reduced and form>1025), src
+            if reduced:
+                assert not unit.evaluate("e=>e.getAnimations().length")
+            else:
+                unit.evaluate("e=>e.getAnimations().forEach(a=>{a.pause();a.currentTime=155})")
+            caption.evaluate("el=>el.getAnimations().forEach(a=>a.finish())")
+            for width in (320,520,900):
+                page.set_viewport_size({"width":width,"height":820})
+                for theme in ("light","dark"):
+                    page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert board.locator(".fighter-plate").evaluate_all("els=>els.every(e=>e.scrollWidth<=e.clientWidth)")
+                    assert geometry()==before[width], (name,width,before[width],geometry())
+                    if SHOTS and not reduced and width!=900:
+                        SHOTS.mkdir(parents=True,exist_ok=True)
+                        page.screenshot(path=SHOTS/f"form-{name}-{theme}-{width}.png",animations="allow")
+            page.clock.run_for(7000)
+        try:
+            for species, action, label, form, name in [
+                (681,"attack","블레이드폼",10026,"blade"), (778,"attack","탈이 공격을 막았다",10143,"disguise"),
+                (351,"slot","빗방울의 모습",10014,"rain"), (746,"attack","단독의 모습",746,"solo")]:
+                page.goto(base+f"?scene=battle-form&id={species}")
+                page.locator('.tabs [data-nav="battle"]').click()
+                capture(action,label,form,name)
+                if species==746:
+                    capture("guard","군집의 모습",10127,"school")
+            page.goto(base+"?scene=battle-form&id=746&images=data")
+            page.locator('.tabs [data-nav="battle"]').click()
+            image=board.locator(".fighter-art.ally img")
+            page.wait_for_function("()=>document.querySelector('.fighter-art.ally img')?.currentSrc.startsWith('data:image/webp')")
+            data=b64decode(image.evaluate("i=>i.currentSrc").split(",")[1])
+            filename="10127-still.webp" if reduced else "10127.webp"
+            assert data==(ROOT/"sprites/battle-back/forms"/filename).read_bytes()
+        finally:
+            page.close()
+
+
 def check_battle_presentation(page, base):
     # Stop the JS clock between real engine events to inspect short-lived frames.
     from datetime import datetime, timedelta, timezone
@@ -3900,6 +3971,7 @@ if __name__ == "__main__":
                 battle.close()
                 motion = browser.new_page(locale="ko-KR")
                 motion.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_battle_forms(browser, url)
                 check_battle_presentation(motion, url)
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
