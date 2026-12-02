@@ -1,7 +1,8 @@
 // Run with Node 24+. The same rosters and battle seeds can be used on either engine revision.
 import { pathToFileURL } from 'node:url'
 import dex from '../data/pokedex.json' with { type: 'json' }
-import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
+import megas from '../data/megas.json' with { type: 'json' }
+import { applyAction, startBattle, toBattleView } from '../src/engine/battle/combat.ts'
 import { candidates, createAmbush, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
 import { anonymousOpponent } from '../src/engine/battle/anonymous.ts'
 import { addPokemon, createGame } from '../src/engine/progression.ts'
@@ -32,8 +33,22 @@ function sampleTeam(level, seed) {
   }))
 }
 
-function fight(ally, opponent, seed, gauge = 0, tiers, weather) {
+function fight(ally, opponent, seed, gauge = 0, tiers, weather, opening) {
   let state = startBattle({id:'sim', ally, opponent, seed, gauge, weather}, dex)
+  if (opening) {
+    const {owner, stone} = opening
+    const view = toBattleView(state,dex,owner)
+    const form = stone && view.megaOptions?.find(f => f.stone === stone)
+    if (stone && !form) throw new Error('Unavailable Mega lead: ' + ally[0].speciesId)
+    const hints = form ? form.moveHints : view.moveHints
+    const [moveType] = Object.entries(hints).sort((a,b) => b[1]-a[1])[0]
+    const result = applyAction(state,{type:'attack',moveType,...(stone && {mega:stone})},dex,owner.box,tiers,owner.keyStone)
+    if (result.state === state || !!stone !== result.events.some(e => e.kind === 'mega' && e.side === 'ally')) {
+      throw new Error('Invalid opening for ' + opponent.id)
+    }
+    state = result.state
+    if (state.phase === 'turn') state = applyAction(state,{type:'setAuto',enabled:true},dex,owner.box,tiers).state
+  }
   let switches = 0, replacements = 0
   while (state.phase === 'intro' || state.phase === 'turn') {
     if (state.seq >= 500) throw new Error(opponent.id + ' exceeded the turn cap, seed ' + seed)
@@ -193,8 +208,83 @@ export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
   return results
 }
 
+const megaLeads = [[6,'x'],[6,'y'],[150,'y'],[384,'mega'],[94,'mega'],[448,'mega'],
+  [115,'mega'],[282,'mega'],[445,'mega'],[376,'mega'],[15,'mega'],[531,'mega']]
+
+function megaParty(party, id, stone) {
+  const ids = party.map(p => p.speciesId)
+  const duplicate = ids.indexOf(id)
+  if (duplicate > 0) ids[duplicate] = ids[0]
+  ids[0] = id
+  const owner = createGame(0)
+  owner.keyStone = {unlockedAt:0}
+  const team = party.map((p,i) => {
+    const member = addPokemon(owner,ids[i],p.level,0,undefined,false,()=>0)
+    Object.assign(member,{ivs:p.ivs,friendship:p.friendship})
+    return member
+  })
+  if (stone) team[0].megaStones = [stone]
+  return {team,owner,stone}
+}
+
+export function megaBenchmark(seeds = 70) {
+  if (!Number.isSafeInteger(seeds) || seeds < 1) throw new RangeError('Expected a positive seed count')
+  const matchups = {}, forms = {}, legend = {}
+  function tally(group,key,off,on) {
+    const row = group[key] ??= {pairs:0, off:0, on:0, gained:0, lost:0}
+    row.pairs++
+    row.off += Number(off)
+    row.on += Number(on)
+    row.gained += Number(!off && on)
+    row.lost += Number(off && !on)
+  }
+  function pair(roster,opponent,seed,gauges=[0,0]) {
+    return gauges.map((gauge,i) => fight(roster.team,opponent,seed,gauge,undefined,undefined,
+      {owner:roster.owner,stone:i ? roster.stone : undefined}))
+  }
+  for (let i=0; i<seeds; i++) {
+    const teamSeed = seedFor('mega/party/'+i)
+    for (const [id,stone] of megaLeads) {
+      const name = megas.find(f => f.speciesId===id && f.stone===stone).name
+      const elite = megaParty(sampleTeam(75,teamSeed),id,stone)
+      const gauges = [0,0], alive = [true,true]
+      for (const foe of [...trainers[i%35],...league]) {
+        const run = foe.mode==='elite' || foe.mode==='champion'
+        const level = foe.mode==='gym' ? foe.party[1].level : 30
+        const roster = run ? elite : megaParty(sampleTeam(level,teamSeed),id,stone)
+        const key = foe.difficulty ?? foe.id, seed = seedFor('mega/battle/'+key+'/'+i)
+        const result = pair(roster,foe,seed)
+        tally(matchups,key,result[0].won,result[1].won)
+        tally(forms,name,result[0].won,result[1].won)
+        if (run) for (let side=0; side<2; side++) {
+          if (!alive[side]) continue
+          const leg = gauges[side] ? fight(roster.team,foe,seed,gauges[side],undefined,undefined,
+            {owner:roster.owner,stone:side ? stone : undefined}) : result[side]
+          gauges[side] = leg.gauge
+          alive[side] = leg.won
+        }
+      }
+      tally(matchups,'league-run',...alive)
+    }
+    // Keep the published A–D trios. B moves Rayquaza to the lead. C is the
+    // paired control: none of its three species can Mega Evolve.
+    const picks = [[150,'y'],[384,'mega'],[644,undefined],[445,'mega']]
+    for (const [j,{name,party}] of legendTeams.entries()) {
+      const roster = megaParty(party,...picks[j])
+      for (let week=0; week<5; week++) for (const foe of legends[week*7+i%7]) {
+        const key = foe.id+'/'+name, seed = seedFor('mega/battle/'+key+'/'+i)
+        const [off,on] = pair(roster,foe,seed)
+        tally(legend,key,off.won,on.won)
+      }
+    }
+  }
+  return {seeds,matchups,forms,legend}
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === '--head-to-head') {
+  if (process.argv[2] === '--mega') {
+    console.log(JSON.stringify(megaBenchmark(Number(process.argv[3] ?? 70)), null, 2))
+  } else if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
   } else if (process.argv[2] === '--forms') {
     const party = ids => ids.map(speciesId => ({speciesId, level:50, ivs:Array(6).fill(15), friendship:70}))
