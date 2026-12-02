@@ -480,6 +480,8 @@ static void battleRoom(){
   oneLine(top,8,3,138,b["title"]|"배틀",paper);
   bool friendBattle=b["mode"]=="friend";
   String opponent=friendBattle?"":(b["opponentClass"]|"");
+  const char *rank=b["tierLabel"]|"";
+  if(b["mode"]=="anonymous" && *rank)opponent=rank;
   if(opponent.length())opponent+=" ";
   opponent+=b["opponentName"]|"";
   auto *name=oneLine(top,8,21,143,opponent,0xe5d4af);
