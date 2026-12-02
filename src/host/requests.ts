@@ -1,4 +1,4 @@
-import { isBall, validThrowTiming, type GameEvent } from '../engine/index.ts'
+import { isBall, maps, validThrowTiming, type GameEvent } from '../engine/index.ts'
 import { validAutoCatch } from '../engine/auto-catch.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
@@ -44,10 +44,33 @@ export function battleMove(input: unknown): BattleAction {
 }
 
 export type BattleStartRequest = Omit<Extract<GameEvent, {type:'battle.start'}>, 'seed'>
+export type RecallRequest = Extract<GameEvent, {type:'isekai.recall'}> & { expectedRun?: string }
+export const trainingGuides = ['intro', 'first-stone', 'first-faint', 'first-choice'] as const
 
-export function playerAction(input: unknown): GameEvent | BattleStartRequest {
-  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings'])
+export function playerAction(input: unknown): GameEvent | BattleStartRequest | RecallRequest {
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
   switch (type) {
+    case 'isekai.send': {
+      const { uid, mapId } = fields(input, ['type','uid','mapId'])
+      // Accept a previous panel's known map id, but only the engine assigns a destination.
+      if (mapId !== undefined && (typeof mapId !== 'string' || !Object.hasOwn(maps,mapId))) invalidRequest()
+      return { type, uid: identifier(uid) }
+    }
+    case 'isekai.recall': {
+      const { uid, expectedRun } = fields(input, ['type','uid','expectedRun'])
+      if (expectedRun !== undefined && (typeof expectedRun !== 'string' || !/^[0-9a-f]{24}$/.test(expectedRun))) invalidRequest()
+      return { type, uid: identifier(uid), ...(expectedRun && { expectedRun }) }
+    }
+    case 'isekai.choose': {
+      const { uid, stone } = fields(input, ['type','uid','stone'])
+      if (stone !== 'x' && stone !== 'y') invalidRequest()
+      return { type, uid: identifier(uid), stone }
+    }
+    case 'isekai.guideSeen': {
+      const { id } = fields(input, ['type','id'])
+      if (!trainingGuides.some(guide => guide === id)) invalidRequest()
+      return { type, id: identifier(id) }
+    }
     case 'title.select': {
       const { id } = fields(input, ['type', 'id'])
       return { type, id: id === null ? null : identifier(id) }

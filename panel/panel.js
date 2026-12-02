@@ -253,11 +253,11 @@ function memberCard(uid, boxed = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
   if (member.encrypted) return '<button type="button" class="member encrypted-member" data-action="member"'+attr('uid',uid)+'>'+
-    (uid===state.buddy ? badge('동행') : '')+encryptedArt(member)+'<strong>'+escapeHtml(member.encrypted.name)+'</strong><small>Lv.?? · 암호화됨</small></button>';
+    (uid===state.buddy ? badge('동행') : '')+encryptedArt(member)+'<strong>'+escapeHtml(member.encrypted.name)+memberMarks(member)+'</strong><small>Lv.?? · 암호화됨</small></button>';
   const name=escapeHtml(shinyName(game.boxSpecies[member.speciesId]?.name ?? sName(member.speciesId),member.shiny));
   const choice=evolutionOptions[uid]?.length && hasEvolutionChoice(member.speciesId);
   return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + ' title="'+name+' · 레벨 '+member.level+'">' +
-    (uid===state.buddy ? badge('동행') : '') + art(member.speciesId,'',member.shiny) + '<strong>'+name+'</strong>'+
+    (uid===state.buddy ? badge('동행') : '') + art(member.speciesId,'',member.shiny) + '<strong>'+name+memberMarks(member)+'</strong>'+
     (boxed ? '' : '<small>Lv. '+member.level+'</small>'+friendshipHearts(member))+
     (choice ? '<span class="evolution-ready" title="진화 선택 가능"><span aria-hidden="true">↑</span><span class="sr-only">진화 선택 가능</span></span>' : '')+'</button>';
 }
@@ -980,7 +980,7 @@ function initPartyView() {
     options([[1,'★1 이상'],[2,'★2 이상'],[3,'★3']])+'</select>'+
     '<select name="generation" aria-label="세대"><option value="">모든 세대</option>'+
     options(generationEnds.map((_,i)=>[i+1,(i+1)+'세대']))+'</select></div></form>';
-  replace('party','<div class="roster-layout"><div id="party-roster"></div><div id="box-section">'+
+  replace('party','<button type="button" data-nav="training" class="training-entry"><span aria-hidden="true">🐾</span><strong>이세계 수련</strong><span id="training-count"></span><b aria-hidden="true">›</b></button><div class="roster-layout"><div id="party-roster"></div><div id="box-section">'+
     titleRow('보관함','<span class="counter" id="box-count" role="status"></span>')+tools+
     '<div id="box-results"></div></div></div><div class="egg-section" id="party-eggs"></div>');
   const form=$('box-tools');
@@ -1013,6 +1013,7 @@ function initPartyView() {
 function partyView() {
   if (!$('box-section')) initPartyView();
   const {state}=game;
+  $('training-count').textContent=(state.training?.runs.length ?? 0)+' / 2';
   replace('party-roster',titleRow('파티',countTag(state.party.length+' / 6'))+
     (state.party.length ? '<div class="party-grid">'+state.party.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
   filterBox();
@@ -1144,6 +1145,7 @@ async function freshDetail(id) {
 }
 
 function showModal(title,html,info) {
+  stopFootprint();
   cancelCapture?.();
   if (!$('detail').open) returnTo = controlSelector(document.activeElement);
   if (!$('detail').open || modal?.kind!==info.kind || modal?.uid!==info.uid) {
@@ -1182,13 +1184,14 @@ manifestField.addEventListener('mousedown',event=>{
   manifestField.select();
 });
 function closeModal() {
+  stopFootprint();
   detailSeq++; modal=null;
   if ($('detail').open) { showNotice(''); $('detail').close(); }
 }
 $('detail').addEventListener('cancel',event=>{
   // Clear the open member before an in-flight snapshot can redraw the dismissed dialog.
   event.preventDefault();
-  closeModal();
+  dismissDetail();
 });
 $('detail').addEventListener('close',() => {
   if ($('detail').open) return;
@@ -1202,6 +1205,8 @@ $('detail').addEventListener('close',() => {
     (candidate || document.querySelector('.tabs [aria-current]')).focus({preventScroll:true});
   }
   returnTo=null;
+  if (game && page==='training' && !document.hidden) trainingView();
+  trainingPopups();
   observeJournal();
   if (page==='home' && game?.state.encounter && !document.hidden) { stopRing(); animateRing(); }
 });
@@ -1225,7 +1230,8 @@ function memberDialog(uid) {
   const member = state.box[uid];
   if (!member) { closeModal(); return; }
   if (member.encrypted) {
-    showModal(member.encrypted.name,'<div class="portrait">'+encryptedArt(member)+'<div><strong>'+escapeHtml(member.encrypted.name)+'</strong><p>Lv.?? · 능력치 ?? · 친밀도 ??</p></div></div>'+lockDetails(member),{kind:'member',uid});
+    showModal(member.encrypted.name,'<div class="portrait">'+encryptedArt(member)+'<div><strong>'+escapeHtml(member.encrypted.name)+'</strong><p>Lv.?? · 능력치 ?? · 친밀도 ??</p></div></div>'+lockDetails(member)+btn('발자취 보기','training-history',attr('uid',uid)),{kind:'member',uid});
+    $('dialog-title').insertAdjacentHTML('beforeend',memberMarks(member));
     if (state.buddy===uid) offerEncryptedPet(member,$('dialog-content'));
     paintEncrypted();return;
   }
@@ -1241,7 +1247,8 @@ function memberDialog(uid) {
   }).catch(()=>showNotice('포켓몬 상세 정보를 불러오지 못했어요.'));
   const data=attr('uid',uid);
   const removeHint=buddy && state.party.length>1 ? ' title="동행을 보관함으로 보내면 다음 파티원이 동행해요."' : '';
-  const actionButtons = (buddy ? '' : btn('동행으로 선택','buddy',data)) +
+  const training=member.trainingRestriction==='수련 중';
+  const actionButtons = training ? '<span class="minor">수련에서 돌아오면 파티에 넣을 수 있어요.</span>' : (buddy ? '' : btn('동행으로 선택','buddy',data)) +
     (inside ? btn('보관함으로 보내기','remove',data+removeHint,'',state.party.length===1) : btn('파티에 넣기','add',data,'',full));
   const hint = !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' : '';
   const evolutions = toIds.length ? '<h3>진화할 포켓몬 선택</h3><div class="actions">'+
@@ -1261,19 +1268,329 @@ function memberDialog(uid) {
     (tier ? '<span class="tier-badge">'+escapeHtml(tier.name)+'</span>' : '')+tagList(species.get(member.speciesId)?.types)+
     (member.form ? '<p class="minor">'+escapeHtml(member.form)+'</p>' : '')+'</div></div>'+memberMeters(member)+
     (tier ? '<p class="tier-next">'+(tier.next===null ? '최고 단계' : '다음 친밀도 단계까지 '+num(tier.next-member.friendship))+'</p>' : '')+
-    statDetails(species.get(member.speciesId)?.stats,member)+candyControls(uid,candy,member)+evolutions+
+    statDetails(species.get(member.speciesId)?.stats,member)+(training ? '' : candyControls(uid,candy,member)+evolutions)+
+    btn('발자취 보기','training-history',data)+
     '<div class="actions">'+actionButtons+'</div>'+(hint ? '<p class="subline">'+hint+'</p>' : '')+
     (inside ? '<details id="party-edit"><summary>파티 편성 정보'+(reorder ? ' · 순서 변경' : '')+'</summary><p class="minor">동행은 경험치의 100%, 다른 파티원은 30%를 받아요.</p>'+reorder+'</details>' : ''),
     {kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
+  $('dialog-title').insertAdjacentHTML('beforeend',memberMarks(member));
   if (editing && $('party-edit')) $('party-edit').open=true;
   if (editFocused) $('party-edit')?.querySelector('summary').focus({preventScroll:true});
 }
 function confirmModal(title,description,action,attrs,confirmLabel,info) {
   showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
+
+const trainingSlots=new Map(), trainingArt=new Map();
+const trainingPositions=[null,null];
+let selectedTrainingSlot=0, departingUid=null;
+const outcomeNames={clear:'최심부 도달',faint:'쓰러짐',recall:'귀환'};
+const guidePages=[
+  ['컴퓨터 속 세계로','포켓몬을 보내면 포털이 목적지를 정해요. 어디에 도착할지는 포털이 열린 뒤 알 수 있어요. 두 마리가 각자의 길을 떠날 수 있어요.','컴퓨터 속 숲에서 길을 찾는 포켓몬'],
+  ['코딩하면 한 걸음 더','도구를 쓰면 전진하고, 쉬면 캠프에서 기다려요. 수련 중에는 동행·파티·배틀·교환과 사탕 사용을 쉬어요. 쓰러진 포켓몬은 다음 수련 때 같은 곳으로 돌아가요.','캠프에서 휴식 중인 포켓몬'],
+  ['최심부의 메가스톤','마지막 층에 도달하면 메가진화 계통의 포켓몬은 자기만의 메가스톤을 얻어요. 모든 포켓몬이 경험치와 포켓머니를 받아요.','최심부의 데이터 결정을 발견한 모습'],
+  ['돌아와도 남는 발자취','쓰러져 돌아와도 얻은 경험치는 남아요. 다음에 같은 곳을 찾으면 익숙해진 길 덕분에 도전이 쉬워져요. 포켓몬 상세에서 이번 발자취를 다시 보세요.','발자취에서 다시 보는 수련 기록'],
+];
+const trainingName=p => p.encrypted?.name ?? shinyName(game.boxSpecies[p.speciesId]?.name ?? sName(p.speciesId),p.shiny);
+function memberMarks(p) {
+  return (p.megaStones?.length ? '<span class="member-mark" role="img" title="메가진화 가능" aria-label="메가진화 가능">'+megaMark+'</span>' : '')+
+    (p.trainingRestriction==='수련 중' ? '<span class="member-mark" role="img" title="수련 중" aria-label="수련 중">🐾</span>' : '');
+}
+function trainingAsset(kind,id) {
+  const key=kind+id;
+  if (!trainingArt.has(key)) {
+    const load=async()=>{
+      const first=await request('isekai.image',{kind,id,...(kind==='atlas' && {part:0})});
+      const chunks=[first.data];
+      for (let part=1;part<first.parts;part++) chunks.push((await request('isekai.image',{kind,id,part})).data);
+      return 'data:image/webp;base64,'+chunks.join('');
+    };
+    if (trainingArt.size>=8) trainingArt.delete(trainingArt.keys().next().value);
+    trainingArt.set(key,load().catch(error=>{trainingArt.delete(key);throw error;}));
+  }
+  return trainingArt.get(key);
+}
+function spectator(node,speciesId) {
+  return window.createIsekaiView(node,{speciesId,resolveAsset:path=>{
+    const atlas=path.match(/^pets\/(\d+)\.codex-pet\//);
+    return atlas ? trainingAsset('atlas',Number(atlas[1])) : spriteData(Number(path.match(/\/(\d+)\.png$/)[1]));
+  }});
+}
+function stopTraining() {
+  for (const slot of trainingSlots.values()) slot.view?.destroy();
+  trainingSlots.clear(); $('training-slots').replaceChildren();
+}
+async function updateLive(slot) {
+  if (slot.loading || slot.applied===slot.run.revision) return;
+  slot.loading=true;
+  const {uid,id}=slot.run;
+  try {
+    while (trainingSlots.get(uid)===slot && slot.applied!==slot.run.revision) {
+      const run=slot.run;
+      let from=slot.turn===null ? run.turns : Math.min(slot.turn+1,run.turns);
+      do {
+        const result=await request('isekai.live',{uid,id,from});
+        if (trainingSlots.get(uid)!==slot) return;
+        if (!result?.frames.length) { queueRefresh(); return; }
+        slot.view.push(result.frames,{floors:result.floors});
+        slot.turn=result.frames.at(-1).turn;
+        from=slot.turn+1;
+      } while (from<=run.turns);
+      slot.error.hidden=true;
+      slot.applied=run.revision;
+    }
+  } catch { if (slot.node.isConnected) slot.error.hidden=false; }
+  finally { slot.loading=false; }
+}
+function trainingView() {
+  const {runs,pendingChoice}=game.state.training;
+  replace('training-choice',pendingChoice ? btn('메가스톤 고르기','training-choice','','primary') : '');
+  const parent=$('training-slots');
+  for (const [key,slot] of trainingSlots) {
+    const run=runs.find(r=>r.uid===key);
+    if (!run || run.id!==slot.run.id || run.turns<slot.run.turns) {
+      slot.view.destroy(); slot.node.remove(); trainingSlots.delete(key);
+    }
+  }
+  if (!parent.children.length) parent.append(document.createElement('div'),document.createElement('div'));
+  const key=r=>r.uid+'|'+r.id;
+  for (let i=0;i<2;i++) {
+    if (!runs.some(r=>key(r)===trainingPositions[i])) trainingPositions[i]=null;
+  }
+  for (const run of runs) {
+    if (!trainingPositions.includes(key(run))) {
+      const index=departingUid===run.uid && !trainingPositions[selectedTrainingSlot] ? selectedTrainingSlot : trainingPositions.indexOf(null);
+      trainingPositions[index]=key(run);
+    }
+  }
+  runs.forEach(run=>{
+    const index=trainingPositions.indexOf(key(run));
+    let slot=trainingSlots.get(run.uid);
+    if (!slot) {
+      const node=document.createElement('article'); node.className='training-slot';
+      node.innerHTML='<div class="training-slot-head"><div><small></small><h3></h3></div>'+
+        btn('귀환하기','training-recall',attr('uid',run.uid)+attr('id',run.id))+'</div><div class="training-screen"></div>'+
+        '<div class="training-error" hidden>관전 기록을 불러오지 못했어요. '+btn('다시 시도','training-retry',attr('uid',run.uid))+'</div>';
+      parent.children[index].replaceChildren(node);
+      slot={node,view:spectator(node.querySelector('.training-screen'),run.speciesId),error:node.querySelector('.training-error'),turn:null};
+      trainingSlots.set(run.uid,slot);
+    }
+    slot.run=run;
+    slot.node.querySelector('small').textContent='수련 슬롯 '+(index+1);
+    slot.node.querySelector('h3').textContent=trainingName(game.state.box[run.uid]);
+    slot.view.setResting(run.resting);
+    void updateLive(slot);
+  });
+  for (let i=0;i<2;i++) {
+    if (trainingPositions[i]) continue;
+    if (parent.children[i].firstChild) {
+      parent.children[i].querySelector('button').disabled=!game.state.starterId;
+      continue;
+    }
+    const node=document.createElement('article'); node.className='training-empty'; node.dataset.slot=i;
+    node.innerHTML='<span class="training-paw" aria-hidden="true">🐾</span><div><small>수련 슬롯 '+(i+1)+'</small><h3>비어 있어요</h3></div>'+
+      btn('포켓몬 선택','training-pick',attr('slot',i),'',!game.state.starterId);
+    parent.children[i].append(node);
+  }
+}
+
+function trainingPicker(offset=0) {
+  const members=Object.values(game.state.box).sort((a,b)=>Number(!!a.trainingRestriction)-Number(!!b.trainingRestriction));
+  const size=12;
+  const rows=members.slice(offset,offset+size).map(p=>'<button type="button" class="training-option" data-action="training-send"'+
+    attr('uid',p.uid)+disabled(!!p.trainingRestriction)+'>'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny))+
+    '<span><strong>'+escapeHtml(trainingName(p))+'</strong><small>'+escapeHtml(p.trainingRestriction || 'Lv. '+p.level)+'</small></span></button>').join('');
+  const pages=members.length>size ? '<div class="pager">'+btn('이전','training-page',attr('offset',offset-size),'',offset===0)+
+    '<span>'+num(offset+1)+'–'+num(Math.min(members.length,offset+size))+' / '+num(members.length)+'</span>'+
+    btn('다음','training-page',attr('offset',offset+size),'',offset+size>=members.length)+'</div>' : '';
+  showModal('수련할 포켓몬','<div class="training-options">'+rows+'</div>'+pages,{kind:'training-pick',offset});
+  paintEncrypted();
+}
+function mapCardText(map,extra='') {
+  const difficulty={beginner:'초급',mid:'중급',hard:'고급'}, risks={easy:'여유',fair:'적정',risky:'위험'};
+  return '<span><strong>'+escapeHtml(map.name)+'</strong><small>'+difficulty[map.difficulty]+' · '+map.floors+'층 · '+
+    map.types.map(t=>typeNames[t]).join('·')+'</small>'+extra+'</span><b class="training-risk '+map.risk+'">'+risks[map.risk]+'</b>';
+}
+function paintMapCards(maps) {
+  for (const [index,card] of $('dialog-content').querySelectorAll('.training-map-card').entries()) {
+    const terrain=window.renderIsekaiTerrain(maps[index].terrain);
+    terrain.setAttribute('aria-hidden','true');
+    card.prepend(terrain);
+  }
+}
+async function revealDestination(info,run,delay) {
+  try {
+    const [map]=await Promise.all([request('isekai.destination',{uid:run.uid,id:run.id}),delay]);
+    if (modal!==info) return;
+    if (!map) { closeModal();queueRefresh();return; }
+    showModal('목적지에 도착했어요','<div class="training-map training-map-card training-arrival">'+mapCardText(map)+'</div>'+
+      '<p>'+escapeHtml(trainingName(game.state.box[run.uid]))+'의 수련이 시작됐어요.</p>'+btn('관전하기','close','','primary'),
+      {kind:'training-arrival',uid:run.uid});
+    paintMapCards([map]);
+  } catch {
+    if (modal===info) replace('dialog-content','<p>목적지 정보를 불러오지 못했어요.</p>'+
+      btn('다시 보기','training-reveal',attr('uid',run.uid)+attr('id',run.id)));
+  }
+}
+async function launchTraining(uid) {
+  const p=game.state.box[uid], info={kind:'training-portal',uid};
+  if (!p || p.trainingRestriction) {trainingPicker();return;}
+  const previous=game.state.training.runs.find(r=>r.uid===uid)?.id;
+  showModal('포털을 여는 중','<div class="training-portal" role="img" aria-label="회로 사이에 열리는 포털"><i></i>'+art(p.speciesId,'',p.shiny)+
+    '</div><p role="status">포털 너머의 세계와 연결하고 있어요.</p>',info);
+  const delay=buddyMotion.matches ? Promise.resolve() : new Promise(resolve=>setTimeout(resolve,1000));
+  departingUid=uid;
+  try {
+    let next=await act({type:'isekai.send',uid});
+    // A successful write can outlive its reply. Read the committed run before
+    // asking the trainer to try again.
+    if (!next && modal===info) {
+      next=await request('game.get').catch(()=>null);
+      if (next && modal===info) setSnapshot(next);
+    }
+    if (modal!==info) return;
+    const run=next?.state.training.runs.find(r=>r.uid===uid && r.id!==previous);
+    if (!run) {
+      const result=next?.state.lastResult;
+      closeModal();showNotice(result?.kind==='invalid' ? result.message : '수련 기록을 확인해 주세요.');return;
+    }
+    // Reserve the chosen slot while the portal still hides the arriving world.
+    if (!trainingPositions.includes(run.uid+'|'+run.id)) trainingPositions[selectedTrainingSlot]=run.uid+'|'+run.id;
+    await revealDestination(info,run,delay);
+  } finally {departingUid=null;}
+}
+
+let footprintView=null;
+function stopFootprint() { footprintView?.destroy(); footprintView=null; }
+async function footprintHistory(uid) {
+  const p=game.state.box[uid];
+  if (!p) { closeModal();return; }
+  const info={kind:'training-history',uid};
+  showModal(trainingName(p)+'의 발자취','<p role="status">기록을 불러오는 중…</p>',info);
+  try {
+    const rows=await request('isekai.footprints',{uid});
+    if (modal!==info) return;
+    replace('dialog-content',(rows.length ? '<div class="training-maps">'+rows.map(f=>'<button type="button" class="training-map training-map-card" data-action="training-replay"'+
+      attr('uid',uid)+attr('id',f.id)+'>'+mapCardText(f.map,'<small class="training-result">'+outcomeNames[f.outcome]+' · '+f.floor+'층 · '+
+        escapeHtml(new Date(f.endedAt).toLocaleDateString('ko-KR'))+'</small>')+'</button>').join('')+'</div>' : '<p class="empty">아직 수련 발자취가 없어요.</p>')+
+      btn('포켓몬 상세','member',attr('uid',uid)));
+    paintMapCards(rows.map(f=>f.map));
+  } catch { if (modal===info) replace('dialog-content','<p>기록을 불러오지 못했어요.</p>'+btn('다시 시도','training-history',attr('uid',uid))); }
+}
+async function playHistory(uid,id) {
+  const info={kind:'training-replay',uid,id};
+  showModal('발자취 다시보기','<p role="status">발자취를 불러오는 중…</p>',info);
+  try {
+    const batch=[], floors=new Map();
+    let result;
+    do {
+      result=await request('isekai.replay',{uid,id,from:batch.length});
+      if (modal!==info) return;
+      if (!result?.frames.length) { await footprintHistory(uid);return; }
+      if (result.summary) info.summary=result.summary;
+      batch.push(...result.frames);
+      for (const floor of result.floors) floors.set(floor.floor,floor);
+    } while (batch.at(-1).turn<result.turns);
+    replace('dialog-content','<div id="footprint-playback"></div><div class="actions">'+btn('요약 바로 보기','training-summary')+'</div>');
+    footprintView=spectator($('footprint-playback'),info.summary.speciesId);
+    footprintView.setSpeed(3);
+    footprintView.playFootprint(batch,{floors:[...floors.values()],onEnd:()=>{if (modal===info) footprintSummary(info);}});
+  } catch { if (modal===info) replace('dialog-content','<p>재생할 수 없어요.</p>'+btn('다시 시도','training-replay',attr('uid',uid)+attr('id',id))); }
+}
+function footprintSummary({uid,id,summary:f}) {
+  const minutes=Math.floor((f.endedAt-f.startedAt)/60000), hours=Math.floor(minutes/60);
+  const duration=hours ? num(hours)+'시간 '+(minutes%60)+'분' : minutes ? num(minutes)+'분' : '1분 미만';
+  const notable=f.moments.filter(m=>['battle','treasure','crisis','boss'].includes(m.kind));
+  const highlights=notable.slice(-3).map(m=>'<li><b>'+m.floor+'층 · '+m.turn+'턴</b> '+escapeHtml(m.text)+'</li>').join('');
+  const moments=[];
+  if (notable.some(m=>m.kind==='treasure')) moments.push('작업을 마친 덕분에 길 위에서 발견도 했어요.');
+  if (notable.some(m=>m.kind==='crisis')) moments.push('도중에 버그가 일으킨 위기를 만났어요.');
+  if (notable.some(m=>m.kind==='boss')) moments.push('가장 깊은 곳에서 보스와 마주쳤어요.');
+  const ending={clear:'마침내 최심부에 도달했어요.',faint:'힘이 다해 돌아왔어요. 쌓은 경험치는 남았어요.',recall:'수련을 마치고 트레이너 곁으로 돌아왔어요.'};
+  showModal('발자취 요약','<article class="training-summary"><h3>'+escapeHtml(f.name)+' · '+outcomeNames[f.outcome]+'</h3><p>'+
+    escapeHtml(trainingName(game.state.box[uid]))+'의 '+f.floor+'층 여정이에요. '+moments.join(' ')+' '+ending[f.outcome]+'</p>'+
+    (highlights ? '<h4>기억에 남은 순간</h4><ul>'+highlights+'</ul>' : '')+
+    facts([['기간',duration],['도달 층',f.floor+'층'],['턴',num(f.turns)],['전투 수',num(f.battles)+'회'],...(f.stone ? [['보상','메가스톤'+(f.stone==='mega' ? '' : ' '+f.stone.toUpperCase())]] : [])])+
+    '</article><div class="actions">'+btn('발자취 목록','training-history',attr('uid',uid))+btn('다시 재생','training-replay',attr('uid',uid)+attr('id',id))+'</div>',{kind:'training-summary',uid});
+}
+
+let deferredChoice=null;
+function showTrainingGuide(index) {
+  const [title,description,alt]=guidePages[index], info={kind:'training-guide',guide:'intro',index};
+  showModal('수련 안내','<article class="training-guide"><div class="training-guide-art"><img id="training-guide-image" alt="'+alt+'"></div>'+
+    '<small>'+(index+1)+' / 4</small><h3>'+title+'</h3><p>'+description+'</p></article><div class="actions">'+
+    (index ? btn('이전','training-guide-page',attr('index',index-1)) : '')+
+    (index===3 ? btn('수련 화면으로','close','','primary') : btn('다음','training-guide-page',attr('index',index+1),'primary'))+'</div>',info);
+  void trainingAsset('guide',index+1).then(url=>{if (modal===info) $('training-guide-image').src=url;}).catch(()=>{
+    if (modal===info) $('training-guide-image').replaceWith(alt);
+  });
+}
+function stoneChoice() {
+  const choice=game.state.training.pendingChoice;
+  if (!choice) return;
+  const first=!game.state.training.guideSeen.includes('first-choice');
+  showModal('메가스톤 고르기','<p>'+escapeHtml(trainingName(game.state.box[choice.uid]))+'에게 줄 스톤을 골라 주세요.</p>'+
+    (first ? '<p class="minor">X와 Y는 서로 다른 메가진화 모습이에요. 다음에 최심부에 도달하면 남은 스톤도 얻어요.</p>' : '')+
+    '<div class="actions">'+choice.options.map(stone=>btn('메가스톤 '+stone.toUpperCase(),'training-choose',attr('uid',choice.uid)+attr('stone',stone),'primary')).join('')+'</div>',
+    {kind:'training-choice',uid:choice.uid,guide:'first-choice'});
+}
+function trainingPopups() {
+  const training=game?.state.training;
+  if (!training || !game.state.starterId || pendingAction || sync?.progressPaused) return;
+  if (modal?.kind==='training-choice' && modal.uid!==training.pendingChoice?.uid) closeModal();
+  if (modal || $('detail').open) return;
+  if (page==='training' && !training.guideSeen.includes('intro')) {showTrainingGuide(0);return;}
+  if (training.keyStone && !training.guideSeen.includes('first-stone')) {
+    showModal('첫 메가스톤을 얻었어요',megaMark+'<h3>키스톤 해금</h3><p>메가진화할 수 있는 종으로 자라면 배틀에서 메가진화를 켜고 기술을 선택하세요. 파티 전체에서 한 배틀에 한 번 쓸 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-stone'});return;
+  }
+  if (training.firstFaint && !training.guideSeen.includes('first-faint')) {
+    showModal('수련에서 돌아왔어요','<p>쓰러져도 얻은 경험치는 그대로예요. 다시 보내면 포털이 같은 곳으로 이어져요. 익숙해진 길 덕분에 다음 도전이 쉬워져요. 포켓몬 상세에서 이번 발자취를 볼 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-faint'});return;
+  }
+  if (!training.pendingChoice) deferredChoice=null;
+  if (training.pendingChoice && training.pendingChoice.uid!==deferredChoice) stoneChoice();
+}
+function dismissDetail() {
+  const id=modal?.guide;
+  if (modal?.kind==='training-choice') deferredChoice=modal.uid;
+  if (id && !game.state.training.guideSeen.includes(id)) void act({type:'isekai.guideSeen',id});
+  else closeModal();
+}
+async function trainingAction(button) {
+  if (!game || pendingAction) return;
+  const {action,uid,id,stone,index,offset}=button.dataset;
+  const p=game.state.box[uid];
+  switch (action) {
+    case 'training-guide': showTrainingGuide(0);break;
+    case 'training-guide-page': showTrainingGuide(Number(index));break;
+    case 'training-pick':
+      if (button.dataset.slot!==undefined) selectedTrainingSlot=Number(button.dataset.slot);
+      trainingPicker();break;
+    case 'training-page': trainingPicker(Number(offset));break;
+    case 'training-send': {
+      if (!p || p.trainingRestriction) {trainingPicker();break;}
+      confirmModal('포털로 보낼까요?',trainingName(p)+'의 목적지는 포털이 정해요. 돌아올 때까지 파티에서 빠져요.',
+        'training-confirm-send',attr('uid',uid),'수련 보내기',{kind:'training-send',uid});break;
+    }
+    case 'training-confirm-send': await launchTraining(uid);break;
+    case 'training-reveal': await revealDestination(modal,{uid,id},Promise.resolve());break;
+    case 'training-retry': if (trainingSlots.has(uid)) await updateLive(trainingSlots.get(uid));break;
+    case 'training-recall':
+      if (p) confirmModal('지금 귀환할까요?',trainingName(p)+'의 이번 수련을 마쳐요. 경험치와 발자취는 남아요.',
+        'training-confirm-recall',attr('uid',uid)+attr('id',id),'귀환하기',{kind:'training-recall',uid});break;
+    case 'training-confirm-recall':
+      if (game.state.training.runs.some(r=>r.uid===uid && r.id===id)) await act({type:'isekai.recall',uid,expectedRun:id});
+      else closeModal();break;
+    case 'training-history': await footprintHistory(uid);break;
+    case 'training-replay': await playHistory(uid,id);break;
+    case 'training-summary': if (modal?.summary) footprintSummary(modal);break;
+    case 'training-choice': stoneChoice();break;
+    case 'training-choose': await act({type:'isekai.choose',uid,stone});break;
+  }
+}
 function navigate(target) {
   const next=({report:'trainer',achievements:'trainer',sync:'trainer',weather:'home',research:'home'})[target] ?? target;
-  if (!['home','shop','battle','multiplayer','party','dex','trainer'].includes(next)) return;
+  if (!['home','shop','battle','multiplayer','party','training','dex','trainer'].includes(next)) return;
+  if (page==='training' && next!=='training') stopTraining();
   if (page==='home' && next!=='home') {
     clearCitySearch(); editingRealWeather=false; $('explore-settings').open=false;
     $('home-hero').querySelector('.shiny-fx')?.remove();
@@ -1290,7 +1607,7 @@ function navigate(target) {
   page=next;
   const sectionId=page==='battle' ? 'battle-tab' : page;
   for (const section of document.querySelectorAll('main > section')) section.hidden=section.id!==sectionId;
-  const tabId=({shop:'home',multiplayer:'battle'})[page] ?? page;
+  const tabId=({shop:'home',multiplayer:'battle',training:'party'})[page] ?? page;
   for (const tab of document.querySelectorAll('.tabs button')) {
     if (tab.dataset.nav===tabId) tab.setAttribute('aria-current','page');
     else tab.removeAttribute('aria-current');
@@ -1300,7 +1617,7 @@ function navigate(target) {
   if (target==='weather') $('explore-settings').open=true;
   const destination=target==='weather' ? $('explore-settings').querySelector('summary') :
     ['sync','report','achievements'].includes(target) ? document.querySelector('#trainer [data-nav="'+trainerSection+'"]') :
-    ['shop','research','multiplayer'].includes(target) ? $(target) : null;
+    ['shop','research','multiplayer','training'].includes(target) ? $(target) : null;
   if (destination && !destination.hidden) {
     destination.focus({preventScroll:true});
     destination.scrollIntoView({block:'nearest'});
@@ -1332,6 +1649,8 @@ function renderPage() {
   if (page==='multiplayer') renderMultiplayer();
   if (page==='trainer') trainerView();
   if (page==='party') partyView();
+  if (page==='training' && !document.hidden && !['training-portal','training-arrival'].includes(modal?.kind)) trainingView();
+  if (modal?.kind.startsWith('training-') && modal.uid && !game.state.box[modal.uid]) closeModal();
   if (page==='dex') {
     const owned=Object.values(game.state.dex).filter(r=>r==='caught').length;
     $('dex-progress').textContent='잡은 종 '+num(owned)+' / 1,025';
@@ -1340,6 +1659,7 @@ function renderPage() {
     if (modal?.kind==='dex') void freshDetail(modal.id);
   }
   if (modal?.kind==='member') memberDialog(modal.uid);
+  trainingPopups();
   updateClock();
   stopRing();
   if (page==='home' && game.state.encounter && !$('detail').open && !document.hidden) animateRing();
@@ -1623,6 +1943,7 @@ function setSnapshot(result, fromAction = false) {
       fresh.length===1 ? '새 칭호 · '+fresh[0].title : '칭호 '+fresh.length+'개를 얻었어요.');
   }
   if (!evolved && (fromAction || newSpecies || lostEntries) && !pendingClaim && priorToast===toastRevision &&
+      !(modal?.guide==='first-stone' && last?.kind==='isekai.stone') &&
       (page!=='home' || !last || last.kind==='ransom' || $('detail').open)) {
     showNotice(last?.message ?? '진행을 저장했어요.');
   }
@@ -1794,14 +2115,17 @@ async function act(event) {
     if (claim) researchView(game.state.research);
     if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
     if (isBattle && page==='battle') renderBattle();
+    if (event.type==='isekai.choose' && !game.state.training.guideSeen.includes('first-choice')) {
+      await request('game.action',{type:'isekai.guideSeen',id:'first-choice'});
+    }
     const next=await request('game.action',event);
     const outcome=isThrow && captureOutcome(event,next.state);
     if (outcome) await finishCapture?.(outcome);
     if (isThrow) cancelCapture?.();
-    else if (!isBattle && event.type!=='candy') closeModal();
+    else if (!isBattle && event.type!=='candy' && event.type!=='isekai.send') closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     if (isBattle && battleVisit===battleViewGeneration) prepareBattlePlayback(event,previousBattle,next);
-    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.') && event.type!=='title.select');
+    pendingThrow=null; pendingAction=false; setSnapshot(next,!isBattle && !event.type.startsWith('catch.') && !['title.select','isekai.guideSeen','isekai.send'].includes(event.type));
     if (event.type==='title.select') showNotice(next.state.selectedTitleId!==event.id ? '달성한 업적의 칭호를 골라 주세요.' :
       event.id ? '칭호를 선택했어요.' : '칭호를 해제했어요.');
     if (isBattle && page==='battle') {
@@ -1822,6 +2146,7 @@ async function act(event) {
     if (isThrow && next.state.lastResult && !outcome) {
       showNotice(ballNames[event.ball]+' · '+next.state.lastResult.message);
     }
+    return next;
   } catch { showNotice('동작을 완료하지 못했어요. 현재 기록을 다시 확인해 주세요.'); }
   finally {
     if (isThrow) cancelCapture?.();
@@ -1889,6 +2214,7 @@ document.addEventListener('click',event => {
   }
   if (action?.startsWith('mp-')) { void handleMultiplayer(button); return; }
   if (action?.startsWith('battle-')) { handleBattleButton(button); return; }
+  if (action?.startsWith('training-')) { void trainingAction(button); return; }
   const state=game?.state;
   switch (action) {
     case 'auto-toggle':
@@ -1903,7 +2229,7 @@ document.addEventListener('click',event => {
       }
       dismissToast();
       break;
-    case 'close': closeModal(); break;
+    case 'close': dismissDetail(); break;
     case 'refresh': void refresh(); break;
     case 'weather-mode': chooseWeather(button.dataset.mode); break;
     case 'city-retry': searchCities(); break;
@@ -2013,6 +2339,7 @@ buddyMotion.addEventListener('change',()=>{
   if (battlePlayback && battlePlayback.reduced!==buddyMotion.matches) { stopBattlePlayback(); renderPage(); }
 });
 document.addEventListener('visibilitychange',()=>{
+  if (document.hidden && page==='training') stopTraining();
   if (document.hidden) { cancelCapture?.(); stopBattlePlayback(); scheduleAutoBattle(); }
   if (document.hidden) { stopRing(); clearEvolutionScene(); } else { renderPage(); queueRefresh(); }
 });

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
-import { COIN_RULES, createGame, markShinyEncounter, receiveTradedPokemon, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
+import { advance, COIN_RULES, createGame, frames, markShinyEncounter, receiveTradedPokemon, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { encounterRolls } from './encounter-rolls.mjs'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
@@ -13,6 +13,7 @@ import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
 import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
+import { trainingImage, trainingRead } from '../src/host/isekai.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
 import { multiplayerFixture } from './panel-multiplayer-fixture.mjs'
@@ -154,7 +155,7 @@ async function weatherFetch(url) {
 }
 async function fixture(scene,params=new URLSearchParams()) {
   const wallTime=Date.now(), now=sceneTime(scene,params,wallTime)
-  const start=['toast-weekly','toast-research-auto'].includes(scene) ? now-86400000 : now
+  const start=scene==='training-atlas' ? now-100*86400000 : ['toast-weekly','toast-research-auto'].includes(scene) ? now-86400000 : now
   let state = createGame(start)
   if (scene.startsWith('journal-')) state=journalScene(scene,now)
   else if (!['starter','research-empty'].includes(scene)) {
@@ -198,6 +199,63 @@ async function fixture(scene,params=new URLSearchParams()) {
     for (const [id,level] of [[4,14],[35,18],[54,11],[58,12],[92,13],[131,22]]) addPokemon(state,id,level,now)
     state.box[state.buddy].friendship=186
     state.candies={1:3}
+  }
+  if (scene.startsWith('training-')) {
+    const member=addPokemon(state,6,40,start,undefined,false,()=>.5)
+    state.isekai={runs:[],attempts:{},guideSeen:scene==='training-new' ? [] : ['intro']}
+    if (scene==='training-atlas') {
+      const biomes=new Set()
+      for (let day=1; day<=99 && biomes.size<5; day++) {
+        const at=start+day*86400000, uid=member.uid
+        const trip=transition(state,{type:'isekai.send',uid},catalog,at,()=>.5)
+        const mapId=trip.isekai.runs[0].mapId
+        if (biomes.has(mapId)) continue
+        biomes.add(mapId)
+        advance(trip,uid,12,at)
+        state=transition(trip,{type:'isekai.recall',uid},catalog,at+60000,()=>.5)
+      }
+      if (biomes.size!==5) throw new Error('No complete archive of portal destinations')
+    }
+    if (scene==='training-restrictions') {
+      const team=state.party.slice(0,3)
+      const choice=addPokemon(state,150,40,now)
+      choice.pendingMegaClears=1
+      state.isekai.pendingChoice={uid:choice.uid,options:['x','y']}
+      Object.values(state.box).find(p=>p.speciesId===133).encrypted={takenAt:now}
+      state.anonymous={wins:0,losses:1}
+      state=transition(state,{type:'battle.start',opponentId:'gym-spout',uids:team,seed:17},catalog,now,()=>.5)
+    }
+    if (scene==='training-cluster') {
+      const basis=state
+      let clustered=false
+      for (let seed=0;seed<100 && !clustered;seed++) {
+        state=transition(basis,{type:'isekai.send',uid:member.uid},catalog,now,()=>seed/2**32)
+        const run=state.isekai.runs[0]
+        for (let turn=0;turn<32;turn++) {
+          const frame=frames(run,turn,turn)[0]
+          if (frame.enemies.some(e=>e.pos.join()===frame.pos.join())) {
+            state=transition(state,{type:'done',id:'cluster-work',outcome:'failure'},catalog,now,()=>.5)
+            clustered=frames(state.isekai.runs[0],turn,turn)[0].enemies.filter(e=>e.pos.join()===frame.pos.join()).length===2
+            break
+          }
+          advance(state,member.uid,1,now)
+        }
+      }
+      if (!clustered) throw new Error('No clustered engine frame')
+    }
+    if (['training-choice','training-stone','training-faint','training-live'].includes(scene)) {
+      const uid=scene==='training-stone' ? Object.values(state.box).find(p=>p.speciesId===7).uid : member.uid
+      const basis=state
+      for (let seed=0;seed<100;seed++) {
+        state=transition(basis,{type:'isekai.send',uid},catalog,start-7200000,()=>seed/0x100000000)
+        advance(state,uid,scene==='training-live' ? 54 : 500,now)
+        if (scene==='training-live' || state.box[uid].footprints.at(-1).outcome===(scene==='training-faint' ? 'faint' : 'clear')) break
+      }
+      if (scene==='training-live') {
+        state.workActivity={startedAt:now,lastAt:now}
+        state.isekai.runs[0].resting=false
+      }
+    }
   }
   if (scene==='box') {
     for (const id of [4,35,54,58]) addPokemon(state,id,12,now)
@@ -257,6 +315,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battle.startedDay=state.daily.date
   }
   if (scene==='battle-mega') {
+    state.isekai={runs:[],attempts:{},guideSeen:['first-stone']}
     const allies=[6,3,9].map(id=>addPokemon(state,id,50,now,undefined,params.has('shiny'),()=>.5))
     state.keyStone={unlockedAt:now}
     state.battleGauge=0
@@ -512,6 +571,9 @@ function bridge(session,clockOffset) {
 }
 
 async function run(model,name,input) {
+  if (name==='isekai.image') return trainingImage(await model.session.open(),input)
+  if (['isekai.destination','isekai.live','isekai.footprints','isekai.replay'].includes(name))
+    return trainingRead(await model.session.open(),name,input)
   if (/^(account|profile|friends|multiplayer|records|battle|trade)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
     if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
     return model.multiplayer(name,input)
@@ -543,6 +605,10 @@ async function run(model,name,input) {
       await model.session.reload()
       break
     case 'fixture.tool': {
+      if (model.scene.startsWith('training-')) {
+        state=await model.session.action({type:'tool',name:'read'},true)
+        break
+      }
       if (!['discovery','candy'].includes(model.scene)) throw new Error('This scene does not simulate tool calls')
       const target=model.scene==='discovery' ? 774 : 25
       // Pick the middle of the species interval; let the engine handle the encounter.
@@ -643,7 +709,7 @@ export async function startPanelPreview(port = 0) {
         res.end(JSON.stringify(output)); return
       }
       const file=url.pathname.slice(1)
-      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
+      const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
       const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp|mega\/symbol\.svg|mega\/(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }

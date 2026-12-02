@@ -497,6 +497,59 @@ dialog .growth-meters {margin:12px 0}
 .starter {padding:10px 3px;display:grid;justify-items:center;gap:5px;align-content:start}
 .starter .art {width:clamp(45px,17vw,84px);height:clamp(45px,17vw,84px)}
 .roster-layout {display:grid;gap:22px}
+.training-entry,.training-empty,.training-slot-head,.training-map,.training-option {display:flex;align-items:center;gap:10px}
+.training-entry {width:100%;margin-bottom:16px;padding:11px 14px;background:var(--field-wash);color:var(--field-ink);text-align:left}
+#training-count {margin-left:auto;font-size:var(--fs-caption)}
+#training-slots,.training-maps,.training-summary,.training-guide {display:grid;gap:10px}
+#training-choice:not(:empty) {margin-bottom:10px}
+.training-empty,.training-slot,.training-summary {padding:14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+.training-empty {min-height:82px;border-style:dashed}
+.training-empty button,.training-slot-head button {margin-left:auto;flex:none}
+.training-slot-head {padding-bottom:10px}
+.training-slot,.training-screen,.training-summary {min-width:0}
+.training-paw {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;background:var(--field-wash)}
+.training-slot small,.training-empty small,.training-option small,.training-map small,.training-guide small {display:block;color:var(--secondary);font-size:var(--fs-caption);font-weight:500}
+.training-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px}
+.training-option,.training-map {text-align:left;min-width:0;padding:8px}
+.training-option .art,.training-option .encrypted-art {width:32px;height:32px;flex:none}
+.training-map {justify-content:space-between;padding:10px 12px}
+.training-map strong,.training-option strong {display:block}
+.training-risk {padding:3px 7px;border-radius:var(--r-pill);font-size:var(--fs-caption);white-space:nowrap}
+.training-risk.easy {color:var(--field-ink);background:var(--field-wash)}
+.training-risk.fair {color:var(--bonus-ink);background:var(--bonus-wash)}
+.training-risk.risky {color:var(--red-text);background:var(--red-wash)}
+.training-map-card {position:relative;isolation:isolate;min-height:76px;overflow:hidden;border-color:#43514d;background:#1c2628;color:#fff}
+.training-map-card canvas,.training-map-card::before {position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.training-map-card canvas {image-rendering:pixelated;object-fit:cover;object-position:50% 34%}
+.training-map-card::before {content:"";z-index:-1;background:linear-gradient(95deg,#111b20f5 0%,#111b20c9 35%,#111b2029 76%)}
+.training-map-card strong {font-size:var(--fs-md);text-shadow:0 1px 2px #122}
+.training-map-card small {margin-top:4px;color:#edf2f1;text-shadow:0 1px 3px #101b21}
+.training-map-card .training-risk {align-self:flex-start;border:1px solid #ffffff55;box-shadow:0 1px 3px #151e2270}
+.training-map-card:hover:enabled {border-color:var(--focus)}
+.training-arrival {min-height:142px;padding:16px;border:1px solid var(--line);border-radius:var(--r-lg)}
+.training-arrival strong {font-size:var(--fs-lg)}
+.training-map-card .training-result {margin-top:8px;color:#ffdfaa}
+.training-portal {position:relative;isolation:isolate;display:grid;place-items:center;overflow:hidden;height:154px;border-radius:var(--r-lg);
+  background:radial-gradient(ellipse,#285854 0%,transparent 60%),repeating-linear-gradient(0deg,transparent 0 15px,#3d676430 15px 16px),
+    repeating-linear-gradient(90deg,transparent 0 15px,#3d676440 15px 16px),#111e25}
+.training-portal i,.training-portal i::before,.training-portal i::after {position:absolute;width:72px;height:72px;border:3px solid #80cabb;
+  border-radius:12px;box-shadow:0 0 15px #8bddbc65}
+.training-portal i {transform:rotate(45deg);animation:training-gate .85s ease-out both}
+.training-portal i::before,.training-portal i::after {content:"";inset:-3px;transform:scale(1.32);border-width:1px}
+.training-portal i::after {transform:scale(.73);border-color:#e2f1bc}
+.training-portal .art {width:54px;height:54px;z-index:1;image-rendering:pixelated;animation:training-transit 1s ease-in both}
+@keyframes training-gate {from {transform:rotate(10deg) scale(.32)} to {transform:rotate(45deg) scale(1)}}
+@keyframes training-transit {0%,28% {transform:translateX(-34px) scale(1.12)} 100% {transform:translateX(0) scale(.45);opacity:.3}}
+@media (prefers-reduced-motion:reduce) {.training-portal i,.training-portal .art {animation:none}}
+.member-mark {display:inline-flex;vertical-align:middle;margin-left:2px;align-items:center;line-height:1}
+.member-mark .mega-mark {width:1em;height:1.12em}
+.training-guide-art {background:#191f20;border-radius:var(--r-md);overflow:hidden;aspect-ratio:2.1}
+.training-guide-art img {display:block;width:100%;height:100%;object-fit:cover}
+.training-guide h3 {font-size:var(--fs-lg)}
+.training-guide p,.training-summary p {color:var(--secondary)}
+.training-summary ul {padding-left:18px;font-size:var(--fs-sm)}
+.training-summary li b {color:var(--field-ink)}
+[data-view^="training-"] #dialog-content {display:grid;gap:12px}
 #party .section-head {margin:1px 0 9px}
 #party .counter {color:var(--secondary);background:none;padding:0}
 .party-grid,.box-grid,.egg-grid {display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}

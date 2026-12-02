@@ -181,7 +181,7 @@
     const value = element('span', 'value', box, '—');
     return (current, max) => {
       bar.max = Math.max(1, max); bar.value = current ?? 0;
-      value.textContent = current == null ? '—' : name === 'hp' ? current + ' / ' + max : current + '%';
+      value.textContent = current == null ? '—' : name === 'hp' ? current + ' / ' + max : Math.round(current) + '%';
     };
   }
   const labels = { enter: '층 이동', battle: '전투', treasure: '발견', crisis: '위기', boss: '조우', clear: '완료', faint: '귀환', recall: '귀환' };
@@ -236,7 +236,7 @@
     let layout, land, frame, previous, crop, discovered = new Set(), visible = new Set(), hits = [];
     let camera, enteredAt = -Infinity, startedAt = 0, duration = 0, lastPaint = 0;
     let frames = [], head = 0, lastTurn = -Infinity, speed = 1, replay = false, timelapse = false;
-    let sleeping = false, ended = '', bannerUntil = 0, scale = 1, disposed = false, raf = 0, timer = 0;
+    let sleeping = false, hostResting = false, onReplayEnd, ended = '', bannerUntil = 0, scale = 1, disposed = false, raf = 0, timer = 0;
     function wake() {
       if (disposed) return;
       clearTimeout(timer);
@@ -284,7 +284,7 @@
       root.style.setProperty('--iv-accent', p.accent); root.style.setProperty('--iv-fog', p.fog);
       title.textContent = p.name; floorNumber.textContent = floor.floor + '층';
       hpMeter(null, 100); focusMeter(null, 100);
-      setPath('~/' + floor.mapId + (floor.floor > 1 ? '/' + floor.floor : ''));
+      setPath(floor.path ?? ('~/' + floor.mapId + (floor.floor > 1 ? '/' + floor.floor : '')));
       turnLabel.textContent = '— 턴'; canvas.setAttribute('aria-label', p.name + ' ' + floor.floor + '층');
       enteredAt = changed ? now : -Infinity;
     }
@@ -308,7 +308,7 @@
       element('span', 'message', row, moment.text);
       if (log.children.length > 100) log.firstElementChild.remove();
       if (pinned) log.scrollTop = log.scrollHeight;
-      if (moment.kind === 'enter') {
+      if (moment.kind === 'enter' && !layout.path) {
         const path = moment.text.match(/~\/[A-Za-z0-9_./-]+/);
         if (path) setPath(path[0].replace(/[.]+$/, ''));
       }
@@ -341,31 +341,42 @@
       hpMeter(next.hp, next.maxHp); focusMeter(next.focus, 100);
       turnLabel.textContent = next.turn + '턴';
       canvas.setAttribute('aria-label', title.textContent + ' ' + next.floor + '층, ' + next.turn + '턴, 위치 ' + next.pos.join(', '));
-      sleeping = false; mode();
+      sleeping = hostResting && !replay; mode();
     }
     function inSight(pos) { return visible.has(pos[1] * layout.w + pos[0]); }
     function enqueue(batch, floors) {
       register(floors);
-      for (const next of batch) if (next.turn > lastTurn) { frames.push(next); lastTurn = next.turn; }
+      for (const next of batch) {
+        if (next.turn > lastTurn) { frames.push(next); lastTurn = next.turn; }
+        else if (!replay && next.turn === lastTurn) {
+          if (frames.length > head) frames[frames.length - 1] = next;
+          else if (frame?.turn === next.turn) {
+            // A completion or token signal can change the current turn without movement.
+            if (frame.moment?.text === next.moment?.text) {
+              frame = next; focusMeter(next.focus, 100);
+            } else advance(next, performance.now());
+          }
+        }
+      }
       wake();
     }
     function reset() {
       frames = []; head = 0; lastTurn = -Infinity; frame = previous = camera = null;
       discovered.clear(); visible.clear(); appeared.clear(); hits = []; log.replaceChildren();
-      ended = ''; notice.hidden = true; bannerUntil = 0; replay = timelapse = false;
+      ended = ''; notice.hidden = true; bannerUntil = 0; replay = timelapse = false; onReplayEnd = null;
     }
     function push(batch, { floors = [] } = {}) {
       if (disposed) return;
       if (replay) { reset(); sleeping = true; mode(); }
       enqueue(batch, floors);
     }
-    function playFootprint(batch, { timelapse: fast = true, floors = [] } = {}) {
+    function playFootprint(batch, { timelapse: fast = true, floors = [], onEnd } = {}) {
       if (disposed) return;
-      reset(); replay = true; timelapse = fast; sleeping = false;
+      reset(); replay = true; timelapse = fast; sleeping = false; onReplayEnd = onEnd;
       if (floors.length) { layouts.clear(); layout = land = null; }
       mode(); enqueue(batch, floors);
     }
-    function setResting(value) { sleeping = !!value; mode(); wake(); }
+    function setResting(value) { hostResting = sleeping = !!value; mode(); wake(); }
     function flashing(id, now) {
       return !quiet() && hits.some(hit => hit.id === id && now - hit.at < 110);
     }
@@ -444,11 +455,26 @@
           else crystal(ink, x + 8, y + 12, false);
         }
         const x = Math.round(px - ox), y = Math.round(py - oy);
-        const enemies = frame.enemies.filter(e => appeared.has(e.id)).sort((a, b) => a.pos[1] - b.pos[1]);
+        const enemies = frame.enemies.filter(e => appeared.has(e.id)).sort((a, b) => a.id.localeCompare(b.id));
+        // Fights occupy the same logical tile. Fan sprites around the actual contact
+        // point and keep a short tether so both opponents remain identifiable.
+        const occupied = [[x, y]], placements = new Map();
+        for (const enemy of enemies) {
+          const ex = (enemy.pos[0] + .5) * tile - ox, ey = (enemy.pos[1] + .5) * tile - oy;
+          const offsets = [[0,0],[26,0],[-26,0],[0,-26],[0,26],[26,-26],[-26,-26],[26,26],[-26,26]];
+          const candidates = offsets.map(([dx,dy]) => [clamp(ex+dx,12,w-12),clamp(ey+dy,16,h-8)]);
+          const point = candidates.find(([cx,cy]) => occupied.every(([ax,ay]) => Math.abs(cx-ax)>=24 || Math.abs(cy-ay)>=24)) ?? candidates[0];
+          placements.set(enemy.id, point); occupied.push(point);
+          if (Math.abs(point[0]-ex)+Math.abs(point[1]-ey)>4) {
+            ink.strokeStyle=p.grit; ink.beginPath(); ink.moveTo(ex,ey); ink.lineTo(...point); ink.stroke();
+          }
+        }
         const enemyAt = enemy => {
           ink.save();
           if (flashing(enemy.id, now)) ink.filter = 'brightness(2) sepia(.6)';
-          drawEnemy(enemy, (enemy.pos[0] + .5) * tile - ox, (enemy.pos[1] + .5) * tile - oy, now);
+          const [cx,cy] = placements.get(enemy.id);
+          ink.beginPath(); ink.rect(cx-12,cy-16,24,24); ink.clip();
+          drawEnemy(enemy, cx, cy, now);
           ink.restore();
         };
         for (const enemy of enemies) if (enemy.pos[1] <= py / tile - .5) enemyAt(enemy);
@@ -456,8 +482,8 @@
         for (const enemy of enemies) if (enemy.pos[1] > py / tile - .5) enemyAt(enemy);
         hits = hits.filter(hit => now - hit.at < 560);
         for (const hit of hits) {
-          const age = now - hit.at, hx = hit.id ? (hit.pos[0] + .5) * tile - ox : x;
-          const hy = hit.id ? (hit.pos[1] + .5) * tile - oy : y;
+          const age = now - hit.at, [hx,hy] = placements.get(hit.id) ??
+            (hit.id ? [(hit.pos[0]+.5)*tile-ox,(hit.pos[1]+.5)*tile-oy] : [x,y]);
           if (hit.id && !inSight(hit.pos)) continue;
           const ty = Math.max(9, Math.round(hy - 10 - (quiet() ? 0 : age / 80)));
           ink.textAlign = 'center'; ink.font = 'bold 9px monospace'; ink.lineWidth = 2;
@@ -485,15 +511,20 @@
         if (head === frames.length) { frames = []; head = 0; }
         else if (head >= 128 && head * 2 >= frames.length) { frames = frames.slice(head); head = 0; }
       }
-      if (frame && !replay && !ended && !sleeping && !frames.length && now - startedAt >= restAfterMs) setResting(true);
+      if (frame && !replay && !ended && !sleeping && !frames.length && now - startedAt >= restAfterMs) { sleeping = true; mode(); }
       if (!notice.hidden && now >= bannerUntil) notice.hidden = true;
       const moving = draw(now);
+      if (onReplayEnd && !frames.length && frame && now-startedAt >= duration) {
+        const finish=onReplayEnd; onReplayEnd=null; finish();
+        if (disposed) return;
+      }
       const animating = !quiet() && (moving || now - enteredAt < 170 || hits.length ||
         [...appeared.values()].some(at => now - at < 320));
       if (animating) wake();
       else {
         const pending = frames[head], elapsed = now - startedAt;
         let delay = pending && layouts.has(pending.floor) ? Math.max(0, duration - elapsed) : Infinity;
+        if (onReplayEnd && !pending && frame) delay = Math.min(delay, duration-elapsed);
         if (frame && !sleeping && !ended && !replay && !pending) delay = Math.min(delay, restAfterMs - elapsed);
         if (frame && !quiet() && !sleeping && !ended && (!replay || pending)) delay = Math.min(delay, 180);
         if (!notice.hidden) delay = Math.min(delay, bannerUntil - now);
@@ -517,4 +548,5 @@
     return { setFloor, setPath, push, setSpeed, setResting, playFootprint, destroy };
   }
   window.createIsekaiView = createIsekaiView;
+  window.renderIsekaiTerrain = paintFloor;
 })();

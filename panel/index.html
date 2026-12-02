@@ -6,11 +6,13 @@
   <title>오르카 포켓몬</title>
   <link rel="stylesheet" href="./panel.css">
   <link rel="stylesheet" href="./battle.css">
+  <link rel="stylesheet" href="./isekai-view.css">
   <link rel="stylesheet" href="./multiplayer.css">
   <script src="./encrypted-pet.js" defer></script>
   <script src="./battle-fx.js" defer></script>
   <script src="./trainer-art.js" defer></script>
   <script src="./battle.js" defer></script>
+  <script src="./isekai-view.js" defer></script>
   <script src="./multiplayer.js" defer></script>
   <script src="./panel.js" defer></script>
 </head>
@@ -82,6 +84,11 @@
         <div id="battle" tabindex="-1"></div>
       </section>
       <section id="party" aria-label="파티" hidden></section>
+      <section id="training" aria-label="이세계 수련" tabindex="-1" hidden>
+        <div class="section-head"><h2>이세계 수련</h2><div class="actions"><button type="button" data-action="training-guide" aria-label="수련 안내">?</button><button type="button" class="text-button" data-nav="party">파티로</button></div></div>
+        <div id="training-choice"></div>
+        <div id="training-slots"></div>
+      </section>
       <section id="dex" aria-label="전국도감" hidden>
         <div class="section-head"><h2>전국도감</h2><span id="dex-progress" class="counter"></span></div>
         <div class="gen-card"><h3>세대별 포획</h3><div id="gen-progress"></div></div>

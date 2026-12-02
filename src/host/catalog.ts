@@ -23,6 +23,7 @@ import {
 } from '../engine/index.ts'
 import type { pageQuery } from './requests.ts'
 import type { SyncStatus } from '../save/index.ts'
+import { trainingRestriction, trainingSnapshot } from './isekai.ts'
 
 // Orca imports the trusted worker from its real path inside the plugin folder.
 const root = new URL('../../', import.meta.url)
@@ -220,7 +221,10 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
         baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
     }
+    const restriction = trainingRestriction(state, p.uid)
     return [p.uid, {
+      ...(restriction && { trainingRestriction: restriction }),
+      ...(p.megaStones?.length && { megaStones: [...p.megaStones] }),
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
       ...(p.encrypted && { encrypted: { takenAt: p.encrypted.takenAt, days: lockedDays(p.encrypted.takenAt, now),
         name: encryptedName(p.uid, row.name), price: ransomPrice({ ...p, encrypted: p.encrypted }, now), inBattle: hostageInBattle(state, p.uid) } }),
@@ -260,6 +264,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   return {
     state: {
       version, starterId, party: [...party], buddy, dex: { ...dex }, cooldownUntil, bugBoostUntil, buddySince, recentTools: [...recentTools],
+      training: trainingSnapshot(state),
       buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
         autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,
