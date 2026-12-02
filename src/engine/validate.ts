@@ -97,8 +97,15 @@ function megaStone(value: unknown) {
 }
 
 function validInput(value: unknown) {
-  return hasOnly(value, ['turn', 'kind']) && integer(value.turn) &&
-    (value.kind === 'success' || value.kind === 'failure' || value.kind === 'focus')
+  if (!hasOnly(value, ['turn', 'kind', 'amount']) || !integer(value.turn)) return false
+  if (value.kind === 'focus') return !('amount' in value) ||
+    (typeof value.amount === 'number' && value.amount > 0 && value.amount <= 100)
+  return !('amount' in value) && (value.kind === 'success' || value.kind === 'failure')
+}
+
+function validLaunch(value: unknown) {
+  return hasOnly(value, ['speciesId', 'level', 'ivs', 'attempt']) && speciesId(value.speciesId) &&
+    integer(value.level, 1, MAX_LEVEL) && validIvs(value.ivs) && integer(value.attempt)
 }
 
 function validMoment(value: unknown) {
@@ -108,7 +115,8 @@ function validMoment(value: unknown) {
 }
 
 function validFootprint(value: unknown) {
-  return hasOnly(value, ['mapId', 'seed', 'startedAt', 'endedAt', 'outcome', 'floor', 'turns', 'inputs', 'moments', 'stone']) &&
+  return hasOnly(value, ['mapId', 'seed', 'startedAt', 'endedAt', 'outcome', 'floor', 'turns', 'inputs', 'moments', 'stone', 'launch']) &&
+    (!('launch' in value) || validLaunch(value.launch)) &&
     isekaiMap(value.mapId) && integer(value.seed) && integer(value.startedAt, 0, MAX_DATE_MS) &&
     integer(value.endedAt, value.startedAt, MAX_DATE_MS) && integer(value.floor, 1) && integer(value.turns) &&
     (value.outcome === 'clear' || value.outcome === 'faint' || value.outcome === 'recall') &&
@@ -123,7 +131,8 @@ function isekaiIssue(value: unknown, box: GameState['box'], party: string[], bat
   const seen = new Set<string>()
   for (const [i, run] of value.runs.entries()) {
     const path = 'isekai.runs[' + i + ']'
-    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'focus', 'inputs', 'resting'])) return path
+    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'focus', 'inputs', 'resting', 'launch'])) return path
+    if ('launch' in run && !validLaunch(run.launch)) return path + '.launch'
     const uid = run.uid
     if (typeof uid !== 'string' || !Object.hasOwn(box, uid) || box[uid].encrypted || party.includes(uid) || seen.has(uid) ||
         activeBattle?.ally.members.some(member => member.uid === uid)) return path + '.uid'
@@ -155,6 +164,8 @@ export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, s
   if (!validShiny(value)) return 'shiny'
   if ('megaStones' in value && (!ids(value.megaStones, 3) || !value.megaStones.every(megaStone))) return 'megaStones'
   if ('footprints' in value && !validList(value.footprints, validFootprint, 10)) return 'footprints'
+  if ('pendingMegaClears' in value && (!integer(value.pendingMegaClears, 1, 2) ||
+      ![4,5,6,150].includes(value.speciesId as number) || (Array.isArray(value.megaStones) && value.megaStones.length))) return 'pendingMegaClears'
   if (Object.hasOwn(value, 'ball') && !isBall(value.ball)) return 'ball'
   if (Object.hasOwn(value, 'ivs') && !validIvs(value.ivs)) return 'ivs'
   if (!integer(value.level, 1, MAX_LEVEL)) return 'level'

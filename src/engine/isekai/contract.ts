@@ -1,9 +1,11 @@
-import type { MegaStone } from '../types.ts'
+import type { MegaStone, StatSpread } from '../types.ts'
 
 export type IsekaiMapId = 'forest' | 'coast' | 'cavern' | 'snowfield' | 'volcano'
 export type Risk = 'easy' | 'fair' | 'risky'
-export type IsekaiInput = { turn: number; kind: 'success' | 'failure' | 'focus' }
+export type IsekaiInput = { turn: number; kind: 'success' | 'failure' } | { turn: number; kind: 'focus'; amount?: number }
+export type IsekaiLaunch = { speciesId: number; level: number; ivs: StatSpread; attempt: number }
 export type IsekaiRun = {
+  launch?: IsekaiLaunch
   uid: string
   mapId: IsekaiMapId
   seed: number
@@ -29,6 +31,7 @@ export type Moment = {
   text: string
 }
 export type Footprint = {
+  launch?: IsekaiLaunch
   mapId: IsekaiMapId
   seed: number
   startedAt: number
