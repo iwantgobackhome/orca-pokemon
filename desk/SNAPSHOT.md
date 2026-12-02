@@ -28,7 +28,7 @@
 
 | 최상위 필드 | 형식과 내용 |
 | --- | --- |
-| `lead` | 동행 포켓몬 객체. 첫 동행 선택 전에는 `null`이다. |
+| `lead` | 동행 포켓몬 객체. `uid`는 파티 순서와 진화에 관계없이 같은 개체를 식별한다. 첫 동행 선택 전에는 `null`이다. |
 | `party` | 파티 순서대로 최대 6마리. 각 원소는 `lead`와 같은 형식이다. 파티가 비면 `[]`이다. |
 | `line` | 패널에 나오는 동행의 한국어 대사. 표시할 대사가 없으면 빈 문자열이다. |
 | `agents` | 상태를 관측한 에이전트 창 배열. `id`는 창을 구별하는 익명 식별자(16진수 24자리)이며 배열은 이 값의 오름차순이다. `kind`는 `claude`, `codex`, `gemini`, `opencode`, `omp`, `antigravity`, `aider`, `cursor`, `copilot` 중 하나이며 알 수 없으면 `null`이다. `state`는 `working`, `waiting-input`, `idle`, `done`, `failed` 중 하나다. Orca의 `blocked`와 `waiting`은 모두 `waiting-input`으로 표시한다. `changedAt`은 해당 상태가 시작된 절대 시각이다. 작업실에서 눌러 열 수 있는 입력 대기·실패 상태의 터미널에는 `focusable: true`가 붙는다. |
@@ -105,8 +105,8 @@ USB 연결의 첫 조회는 `{"latest":true}`로 현재 상태를 요청한다. 
     "researchBonus": { "reward": { "balls": { "greatBall": 1, "ultraBall": 1 } }, "claimed": false, "available": false },
     "news": ["리서치 과제를 달성했어요", "✦ 이상해씨를 잡았어요", "✦ 이상해씨가 나타났어요"]
   },
-  "lead": { "speciesId": 7, "name": "꼬부기", "level": 12, "affection": 30, "shiny": false },
-  "party": [{ "speciesId": 7, "name": "꼬부기", "level": 12, "affection": 30, "shiny": false }],
+  "lead": { "uid": "p-1", "speciesId": 7, "name": "꼬부기", "level": 12, "affection": 30, "shiny": false },
+  "party": [{ "uid": "p-1", "speciesId": 7, "name": "꼬부기", "level": 12, "affection": 30, "shiny": false }],
   "agents": [{ "id": "0123456789abcdef01234567", "kind": "codex", "state": "working", "changedAt": 1795834200000 }],
   "line": "꼬부기 “주말 바람이 살랑 들어오네요.”",
   "wild": null,
