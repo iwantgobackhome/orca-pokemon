@@ -82,7 +82,29 @@ def check_training(page, base):
             page.locator(".training-empty button").first.click()
             expect(dialog.locator(".training-option").filter(has_text="현재 동행")).to_be_disabled()
             expect(dialog.locator(".training-map-card")).to_have_count(0)
-            dialog.locator(".training-option").filter(has_text="리자몽").click()
+            rewards=[
+                ("이브이","메가스톤 없음 · 경험치와 발자취만","none"),
+                ("꼬부기","메가스톤 보유","held"),
+                ("리자몽","최심부 보상 · 메가스톤 X/Y 선택","choice"),
+            ]
+            coin_hint="최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요."
+            expect(dialog).to_contain_text(coin_hint)
+            for name, label, kind in rewards:
+                option=dialog.get_by_role("button",name=re.compile(name))
+                expect(option).to_be_enabled()
+                expect(option.locator(".training-reward")).to_have_text(label)
+                expect(option.locator(".mega-mark")).to_have_count(0 if kind=="none" else 1)
+            shot("reward-picker")
+            for name, label, kind in rewards:
+                dialog.get_by_role("button",name=re.compile(name)).click()
+                expect(dialog).to_contain_text(coin_hint)
+                expect(dialog.locator(".training-reward")).to_have_text(label)
+                expect(dialog.locator(".mega-mark")).to_have_count(0 if kind=="none" else 1)
+                expect(dialog.get_by_role("button",name="수련 보내기")).to_be_enabled()
+                if kind!="choice":
+                    shot("confirm-"+kind)
+                    dialog.get_by_role("button",name="취소").click()
+                    page.locator(".training-empty button").first.click()
             expect(dialog).to_contain_text("목적지는 포털이 정해요")
             expect(dialog).not_to_contain_text(re.compile("의존성 숲|스트림 해안|레거시 동굴|캐시 설원|오버클럭 화산|여유|적정|위험"))
             shot("confirm-send")

@@ -512,7 +512,8 @@ dialog .growth-meters {margin:12px 0}
 .training-slot,.training-screen,.training-summary {min-width:0}
 .training-paw {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;background:var(--field-wash)}
 .training-slot small,.training-empty small,.training-option small,.training-map small,.training-guide small {display:block;color:var(--secondary);font-size:var(--fs-caption);font-weight:500}
-.training-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:6px}
+.training-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:6px}
+.training-reward {display:flex;align-items:center;gap:4px;color:var(--secondary);font-size:var(--fs-caption);font-weight:500}
 .training-option,.training-map {text-align:left;min-width:0;padding:8px}
 .training-option .art,.training-option .encrypted-art {width:32px;height:32px;flex:none}
 .training-map {justify-content:space-between;padding:10px 12px}

@@ -35,6 +35,8 @@ test('mounted training bridge validates inputs and streams real live and archive
   const snapshot=await read('game.get')
   const [{id}]=snapshot.state.training.runs
   assert.equal(snapshot.state.box[pending].trainingRestriction,'메가스톤 선택 대기')
+  assert.equal(snapshot.state.box[uid].trainingStoneReward,'choice')
+  assert.equal(snapshot.state.box[state.buddy!].trainingStoneReward,'mega')
   assert.equal(snapshot.state.box[uid].trainingRestriction,'수련 중')
   assert.equal(snapshot.state.box[state.buddy!].trainingRestriction,'현재 동행')
   assert.equal(snapshot.state.training.runs[0].inputs,undefined)
@@ -43,6 +45,7 @@ test('mounted training bridge validates inputs and streams real live and archive
     ['isekai.footprints',{uid:'__proto__'}],['isekai.destination',{uid,seed:5}],['isekai.image',{kind:'guide',id:5}],
     ['isekai.image',{kind:'atlas',id:25,part:0}],['isekai.image',{kind:'atlas',id:6,part:22}],
     ['game.action',{type:'isekai.send',uid,mapId:'constructor'}],['game.action',{type:'isekai.choose',uid,stone:'mega'}],
+    ['game.action',{type:'isekai.send',uid,trainingStoneReward:'mega'}],
     ['game.action',{type:'isekai.guideSeen',id:'unknown'}],['game.action',{type:'isekai.recall',uid,expectedRun:'bad'}],
   ] as const) await assert.rejects(read(method,input),/요청 값/)
   assert.deepEqual(playerAction({type:'isekai.send',uid,mapId:'volcano'}),{type:'isekai.send',uid})

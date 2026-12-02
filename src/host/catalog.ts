@@ -14,6 +14,7 @@ import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { formData } from '../engine/battle/forms.ts'
 import { megaForm } from '../engine/battle/mega.ts'
+import { trainingStoneReward } from '../engine/isekai/rewards.ts'
 import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
 import { achievementView, selectedTitle } from '../engine/achievements.ts'
@@ -265,6 +266,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     }
     const restriction = trainingRestriction(state, p.uid)
     return [p.uid, {
+      trainingStoneReward: trainingStoneReward(p),
       ...(restriction && { trainingRestriction: restriction }),
       ...(p.megaStones?.length && { megaStones: [...p.megaStones] }),
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,

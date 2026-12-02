@@ -207,6 +207,11 @@ async function fixture(scene,params=new URLSearchParams()) {
   if (scene.startsWith('training-')) {
     const member=addPokemon(state,6,40,start,undefined,false,()=>.5)
     state.isekai={runs:[],attempts:{},guideSeen:scene==='training-new' ? [] : ['intro']}
+    if (scene==='training-new') {
+      Object.values(state.box).find(p=>p.speciesId===7).megaStones=['mega']
+      state.keyStone={unlockedAt:now}
+      state.isekai.guideSeen.push('first-stone')
+    }
     if (scene==='training-atlas') {
       const biomes=new Set()
       for (let day=1; day<=99 && biomes.size<5; day++) {

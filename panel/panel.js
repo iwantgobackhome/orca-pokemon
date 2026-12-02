@@ -1314,8 +1314,8 @@ function memberDialog(uid) {
   if (editing && $('party-edit')) $('party-edit').open=true;
   if (editFocused) $('party-edit')?.querySelector('summary').focus({preventScroll:true});
 }
-function confirmModal(title,description,action,attrs,confirmLabel,info) {
-  showModal(title,'<p>'+escapeHtml(description)+'</p><div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
+function confirmModal(title,description,action,attrs,confirmLabel,info,hint='') {
+  showModal(title,'<p>'+escapeHtml(description)+'</p>'+hint+'<div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 
 const trainingSlots=new Map(), trainingArt=new Map();
@@ -1447,16 +1447,27 @@ function trainingView() {
   }
 }
 
+const trainingRewardLabels={
+  mega:'최심부 보상 · 메가스톤', choice:'최심부 보상 · 메가스톤 X/Y 선택',
+  x:'최심부 보상 · 메가스톤 X', y:'최심부 보상 · 메가스톤 Y',
+  held:'메가스톤 보유', none:'메가스톤 없음 · 경험치와 발자취만',
+};
+const trainingCoinHint='최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요.';
+function trainingRewardHint(p) {
+  const reward=p.trainingStoneReward;
+  return '<span class="training-reward">'+(reward==='none' ? '' : megaMark)+trainingRewardLabels[reward]+'</span>';
+}
 function trainingPicker(offset=0) {
   const members=Object.values(game.state.box).sort((a,b)=>Number(!!a.trainingRestriction)-Number(!!b.trainingRestriction));
   const size=12;
   const rows=members.slice(offset,offset+size).map(p=>'<button type="button" class="training-option" data-action="training-send"'+
     attr('uid',p.uid)+disabled(!!p.trainingRestriction)+'>'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny))+
-    '<span><strong>'+escapeHtml(trainingName(p))+'</strong><small>'+escapeHtml(p.trainingRestriction || 'Lv. '+p.level)+'</small></span></button>').join('');
+    '<span><strong>'+escapeHtml(trainingName(p))+'</strong><small>'+escapeHtml(p.trainingRestriction || 'Lv. '+p.level)+'</small>'+
+    trainingRewardHint(p)+'</span></button>').join('');
   const pages=members.length>size ? '<div class="pager">'+btn('이전','training-page',attr('offset',offset-size),'',offset===0)+
     '<span>'+num(offset+1)+'–'+num(Math.min(members.length,offset+size))+' / '+num(members.length)+'</span>'+
     btn('다음','training-page',attr('offset',offset+size),'',offset+size>=members.length)+'</div>' : '';
-  showModal('수련할 포켓몬','<div class="training-options">'+rows+'</div>'+pages,{kind:'training-pick',offset});
+  showModal('수련할 포켓몬','<p class="minor">'+trainingCoinHint+'</p><div class="training-options">'+rows+'</div>'+pages,{kind:'training-pick',offset});
   paintEncrypted();
 }
 function mapCardText(map,extra='') {
@@ -1625,8 +1636,8 @@ async function trainingAction(button) {
     case 'training-page': trainingPicker(Number(offset));break;
     case 'training-send': {
       if (!p || p.trainingRestriction) {trainingPicker();break;}
-      confirmModal('포털로 보낼까요?',trainingName(p)+'의 목적지는 포털이 정해요. 돌아올 때까지 파티에서 빠져요.',
-        'training-confirm-send',attr('uid',uid),'수련 보내기',{kind:'training-send',uid});break;
+      confirmModal('포털로 보낼까요?',trainingName(p)+'의 목적지는 포털이 정해요. 돌아올 때까지 파티에서 빠져요. '+trainingCoinHint,
+        'training-confirm-send',attr('uid',uid),'수련 보내기',{kind:'training-send',uid},trainingRewardHint(p));break;
     }
     case 'training-confirm-send': await launchTraining(uid);break;
     case 'training-reveal': await revealDestination(modal,{uid,id},Promise.resolve());break;
