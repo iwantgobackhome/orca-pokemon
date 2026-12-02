@@ -59,7 +59,15 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest {
     }
     case 'battle.act': {
       const { id, seq, action } = fields(input, ['type','id','seq','action'])
-      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: battleMove(action) }
+      let move: BattleAction
+      if (action && typeof action === 'object' && Object.hasOwn(action, 'mega')) {
+        const { mega, ...base } = fields(action, ['type','moveType','mega'])
+        const selected = battleMove(base)
+        if ((mega !== 'mega' && mega !== 'x' && mega !== 'y') ||
+            (selected.type !== 'attack' && selected.type !== 'ultimate' && selected.type !== 'guard')) invalidRequest()
+        move = { ...selected, mega }
+      } else move = battleMove(action)
+      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: move }
     }
     case 'battle.dismiss': return { type, id: identifier(fields(input, ['type','id']).id) }
     case 'anonymous.ransom': {

@@ -118,7 +118,7 @@ export type GameBattleResult = { state: GameState; events: BattleEvent[]; reward
 export function playBattleAction(game: GameState, id: string, seq: number, action: BattleAction, catalog: Species[], now: number): GameBattleResult {
   const previous = game.battle
   if (!previous || previous.id !== id || previous.seq !== seq) return { state: game, events: [] }
-  const { state: battle, events } = applyAction(previous, action, catalog, game.box)
+  const { state: battle, events } = applyAction(previous, action, catalog, game.box, undefined, game.keyStone)
   if (battle === previous) return { state: game, events }
   if (battle.opponent.mode === 'friend') return { state: { ...game, battle }, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'

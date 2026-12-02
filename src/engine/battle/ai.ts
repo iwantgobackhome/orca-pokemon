@@ -6,6 +6,7 @@ import { abilityHit, changeStage, effectiveSpeed } from './abilities.ts'
 import { guardHeal } from './rules.ts'
 import { AMBUSH_TIERS } from './anonymous.ts'
 import { battleDex, opponentIvs } from './stats.ts'
+import { battleSpecies } from './mega.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
 export type Tier = 'basic' | 'standard' | 'expert' | 'master'
@@ -34,7 +35,7 @@ type Fighter = CombatTypes & { level: number; hp: number; maxHp: number; stats: 
 // The opposing stats are estimated from the species. Stages and on-field activations are public.
 function visibleFighter(team: Team, slot: number, catalog: Species[]): Fighter {
   const { speciesId, level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed } = team.members[slot]
-  const species = speciesIndex(catalog).byId.get(speciesId)!
+  const species = battleSpecies(speciesIndex(catalog).byId.get(speciesId)!, team.members[slot].mega)
   return { ...combatTypes(team, slot), level, hp, maxHp, attackStage, speedStage, flashFire, absorbUsed, stats: statsFor(species, level, neutralIvs),
     physical: attackCategory(species) === 'physical' }
 }

@@ -256,6 +256,15 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)
     state.battle.startedDay=state.daily.date
   }
+  if (scene==='battle-mega') {
+    const allies=[6,3,9].map(id=>addPokemon(state,id,50,now,undefined,params.has('shiny'),()=>.5))
+    state.keyStone={unlockedAt:now}
+    state.battleGauge=0
+    allies[0].megaStones=['x','y']
+    const opponent={...leagueOpponents()[0],party:[143,52,91].map(speciesId=>({speciesId,level:50}))}
+    state.battle=startBattle({id:'battle-'+state.nextId++,ally:allies,opponent,seed:4},catalog)
+    Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn'})
+  }
   if (scene==='battle-ability') {
     const ally=[38,154,91].map(id=>addPokemon(state,id,50,now,undefined,false,()=>.5))
     const opponent={...leagueOpponents()[0],party:[37,154,91].map(speciesId=>({speciesId,level:50}))}
@@ -635,10 +644,10 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp|mega\/symbol\.svg|mega\/(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
-      const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'
+      const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'
       res.writeHead(200,{'Content-Type':type}); res.end(await readFile(new URL(file,root)))
     } catch (error) { if (!res.headersSent) res.writeHead(400); res.end(error.message) }
   })

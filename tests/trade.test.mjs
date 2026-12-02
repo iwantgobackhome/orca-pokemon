@@ -8,6 +8,7 @@ import { beginChallenge } from '../src/engine/battle/challenge.ts'
 import { localDay } from '../src/engine/shop.ts'
 import { snapshot as panelSnapshot } from '../src/host/catalog.ts'
 import { legacyDevice } from './save-fixtures.mjs'
+import { applyCommittedTrade, outgoingUid, teamMember, tradeOffer } from '../src/multiplayer/trades.ts'
 
 const now = 1700049700000
 const partner = { trainer: '이슬', speciesId: 7 }
@@ -19,6 +20,37 @@ function player(...others) {
   for (const speciesId of [1, ...others]) addPokemon(game, speciesId, 5, now, undefined, undefined, () => .5)
   return game
 }
+
+test('bound stones travel with the confirmed offer through trade evolution and legacy peers omit the field', () => {
+  const left = player(64), right = player(25)
+  const uid = left.party[1], otherUid = right.party[1]
+  left.box[uid].megaStones = ['mega']
+  const offer = tradeOffer(left,uid), legacy = tradeOffer(right,otherUid)
+  assert.notEqual(offer.megaStones,left.box[uid].megaStones)
+  assert.deepEqual(offer.megaStones,['mega'])
+  assert.ok(!('megaStones' in teamMember(left,uid)))
+  assert.ok(!('megaStones' in legacy))
+  const exchange = (state,sent,received) => applyCommittedTrade(state,{status:'committed',tradeId:'stone-trade',
+    offers:{ally:sent,foe:received},received:{...received,origin:{trainer:'단풍',tradedAt:now}}},dex)
+  const afterLeft = exchange(left,offer,legacy), afterRight = exchange(right,legacy,offer)
+  const receiver = afterRight.box['p-'+right.nextId]
+  assert.equal(receiver.speciesId,65)
+  assert.deepEqual(receiver.megaStones,['mega'])
+  assert.notEqual(receiver.megaStones,offer.megaStones)
+  assert.ok(!('megaStones' in afterLeft.box['p-'+left.nextId]))
+  assert.equal(afterRight.keyStone,undefined)
+  assert.equal(validateGame(afterRight),true)
+  assert.equal(exchange(afterRight,legacy,offer),afterRight)
+  for (const malformed of [undefined,null,'mega',['x'],['mega','mega'],['mega','x'],[null],Array(1)]) {
+    assert.equal(receiveTradedPokemon(right,{...offer,megaStones:malformed},partner,'invalid',now,dex),null)
+  }
+  // A relay or outdated snapshot that dropped a stone must not consume its owner.
+  const {megaStones,...stripped} = offer
+  assert.throws(()=>outgoingUid(left,stripped))
+  const dual = player(4)
+  dual.box[dual.party[1]].megaStones=['y','x']
+  assert.deepEqual(tradeOffer(dual,dual.party[1]).megaStones,['y','x'])
+})
 
 test('Lv.1 Kadabra evolves once on receipt, gets a local UID, and registers both shiny dex entries', () => {
   const game = player()

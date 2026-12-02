@@ -1,4 +1,4 @@
-import type { Ball, StatSpread } from '../engine/types.ts'
+import type { Ball, MegaStone, StatSpread } from '../engine/types.ts'
 import type { BattleView, Move, Side, Dialogue } from '../engine/battle/types.ts'
 
 // BattleView adds optional fighter ability/abilityName fields to protocol 1.
@@ -9,7 +9,7 @@ export type Kind = 'battle' | 'trade'
 export type LevelRule = 'free' | 'fifty'
 export type Pair<T> = Record<Side, T>
 export type Member = { speciesId: number; level: number; ivs: StatSpread; friendship: number; form?: string; shiny?: boolean }
-export type Offer = Member & { exp: number; ball?: Ball; caughtAt: number; sourceUid?: string }
+export type Offer = Member & { exp: number; ball?: Ball; caughtAt: number; sourceUid?: string; megaStones?: MegaStone[] }
 export type Hello = { type: 'hello'; token: string; protocol: number; deviceId: string; sessionEpoch?: number }
 export type LobbyCommand =
   | { type: 'invite'; kind: 'battle'; to: string; rules: { levelRule: LevelRule } }

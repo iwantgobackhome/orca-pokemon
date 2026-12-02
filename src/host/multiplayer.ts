@@ -175,7 +175,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
         }
         break
       case 'error':
-        if (roomId && msg.code === 'invalid_offer') {
+        if (roomId && (msg.code === 'invalid_offer' || msg.code === 'invalid_snapshot')) {
           const prior = trades.get(roomId)?.offers.ally?.sourceUid
           if (prior) reserved.set(roomId, prior)
           else reserved.delete(roomId)

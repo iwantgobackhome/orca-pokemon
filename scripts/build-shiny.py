@@ -80,12 +80,21 @@ def dex_image(number, data):
 
 
 def battle_image(number, data, family, cache):
+    def original():
+        row = NORMAL_BATTLE["species"][str(number)]
+        url = source_url(number, "battle", family).replace("/shiny/", "/")
+        return read_source(cache, url, row["sourceSha256"])
+
+    return render_shiny_battle(data, battle.TARGET / f"{number}.webp", original, family == "bw")
+
+
+def render_shiny_battle(data, normal_path, original, pixel_art=False):
     # Reuse the normal front's sample times and resolution. The normal builder's
     # size estimator would otherwise change the cadence just because colours differ.
-    with Image.open(battle.TARGET / f"{number}.webp") as normal:
+    with Image.open(normal_path) as normal:
         normal_size = normal.size
         edge = max(normal.size)
-        if family == "bw":
+        if pixel_art:
             # Two pixels of margin on either side at the shipped pixel-art scale.
             return battle.render(data, pixel_art=True, pixel_side=edge - 4)[0]
         times, time = [], 0
@@ -107,10 +116,7 @@ def battle_image(number, data, family, cache):
     if tuple(round(n * scale) + 2 * margin for n in (width, height)) != normal_size:
         # Some captures contain stray pixels outside the model. Reuse the normal
         # camera crop, computed from its hash-pinned original, to preserve framing.
-        row = NORMAL_BATTLE["species"][str(number)]
-        url = source_url(number, "battle", family).replace("/shiny/", "/")
-        normal_data = read_source(cache, url, row["sourceSha256"])
-        bounds = battle.read_poses(normal_data)[3]
+        bounds = battle.read_poses(original())[3]
     quality = {164: 70, 150: 68, 128: 60}.get(side, 74)
     for q in (quality, quality - 8, quality - 16, quality - 24):
         output = battle.encode(selected, times, elapsed, bounds, side, len(times), q)

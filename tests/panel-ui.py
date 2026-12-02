@@ -620,6 +620,40 @@ def check_replacement_picker(page, base):
     print("PASS: Faint replacement, reload, keyboard, auto, pending locks and stable controls at 320/360/420px in both themes.")
 
 
+def check_mega_battle(page, base):
+    board = page.locator("#battle")
+    for form, shiny, reduced in (("x", False, False), ("y", True, True)):
+        page.set_viewport_size({"width": 320 if shiny else 390, "height": 820})
+        page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+        page.goto(base + "?scene=battle-mega" + ("&shiny&images=data" if shiny else ""))
+        page.locator('.tabs [data-nav="battle"]').click()
+        page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", shiny)
+        choices = board.get_by_role("group", name="이번 턴 메가진화")
+        expect(choices.get_by_title("메가진화 가능")).to_have_count(2)
+        if not shiny:
+            check_width(page)
+            screenshot(page, "mega-available")
+        selection = choices.locator('[data-stone="' + form + '"]')
+        selection.press("Enter")
+        expect(selection).to_have_attribute("aria-pressed", "true")
+        move = board.locator('[data-move="' + ("flying" if shiny else "dragon") + '"]')
+        expect(move).to_be_enabled()
+        move.press("Enter")
+        expect(board.locator(".fighter-plate.ally strong")).to_contain_text("메가리자몽" + form.upper())
+        expect(choices).to_have_count(0, timeout=15000)
+        img = board.locator(".fighter-art.ally [data-mega-art]")
+        expect(img).to_be_visible()
+        picture = img.evaluate_handle("e => e.parentElement")
+        if reduced:
+            page.wait_for_function("p => p.querySelector('img').currentSrc.startsWith('data:image/webp;')", arg=picture)
+        else:
+            assert img.evaluate("e => e.currentSrc.endsWith('/mega/normal/6-x.webp')")
+        check_width(page)
+        screenshot(page, "mega-" + form + ("-shiny-reduced" if reduced else "-evolved"))
+        assert game_snapshot(page)["battle"]["ally"]["mega"] == form
+    print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
+
+
 def check_arceus_battle(page, base):
     page.set_viewport_size({"width":320,"height":760})
     page.emulate_media(reduced_motion="no-preference")
@@ -3834,6 +3868,7 @@ if __name__ == "__main__":
                 check_trainer_battle(battle, url)
                 check_ultimate_controls(battle, url)
                 check_replacement_picker(battle, url)
+                check_mega_battle(battle, url)
                 check_arceus_battle(battle, url)
                 check_legend_board(battle, url)
                 check_anonymous(battle, url)

@@ -27,7 +27,7 @@ type Matchup = AttackHint & { defenseType?: string; resonant?: boolean }
 
 export function combatTypes(team: Team, slot = team.active): CombatTypes {
   const fighter = team.members[slot]
-  return { types: fighter.types, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId) }
+  return { types: fighter.types, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega) }
 }
 
 export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string): Matchup {
@@ -48,7 +48,7 @@ export function attackOptions(team: Team, target: Team, ultimate = false) {
   const types = typePoolFor(team) ?? team.members[team.active].types
   const defender = combatTypes(target)
   const actor = team.members[team.active]
-  return types.map(moveType => attackMatchup(moveType, defender, ultimate, actor.ability ?? speciesAbility(actor.speciesId)))
+  return types.map(moveType => attackMatchup(moveType, defender, ultimate, actor.ability ?? speciesAbility(actor.speciesId, actor.mega)))
 }
 
 // Judgment chooses again at execution, including after a priority switch.
