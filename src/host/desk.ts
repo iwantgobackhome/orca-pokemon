@@ -140,6 +140,7 @@ function deskTurn(battle: BattleState, events: BattleEvent[]) {
 type DeskTurn = ReturnType<typeof deskTurn>
 type DeskBattle = Omit<BattleView, 'phase'> & {
   phase: BattleView['phase'] | 'draw'
+  prize?: number
   trainer: ReturnType<typeof trainerSnapshot>
   turn?: { seq: number; events: { kind: string; line: string }[] }
   selection?: 'turn' | 'replace'
@@ -148,7 +149,10 @@ type DeskBattle = Omit<BattleView, 'phase'> & {
 function deskBattle(game: GameState, catalog: Species[], latest?: DeskTurn): DeskBattle {
   const battle = game.battle!
   const view = { ...toBattleView(battle, catalog), trainer: trainerSnapshot(battle.opponent,battle.phase),
-    ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(game,battle,catalog).map(e=>e.line) }) }
+    ...(battle.opponent.mode === 'anonymous' && {
+      prize: battle.phase === 'won' && battle.reward ? battle.reward.coins : ambushTerms(battle.opponent.tier).prize,
+      ...(battle.reward && { outcome: anonymousOutcome(game,battle,catalog).map(e=>e.line) })
+    }) }
   if (latest?.id !== view.id || latest.seq !== view.seq) return view
   return { ...view, turn: { seq: latest.seq, events: latest.events } }
 }

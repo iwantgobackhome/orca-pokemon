@@ -41,6 +41,7 @@ function battleView(b, now) {
   return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
     title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
     ...(b.mode==='anonymous' && b.tier && {tier:b.tier,tierLabel:b.tierLabel}),
+    ...(b.mode==='anonymous' && Number.isInteger(b.prize) && {prize:b.prize}),
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
