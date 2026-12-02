@@ -169,7 +169,7 @@ def rear_idle(fetch_file):
     return strip
 
 
-def render_pmd(entry, fetch_file):
+def render_pmd(entry, fetch_file, *, idle_only=False):
     """Render one source entry. fetch_file receives only local PMD filenames."""
     kind = entry.get("kind")
     if kind not in ("pmd", "pmd-idle"):
@@ -191,7 +191,7 @@ def render_pmd(entry, fetch_file):
 
     rows = []
     for direction, slots, choices in ROWS:
-        name = _original(anims, next(action for action in choices if action in anims))
+        name = _original(anims, "Idle" if idle_only else next(action for action in choices if action in anims))
         source = animation(name)
         if source.sheet.height == source.height:
             direction = 0

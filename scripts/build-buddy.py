@@ -31,10 +31,10 @@ ROWS = (
 )
 
 
-def render_loop(data, pixel_art):
+def render_loop(data, pixel_art, *, allow_still=False):
     """Keep the original pose and motion, with one crop and scale for the whole character."""
     with Image.open(BytesIO(data)) as source:
-        if source.n_frames < 2:
+        if source.n_frames < 2 and not allow_still:
             raise ValueError("움직이는 원본 파일이 필요합니다.")
         stops = [i * source.n_frames // 8 for i in range(8)]
         frames = []
