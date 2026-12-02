@@ -308,10 +308,6 @@
       element('span', 'message', row, moment.text);
       if (log.children.length > 100) log.firstElementChild.remove();
       if (pinned) log.scrollTop = log.scrollHeight;
-      if (moment.kind === 'enter' && !layout.path) {
-        const path = moment.text.match(/~\/[A-Za-z0-9_./-]+/);
-        if (path) setPath(path[0].replace(/[.]+$/, ''));
-      }
     }
     function advance(next, now) {
       const floor = layouts.get(next.floor);
@@ -333,6 +329,10 @@
       if (previous && previous.hp > next.hp) hits.push({ pos: next.pos, damage: previous.hp - next.hp, at: now });
       if (next.moment) {
         record(next.moment);
+        if (next.moment.kind === 'enter' && !layout.path) {
+          const path = next.moment.text.match(/~\/[A-Za-z0-9_./-]+/);
+          if (path) setPath(path[0].replace(/[.]+$/, ''));
+        }
         if (next.moment.kind === 'crisis') {
           notice.textContent = '버그 발생'; notice.hidden = false; bannerUntil = now + 850;
         }
@@ -365,9 +365,10 @@
       discovered.clear(); visible.clear(); appeared.clear(); hits = []; log.replaceChildren();
       ended = ''; notice.hidden = true; bannerUntil = 0; replay = timelapse = false; onReplayEnd = null;
     }
-    function push(batch, { floors = [] } = {}) {
+    function push(batch, { floors = [], recentMoments = [] } = {}) {
       if (disposed) return;
       if (replay) { reset(); sleeping = true; mode(); }
+      for (const moment of recentMoments) record(moment);
       enqueue(batch, floors);
     }
     function playFootprint(batch, { timelapse: fast = true, floors = [], onEnd } = {}) {

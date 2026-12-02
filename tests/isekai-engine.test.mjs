@@ -8,6 +8,7 @@ import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 import { layout, route } from '../src/engine/isekai/dungeon.ts'
 import { clearChance, encounterFor } from '../src/engine/isekai/maps.ts'
 import { finish } from '../src/engine/isekai/rewards.ts'
+import { recentMoments } from '../src/engine/isekai/sim.ts'
 import { trainingEvent, trainingSignal, TURN_LIMIT, turnsPerTool } from '../src/engine/isekai/training.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { WORK_GAP } from '../src/engine/work-activity.ts'
@@ -46,6 +47,18 @@ function guaranteed(state, uid) {
   assert.equal(state.box[uid].footprints.at(-1).outcome, 'clear')
   return run
 }
+
+test('the live journal preserves same-turn floor entries and discoveries without changing the run', () => {
+  const state = roster(), run = send(state, state.party[1])
+  trainingSignal(state, 'success', now)
+  const original = structuredClone(run)
+  const journal = recentMoments(run)
+  assert.deepEqual(journal.map(m => [m.turn,m.kind]), [[0,'enter'], [0,'treasure']])
+  assert.equal(frames(run,0,0)[0].moment.kind,'treasure')
+  journal[0].text = 'edited'
+  assert.notEqual(recentMoments(run)[0].text, 'edited')
+  assert.deepEqual(run,original)
+})
 
 test('first and subsequent departures use shared-type weights, including every unshared map', () => {
   const state = roster([130,4]), [,uid,other] = state.party // Gyarados is water/flying.

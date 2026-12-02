@@ -21,6 +21,7 @@ test('mounted training bridge validates inputs and streams real live and archive
   let state=transition(createGame(now),{type:'starter',speciesId:7},catalog,now,()=>.4)
   const uid=addPokemon(state,6,45,now).uid, pending=addPokemon(state,150,50,now).uid
   state=transition(state,{type:'isekai.send',uid},catalog,now,()=>0)
+  state=transition(state,{type:'done',id:'first-floor-find',outcome:'success'},catalog,now,()=>.4)
   advance(state,uid,54,now)
   state.box[pending].pendingMegaClears=1
   state.isekai!.pendingChoice={uid:pending,options:['x','y']}
@@ -51,6 +52,14 @@ test('mounted training bridge validates inputs and streams real live and archive
   assert.equal(wrong.state.training.runs.length,1)
   const first=await read('isekai.live',{uid,id,from:0}), deep=await read('isekai.live',{uid,id,from:54})
   assert.equal(first.frames.length,16)
+  const opened=await read('isekai.live',{uid,id})
+  assert.deepEqual(opened.frames,deep.frames)
+  assert.ok(opened.recentMoments.some(m=>m.kind==='enter' && m.turn===0))
+  assert.ok(opened.recentMoments.some(m=>m.kind==='treasure' && m.turn===0))
+  assert.ok(opened.recentMoments.some(m=>m.kind==='battle'))
+  assert.ok(opened.recentMoments.length<=30)
+  assert.ok(Buffer.byteLength(JSON.stringify(opened))<64*1024)
+  assert.equal(deep.recentMoments,undefined)
   const mapId=state.isekai!.runs[0].mapId
   assert.equal(first.floors[0].path,'~/'+mapId)
   const floor=deep.frames[0].floor

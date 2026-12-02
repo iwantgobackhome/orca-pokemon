@@ -1,6 +1,9 @@
 import { open, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { floorPath, floorView, frames, maps, replay, risk, type GameState } from '../engine/index.ts'
+import { megaForm } from '../engine/battle/mega.ts'
+import { speciesById } from '../engine/isekai/maps.ts'
+import { recentMoments } from '../engine/isekai/sim.ts'
 import type { Footprint, Frame, IsekaiRun } from '../engine/isekai/contract.ts'
 import { boundedInt, fields, identifier, invalidRequest, speciesId, trainingGuides } from './requests.ts'
 
@@ -12,6 +15,16 @@ export const trainingRecordId = (r: IsekaiRun | Footprint) =>
 
 export function trainingSnapshot(game: GameState) {
   const training = game.isekai
+  let firstStoneReady: boolean | null = null
+  const unlockedAt = game.keyStone?.unlockedAt
+  if (unlockedAt !== undefined && !training?.guideSeen?.includes('first-stone')) {
+    const holders = Object.values(game.box).filter(p => p.megaStones?.length)
+    const candidates = holders.filter(p => p.footprints?.some(f => f.stone && f.endedAt <= unlockedAt))
+    const recipient = candidates.find(p => p.footprints?.some(f => f.stone && f.endedAt === unlockedAt)) ??
+      (candidates.length === 1 ? candidates[0] : holders.length === 1 ? holders[0] : undefined)
+    if (recipient?.megaStones?.some(stone => megaForm(recipient.speciesId, stone))) firstStoneReady = true
+    else if (recipient && speciesById.get(recipient.speciesId)?.evolvesTo?.length) firstStoneReady = false
+  }
   return {
     runs: (training?.runs ?? []).map(r => ({
       id: trainingRecordId(r), uid: r.uid, mapId: r.mapId, name: maps[r.mapId].name, turns: r.turns, resting: r.resting,
@@ -19,7 +32,7 @@ export function trainingSnapshot(game: GameState) {
     })),
     guideSeen: trainingGuides.filter(id => training?.guideSeen?.includes(id)),
     firstFaint: Object.values(training?.attempts ?? {}).some(count => count > 0),
-    keyStone: !!game.keyStone, pendingChoice: training?.pendingChoice ?? null,
+    keyStone: !!game.keyStone, firstStoneReady, pendingChoice: training?.pendingChoice ?? null,
   }
 }
 
@@ -57,13 +70,22 @@ export function trainingRead(game: GameState, method: string, input: unknown) {
       member.footprints?.find(f => trainingRecordId(f) === id)
     return record ? mapCard(record) : null
   }
-  const from = boundedInt(params.from, 0, Number.MAX_SAFE_INTEGER)
   if (method === 'isekai.live') {
+    const opening = !Object.hasOwn(params, 'from')
+    const from = opening ? 0 : boundedInt(params.from, 0, Number.MAX_SAFE_INTEGER)
     const run = game.isekai?.runs.find(r => r.uid === uid && trainingRecordId(r) === id)
     if (!run || from > run.turns) return null
+    if (opening) {
+      const current = frames(run, run.turns, run.turns)
+      const moments = recentMoments(run)
+      // The current frame will append its own moment when it is painted.
+      if (current[0]?.moment) moments.pop()
+      return { ...page(run, current), recentMoments: moments }
+    }
     return page(run, frames(run, from, from + batchSize - 1))
   }
   if (method !== 'isekai.replay') return invalidRequest()
+  const from = boundedInt(params.from, 0, Number.MAX_SAFE_INTEGER)
   const footprint = member.footprints?.find(f => trainingRecordId(f) === id)
   if (!footprint || from > footprint.turns) return null
   const all = replay(footprint)

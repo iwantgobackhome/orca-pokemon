@@ -1327,12 +1327,12 @@ async function updateLive(slot) {
   try {
     while (trainingSlots.get(uid)===slot && slot.applied!==slot.run.revision) {
       const run=slot.run;
-      let from=slot.turn===null ? run.turns : Math.min(slot.turn+1,run.turns);
+      let from=slot.turn===null ? undefined : Math.min(slot.turn+1,run.turns);
       do {
-        const result=await request('isekai.live',{uid,id,from});
+        const result=await request('isekai.live',from===undefined ? {uid,id} : {uid,id,from});
         if (trainingSlots.get(uid)!==slot) return;
         if (!result?.frames.length) { queueRefresh(); return; }
-        slot.view.push(result.frames,{floors:result.floors});
+        slot.view.push(result.frames,result);
         slot.turn=result.frames.at(-1).turn;
         from=slot.turn+1;
       } while (from<=run.turns);
@@ -1363,7 +1363,11 @@ function trainingView() {
       trainingPositions[index]=key(run);
     }
   }
+  const transitUid=['training-portal','training-arrival'].includes(modal?.kind) ? modal.uid : null;
+  const transitMember=transitUid && game.state.box[transitUid], transitRun=runs.find(r=>r.uid===transitUid);
+  const transitIndex=transitRun ? trainingPositions.indexOf(key(transitRun)) : selectedTrainingSlot;
   runs.forEach(run=>{
+    if (run.uid===transitUid) return;
     const index=trainingPositions.indexOf(key(run));
     let slot=trainingSlots.get(run.uid);
     if (!slot) {
@@ -1382,15 +1386,27 @@ function trainingView() {
     void updateLive(slot);
   });
   for (let i=0;i<2;i++) {
+    const cell=parent.children[i];
+    if (i===transitIndex && transitMember && (transitRun || !trainingPositions[i])) {
+      if (cell.firstElementChild?.dataset.departure!==transitUid) {
+        const node=document.createElement('article'); node.className='training-slot training-transit';
+        node.dataset.departure=transitUid;
+        node.innerHTML=art(transitMember.speciesId,'',transitMember.shiny)+'<div><small>수련 슬롯 '+(i+1)+'</small><h3>'+
+          escapeHtml(trainingName(transitMember))+'</h3></div><span class="badge"></span>';
+        cell.replaceChildren(node);
+      }
+      cell.querySelector('.badge').textContent=transitRun ? '수련 중' : '출발 중';
+      continue;
+    }
     if (trainingPositions[i]) continue;
-    if (parent.children[i].firstChild) {
-      parent.children[i].querySelector('button').disabled=!game.state.starterId;
+    if (cell.firstElementChild?.classList.contains('training-empty')) {
+      cell.querySelector('button').disabled=!game.state.starterId;
       continue;
     }
     const node=document.createElement('article'); node.className='training-empty'; node.dataset.slot=i;
     node.innerHTML='<span class="training-paw" aria-hidden="true">🐾</span><div><small>수련 슬롯 '+(i+1)+'</small><h3>비어 있어요</h3></div>'+
       btn('포켓몬 선택','training-pick',attr('slot',i),'',!game.state.starterId);
-    parent.children[i].append(node);
+    cell.replaceChildren(node);
   }
 }
 
@@ -1440,6 +1456,7 @@ async function launchTraining(uid) {
     '</div><p role="status">포털 너머의 세계와 연결하고 있어요.</p>',info);
   const delay=buddyMotion.matches ? Promise.resolve() : new Promise(resolve=>setTimeout(resolve,1000));
   departingUid=uid;
+  trainingView();
   try {
     let next=await act({type:'isekai.send',uid});
     // A successful write can outlive its reply. Read the committed run before
@@ -1454,8 +1471,9 @@ async function launchTraining(uid) {
       const result=next?.state.lastResult;
       closeModal();showNotice(result?.kind==='invalid' ? result.message : '수련 기록을 확인해 주세요.');return;
     }
-    // Reserve the chosen slot while the portal still hides the arriving world.
-    if (!trainingPositions.includes(run.uid+'|'+run.id)) trainingPositions[selectedTrainingSlot]=run.uid+'|'+run.id;
+    // A hidden panel may receive the departure before its slots are rendered.
+    const key=run.uid+'|'+run.id;
+    if (!trainingPositions[selectedTrainingSlot] && !trainingPositions.includes(key)) trainingPositions[selectedTrainingSlot]=key;
     await revealDestination(info,run,delay);
   } finally {departingUid=null;}
 }
@@ -1541,7 +1559,9 @@ function trainingPopups() {
   if (modal || $('detail').open) return;
   if (page==='training' && !training.guideSeen.includes('intro')) {showTrainingGuide(0);return;}
   if (training.keyStone && !training.guideSeen.includes('first-stone')) {
-    showModal('첫 메가스톤을 얻었어요',megaMark+'<h3>키스톤 해금</h3><p>메가진화할 수 있는 종으로 자라면 배틀에서 메가진화를 켜고 기술을 선택하세요. 파티 전체에서 한 배틀에 한 번 쓸 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-stone'});return;
+    const instruction=training.firstStoneReady===true ? '지금 배틀에서 메가진화할 수 있어요. 메가진화를 켜고 기술을 선택하세요.' :
+      (training.firstStoneReady===false ? '메가진화할 수 있는 종으로 자라면 ' : '')+'배틀에서 메가진화를 켜고 기술을 선택하세요.';
+    showModal('첫 메가스톤을 얻었어요',megaMark+'<h3>키스톤 해금</h3><p>'+instruction+' 파티 전체에서 한 배틀에 한 번 쓸 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-stone'});return;
   }
   if (training.firstFaint && !training.guideSeen.includes('first-faint')) {
     showModal('수련에서 돌아왔어요','<p>쓰러져도 얻은 경험치는 그대로예요. 다시 보내면 포털이 같은 곳으로 이어져요. 익숙해진 길 덕분에 다음 도전이 쉬워져요. 포켓몬 상세에서 이번 발자취를 볼 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-faint'});return;
@@ -1649,7 +1669,7 @@ function renderPage() {
   if (page==='multiplayer') renderMultiplayer();
   if (page==='trainer') trainerView();
   if (page==='party') partyView();
-  if (page==='training' && !document.hidden && !['training-portal','training-arrival'].includes(modal?.kind)) trainingView();
+  if (page==='training' && !document.hidden) trainingView();
   if (modal?.kind.startsWith('training-') && modal.uid && !game.state.box[modal.uid]) closeModal();
   if (page==='dex') {
     const owned=Object.values(game.state.dex).filter(r=>r==='caught').length;

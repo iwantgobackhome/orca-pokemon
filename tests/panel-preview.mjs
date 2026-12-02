@@ -248,7 +248,11 @@ async function fixture(scene,params=new URLSearchParams()) {
       const basis=state
       for (let seed=0;seed<100;seed++) {
         state=transition(basis,{type:'isekai.send',uid},catalog,start-7200000,()=>seed/0x100000000)
-        advance(state,uid,scene==='training-live' ? 54 : 500,now)
+        if (scene==='training-live') {
+          advance(state,uid,53,now)
+          state=transition(state,{type:'done',id:'training-find',outcome:'success'},catalog,now,()=>.5)
+          advance(state,uid,1,now)
+        } else advance(state,uid,500,now)
         if (scene==='training-live' || state.box[uid].footprints.at(-1).outcome===(scene==='training-faint' ? 'faint' : 'clear')) break
       }
       if (scene==='training-live') {

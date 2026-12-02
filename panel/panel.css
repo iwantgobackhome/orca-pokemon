@@ -497,13 +497,16 @@ dialog .growth-meters {margin:12px 0}
 .starter {padding:10px 3px;display:grid;justify-items:center;gap:5px;align-content:start}
 .starter .art {width:clamp(45px,17vw,84px);height:clamp(45px,17vw,84px)}
 .roster-layout {display:grid;gap:22px}
-.training-entry,.training-empty,.training-slot-head,.training-map,.training-option {display:flex;align-items:center;gap:10px}
+.training-entry,.training-empty,.training-transit,.training-slot-head,.training-map,.training-option {display:flex;align-items:center;gap:10px}
 .training-entry {width:100%;margin-bottom:16px;padding:11px 14px;background:var(--field-wash);color:var(--field-ink);text-align:left}
 #training-count {margin-left:auto;font-size:var(--fs-caption)}
 #training-slots,.training-maps,.training-summary,.training-guide {display:grid;gap:10px}
 #training-choice:not(:empty) {margin-bottom:10px}
 .training-empty,.training-slot,.training-summary {padding:14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
 .training-empty {min-height:82px;border-style:dashed}
+.training-transit {min-height:82px}
+.training-transit .art {width:36px;height:36px}
+.training-transit .badge {margin-left:auto}
 .training-empty button,.training-slot-head button {margin-left:auto;flex:none}
 .training-slot-head {padding-bottom:10px}
 .training-slot,.training-screen,.training-summary {min-width:0}

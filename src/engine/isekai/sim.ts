@@ -219,6 +219,11 @@ function resume(run: IsekaiRun) {
   return cursor
 }
 
+/** The bounded journal can contain several moments on the same turn. */
+export function recentMoments(run: IsekaiRun): Moment[] {
+  return resume(run).sim.moments.map(moment => ({ ...moment }))
+}
+
 export function advance(state: GameState, uid: string, turns: number, now?: number): void {
   const run = state.isekai?.runs.find(r => r.uid === uid)
   if (!run || !Number.isSafeInteger(turns) || turns < 0) return

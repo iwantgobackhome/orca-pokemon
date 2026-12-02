@@ -79,7 +79,7 @@ def check_training(page, base):
             page.get_by_role("button",name="수련 안내").click()
             expect(dialog.locator(".training-guide small")).to_have_text("1 / 4")
             page.keyboard.press("Escape")
-            page.locator(".training-empty button").last.click()
+            page.locator(".training-empty button").first.click()
             expect(dialog.locator(".training-option").filter(has_text="현재 동행")).to_be_disabled()
             expect(dialog.locator(".training-map-card")).to_have_count(0)
             dialog.locator(".training-option").filter(has_text="리자몽").click()
@@ -95,6 +95,8 @@ def check_training(page, base):
                   window.departure=input;
                   return new Promise((resolve,reject)=>{window.openPortal=()=>original(name,input).then(resolve,reject)});
                 }
+                if(name==='isekai.destination')
+                  return new Promise((resolve,reject)=>{window.arrive=()=>original(name,input).then(resolve,reject)});
                 return original(name,input);
               };
             }""")
@@ -102,17 +104,28 @@ def check_training(page, base):
             expect(dialog.locator(".training-portal")).to_be_visible()
             assert page.evaluate("Object.keys(departure).sort().join(',')==='type,uid'")
             assert dialog.locator(".training-portal i").evaluate("e=>getComputedStyle(e).animationName!=='none'")==animated
-            shot("portal")
+            chosen=page.locator("#training-slots > div").first
+            expect(chosen).to_contain_text("리자몽")
+            expect(chosen).to_contain_text("출발 중")
             page.evaluate("()=>{openPortal()}")
-            expect(dialog.locator(".training-arrival canvas")).to_be_visible()
+            page.wait_for_function("() => typeof arrive==='function'")
             run=game_snapshot(page)["state"]["training"]["runs"][0]
+            expect(chosen).to_contain_text("수련 중")
+            expect(chosen).not_to_contain_text("비어 있어요")
+            expect(page.locator("#training")).not_to_contain_text(run["name"])
+            expect(page.locator(".training-empty")).to_have_count(1)
+            shot("portal")
+            page.evaluate("()=>{arrive()}")
+            expect(dialog.locator(".training-arrival canvas")).to_be_visible()
+            expect(chosen).to_contain_text("리자몽")
+            expect(chosen).to_contain_text("수련 중")
             expect(dialog.locator(".training-arrival strong")).to_have_text(run["name"])
             expect(dialog.locator(".training-risk")).to_have_text(re.compile("여유|적정|위험"))
             shot("arrival")
             dialog.get_by_role("button",name="관전하기").click()
             page.emulate_media(reduced_motion="reduce")
             expect(page.locator(".isekai-camp")).to_be_visible()
-            expect(page.locator(".training-slot-head small")).to_have_text("수련 슬롯 2")
+            expect(page.locator(".training-slot-head small")).to_have_text("수련 슬롯 1")
             expect(page.locator(".isekai-path")).to_have_text("~/"+run["mapId"])
             shot("camp")
             # A real host tool signal wakes the same mounted view.
@@ -146,6 +159,13 @@ def check_training(page, base):
             path=page.locator(".isekai-path").inner_text()
             floor=int(page.locator(".isekai-floor").inner_text().removesuffix("층"))
             assert path.startswith("~/"+game_snapshot(page)["state"]["training"]["runs"][0]["mapId"]+"/") and path.count("/")==floor and floor>1
+            journal=page.locator(".isekai-log li")
+            for kind in ("enter","battle","treasure"):
+                expect(page.locator(f'.isekai-log li[data-kind="{kind}"]').first).to_be_visible()
+            history=journal.all_text_contents()
+            page.locator('.tabs [data-nav="party"]').click()
+            page.locator('#party [data-nav="training"]').click()
+            expect(journal).to_have_text(history)
             shot("live")
             visit("cluster")
             training()
@@ -159,6 +179,7 @@ def check_training(page, base):
             shot("choice")
             dialog.get_by_role("button",name="메가스톤 X").click()
             expect(dialog).to_contain_text("키스톤 해금")
+            expect(dialog).to_contain_text("지금 배틀에서 메가진화할 수 있어요")
             shot("first-stone")
             dialog.get_by_role("button",name="확인",exact=True).click()
             expect(dialog).to_be_hidden()
@@ -184,6 +205,9 @@ def check_training(page, base):
             page.reload()
             expect(page.locator("#home .buddy-card, #home button[data-action='buddy-detail']").first).to_be_visible()
             expect(dialog).to_be_hidden()
+            visit("stone")
+            expect(dialog).to_contain_text("메가진화할 수 있는 종으로 자라면")
+            shot("first-stone-growing")
             visit("faint")
             expect(dialog).to_contain_text("쓰러져도 얻은 경험치")
             shot("first-faint")
@@ -194,10 +218,11 @@ def check_training(page, base):
                 uid=next(p["uid"] for p in trainer["box"].values() if p["speciesId"]==6)
                 prior=page.evaluate("uid=>orca.plugin.request('isekai.footprints',{uid})",uid)[0]
                 training()
-                page.locator(".training-empty button").first.click()
+                page.locator(".training-empty button").last.click()
                 dialog.locator(".training-option").filter(has_text="리자몽").click()
                 dialog.get_by_role("button",name="수련 보내기").click()
                 expect(dialog.locator(".training-arrival strong")).to_have_text(prior["map"]["name"])
+                expect(page.locator("#training-slots > div").last).to_contain_text("수련 중")
                 dialog.get_by_role("button",name="관전하기").click()
                 expect(page.locator(".isekai-path")).to_have_text("~/"+prior["map"]["id"])
             visit("atlas")
