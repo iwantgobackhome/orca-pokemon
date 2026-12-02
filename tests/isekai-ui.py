@@ -6,6 +6,8 @@ Set PANEL_SHOTS to change the screenshot directory.
 """
 import json
 import os
+import sys
+from io import BytesIO
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,6 +15,7 @@ from threading import Thread
 from urllib.parse import urljoin
 
 from playwright.sync_api import expect, sync_playwright
+from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -223,6 +226,48 @@ def check_fog(page):
     assert dark < dim < bright, (dark, dim, bright)
 
 
+def capture_guide(browser, url):
+    """Capture actual spectator pixels for the four in-panel guide pages."""
+    output = ROOT / "panel/guide"
+    output.mkdir(exist_ok=True)
+    page = browser.new_page(viewport={"width": 460, "height": 700}, reduced_motion="reduce")
+    for index, (biome, turn) in enumerate([("forest", 25), ("snowfield", 55), ("volcano", 198), ("coast", 45)], 1):
+        page.goto(url + "?map=" + biome)
+        page.locator(".isekai-map").wait_for()
+        page.evaluate("""async ([biome,turn,index]) => {
+          const fixture=(await (await fetch('./preview/isekai-fixtures.json')).json())[biome];
+          document.querySelector('main').hidden=true;
+          const box=document.createElement('section');document.body.append(box);box.id='guide-capture';
+          const view=createIsekaiView(box,{speciesId:fixture.speciesId});
+          const frames=fixture.frames.slice(0,turn);
+          if (index===4) {
+            view.playFootprint(frames.filter(f=>f.moment).slice(-3),{floors:fixture.floors});
+            view.setSpeed(8);
+          } else view.push([frames.at(-1)],{floors:fixture.floors});
+          if(index===2) view.setResting(true);
+        }""", [biome,turn,index])
+        region = page.locator("#guide-capture")
+        if index == 4:
+            expect(region.locator(".isekai-log li")).to_have_count(3)
+        else:
+            expect(region.locator(".isekai-turn")).to_have_text(f"{turn}턴")
+        page.wait_for_load_state("networkidle")
+        stage = region.locator(".isekai-stage")
+        if index == 4:
+            bounds = region.bounding_box()
+            bottom = region.locator(".isekai-journal").bounding_box()
+            height = round(bounds["width"]/2.1)
+            clip = {"x":bounds["x"], "y":bottom["y"]+bottom["height"]-height, "width":bounds["width"], "height":height}
+            pixels = page.screenshot(clip=clip)
+        else:
+            pixels = stage.screenshot()
+        shot = Image.open(BytesIO(pixels)).convert("RGB")
+        height = round(shot.width/2.1)
+        top = max(0,(shot.height-height)//2)
+        shot.crop((0,top,shot.width,min(top+height,shot.height))).save(output/f"training-{index}.webp", "WEBP", quality=85, method=6)
+    page.close()
+
+
 def main():
     check_fixtures()
     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -234,6 +279,9 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel="chrome", headless=True)
             try:
+                if "--guide-images" in sys.argv:
+                    capture_guide(browser, url)
+                    return
                 check_playback(browser, url)
                 check_narrow(browser, url)
             finally:

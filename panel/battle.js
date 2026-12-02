@@ -56,7 +56,9 @@ document.addEventListener('error',async event=>{
   if (url.startsWith('data:')) { image.remove(); return; }
   if (!battleImageData.has(url)) {
     if (battleImageData.size>=48) battleImageData.delete(battleImageData.keys().next().value);
-    battleImageData.set(url,fetch(url).then(async response=>{
+    const read=url==='../sprites/mega/symbol.svg'
+      ? request('isekai.image',{kind:'symbol'}).then(result=>'data:image/svg+xml;base64,'+result.data)
+      : fetch(url).then(async response=>{
       if (!response.ok) return '';
       const blob=await response.blob();
       return new Promise(resolve=>{
@@ -64,7 +66,8 @@ document.addEventListener('error',async event=>{
         reader.onload=()=>resolve(reader.result); reader.onerror=()=>resolve('');
         reader.readAsDataURL(blob);
       });
-    }).catch(()=>''));
+    });
+    battleImageData.set(url,read.catch(()=>''));
   }
   const data=await battleImageData.get(url);
   if (!image.isConnected) return;

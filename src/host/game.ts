@@ -10,7 +10,8 @@ import { applyCommittedTrade } from '../multiplayer/trades.ts'
 import type { LevelRule, TradeState } from '../multiplayer/protocol.ts'
 import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
-import type { BattleStartRequest } from './requests.ts'
+import type { BattleStartRequest, RecallRequest } from './requests.ts'
+import { trainingRecordId } from './isekai.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'> &
   Partial<Pick<ReturnType<typeof createSave>, 'currentStatus' | 'progressPaused' | 'takeoverGeneration' | 'acknowledgeBaseline'>>
@@ -80,7 +81,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     await save.seed(initial)
     return use(initial)
   }
-  async function apply(event: GameEvent, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[], valid?: () => boolean) {
+  async function apply(event: GameEvent | RecallRequest, fromHost: boolean, expectedCity?: WeatherCity, committedEvents?: BattleEvent[], valid?: () => boolean) {
     let previous = await current()
     const now = clock()
     let lastWriteError: unknown
@@ -107,6 +108,13 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       // A fresh PC must remain eligible for automatic restore until a starter is chosen.
       if (fromHost && !previous.buddy) return previous
       if (valid && !valid()) return previous
+      if (event.type === 'isekai.recall' && 'expectedRun' in event &&
+          !previous.isekai?.runs.some(r => r.uid === event.uid && trainingRecordId(r) === event.expectedRun)) {
+        return { ...previous, lastResult: { kind: 'invalid' as const, message: '수련 기록이 바뀌었어요. 현재 수련을 확인해 주세요.' } }
+      }
+      if (event.type === 'isekai.send' && (previous.box[event.uid]?.pendingMegaClears || previous.isekai?.pendingChoice?.uid === event.uid)) {
+        return { ...previous, lastResult: { kind: 'invalid' as const, message: '먼저 이 포켓몬의 메가스톤을 골라 주세요.' } }
+      }
       // A request can outlive a city change or a concurrent cloud restore.
       if (expectedCity) {
         const settings = previous.settings?.weather
