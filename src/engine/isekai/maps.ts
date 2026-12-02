@@ -1,7 +1,8 @@
 import dex from '../../../data/pokedex.json' with { type: 'json' }
 import { randomStream, seedFor } from '../battle/random.ts'
 import { typeEffectiveness } from '../battle/rules.ts'
-import type { Pokemon, Species } from '../types.ts'
+import { localDay } from '../shop.ts'
+import type { GameState, Pokemon, Species } from '../types.ts'
 import type { IsekaiMapId, Risk } from './contract.ts'
 
 type MapSpec = {
@@ -25,6 +26,27 @@ export const maps: Record<IsekaiMapId, MapSpec> = {
 export const catalog = dex as Species[]
 export const speciesById = new Map(catalog.map(p => [p.id, p]))
 const pools = new Map(Object.values(maps).map(map => [map.id, catalog.filter(p => p.types.some(t => map.types.includes(t)))]))
+
+export function nextDestination(state: GameState, uid: string, now: number): IsekaiMapId {
+  const member = state.box[uid]
+  const last = member.footprints?.at(-1)
+  if (last?.outcome === 'faint') return last.mapId
+  const day = localDay(now)
+  // A first trip and a retry use special pools. Hold the actual departure
+  // destination on recall even after the pool or the trainee's types change.
+  if (last?.outcome === 'recall' && localDay(last.startedAt) === day) return last.mapId
+  const first = !state.isekai?.runs.length && !Object.values(state.box).some(p => p.footprints?.length)
+  const types = speciesById.get(member.speciesId)!.types
+  const choices = Object.values(maps).filter(map => !first || map.difficulty === 'beginner')
+    .map(map => ({ id: map.id, weight: 1 + map.types.filter(t => types.includes(t)).length }))
+  const draw = randomStream(seedFor(JSON.stringify([uid, day]))).next()
+  let roll = draw * choices.reduce((sum, map) => sum + map.weight, 0)
+  for (const map of choices) {
+    roll -= map.weight
+    if (roll < 0) return map.id
+  }
+  return choices.at(-1)!.id
+}
 
 export function floorPath(mapId: IsekaiMapId, seed: number, floor: number): string {
   const words = maps[mapId].segments

@@ -39,7 +39,7 @@ export { diagnoseGame, validateGame } from './validate.ts'
 export { weeklyReport } from './weekly.ts'
 export { journalText } from './journal.ts'
 export { advance, frames, floorView, replay } from './isekai/sim.ts'
-export { maps, risk, floorPath } from './isekai/maps.ts'
+export { maps, risk, floorPath, nextDestination } from './isekai/maps.ts'
 
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return

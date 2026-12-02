@@ -1,5 +1,5 @@
 import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
-import type { Footprint, IsekaiMapId, IsekaiState } from './isekai/contract.ts'
+import type { Footprint, IsekaiState } from './isekai/contract.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type MegaStone = 'mega' | 'x' | 'y'
@@ -144,7 +144,7 @@ export type GameState = {
 }
 
 export type GameEvent =
-  | { type: 'isekai.send'; uid: string; mapId: IsekaiMapId }
+  | { type: 'isekai.send'; uid: string }
   | { type: 'isekai.recall'; uid: string }
   | { type: 'isekai.choose'; uid: string; stone: MegaStone }
   | { type: 'isekai.guideSeen'; id: string }
