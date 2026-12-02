@@ -1,7 +1,7 @@
 import { applyReplacement, applyTurn, startBattle, toBattleView } from '../../src/engine/battle/combat'
 import { speciesIndex, tradeEvolutionTargets, chooseTradeEvolution } from '../../src/engine/evolution'
 import dex from '../../data/pokedex.json' with { type: 'json' }
-import { nextLevelExp } from '../../src/engine/progression'
+import { legacyNextLevelExp } from '../../src/engine/growth'
 import type { Species } from '../../src/engine/types'
 import { aiMove, replacementSlot } from '../../src/engine/battle/ai'
 import { typePoolFor } from '../../src/engine/battle/matchup'
@@ -13,7 +13,7 @@ import { opponent } from './trainer'
 export type { BattleState }
 const catalog = dex as Species[]
 export const speciesById = speciesIndex(catalog).byId
-export const maxExperience = (level: number) => level === 100 ? 0 : nextLevelExp(level) - 1
+export const maxExperience = (level: number) => level === 100 ? 0 : legacyNextLevelExp(level) - 1
 
 export function evolutionPreview(speciesId: number | undefined, partnerSpeciesId: number | undefined, tradeId: string | null) {
   const evolutionOptions = speciesId ? tradeEvolutionTargets(speciesId, partnerSpeciesId ?? 0, catalog) : []

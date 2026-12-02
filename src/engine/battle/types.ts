@@ -4,7 +4,7 @@ export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | '
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
 export const GUARDS_PER_BATTLE = 2
-export type BattleReward = { coins: number; expPerMember: number; friendshipPerMember: number
+export type BattleReward = { coins: number; friendshipPerMember: number
   coinsLost?: number; totalExp?: number; levelsGained?: number; coin?: 'heads' | 'tails'; stolen?: string; rescued?: string[] }
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Dialogue = { greeting: string; victory: string; defeat: string }
@@ -75,7 +75,7 @@ export type BattleEvent = {
   damage?: number
   critical?: boolean
   effectiveness?: number
-} & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter } |
+} & (ExpEvent | { kind: 'evolve'; side: 'ally'; uid: string; from: string; incoming: Fighter & Pick<ExpEvent, 'exp' | 'nextLevelExp'> } |
   { kind: 'coinsLost'; side: 'ally'; amount: number } |
   { kind: 'shift'; type: string } |
   { kind: 'guard'; heal: number; hp: number } |

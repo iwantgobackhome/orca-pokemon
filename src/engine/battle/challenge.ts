@@ -1,4 +1,5 @@
 import { autoEvolve, speciesIndex } from '../evolution.ts'
+import { migrateExp, nextLevelExp } from '../growth.ts'
 import { finalConsonant } from '../journal.ts'
 import { attackCategory } from '../stats.ts'
 import { settleAnonymous } from './anonymous.ts'
@@ -6,7 +7,7 @@ import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
 import { applyAction, displayFighter, logBattleTurn, startBattle } from './combat.ts'
-import { grantBattleExp, koBase, koExp, syncBattleStats, winBonusExp } from './experience.ts'
+import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
 import { gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
@@ -42,7 +43,8 @@ function evolveBattler(game: GameState, battle: BattleState, fighter: Battler, c
     else delete fighter.form
     initializeTypePools(battle.ally)
     if (events) {
-      const incoming = displayFighter(battle.ally, false, catalog, battle.ally.members.indexOf(fighter))
+      const incoming = { ...displayFighter(battle.ally, false, catalog, battle.ally.members.indexOf(fighter)),
+        exp: member.exp, nextLevelExp: nextLevelExp(member.level, target.id) || null }
       const end = finalConsonant(target.name)
       events.push({ kind: 'evolve', side: 'ally', uid: member.uid, from, incoming,
         line: '오잉!? ' + from + (finalConsonant(from) ? '이 ' : '가 ') + target.name + (end && end !== 8 ? '으로' : '로') + ' 진화했다!' })
@@ -60,11 +62,10 @@ function awardBattleExp(game: GameState, battle: BattleState, fighter: Battler, 
 // Called only on the single transition into a terminal phase, on a private game copy.
 function settle(game: GameState, battle: BattleState, catalog: Species[], now: number, events: BattleEvent[]): BattleReward {
   const opponent = battle.opponent, won = battle.phase === 'won', day = localDay(now)
-  const ace = Math.max(...battle.foe.members.map(member => member.level))
   const practice = opponent.mode === 'gym' && gymIds.indexOf(opponent.id) < leagueProgress(game).badges
   const prize = prizeFor(opponent)
   const reward = { coins: 0, coinsLost: 0, totalExp: 0, levelsGained: 0,
-    expPerMember: won && !practice ? winBonusExp(ace) : 0, friendshipPerMember: won ? 2 : 1 }
+    friendshipPerMember: won ? 2 : 1 }
   if (won && !practice && prize > 0) {
     const wallet = ensureWallet(game, day)
     reward.coins = Math.min(prize, Number.MAX_SAFE_INTEGER - wallet.balance)
@@ -103,7 +104,6 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
   }
   for (const participant of battle.ally.members) {
     const member = game.box[participant.uid!]
-    awardBattleExp(game, battle, participant, reward.expPerMember, catalog, now, events)
     reward.totalExp += participant.earnedExp ?? 0
     reward.levelsGained += participant.levelsGained ?? 0
     member.friendship = Math.min(255, member.friendship + reward.friendshipPerMember)
@@ -123,16 +123,17 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (battle.opponent.mode === 'friend') return { state: { ...game, battle }, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
-  const state = { ...(finished || faint >= 0 ? structuredClone(game) : game), battle, battleGauge: battle.ally.gauge }
+  const state = { ...(finished || faint >= 0 ? structuredClone(migrateExp(game)) : game), battle, battleGauge: battle.ally.gauge }
   if (faint >= 0) {
     // A voluntary switch resolves before the KO and may change the victim's level.
-    const foeLevel = battle.foe.members.find((member, i) => !member.hp && previous.foe.members[i].hp > 0)!.level
-    const base = koBase(state, foeLevel, localDay(now))
+    const foe = battle.foe.members.find((member, i) => !member.hp && previous.foe.members[i].hp > 0)!
+    const { baseExp } = speciesIndex(catalog).byId.get(foe.speciesId)!
+    const divisor = dailyKoDivisor(state, localDay(now))
     const lead = battle.ally.members[battle.ally.active]
     const gains: BattleEvent[] = []
     for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead)]) {
       const member = state.box[fighter.uid!]
-      awardBattleExp(state, battle, fighter, koExp(base, foeLevel, member.level, fighter === lead), catalog, now, gains)
+      awardBattleExp(state, battle, fighter, koExp(baseExp, foe.level, member.level, fighter === lead, divisor), catalog, now, gains)
     }
     events.splice(faint + 1, 0, ...gains)
   }

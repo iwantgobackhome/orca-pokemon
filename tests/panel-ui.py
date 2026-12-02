@@ -431,6 +431,9 @@ def check_battle_presentation(page, base):
     track=board.locator(".exp-track")
     expect(track).to_have_attribute("aria-valuenow",str(gain["exp"]))
     assert track.locator("i").evaluate("e=>e.getAnimations().length") > 0
+    page.clock.run_for(420)
+    expect(board.locator(".caption-text")).to_have_text(gain["line"])
+    frame("battle-ko-exp")
     until(".fx-message.level-up")
     page.clock.run_for(410)
     expect(board.locator(".exp-gain")).to_have_text(f"+{gain['amount']} EXP")
@@ -802,6 +805,8 @@ def check_trainer_battle(page, base):
     bench=board.get_by_role("group",name="대기 포켓몬")
     expect(bench.get_by_role("button",name=re.compile("교체"))).to_have_count(2)
     expect(board.locator('[data-action="battle-guard"]')).to_have_text("방어 2회 남음")
+    # Intro playback replaces the board when it ends, including this gauge.
+    expect(board).not_to_have_attribute("aria-busy","true")
     ultimate=board.locator('[data-action="battle-ultimate"]')
     assert start["gauge"]==85
     def luminance(rgb):
@@ -1476,7 +1481,7 @@ def check_candy(page, base):
     boxed = page.locator(f'#party [data-uid="{uid}"]')
     boxed.click()
     expect(dialog).to_contain_text("보관함")
-    expect(card).to_contain_text("보유 0개 · +556 EXP")
+    expect(card).to_contain_text("보유 0개 · +571 EXP")
     expect(spend).to_have_accessible_name("사탕 없음")
     expect(spend).to_be_disabled()
     assert "피츄" not in dialog.inner_html()
@@ -1505,7 +1510,7 @@ def check_candy(page, base):
     check_candy_themes(page, "candy-level-cap")
     page.keyboard.press("Escape")
     boxed.click()
-    expect(card).to_contain_text("보유 2개 · +556 EXP")
+    expect(card).to_contain_text("보유 2개 · +571 EXP")
     assert "피츄" not in dialog.aria_snapshot()
     check_candy_themes(page, "candy-box")
     # Hold the bridge response until two more attempts have reached the control.
@@ -1528,12 +1533,12 @@ def check_candy(page, base):
     assert page.evaluate("window.candyRequests") == [sent]
     page.evaluate("window.releaseCandy()")
     expect(dialog).to_have_accessible_name("라이츄")
-    expect(card).to_contain_text("보유 1개 · +603 EXP")
+    expect(card).to_contain_text("보유 1개 · +631 EXP")
     notice = dialog.locator(".evolution-scene")
     for content in ("사탕", "피카츄", "라이츄", "진화"):
         expect(notice).to_contain_text(content)
     assert "피츄" not in notice.inner_text()
-    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "555")
+    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "570")
     check_candy_themes(page, "candy-evolution")
 
     # The transport replays the first packet on the next click. The actual panel
@@ -1555,16 +1560,16 @@ def check_candy(page, base):
     assert page.evaluate("window.candyRequests") == [sent, sent]
     replay = game_snapshot(page)
     assert replay["state"]["lastResult"]["kind"] == "candy"
-    assert replay["state"]["box"][uid]["exp"] == 555 and replay["candyByMember"][uid]["count"] == 1
+    assert replay["state"]["box"][uid]["exp"] == 570 and replay["candyByMember"][uid]["count"] == 1
     expect(card).to_contain_text("보유 1개")
     page.keyboard.press("Escape")
     caught = next(key for key in after["state"]["party"] if key not in initial["state"]["box"])
     page.locator(f'#party [data-uid="{caught}"]').click()
-    expect(card).to_contain_text("보유 1개 · +603 EXP")
+    expect(card).to_contain_text("보유 1개 · +631 EXP")
     spend.click()
     expect(card).to_contain_text("보유 0개")
     expect(spend).to_be_disabled()
-    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "603")
+    expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "631")
     check_candy_themes(page, "candy-empty")
     page.keyboard.press("Escape")
     boxed.click()

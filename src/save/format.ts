@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { GameState } from '../engine/index.ts'
 import { diagnoseGame, migrateLegacyHostages, validateGame } from '../engine/validate.ts'
+import { migrateExp } from '../engine/growth.ts'
 import { awardAchievements } from '../engine/achievements.ts'
 
 export type { GameState }
@@ -30,7 +31,7 @@ export class SaveError extends Error {}
 export function upgradeGame(game: GameState, now: number): GameState {
   const migrated = migrateLegacyHostages(game)
   if (!validateGame(migrated)) throw new GameValidationError(game)
-  return awardAchievements(migrated, now, 'restore')
+  return awardAchievements(migrateExp(migrated), now, 'restore')
 }
 
 export class GameValidationError extends SaveError {

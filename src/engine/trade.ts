@@ -1,5 +1,6 @@
 import { registerCaught } from './dex.ts'
 import { changeSpecies, speciesIndex, tradeEvolution } from './evolution.ts'
+import { legacyNextLevelExp, migrateExp, nextLevelExp, rescaleExp } from './growth.ts'
 import { validId } from './progression.ts'
 import { APPLIED_TRADE_LIMIT, type GameState, type Pokemon, type Species, type TradeSnapshot } from './types.ts'
 import { pokemonFieldIssue } from './validate.ts'
@@ -21,10 +22,11 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
     origin: { trainer: partner.trainer, tradedAt: now },
     ...(ball !== undefined && { ball }), ...(shiny !== undefined && { shiny }), ...(form !== undefined && { form }),
   }
-  if (pokemonFieldIssue(member, uid, source)) return null
+  if (pokemonFieldIssue(member, uid, source, true)) return null
+  member.exp = rescaleExp(exp, legacyNextLevelExp(level), nextLevelExp(level, speciesId))
   member.ivs = [...ivs]
 
-  const state = structuredClone(game)
+  const state = structuredClone(migrateExp(game))
   state.nextId++
   state.box[uid] = member
   registerCaught(state, member)

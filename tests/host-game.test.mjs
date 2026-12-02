@@ -40,7 +40,7 @@ test('party and boxed members expose the engine EXP threshold, including the lev
   game.party = [game.buddy]
   const model = snapshot(game, catalog, {status:'local', message:'로컬', lastSyncedAt:null})
   for (const member of Object.values(model.state.box)) {
-    assert.equal(member.nextLevelExp, member.level < MAX_LEVEL ? nextLevelExp(member.level) : null)
+    assert.equal(member.nextLevelExp, member.level < MAX_LEVEL ? nextLevelExp(member.level, member.speciesId) : null)
     assert.equal(member.exp, game.box[member.uid].exp)
   }
 })
@@ -143,7 +143,7 @@ test('a candy request racing an identical cloud spend reports the stale balance 
   const stale = await session.action(event)
   assert.equal(stale.lastResult.kind, 'invalid')
   assert.equal(stale.candies[4], 1)
-  assert.equal(stale.box[uid].exp, 66)
+  assert.equal(stale.box[uid].exp, 22)
   assert.deepEqual(await session.get(), record)
   assert.equal(record.lastResult.kind, 'candy')
 })
@@ -151,7 +151,7 @@ test('a candy request racing an identical cloud spend reports the stale balance 
 test('only a committed local evolution gets a presentation, and restore clears it even for the same member', async () => {
   let record = structuredClone(started)
   const uid = record.buddy
-  Object.assign(record.box[uid], {level:15, exp:nextLevelExp(15)-1})
+  Object.assign(record.box[uid], {level:15, exp:nextLevelExp(15, record.box[uid].speciesId)-1})
   record.candies = {4:1}
   const save = { load:async () => record, write:async next => { record = next } }
   const session = gameSession(save,catalog,() => {},() => now,random)

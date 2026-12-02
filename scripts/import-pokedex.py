@@ -55,11 +55,24 @@ def evolution_graph(canonical, source):
     return graph
 
 
-def default_stats(source):
+def default_pokemon(source):
     defaults = [row for row in rows(source / "pokemon.csv") if row["is_default"] == "1"]
     species_by_pokemon = {int(row["id"]): int(row["species_id"]) for row in defaults}
     if len(defaults) != len(IDS) or set(species_by_pokemon.values()) != IDS:
         raise ValueError("Expected exactly one default Pokémon per species")
+    return defaults
+
+
+def growth_data(source, canonical):
+    rates = {1: "slow", 2: "medium-fast", 3: "fast", 4: "medium-slow", 5: "erratic", 6: "fluctuating"}
+    return {int(row["species_id"]): {
+        "growthRate": rates[int(canonical[int(row["species_id"])]["growth_rate_id"])],
+        "baseExp": int(row["base_experience"]),
+    } for row in default_pokemon(source)}
+
+
+def default_stats(source):
+    species_by_pokemon = {int(row["id"]): int(row["species_id"]) for row in default_pokemon(source)}
     stats = {number: {} for number in IDS}
     for row in rows(source / "pokemon_stats.csv"):
         number = species_by_pokemon.get(int(row["pokemon_id"]))
@@ -101,6 +114,7 @@ def build(downloads):
     canonical = indexed(source / "pokemon_species.csv", "id")
     graph = evolution_graph(canonical, source)
     base_stats = default_stats(source)
+    growth = growth_data(source, canonical)
     catalog = []
     for number in sorted(IDS):
         names, row, species = korean[number], stats[number], canonical[number]
@@ -121,7 +135,7 @@ def build(downloads):
             "types": types, **capture(row), "sublegendary": sublegendary,
             "legendary": legendary, "mythical": mythical, "special": sublegendary or legendary or mythical,
             "baseStage": not species["evolves_from_species_id"], "evolvesTo": graph[number],
-            "stats": base_stats[number],
+            "stats": base_stats[number], **growth[number],
         })
     return catalog
 
@@ -139,13 +153,20 @@ def main():
     refresh = parser.add_mutually_exclusive_group()
     refresh.add_argument("--stats-only", action="store_true", help="refresh base stats in an existing output catalog")
     refresh.add_argument("--evolutions-only", action="store_true", help="refresh evolutions in an existing output catalog")
+    refresh.add_argument("--growth-only", action="store_true", help="refresh growth rates and default base experience")
     args = parser.parse_args()
     catalog_path = args.output / "data" / "pokedex.json"
-    if args.stats_only or args.evolutions_only:
+    if args.stats_only or args.evolutions_only or args.growth_only:
         catalog = json.loads(catalog_path.read_bytes())
         if [row["id"] for row in catalog] != sorted(IDS):
             raise ValueError("Expected the national catalog in order")
         source = ROOT / "data" / "source"
+        if args.growth_only:
+            growth = growth_data(source, indexed(source / "pokemon_species.csv", "id"))
+            for row in catalog:
+                row.update(growth[row["id"]])
+            write_catalog(catalog_path, catalog)
+            return
         if args.evolutions_only:
             field, values = "evolvesTo", evolution_graph(indexed(source / "pokemon_species.csv", "id"), source)
         else:

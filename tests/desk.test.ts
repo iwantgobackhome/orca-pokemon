@@ -96,6 +96,7 @@ test('desk snapshot shows the live roster, normalized outcomes and a compact Kor
   const game = await read()
   assert.equal(game.lead.name, '꼬부기')
   assert.equal(game.lead.level, 5)
+  assert.deepEqual([game.lead.exp, game.lead.nextLevelExp], [0,44])
   assert.equal(game.lead.uid, (await worker.request('game.get')).state.buddy)
   assert.deepEqual(game.party, [game.lead])
   assert.equal(typeof game.lead.affection, 'number')

@@ -45,7 +45,7 @@ function catchWild(s, id, form = 0) {
 // Token polls may roll for an encounter. These tests concern growth, so every roll misses.
 const quiet = () => 0.99
 const tokens = (state, total, at = now, id = 'session') => step(state, { type: 'tokens', sessions: [{ id, total }] }, at, quiet)
-const expSinceOne = member => member.exp + sum(Array.from({ length: member.level - 1 }, (_, i) => nextLevelExp(i + 1)))
+const expSinceOne = member => member.exp + sum(Array.from({ length: member.level - 1 }, (_, i) => nextLevelExp(i + 1, member.speciesId)))
 
 test('starter choice is mandatory, single-use and awards a buddy, dex mark and an egg', () => {
   const original = createGame(now)
@@ -630,7 +630,7 @@ test('saves accept levels 1 through 100 with EXP below the threshold and zero EX
   const s = start(), member = s.box[s.buddy]
   for (let level = 1; level <= 100; level++) {
     member.level = level
-    member.exp = level === 100 ? 0 : nextLevelExp(level) - 1
+    member.exp = level === 100 ? 0 : nextLevelExp(level, member.speciesId) - 1
     assert.ok(validateGame(s), 'level ' + level)
     member.exp++
     assert.equal(validateGame(s), false)
@@ -699,12 +699,12 @@ test('only a successful repeat catch of the same species awards family candy, in
 test('session EXP evolves each growing party member through eligible stages, alongside a hatch', () => {
   const legacy = catchWild(start(), 10)
   const [buddy, ally] = legacy.party
-  Object.assign(legacy.box[buddy], { level: 31, exp: nextLevelExp(31) - 1 })
-  Object.assign(legacy.box[ally], { level: 9, exp: nextLevelExp(9) - 1 })
+  Object.assign(legacy.box[buddy], { level: 31, exp: nextLevelExp(31, 1) - 1 })
+  Object.assign(legacy.box[ally], { level: 9, exp: nextLevelExp(9, 10) - 1 })
   Object.assign(legacy.eggs[0], { speciesId: 4, tokens: EGG_TOKENS - 4000 })
   const bytes = JSON.stringify(legacy)
   assert.ok(validateGame(legacy))
-  assert.deepEqual(candyFor(legacy, ally, catalog), { familyId: 10, count: 0, expGain: 168 })
+  assert.deepEqual(candyFor(legacy, ally, catalog), { familyId: 10, count: 0, expGain: 136 })
   assert.strictEqual(step(legacy, { type: 'tick' }), legacy)
   assert.equal(JSON.stringify(legacy), bytes)
 
@@ -762,20 +762,20 @@ test('boxed candy uses the whole-level threshold, carries EXP, triggers evolutio
   let s = catchWild(catchWild(catchWild(start(20), 25), 25), 25)
   const [starter, uid, other] = s.party
   s = step(s, { type: 'party', uids: [starter] })
-  Object.assign(s.box[uid], { level: 19, friendship: 80, exp: nextLevelExp(19) - 2 })
+  Object.assign(s.box[uid], { level: 19, friendship: 80, exp: nextLevelExp(19, 25) - 2 })
   assert.equal(s.dex[172], undefined)
   assert.doesNotMatch(s.lastResult.message, /피츄/)
-  assert.deepEqual(candyFor(s, uid, catalog), { familyId: 172, count: 2, expGain: 556 })
-  assert.deepEqual(candyFor(s, starter, catalog), { familyId: 1, count: 0, expGain: Math.ceil(nextLevelExp(20) / 2) })
+  assert.deepEqual(candyFor(s, uid, catalog), { familyId: 172, count: 2, expGain: 571 })
+  assert.deepEqual(candyFor(s, starter, catalog), { familyId: 1, count: 0, expGain: Math.ceil(nextLevelExp(20, 1) / 2) })
   assert.equal(candyFor(s, '__proto__', catalog), null)
   const action = { type: 'candy', uid, expectedCount: 2 }
   const grown = step(s, action)
-  assert.deepEqual(grown.box[uid], { ...s.box[uid], speciesId: 26, level: 20, exp: 554 })
+  assert.deepEqual(grown.box[uid], { ...s.box[uid], speciesId: 26, level: 20, exp: 569 })
   assert.deepEqual(grown.candies, { 172: 1 })
   assert.equal(candyFor(grown, other, catalog).count, 1)
   assert.deepEqual(grown.party, [starter])
   assert.equal(grown.lastResult.kind, 'candy')
-  assert.match(grown.lastResult.message, /사탕 1개.*556.*피카츄 → 라이츄/)
+  assert.match(grown.lastResult.message, /사탕 1개.*571.*피카츄 → 라이츄/)
   assert.doesNotMatch(grown.lastResult.message, /피츄/)
   assert.equal(grown.dex[26], 'caught')
   assert.equal(grown.dex[172], undefined)
@@ -785,7 +785,7 @@ test('boxed candy uses the whole-level threshold, carries EXP, triggers evolutio
     assert.equal(rejected.lastResult.kind, 'invalid')
     assert.deepEqual({ ...rejected, lastResult: grown.lastResult }, grown)
   }
-  Object.assign(grown.box[uid], { level: MAX_LEVEL - 1, exp: nextLevelExp(MAX_LEVEL - 1) - 1 })
+  Object.assign(grown.box[uid], { level: MAX_LEVEL - 1, exp: nextLevelExp(MAX_LEVEL - 1, 26) - 1 })
   const capped = step(grown, { ...action, expectedCount: 1 })
   assert.deepEqual([capped.box[uid].level, capped.box[uid].exp], [MAX_LEVEL, 0])
   assert.deepEqual(candyFor(capped, uid, catalog), { familyId: 172, count: 0, expGain: 0 })
@@ -814,7 +814,7 @@ test('catalog forks always require a choice, including Eevee with partial eligib
   ]) {
     const owned = catchWild(start(60), id)
     const uid = owned.party[1]
-    Object.assign(owned.box[uid], { level: 19, friendship, exp: nextLevelExp(19) - 1 })
+    Object.assign(owned.box[uid], { level: 19, friendship, exp: nextLevelExp(19, id) - 1 })
     owned.candies = { [id]: 1 }
     const ready = step(owned, { type: 'candy', uid, expectedCount: 1 })
     assert.equal(ready.box[uid].speciesId, id)

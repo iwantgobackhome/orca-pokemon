@@ -172,7 +172,7 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
     // The win checks max-level overflow. The losing lead is kept weak so its
     // attack cannot KO the foe before the finishing hit (guards now block fully).
     game.box[uid].level = won ? 99 : 5
-    game.box[uid].exp = won ? nextLevelExp(99) - 1 : 0
+    game.box[uid].exp = won ? nextLevelExp(99, game.box[uid].speciesId) - 1 : 0
     game.wallet = {balance:800,purchaseSeq:0,date:game.daily.date,dayTokens:0}
     const started = beginChallenge(game,'gym-spout',dex,at,7)
     const b = started.battle, team = won ? b.foe : b.ally

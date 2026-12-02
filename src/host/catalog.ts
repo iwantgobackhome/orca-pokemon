@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises'
 import { autoCatchPlan, defaultAutoCatch, throwCount } from '../engine/auto-catch.ts'
+import { migrateExp } from '../engine/growth.ts'
 import { MAX_LEVEL, nextLevelExp } from '../engine/progression.ts'
 import { ivRating, legacyIvs, statsFor } from '../engine/stats.ts'
 import { canEncounter, FEATURED_CAPTURE_RATE, minimumWildLevel, partyReferenceLevel, TOKENS_PER_ROLL } from '../engine/odds.ts'
@@ -30,6 +31,8 @@ export async function readCatalog(): Promise<Species[]> {
   const rows = JSON.parse(await readFile(new URL('data/pokedex.json', root), 'utf8')) as Species[]
   if (!Array.isArray(rows) || rows.length !== 1025 || rows.some((row, i) =>
     row?.id !== i + 1 || !row.name || !row.en || !Array.isArray(row.types) ||
+    !Number.isSafeInteger(row.baseExp) || row.baseExp < 1 ||
+    !['fast','medium-fast','medium-slow','slow','erratic','fluctuating'].includes(row.growthRate) ||
     !Array.isArray(row.stats) || row.stats.length !== 6 || row.stats.some(n => !Number.isInteger(n) || n < 1 || n > 255) ||
     !Number.isInteger(row.captureRate) || row.captureRate < 0 || row.captureRate > 255)) {
     throw new Error('로컬 포켓몬 도감을 읽을 수 없습니다.')
@@ -183,10 +186,16 @@ function jsonValue<T>(value: T): T {
 }
 
 export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus, timing = 1, now = Date.now()) {
+  state = migrateExp(state)
   // Host accounting and replay keys are private to the reducer and the signed save.
   const { version, starterId, box, party, buddy, items, dex, encounter, counters, eggs, lastResult,
     cooldownUntil, bugBoostUntil, buddySince, recentTools, daily, battle } = state
   const member = (uid: string | null) => uid && box[uid] ? catalog[box[uid].speciesId - 1] : null
+  let reward = battle?.reward ?? null
+  if (battle && reward && 'expPerMember' in reward) {
+    const { expPerMember, ...paid } = reward
+    reward = { ...paid, totalExp: paid.totalExp ?? Number(expPerMember) * battle.ally.members.length }
+  }
   const buddySpecies = member(buddy)
   const active = activeEvent(now)
   const environment = environmentView(state, now, active)
@@ -216,7 +225,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       ...(p.encrypted && { encrypted: { takenAt: p.encrypted.takenAt, days: lockedDays(p.encrypted.takenAt, now),
         name: encryptedName(p.uid, row.name), price: ransomPrice({ ...p, encrypted: p.encrypted }, now), inBattle: hostageInBattle(state, p.uid) } }),
       friendshipTier: friendshipTier(p.friendship),
-      nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level) : null,
+      nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level, p.speciesId) : null,
       caughtAt: p.caughtAt, ball: p.ball ?? 'ball', shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
       ...(p.origin && { origin: { trainer: p.origin.trainer, tradedAt: p.origin.tradedAt } }),
       ivs: [...ivs], stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
@@ -275,9 +284,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         const member = box[uid!]
         const currentLevel = member?.level ?? level
         return { uid, name, level, hp, maxHp, speciesId, shiny, exp: member?.exp ?? 0,
-          nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel) : null }
+          nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }
       }),
-      log: battle.log ?? [battle.lastLine], reward: battle.reward ?? null,
+      log: battle.log ?? [battle.lastLine], reward,
       ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(state,battle,catalog).map(e=>e.line) }),
     }) : null,
     battleBoard: buddy ? jsonValue({

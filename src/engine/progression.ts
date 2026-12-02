@@ -1,5 +1,6 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
+import { MAX_LEVEL, nextLevelExp } from './growth.ts'
 import { speciesIndex } from './evolution.ts'
 import { registerCaught } from './dex.ts'
 import { rollIvs } from './stats.ts'
@@ -10,12 +11,12 @@ export { evolutionOptions } from './evolution.ts'
 
 export const EGG_TOKENS = 200_000
 export const FRIENDSHIP_MS = 30 * 60_000
-export const MAX_LEVEL = 100
+export { MAX_LEVEL, nextLevelExp } from './growth.ts'
 export const STARTERS = [1, 4, 7]
 
 export function createGame(now: number): GameState {
   return {
-    version: 1, starterId: null, box: {}, party: [], buddy: null, items: ballInventory({ ball: 5, greatBall: 0 }),
+    version: 1, expVersion: 2, starterId: null, box: {}, party: [], buddy: null, items: ballInventory({ ball: 5, greatBall: 0 }),
     dex: {}, encounter: null, counters: { tools: 0, successes: 0, failures: 0 }, eggs: [],
     recentTools: [], cooldownUntil: 0, bugBoostUntil: 0, buddySince: now,
     tokenBaseline: {}, tokenRemainder: 0, daily: { date: localDay(now), rawExp: 0 },
@@ -23,15 +24,13 @@ export function createGame(now: number): GameState {
   }
 }
 
-export function nextLevelExp(level: number): number {
-  return Math.floor(10 * level ** 1.6)
-}
-
 export function addExp(pokemon: Pokemon, amount: number) {
   if (pokemon.encrypted) return
   pokemon.exp += amount
-  while (pokemon.level < MAX_LEVEL && pokemon.exp >= nextLevelExp(pokemon.level)) {
-    pokemon.exp -= nextLevelExp(pokemon.level)
+  while (pokemon.level < MAX_LEVEL) {
+    const needed = nextLevelExp(pokemon.level, pokemon.speciesId)
+    if (pokemon.exp < needed) break
+    pokemon.exp -= needed
     pokemon.level++
   }
   if (pokemon.level === MAX_LEVEL) pokemon.exp = 0
@@ -44,7 +43,7 @@ export function candyFor(state: GameState, uid: string, catalog: Species[]) {
   const familyId = speciesIndex(catalog).familyById.get(member.speciesId)
   if (familyId === undefined) return null
   return { familyId, count: state.candies?.[familyId] ?? 0,
-    expGain: member.level < MAX_LEVEL ? Math.ceil(nextLevelExp(member.level) / 2) : 0 }
+    expGain: Math.ceil(nextLevelExp(member.level, member.speciesId) / 2) }
 }
 
 export function useCandy(state: GameState, uid: string, expectedCount: number, catalog: Species[]) {

@@ -32,7 +32,7 @@ test('Lv.1 Kadabra evolves once on receipt, gets a local UID, and registers both
   assert.equal(offered.speciesId, 64)
   const uid = 'p-' + before.nextId
   assert.equal(state.nextId, before.nextId + 1)
-  assert.deepEqual(state.box[uid], { ...snapshot, speciesId: 65, uid, friendship: 70, partyExpRemainder: 0,
+  assert.deepEqual(state.box[uid], { ...snapshot, exp: 8, speciesId: 65, uid, friendship: 70, partyExpRemainder: 0,
     origin: { trainer: '이슬', tradedAt: now } })
   assert.notEqual(state.box[uid].ivs, offered.ivs)
   assert.deepEqual(state.party, before.party)
@@ -160,6 +160,9 @@ test('pre-multiplayer v1 saves still validate and malformed trade metadata is di
   assert.equal(validateGame(old), true)
   const state = receiveTradedPokemon(old, snapshot, partner, 'legacy', now, dex)
   assert.equal(validateGame(state), true)
+  assert.equal(state.expVersion, 2)
+  assert.equal(state.box[old.buddy].exp, 394)
+  assert.equal(state.box['p-' + old.nextId].exp, 8)
   const uid = 'p-' + old.nextId
   for (const [value, path] of [[null, 'origin'], [{ trainer: '', tradedAt: now }, 'origin.trainer'],
     [{ trainer: '이슬', tradedAt: -1 }, 'origin.tradedAt']]) {

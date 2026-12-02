@@ -201,7 +201,7 @@ test('mounted battle actions serialize against coding updates and deliver both r
   assert.ok(!('turn' in JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game.battle))
   for (let i=0; i<80 && b.phase==='turn'; i++) b=(await action(move('auto'))).battle
   assert.equal(b.phase,'won')
-  assert.ok(b.reward.expPerMember>0 && b.log.length>3)
+  assert.ok(b.reward.totalExp>0 && b.log.length>3)
   const paid = (await action({...move('auto'),seq:b.seq-1})).battle
   assert.deepEqual(paid,b)
   assert.equal((await action({type:'battle.dismiss',id:b.id})).battle,null)
@@ -363,7 +363,7 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.deepEqual(await worker.request('buddy.battle', {speciesId:7}), {url:null})
   for (const input of [{speciesId:'1'}, {speciesId:0}, {speciesId:1026}, {speciesId:1, path:'custom'}])
     await assert.rejects(worker.request('buddy.battle', input))
-  assert.deepEqual(starter.candyByMember[starter.state.buddy], {familyId:1, count:0, expGain:66})
+  assert.deepEqual(starter.candyByMember[starter.state.buddy], {familyId:1, count:0, expGain:22})
   await worker.hooks.fire('agent.tool.after',{agent:'claude',workspaceId:null,tool:'Read',input:{file_path:'개인-파일'}})
   await worker.hooks.fire('agent.tool.after',{agent:'codex',workspaceId:null,tool:'exec_command',input:{cmd:'개인-명령'},callId:'call-test'})
   const done = {workspaceId:null,paneKey:'pane-test',state:'done',receivedAt:10,mainAgent:{state:'done',outcome:'success',stateStartedAt:9}} as const
@@ -600,10 +600,10 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   const initial = createGame(now)
   const started = transition(initial, {type:'starter', speciesId:1}, catalog, now, () => 0)
   const uid = started.buddy!
-  Object.assign(started.box[uid], {level:15, exp:nextLevelExp(15)-1})
+  Object.assign(started.box[uid], {level:15, exp:nextLevelExp(15,1)-1})
   addPokemon(started, 290, 19, now)
   const boxed = started.party.pop()!
-  started.box[boxed].exp = nextLevelExp(19)-1
+  started.box[boxed].exp = nextLevelExp(19,290)-1
   started.candies = {1:1, 290:1}
   await source.save.seed(initial)
   await source.save.write(started, initial)
@@ -622,8 +622,8 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   assert.match(caught.state.lastResult.message, /사탕/)
   assert.equal(caught.state.lastResult.chance, captureChance(catalog[0].captureRate, 'ball', 1.25))
   assert.equal(Object.keys(caught.state.box).length, 3)
-  assert.deepEqual(caught.candyByMember[uid], {familyId:1, count:2, expGain:381})
-  assert.deepEqual(caught.candyByMember[boxed], {familyId:290, count:1, expGain:556})
+  assert.deepEqual(caught.candyByMember[uid], {familyId:1, count:2, expGain:250})
+  assert.deepEqual(caught.candyByMember[boxed], {familyId:290, count:1, expGain:845})
   const spend = {type:'candy', uid, expectedCount:caught.candyByMember[uid].count}
   await assert.rejects(action({...spend, expGain:999}), /요청 값/)
   await assert.rejects(action({...spend, familyId:290}), /요청 값/)
@@ -631,7 +631,7 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   const writes = host.callsOf('storage.set').length
   const [used, stale] = await Promise.all([action(spend), action(spend)])
   assert.equal(used.state.lastResult.kind, 'candy')
-  assert.match(used.state.lastResult.message, /381/)
+  assert.match(used.state.lastResult.message, /250/)
   assert.match(used.state.lastResult.message, /이상해씨.*이상해풀/)
   assert.equal(stale.state.lastResult.kind, 'invalid')
   assert.match(stale.state.lastResult.message, /사탕/)
@@ -639,14 +639,14 @@ test('mounted worker serializes duplicate candy requests, reports actual EXP and
   for (const result of [used, stale, await worker.request('game.get')]) {
     assert.equal(result.state.box[uid].speciesId, 2)
     assert.equal(result.state.box[uid].level, 16)
-    assert.equal(result.state.box[uid].exp, 380)
+    assert.equal(result.state.box[uid].exp, 249)
     assert.equal(result.candyByMember[uid].count, 1)
   }
   const branched = await action({type:'candy', uid:boxed, expectedCount:1})
   assert.equal(branched.state.party.includes(boxed), false)
   assert.equal(branched.state.box[boxed].speciesId, 290)
   assert.equal(branched.state.box[boxed].level, 20)
-  assert.equal(branched.state.box[boxed].exp, 555)
+  assert.equal(branched.state.box[boxed].exp, 844)
   assert.deepEqual(branched.evolutionOptions[boxed], [291])
   assert.equal((await action({type:'evolve', uid:boxed, to:292})).state.lastResult.kind, 'invalid')
   const chosen = await action({type:'evolve', uid:boxed, to:291})
@@ -663,7 +663,7 @@ test('a fresh PC restores, stays responsive during backup, and flushes changed p
   const now = Date.now(), catalog = await readCatalog()
   const initial = createGame(now)
   const started = transition(initial,{type:'starter',speciesId:7},catalog,now,() => 0.9)
-  Object.assign(started.box[started.buddy!], {level:15, exp:nextLevelExp(15)-5})
+  Object.assign(started.box[started.buddy!], {level:15, exp:nextLevelExp(15,7)-5})
   await source.save.seed(initial)
   await source.save.write(started,initial)
   await connect(source,env)

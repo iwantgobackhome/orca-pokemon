@@ -236,9 +236,9 @@ async function fixture(scene,params=new URLSearchParams()) {
     }
     // The fire preview covers both the opening matchup and the gym leader's defeat portrait.
     if (scene==='battle-fire') {
-      state.box[state.buddy].exp=nextLevelExp(15)-10
+      state.box[state.buddy].exp=nextLevelExp(15,state.box[state.buddy].speciesId)-10
       for (const uid of state.party.slice(1)) state.box[uid].level=50
-      Object.assign(state.box[state.party[1]],{exp:nextLevelExp(50)-1,friendship:80})
+      Object.assign(state.box[state.party[1]],{exp:nextLevelExp(50,state.box[state.party[1]].speciesId)-1,friendship:80})
     }
   }
   if (scene==='battle-replacement') {
@@ -295,11 +295,11 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.tokenBaseline={'shop-demo':200_000}
     if (scene==='toast-hatch-encounter') state.gauge={tokens:99_000,rolls:0,toolMark:state.counters.tools}
   }
-  if (scene==='toast-evolution') state.box[state.buddy].exp=nextLevelExp(15)-1
+  if (scene==='toast-evolution') state.box[state.buddy].exp=nextLevelExp(15,state.box[state.buddy].speciesId)-1
   if (scene==='wild') {
-    state.box[state.buddy].exp=nextLevelExp(15)-1
+    state.box[state.buddy].exp=nextLevelExp(15,state.box[state.buddy].speciesId)-1
     const eevee=Object.values(state.box).find(p=>p.speciesId===133)
-    Object.assign(eevee,{level:19,exp:nextLevelExp(19)-1,friendship:80})
+    Object.assign(eevee,{level:19,exp:nextLevelExp(19,133)-1,friendship:80})
   }
   if (scene==='miss') state.items.greatBall=1
   if (scene==='last-monster') state.items={ball:1,greatBall:0,ultraBall:2,quickBall:3}
@@ -318,11 +318,11 @@ async function fixture(scene,params=new URLSearchParams()) {
   if (scene==='branch') {
     addPokemon(state,79,36,now)
     const slowpoke=Object.values(state.box).find(p=>p.speciesId===79)
-    slowpoke.exp=nextLevelExp(36)-1
+    slowpoke.exp=nextLevelExp(36,79)-1
   }
   if (scene==='candy') {
     const pikachu=Object.values(state.box).find(p=>p.speciesId===25)
-    Object.assign(pikachu,{level:19,exp:nextLevelExp(19)-1,friendship:80})
+    Object.assign(pikachu,{level:19,exp:nextLevelExp(19,25)-1,friendship:80})
     addPokemon(state,26,MAX_LEVEL,now)
     state.party=state.party.filter(uid=>uid!==pikachu.uid)
   }
@@ -336,10 +336,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     const level=MAX_LEVEL-2
     addPokemon(state,45,level,now)
     state.buddy=state.party.at(-1)
-    Object.assign(state.box[state.buddy],{exp:nextLevelExp(level)-10,friendship:253})
+    Object.assign(state.box[state.buddy],{exp:nextLevelExp(level,45)-10,friendship:253})
     state.candies={43:3}
   }
-  if (scene==='wartortle') state.box[state.buddy].exp=nextLevelExp(15)-1
+  if (scene==='wartortle') state.box[state.buddy].exp=nextLevelExp(15,state.box[state.buddy].speciesId)-1
   if (scene==='companions') {
     for (const id of [2,3,4,5,6,8,9,597,1025]) addPokemon(state,id,16,now)
   }
