@@ -11,6 +11,7 @@ import { other, type LevelRule, type Member, type Move, type Pair, type Player, 
 import { opponent } from './trainer'
 
 export type { BattleState }
+export { validTradeStones } from '../../src/engine/trade'
 const catalog = dex as Species[]
 export const speciesById = speciesIndex(catalog).byId
 export const maxExperience = (level: number) => level === 100 ? 0 : legacyNextLevelExp(level) - 1
