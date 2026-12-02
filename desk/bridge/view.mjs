@@ -40,6 +40,7 @@ function battleView(b, now) {
   const timed=b.mode==='friend' && (b.phase==='intro' || b.phase==='turn') && limit && Number.isFinite(b.deadline) && b.deadline>0
   return {id:b.id, seq:b.seq, mode:b.mode, phase:b.phase, auto:!!b.auto,
     title:displayLine(b.title,40), opponentName:displayLine(b.opponentName,40),
+    ...(b.mode==='anonymous' && b.tier && {tier:b.tier,tierLabel:b.tierLabel}),
     opponentClass:displayLine(b.opponentClass,40), ally:fighter(b.ally), foe:fighter(b.foe),
     allyRemaining:bounded(b.allyRemaining,0,3), foeRemaining:bounded(b.foeRemaining,0,3),
     gauge:bounded(b.gauge,0,100), lastLine:displayLine(b.lastLine,96),
@@ -123,6 +124,7 @@ export function projection() {
         news:s.today?.news?.[0]??''},
       wild, battle:battleView(s.battle,now),
       ambush:raid ? {id:raid.id,agent:raid.agent,leftMs:bounded(raid.expiresAt-now,0,600000),
+        ...(raid.tier && {tier:raid.tier,tierLabel:raid.tierLabel,prize:raid.prize,tollCap:raid.tollCap}),
         idle:trainerFrames(raid.trainer)?.idle ?? -1} : null,
       coordinates:bounded(s.coordinates,0,5),
       lastThrow:roll && roll.source!=='desk' ? {id:roll.id,wild:roll.encounterId,ball:balls.indexOf(roll.ball),result:roll.result} : null,

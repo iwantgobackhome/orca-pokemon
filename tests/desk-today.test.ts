@@ -25,14 +25,14 @@ test('the desk and panel count token usage beyond the wallet cap and roll over o
     assert.equal(desk.capReached, capped)
     assert.equal(panel.capReached, capped)
     assert.equal(desk.dailyCap, 500)
-    assert.equal(desk.maxDayTokens, 4_100_000)
+    assert.equal(desk.maxDayTokens, 1_100_000)
     return desk
   }
   poll(0)
-  poll(4_100_999)
-  check(now, 4_100_000, 4_100_000, 500, true)
+  poll(1_100_999)
+  check(now, 1_100_000, 1_100_000, 500, true)
   poll(5_301_789)
-  const saturday = check(now, 5_301_000, 4_100_000, 500, true)
+  const saturday = check(now, 5_301_000, 1_100_000, 500, true)
   assert.deepEqual([saturday.date, saturday.weekday], ['2026-11-28', '토'])
   const before = structuredClone(game)
   const sunday = check(tomorrow, 0, 0, 0, false)

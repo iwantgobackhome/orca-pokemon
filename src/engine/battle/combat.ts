@@ -1,5 +1,5 @@
 import { speciesIndex } from '../evolution.ts'
-import { ANONYMOUS, subject } from './anonymous.ts'
+import { AMBUSH_TIERS, ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
 import { typeWeights } from '../odds.ts'
 import type { GameState, Species, StatSpread } from '../types.ts'
@@ -96,6 +96,7 @@ export function toBattleView(battle: BattleState, catalog: Species[]): BattleVie
     return { ...view, bestAttack: { moveType, effectiveness } }
   }
   return { id, mode: opponent.mode, title: opponent.title, opponentName: opponent.name, opponentClass: opponent.className,
+    ...(opponent.mode === 'anonymous' && { tier: opponent.tier ?? 'high', tierLabel: AMBUSH_TIERS[opponent.tier ?? 'high'].label }),
     ...(awaitingPlayerReplacement(battle) && { replacementChoices: ally.members.flatMap((member, slot) =>
       member.hp > 0 ? [{ slot, ...displayFighter(ally, false, catalog, slot) }] : []) }),
     ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),

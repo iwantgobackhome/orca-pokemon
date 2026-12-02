@@ -1,7 +1,7 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { autoCatchIssue } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
-import { isBall, MAX_DAY_TOKENS } from './shop.ts'
+import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
 import { APPLIED_TRADE_LIMIT, journalKinds } from './types.ts'
@@ -11,7 +11,7 @@ import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
-import { ANONYMOUS, AMBUSH_TOLL_CAP, encryptedMembers } from './battle/anonymous.ts'
+import { ANONYMOUS, AMBUSH_TIERS, AMBUSH_TOLL_CAP, encryptedMembers, validAmbushTier } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
 import { DAILY_KO_COUNT_CAP, MAX_KO_EXP, winBonusExp } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
@@ -202,7 +202,9 @@ function walletIssue(value: unknown) {
   if (!record(value)) return 'wallet'
   if (!integer(value.balance)) return 'wallet.balance'
   if (!integer(value.purchaseSeq)) return 'wallet.purchaseSeq'
-  if (!integer(value.dayTokens, 0, MAX_DAY_TOKENS)) return 'wallet.dayTokens'
+  const legacy = !Object.hasOwn(value, 'laterTokensPerCoin')
+  if (!legacy && value.laterTokensPerCoin !== COIN_RULES.laterTokensPerCoin) return 'wallet.laterTokensPerCoin'
+  if (!integer(value.dayTokens, 0, legacy ? LEGACY_MAX_DAY_TOKENS : MAX_DAY_TOKENS)) return 'wallet.dayTokens'
   return validDate(value.date) ? null : 'wallet.date'
 }
 
@@ -276,6 +278,9 @@ function fighterStatsIssue(member: Record<string, unknown>, species: Species, le
   return member.maxHp === oldHp(at) + stats[0] - statsFor(origin, at, member.ivs)[0] ? null : 'maxHp'
 }
 
+// Pending invitations and their reserves retain the IVs rolled when the raid was issued.
+const previousAmbushIvRanges = { low: [5,25], mid: [10,31], high: [16,31] } as const
+
 function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: number) {
   if (!record(value) || !integer(value.wins) || !integer(value.losses) || 'hostages' in value ||
       ('coordinates' in value && !integer(value.coordinates, 0, ANONYMOUS.coordinates))) return 'anonymous'
@@ -285,10 +290,14 @@ function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: nu
       !integer(a.agent, 0, agents.agents.length - 1) || !Array.isArray(a.party) ||
       !integer(a.party.length, 1, ANONYMOUS.teamSize)) return 'anonymous.ambush'
   const theme = agents.types[a.agent % agents.types.length]
+  const tier = 'tier' in a ? a.tier : 'high'
+  if (!validAmbushTier(tier)) return 'anonymous.ambush.tier'
+  const ivRanges = [AMBUSH_TIERS[tier].ivRange, previousAmbushIvRanges[tier]]
+  const validAgentIvs = (ivs: unknown) => validIvs(ivs) && ivRanges.some(([min, max]) => ivs.every(iv => iv >= min && iv <= max))
   const validAgent = (p: unknown) => record(p) && speciesId(p.speciesId) && pokedex[p.speciesId - 1].types.includes(theme) &&
     integer(p.level, 1, MAX_LEVEL) && validShiny(p) && validForm(p) && !Object.hasOwn(p, 'uid') &&
     (!Object.hasOwn(p, 'friendship') || integer(p.friendship, 0, 255)) && (!Object.hasOwn(p, 'ivs') ||
-    (validIvs(p.ivs) && p.ivs.every(iv => integer(iv, ...ANONYMOUS.ivRange))))
+    validAgentIvs(p.ivs))
   const captives = encryptedMembers(box as GameState['box'])
   if (a.party.length < captives.length || !a.party.every((p, i) => {
     const h = captives[i]
@@ -378,6 +387,7 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !shortText(opponent.title) || !shortText(opponent.theme) || !caughtTypes.has(opponent.theme) ||
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
+  if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)

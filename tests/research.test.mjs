@@ -124,9 +124,9 @@ test('every generated kind can be completed and pays its displayed reward throug
   const base = start(), rng = seeded(9409), checked = new Set()
   base.box[base.buddy].level = 16
   base.candies = {1:1}
-  const rewards = {encounter:{coins:20}, success:{coins:30}, newDex:{coins:30}, catchType:{coins:40},
-    catchBall:{balls:{ball:2}}, quickFirst:{coins:60}, catchWeather:{balls:{greatBall:1}},
-    catchTime:{coins:40}, useCandy:{balls:{greatBall:1}}, evolve:{balls:{ultraBall:1}}}
+  const rewards = {encounter:{coins:30}, success:{coins:45}, newDex:{coins:45}, catchType:{coins:60},
+    catchBall:{balls:{ball:2}}, quickFirst:{coins:90}, catchWeather:{balls:{greatBall:1}},
+    catchTime:{coins:60}, useCandy:{balls:{greatBall:1}}, evolve:{balls:{ultraBall:1}}}
   for (let i = 0; i < 100 && checked.size < 10; i++) {
     const generated = generateResearch(base, rows, date, now, rng)
     for (const t of generated.tasks.filter(t => !checked.has(t.kind))) {
@@ -285,22 +285,22 @@ test('local midnight refreshes idle and duplicate events, never reopening a rewa
 
 test('claim and bonus are idempotent, bypass the token cap, and use exactly the advertised reward', async () => {
   let s = board(task('success'), task('catchBall', {ball:'ball'}), task('quickFirst'))
-  s.wallet = {balance:500, date, dayTokens:MAX_DAY_TOKENS, purchaseSeq:2}
+  s.wallet = {balance:500, date, dayTokens:MAX_DAY_TOKENS, laterTokensPerCoin:2500, purchaseSeq:2}
   assert.match(claim(s, s.research.tasks[0].id).lastResult.message, /아직 완료/)
   assert.match(claim(s, 'bonus').lastResult.message, /세 개/)
   const session = gameSession({load:async () => s, write:async next => { s=next }}, rows, () => {}, () => now)
   ready(s)
   const before = view(s)
   assert.deepEqual(Object.keys(before).sort(), ['bonus','date','tasks'])
-  assert.deepEqual(before.tasks[0], {...task('success'), title:'작업 2회 성공하기', done:true, progress:2, reward:{coins:30}})
+  assert.deepEqual(before.tasks[0], {...task('success'), title:'작업 2회 성공하기', done:true, progress:2, reward:{coins:45}})
   assert.deepEqual(before.bonus, {reward:{balls:{greatBall:1, ultraBall:1}}, claimed:false, available:false})
   const first = playerAction({type:'research.claim', id:before.tasks[0].id})
   const [granted, repeated] = await Promise.all([session.action(first), session.action(first)])
-  assert.equal(granted.wallet.balance, 530)
+  assert.equal(granted.wallet.balance, 545)
   assert.match(repeated.lastResult.message, /이미 받은/)
-  assert.equal(s.wallet.balance, 530)
+  assert.equal(s.wallet.balance, 545)
   for (const t of before.tasks.slice(1)) s = claim(s, t.id)
-  assert.deepEqual(s.wallet, {balance:590, date, dayTokens:MAX_DAY_TOKENS, purchaseSeq:2})
+  assert.deepEqual(s.wallet, {balance:635, date, dayTokens:MAX_DAY_TOKENS, laterTokensPerCoin:2500, purchaseSeq:2})
   assert.equal(walletView(s, now).earnedToday, 500)
   assert.equal(s.items.ball, 7)
   assert.equal(view(s).bonus.available, true)
@@ -331,7 +331,7 @@ test('rollover pays only unclaimed completed tasks and pays an earned bonus once
     if (bonusClaimed) s = claim(s, 'bonus')
     const startCoins = s.wallet?.balance ?? 0
     const next = step(s, tick, future)
-    const extraCoins = (completed >= 1 && claimed < 1 ? 30 : 0) + (completed >= 3 && claimed < 3 ? 60 : 0)
+    const extraCoins = (completed >= 1 && claimed < 1 ? 45 : 0) + (completed >= 3 && claimed < 3 ? 90 : 0)
     const bonus = completed === 3 && !bonusClaimed
     assert.equal(next.wallet?.balance ?? 0, startCoins + extraCoins)
     assert.deepEqual(next.items, { ...s.items, ball: s.items.ball + (completed >= 2 && claimed < 2 ? 2 : 0),
@@ -366,7 +366,7 @@ test('auto-grant retains a full-inventory board and retries the whole reward whe
   full.items.ultraBall--
   const paid = step(full, tick, tomorrow)
   assert.equal(paid.lastResult.kind, 'research.auto')
-  assert.equal(paid.wallet.balance, 90)
+  assert.equal(paid.wallet.balance, 135)
   assert.deepEqual(paid.items, { ...s.items, ball: s.items.ball + 2, greatBall: s.items.greatBall + 1 })
   assert.ok(validateGame(paid))
 })
@@ -376,8 +376,8 @@ test('the first tool of a new day pays outstanding research and still records th
   s.research.tasks[0].progress = 1
   const next = step(s, tool, new Date(2026, 10, 28).getTime())
   assert.equal(next.lastResult.kind, 'research.auto')
-  assert.match(next.lastResult.message, /60P.*야생 포켓몬/)
-  assert.equal(next.wallet.balance, 60)
+  assert.match(next.lastResult.message, /90P.*야생 포켓몬/)
+  assert.equal(next.wallet.balance, 90)
   assert.ok(next.encounter && next.research.tasks.some(t => t.kind === 'encounter' && t.progress === 1))
   assert.ok(validateGame(next))
 })
@@ -416,12 +416,12 @@ test('a signed pre-research save round-trips and a first research wallet credit 
   const work = s.research.tasks.find(t => t.kind === 'success')
   s = step(step(s, success('1')), success('2'))
   s = claim(s, work.id)
-  assert.equal(s.wallet.balance, 30)
+  assert.equal(s.wallet.balance, 45)
   assert.deepEqual(s.tokenBaseline['session-1'], [20470000])
   s = step(s, {type:'tokens', sessions:[{id:'session-1', total:20490000}]})
-  assert.equal(s.wallet.balance, 30)
+  assert.equal(s.wallet.balance, 45)
   s = step(s, {type:'tokens', sessions:[{id:'session-1', total:20500000}]})
-  assert.equal(s.wallet.balance, 40)
+  assert.equal(s.wallet.balance, 55)
   await pc.save.write(s, old)
   assert.deepEqual(await pc.save.load(), s)
 })

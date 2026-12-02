@@ -75,6 +75,23 @@ test('interactive TUI still opens with an active battle in the host snapshot', {
   `})
 })
 
+test('the TUI shows the pending raid terms and the active opponent rank', {timeout:10000}, async t => {
+  const setup = `
+    const at=Date.now()
+    state=transition(state,{type:'starter',speciesId:4},rows,at,()=>0)
+    addPokemon(state,7,10,at)
+    addPokemon(state,1,10,at)
+    state.league={badges:2,eliteWins:0,clears:0}
+    state=transition(state,{type:'tool',name:'read'},rows,at,()=>0)
+  `
+  const invite = await playTui(t, [['0 종료','0']], {setup})
+  assert.match(invite,/어나니머스 습격 · 말단 요원 .+ · 승리 상금 60P · 만료 시 잔액 10%, 최대 50P/)
+  const live = await playTui(t, [['0 종료','0']], {setup:setup+`
+    state=transition(state,{type:'battle.start',opponentId:'anonymous/'+state.anonymous.ambush.id,seed:1},rows,at,()=>0)
+  `})
+  assert.match(live,/배틀 상대 · 말단 요원 /)
+})
+
 test('interactive TUI masks unknown dex entries, identifies seen and caught species, and plays a wild encounter', {timeout:10000}, async t => {
   const output = await playTui(t, [
     ['0 종료','3'], ['엔터는 전체','피카츄'],
@@ -137,12 +154,12 @@ test('interactive TUI shows daily progress and claims the selected earned reward
     `,
     afterAction: `
       assert.deepEqual(payload, {type:'research.claim', id:state.research.tasks[2].id})
-      assert.equal(state.wallet.balance,30)
+      assert.equal(state.wallet.balance,45)
     `,
   })
   assert.match(output, /오늘의 리서치 · 1\/3 완료/)
-  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 받기 가능/)
-  assert.match(output, /작업 2회 성공하기 · 2\/2 · 30P · 수령 완료/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 45P · 받기 가능/)
+  assert.match(output, /작업 2회 성공하기 · 2\/2 · 45P · 수령 완료/)
   assert.match(output, /보너스 · 슈퍼볼 1개 \+ 하이퍼볼 1개/)
   assert.match(output, /이미 받은 리서치 보상/)
 })
@@ -212,7 +229,7 @@ test('interactive TUI submits the displayed purchase sequence and confirms Maste
     `,
   })
   assert.match(output,/포켓머니 50,020P · 오늘 획득 0P \/ 500P/)
-  assert.match(output,/하루 첫 100P까지 1,000토큰당 1P · 이후 10,000토큰당 1P/)
+  assert.match(output,/하루 첫 100P까지 1,000토큰당 1P · 이후 2,500토큰당 1P/)
   assert.match(output,/5 마스터볼 · 50,000P · 보유 0개/)
   assert.match(output,/상점 정보를 확인하고 다시 선택해 주세요/)
   assert.match(output,/구매 응답을 받지 못했어요[\s\S]*?포켓머니 0P[^\n]*마스터볼 1개/)

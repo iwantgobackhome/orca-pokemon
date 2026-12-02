@@ -87,10 +87,10 @@ function ambushCard() {
   return `<section class="ambush-card">
     <div class="ambush-heading">${portrait({id:a.id,className:a.className,name:a.agent})}
       <div><h3>어나니머스가 나타났다!</h3>
-        <p>요원 ${escapeHtml(a.agent)} <span data-ambush-clock>${clockText(a.expiresAt)} 남음</span></p></div>
+        <p>${escapeHtml(a.tierLabel)} ${escapeHtml(a.agent)} <span data-ambush-clock>${clockText(a.expiresAt)} 남음</span></p></div>
     </div>
     <div class="ambush-response">
-      <p>만료 시 잔액 −10% <span>(최대 150P)</span></p>
+      <p>승리 상금 ${a.prize}P<br>만료 시 잔액 −10% <span>(최대 ${a.tollCap}P)</span></p>
       ${btn('맞서기','battle-choose',attr('id',a.id),'primary',!row?.available || pendingAction)}
     </div>
     ${row?.reason ? '<p class="ambush-reason">'+escapeHtml(row.reason)+'</p>' : ''}</section>`;
@@ -153,9 +153,9 @@ function battleList(board) {
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
     <div class="legend-deck">${opponents.filter(row=>row.mode==='legend').map(legendCard).join('')}</div></section>`;
 }
-function trainerQuote(row,line,pose='idle') {
+function trainerQuote(row,line,pose='idle',tierLabel=row.tierLabel) {
   return `<div class="battle-quote"${attr('type',row.theme)}>${portrait(row,pose)}<div><small>${jobIcon(row.className)} ${escapeHtml(row.className)}</small>
-    <strong>${escapeHtml(row.name)}${trainerTitle(row.trainerTitle)}</strong><p>“${escapeHtml(line)}”</p></div></div>`;
+    <strong>${tierLabel ? escapeHtml(tierLabel)+' ' : ''}${escapeHtml(row.name)}${trainerTitle(row.trainerTitle)}</strong><p>“${escapeHtml(line)}”</p></div></div>`;
 }
 function teamPicker(row) {
   selectedTeam=selectedTeam.filter(uid=>game.state.party.includes(uid) && !game.state.box[uid].encrypted);
@@ -172,7 +172,7 @@ function teamPicker(row) {
   const enemies=raid ? '<ul class="ambush-roster">'+game.state.ambush.party.map(p=>'<li>'+art(p.speciesId,'',p.shiny)+'<span>'+
     escapeHtml(shinyName(p.name,p.shiny))+' · Lv. '+p.level+(p.hostage ? '<small>(원래 트레이너: 나)</small>' : '')+'</span></li>').join('')+'</ul>' : '';
   return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+trainerQuote(row,row.greeting)+
-    enemies+'<p class="battle-stakes"><strong>'+preview+'</strong><span>'+(raid ? '상금 없음 · 탈취한 좌표' : '승리 상금 '+row.prize+'P')+
+    enemies+'<p class="battle-stakes"><strong>'+preview+'</strong><span>승리 상금 '+row.prize+'P'+(raid ? ' · 탈취한 좌표' : '')+
     ' · 패배 시 잔액의 10%</span><span>'+lossNotice(row)+(raid ? ' 앞면이 나오면 동행을 포함한 출전 멤버 한 마리의 파일이 암호화돼요.' : '')+'</span></p>'+
     '<details class="battle-help"><summary>KO 경험치 안내</summary>상대를 쓰러뜨린 포켓몬은 경험치를 전부, 살아 있는 팀원은 절반을 받아요. 코딩 경험치가 쌓이면 오늘의 KO 보상이 커져요. 하루 4번째 KO부터 상한이 줄고, 10번째부터는 소량을 받아요.</details>'+
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
@@ -214,11 +214,11 @@ function battleResult(b) {
   return `<header class="battle-result ${b.phase}"><div class="result-emblem" aria-hidden="true">${won ? '✦' : '❖'}</div>
     <h2>${won ? '배틀 승리!' : '배틀 패배'}</h2><p>${escapeHtml(opponent.title)} · ${escapeHtml(opponent.name)}</p>
     <div class="result-team">${b.members.map(p=>game.state.box[p.uid]?.encrypted ? encryptedArt(game.state.box[p.uid]) : art(p.speciesId,'',p.shiny)).join('')}</div></header>
-    ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle')}
+    ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle',b.tierLabel)}
     <section class="battle-payout">${titleRow(won ? '승리 보상' : '배틀 정산')}
     ${stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt${k==='친밀도' ? ' title="참가한 포켓몬 한 마리당"' : ''}>${k}</dt><dd>${sign}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')+'</dl>' : '<small>'+escapeHtml(game.state.lastResult?.message ?? '획득한 보상이 없어요.')+'</small>'}
     ${raidLines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')}
-    ${won && b.mode==='anonymous' ? '<p>상금 없음 · 탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
+    ${won && b.mode==='anonymous' ? '<p>탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;
 }
 function benchMember(p,choice) {
@@ -260,7 +260,7 @@ function activeBattle(b,friend) {
   const scene=fieldScene(game.state.environment,game.state.settings?.weather);
   const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side])}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
-  return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>
+  return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
     <div class="battle-controls">${battleControls(b,friend,locked)}</div>

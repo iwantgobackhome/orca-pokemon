@@ -2,7 +2,9 @@
 import { pathToFileURL } from 'node:url'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
-import { candidates, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
+import { candidates, createAmbush, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
+import { anonymousOpponent } from '../src/engine/battle/anonymous.ts'
+import { addPokemon, createGame } from '../src/engine/progression.ts'
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 
 const totals = new Map()
@@ -91,6 +93,47 @@ function recordBalanceSeed(i) {
   }
 }
 
+function benchmarkAmbush(base, i, tier, draw) {
+  const game = { ...base, nextId:base.nextId + i }
+  const first = [draw], roll = randomStream(seedFor('anonymous/roster/' + i)).next
+  createAmbush(game, dex, 0, () => first.pop() ?? roll())
+  const opponent = anonymousOpponent(game.anonymous.ambush)
+  if (opponent.tier !== tier) throw new Error('Unexpected simulated tier: ' + opponent.tier)
+  return opponent
+}
+
+function wilson95(wins, trials) {
+  const rate = wins / trials, z = 1.96
+  const weight = z ** 2 / trials
+  const center = (rate + weight / 2) / (1 + weight)
+  const margin = z * Math.sqrt((rate * (1 - rate) + weight / 4) / trials) / (1 + weight)
+  return {rate, lower95:center - margin, upper95:center + margin}
+}
+
+function anonymousBenchmark() {
+  const base = createGame(0)
+  const ivRoll = randomStream(seedFor('anonymous/party')).next
+  const party = [2,5,8].map(id => addPokemon(base, id, 30, 0, undefined, false, ivRoll))
+  // Without captives, invitations only use the player's slot levels to generate the opponent.
+  const level60 = structuredClone(base)
+  for (const member of Object.values(level60.box)) member.level = 60
+  for (let i = 0; i < count; i++) {
+    const teamSeed = seedFor('anonymous/team/' + i), battleSeed = seedFor('anonymous/battle/' + i)
+    const team30 = sampleTeam(30, teamSeed), team60 = sampleTeam(60, teamSeed)
+    for (const [tier, draw] of [['low',0.25], ['mid',0.65], ['high',0.95]]) {
+      const foe30 = benchmarkAmbush(base, i, tier, draw)
+      record(tier, fight(party, foe30, battleSeed))
+      record('sample30/' + tier, fight(team30, foe30, battleSeed))
+      record('sample60/' + tier, fight(team60, benchmarkAmbush(level60, i, tier, draw), battleSeed))
+    }
+    for (const trainer of trainers[i % trainers.length]) {
+      if (trainer.difficulty !== 'easy') record('sample30/trainer/' + trainer.difficulty, fight(team30, trainer, battleSeed))
+    }
+  }
+  const results = Object.fromEntries(Array.from(totals, ([label, row]) => [label, {...row, ...wilson95(row.wins, row.trials)}]))
+  return {party:party.map(({speciesId,level,ivs}) => ({speciesId,level,ivs})), results}
+}
+
 // Each fixture/seed is one observation. Keep the parties, side-specific rules, and PRNG
 // identical on the return leg and exchange controllers (including KO replacements).
 function* fixtures(i, namespace) {
@@ -153,6 +196,8 @@ export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
+  } else if (process.argv[2] === '--anonymous') {
+    console.log(JSON.stringify(anonymousBenchmark(), null, 2))
   } else {
     for (let i = 0; i < count; i++) recordBalanceSeed(i)
     console.log(JSON.stringify(Object.fromEntries(totals), null, 2))

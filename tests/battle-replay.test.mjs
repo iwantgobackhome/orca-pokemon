@@ -31,7 +31,8 @@ test('256 seeded single-player battles replay byte-for-byte', () => {
     trainer: '169a8ac37804bc233e7ddc3f189df09534b8ae3da2b55cec2a4c736b09c49295',
     gym: 'b0952f17d14358faa2bcb89cbd3791acfbc73808e9f5b8ec242c52854e437e55',
     legend: 'c346e568875c096ff744aa5400fd65e71461c58f0c3545b07380a6f94bb90c36',
-    anonymous: '1a8c2b852a0521699f9408b1498af050243ff3a9bd3dc37f6a64bc08f8e91e1c',
+    // A tierless invitation now uses the high-rank expert controller.
+    anonymous: 'cf380bfec445f580fc16341c4ac3c187b1e0335d42822fa45d6edef92fe874c8',
   }
   const actual = {}
   for (const { mode, ally, party } of scenarios) {

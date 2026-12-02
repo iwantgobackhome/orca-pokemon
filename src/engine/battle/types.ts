@@ -9,7 +9,8 @@ export type BattleReward = { coins: number; expPerMember: number; friendshipPerM
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Dialogue = { greeting: string; victory: string; defeat: string }
 export type TeamMember = { speciesId: number; level: number; uid?: string; caughtAt?: number; friendship?: number; shiny?: boolean; form?: string; ivs?: StatSpread }
-export type Ambush = { id: string; expiresAt: number; agent: number; party: TeamMember[]; reserves?: TeamMember[] }
+export type AmbushTier = 'low' | 'mid' | 'high'
+export type Ambush = { id: string; expiresAt: number; agent: number; tier?: AmbushTier; party: TeamMember[]; reserves?: TeamMember[] }
 export type Opponent = {
   id: string
   mode: BattleMode
@@ -20,6 +21,7 @@ export type Opponent = {
   lines: Dialogue
   party: TeamMember[]
   difficulty?: Difficulty
+  tier?: AmbushTier
   badge?: string
 }
 
@@ -31,6 +33,7 @@ export type Fighter = {
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
   id: string; mode: BattleMode; title: string; opponentName: string; opponentClass?: string
+  tier?: AmbushTier; tierLabel?: string
   ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number

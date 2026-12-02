@@ -196,7 +196,7 @@ test('a committed KO, max-level overflow, prize and loss all survive strict JSON
       assert.equal(events.find(e => e.kind === 'attack').effectiveness,1.6)
       const gain = events.find(e => e.kind === 'exp' && e.uid === uid)
       assert.deepEqual([gain.amount,gain.level,gain.exp,gain.nextLevelExp,gain.leveledUp],[1,100,0,null,true])
-      assert.equal(view.battle.reward.coins,40)
+      assert.equal(view.battle.reward.coins,80)
       assert.equal(view.battle.members[0].nextLevelExp,null)
     } else {
       assert.equal(events.find(e => e.kind === 'coinsLost').amount,40)

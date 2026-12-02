@@ -1,6 +1,6 @@
 import trainers from '../../../data/trainers.json' with { type: 'json' }
 import anonymous from '../../../data/anonymous.json' with { type: 'json' }
-import { ANONYMOUS, anonymousOpponent, encryptedMembers } from './anonymous.ts'
+import { AMBUSH_TIERS, ANONYMOUS, anonymousOpponent, encryptedMembers } from './anonymous.ts'
 import { opponentIvs, allyIvs } from './stats.ts'
 import league from '../../../data/league.json' with { type: 'json' }
 import legends from '../../../data/legends.json' with { type: 'json' }
@@ -13,8 +13,9 @@ import { randomStream, seedFor } from './random.ts'
 import type { Ambush, Difficulty, LeagueProgress, Opponent } from './types.ts'
 
 const difficulties = ['easy', 'normal', 'hard'] as const
-export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 3 } as const
-export const TRAINER_PRIZE = { easy: 30, normal: 60, hard: 100 } as const
+export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 2 } as const
+export const TRAINER_PRIZE = { easy: 50, normal: 100, hard: 160 } as const
+const TRAINER_LOSS_CAP = { easy: 30, normal: 60, hard: 100 } as const
 const leagueRoster = league as Opponent[]
 export const gymIds = Object.freeze(leagueRoster.filter(row => row.mode === 'gym').map(row => row.id))
 export const leagueRunIds = Object.freeze(leagueRoster.filter(row => row.mode !== 'gym').map(row => row.id))
@@ -23,19 +24,24 @@ const pools = new WeakMap<Species[], Map<number, Species[]>>()
 
 export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
   if (opponent.mode === 'friend') return 0
-  if (opponent.mode === 'anonymous') return ANONYMOUS.prize
+  if (opponent.mode === 'anonymous') return AMBUSH_TIERS[opponent.tier ?? 'high'].prize
   if (opponent.mode === 'legend') return 300
   if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
+  if (opponent.mode === 'gym') return 80 + 20 * gymIds.indexOf(opponent.id)
+  return opponent.mode === 'elite' ? 200 : 300
+}
+
+export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
+  if (opponent.mode === 'friend') return 0
+  if (opponent.mode === 'anonymous') return ANONYMOUS.lossCap
+  if (opponent.mode === 'legend') return 300
+  if (opponent.mode === 'trainer') return TRAINER_LOSS_CAP[opponent.difficulty!]
   if (opponent.mode === 'gym') return 40 + 10 * gymIds.indexOf(opponent.id)
   return opponent.mode === 'elite' ? 140 : 200
 }
 
 function draw<T>(pool: T[], roll: () => number): T {
   return pool.splice(Math.floor(roll() * pool.length), 1)[0]
-}
-
-export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
-  return opponent.mode === 'anonymous' ? ANONYMOUS.lossCap : prizeFor(opponent)
 }
 
 // Follow all eligible branches from family roots, keeping only stages a
@@ -93,14 +99,19 @@ export function leagueOpponents(clears = 0): Opponent[] {
 }
 
 export function createAmbush(game: GameState, catalog: Species[], now: number, roll: () => number) {
+  const locked = encryptedMembers(game.box)
+  const drawTier = roll()
+  const tier = locked.length ? (drawTier < 0.70 ? 'mid' : 'high')
+    : drawTier < 0.50 ? 'low' : drawTier < 0.85 ? 'mid' : 'high'
+  const rules = AMBUSH_TIERS[tier]
   const levels = game.party.map(uid => game.box[uid].level).sort((a, b) => a - b).slice(-ANONYMOUS.teamSize)
-  const slots = levels.map(level => Math.min(100, level + ANONYMOUS.levelOffset))
+  const slots = levels.map(level => Math.max(1, Math.min(100, level + rules.levelOffset)))
   const pools = slots.map(level => candidates(catalog, level))
   const agents = anonymous.agents.map((_, i) => i).filter(i =>
     pools.every(pool => pool.some(row => row.types.includes(anonymous.types[i % anonymous.types.length]))))
   if (!agents.length) return false
   const agent = draw(agents, roll)
-  const ambush = { id: 'ambush-' + game.nextId++, expiresAt: now + ANONYMOUS.duration, agent, party: [] }
+  const ambush: Ambush = { id: 'ambush-' + game.nextId++, expiresAt: now + ANONYMOUS.duration, agent, tier, party: [] }
   const opponent = anonymousOpponent(ambush)
   const chosen = new Set<number>()
   const backups = slots.map((level, i) => {
@@ -111,11 +122,11 @@ export function createAmbush(game: GameState, catalog: Species[], now: number, r
     return { speciesId, level, ivs: opponentIvs(opponent, i) }
   })
   const progress = game.anonymous ??= { wins: 0, losses: 0 }
-  const captives = encryptedMembers(game.box).map(({ encrypted, ...p }) => ({ ...p, ivs: allyIvs(p) }))
+  const captives = locked.map(({ encrypted, ...p }) => ({ ...p, ivs: allyIvs(p) }))
   progress.ambush = { ...ambush, party: [...captives, ...backups.slice(captives.length)],
     ...(captives.length > 0 && { reserves: backups.slice(0, captives.length) }) }
   game.cooldownUntil = ambush.expiresAt
-  game.lastResult = { kind: 'ambush', message: '어나니머스가 나타났다! 요원 ' + opponent.name + '의 습격이에요.' }
+  game.lastResult = { kind: 'ambush', message: '어나니머스가 나타났다! ' + rules.label + ' ' + opponent.name + '의 습격이에요.' }
   return true
 }
 

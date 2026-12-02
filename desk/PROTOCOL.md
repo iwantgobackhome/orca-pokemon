@@ -54,8 +54,9 @@ The bridge projects the worker’s battle view, seasonal state and committed PC 
 | Wire field | Contents |
 |---|---|
 | `lastThrow` | `null` or `{id,wild,ball,result}`. The bridge maps panel and automatic throws to their encounter ID, ball index (0–4) and committed result (`caught`, `missed` or `fled`). A desk-originated throw uses THROW/RESULT and maps to `null` here. |
-| `ambush` | `null` or `{id,agent,leftMs,idle}`. The alert shows the remaining time and the agent’s resident idle frame. Acceptance takes place in the panel. |
+| `ambush` | `null` or `{id,agent,leftMs,idle}`. A tier-aware host also supplies `tier` (low/mid/high), `tierLabel` (말단 요원/요원/간부), `prize` (60/150/300P) and `tollCap` (50/100/150P). The alert shows the remaining time and the agent’s resident idle frame. Acceptance takes place in the panel. |
 | `coordinates` | Remaining boosted wild encounters, 0–5. |
+| `battle.tier`, `battle.tierLabel` | Present for anonymous battles on a tier-aware host. The invitation rank follows the opponent into battle. |
 | `battle` | `null` or an object with `id`, `seq`, `mode` (trainer/gym/elite/champion/legend/anonymous/friend), `title`, `opponentName`, `opponentClass`, `ally`, `foe`, `allyRemaining`, `foeRemaining`, `gauge`, `lastLine`, `phase` (intro/turn/won/lost/draw) and `auto`. Remaining counts include the current fighter and range from 0 to 3. Gauge ranges from 0 to 100. |
 | `battle.timer` | 친구 배틀의 선택 단계에만 보내는 `{remainingSeconds,limitSeconds}`. 브리지는 서버 마감까지 남은 시간을 0~상한(행동 30초, 교체 15초)으로 제한해 밀리초 정밀도의 초 단위 수로 보낸다. 장비는 로컬 경과 시간으로 남은 초를 올림 표시하고 10초부터 경고색을 쓴다. 같은 `seq`에서 시간이 바뀌어도 연출은 이어진다. |
 | `battle.ally`, `battle.foe` | `{art,name,lv,hp,maxHp}` with optional `hostage:true` on captured foes. The bridge maps `speciesId` and `shiny` to the existing role-2 encounter art key, and `level` to `lv` (1–100). HP ranges from 0 to `maxHp` (1–65535). The device requests these sprites via NEED/ART. Types stay on the host. |

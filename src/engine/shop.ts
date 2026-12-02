@@ -2,10 +2,12 @@ import type { Ball, GameState, Wallet } from './types.ts'
 import { activeEvent } from './season.ts'
 
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
-export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10_000, dailyCap: 500 })
+export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2_500, dailyCap: 500 })
 export const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
 const firstTierTokens = COIN_RULES.firstCoins * COIN_RULES.firstTokensPerCoin
 export const MAX_DAY_TOKENS = firstTierTokens + (COIN_RULES.dailyCap - COIN_RULES.firstCoins) * COIN_RULES.laterTokensPerCoin
+const legacyLaterTokensPerCoin = 10_000
+export const LEGACY_MAX_DAY_TOKENS = firstTierTokens + (COIN_RULES.dailyCap - COIN_RULES.firstCoins) * legacyLaterTokensPerCoin
 
 export function localDay(now: number): string {
   const date = new Date(now)
@@ -27,15 +29,23 @@ function coinsFor(dayTokens: number) {
     Math.floor(Math.max(0, dayTokens - firstTierTokens) / COIN_RULES.laterTokensPerCoin)
 }
 
+// Unmarked wallets counted second-tier progress at the old rate. Express their
+// deposits and partial coin in today's units without changing the balance.
+export function creditedDayTokens(wallet: Wallet | undefined, today: string) {
+  if (!wallet || wallet.date !== today) return 0
+  if (wallet.laterTokensPerCoin || wallet.dayTokens <= firstTierTokens) return wallet.dayTokens
+  return firstTierTokens + Math.floor((wallet.dayTokens - firstTierTokens) * COIN_RULES.laterTokensPerCoin / legacyLaterTokensPerCoin)
+}
+
 export function walletView(state: GameState, now: number) {
   const wallet = state.wallet
   return { balance: wallet?.balance ?? 0, purchaseSeq: wallet?.purchaseSeq ?? 0,
-    earnedToday: wallet?.date === localDay(now) ? coinsFor(wallet.dayTokens) : 0 }
+    earnedToday: coinsFor(creditedDayTokens(wallet, localDay(now))) }
 }
 
 export function ensureWallet(state: GameState, today: string): Wallet {
   if (!state.wallet) {
-    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0 }
+    state.wallet = { balance: 0, purchaseSeq: 0, date: today, dayTokens: 0, laterTokensPerCoin: COIN_RULES.laterTokensPerCoin }
     // Each pre-wallet session sets its own floor on its next token observation.
     for (const [id, baseline] of Object.entries(state.tokenBaseline)) {
       if (typeof baseline === 'number') state.tokenBaseline[id] = [baseline]
@@ -48,10 +58,9 @@ export function creditTokens(wallet: Wallet, tokens: number, today: string) {
   // Each batch belongs to its observation day. A later day drops fractional
   // credit, and a clock rollback cannot reopen a previously spent daily cap.
   if (today < wallet.date) return
-  if (today > wallet.date) {
-    wallet.date = today
-    wallet.dayTokens = 0
-  }
+  wallet.dayTokens = creditedDayTokens(wallet, today)
+  wallet.date = today
+  wallet.laterTokensPerCoin = COIN_RULES.laterTokensPerCoin
   const room = Number.MAX_SAFE_INTEGER - wallet.balance
   if (room === 0) return
   const before = coinsFor(wallet.dayTokens)

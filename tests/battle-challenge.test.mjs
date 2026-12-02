@@ -5,7 +5,7 @@ import trainers from '../data/trainers.json' with { type: 'json' }
 import legends from '../data/legends.json' with { type: 'json' }
 import { createGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
-import { candidates } from '../src/engine/battle/opponents.ts'
+import { candidates, lossCapFor, prizeFor } from '../src/engine/battle/opponents.ts'
 import { koBase, koExp } from '../src/engine/battle/experience.ts'
 import { attackCategory, statsFor } from '../src/engine/stats.ts'
 import { opponentIvs } from '../src/engine/battle/stats.ts'
@@ -168,8 +168,8 @@ test('daily generator uses distinct jobs and names, preferred types and reachabl
   }
   const generated = generateTrainers(day, [12, 15, 18], dex)
   assert.deepEqual(generated, generateTrainers(day, [12, 15, 18], dex))
-  assert.deepEqual(generated.map(row => row.party.map(p => p.level)), [[9,12,15], [12,15,18], [15,18,21]])
-  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 4])
+  assert.deepEqual(generated.map(row => row.party.map(p => p.level)), [[9,12,15], [12,15,18], [14,17,20]])
+  assert.deepEqual(generateTrainers(day, [1, 1, 1], dex).map(row => row.party[0].level), [1, 1, 3])
   assert.deepEqual(generateTrainers(day, [100, 100, 100], dex).map(row => row.party[0].level), [97, 100, 100])
   const variety = new Set(), jobs = new Set()
   const incoming = new Map()
@@ -511,6 +511,15 @@ test('daily KO shares diminish on KOs 10 and 19 independently of coding EXP', ()
   assert.equal(koExp(101,27,27,false),50)
 })
 
+test('each trainer and league opponent awards the new prize and retains its own loss cap', () => {
+  const rewards = opponent => [prizeFor(opponent), lossCapFor(opponent)]
+  assert.deepEqual(generateTrainers(day,[30,30,30],dex).map(rewards), [[50,30],[100,60],[160,100]])
+  assert.deepEqual(leagueOpponents().map(rewards), [
+    [80,40], [100,50], [120,60], [140,70], [160,80], [180,90], [200,100], [220,110],
+    [200,140], [200,140], [200,140], [200,140], [300,200],
+  ])
+})
+
 test('money loss rounds down and is capped by opponent, first badges pay once, and terminal retries never charge again', () => {
   for (const [id, balance, amount] of [[trainer('easy'),0,0], [trainer('normal'),9,0], [trainer('hard'),101,10],
     [trainer('easy'),10_000,30], [gymIds[7],10_000,110], [leagueRunIds[0],10_000,140], [leagueRunIds[4],10_000,200]]) {
@@ -525,9 +534,9 @@ test('money loss rounds down and is capped by opponent, first badges pay once, a
     assert.equal(game.wallet.balance,balance)
   }
   const first = finish(player(75),gymIds[0],true)
-  assert.equal(first.battle.reward.coins,40)
+  assert.equal(first.battle.reward.coins,80)
   const repeat = finish(first,gymIds[0],true)
-  assert.equal(repeat.wallet.balance,40)
+  assert.equal(repeat.wallet.balance,80)
   assert.equal(repeat.battle.reward.expPerMember,0)
   assert.ok(repeat.battle.reward.totalExp > 0)
 })
@@ -547,7 +556,7 @@ test('previous signed battle shapes stay valid and new guard, payout and trainin
   for (const mutate of [
     x => x.battle.ally.guardsLeft = -1, x => x.battle.foe.guardsLeft = 3, x => x.trainerDay.kos = 19,
     x => x.battle.reward.expPerMember++,
-    x => x.battle.reward.totalExp++, x => x.battle.reward.levelsGained++, x => x.battle.reward.coins = 31,
+    x => x.battle.reward.totalExp++, x => x.battle.reward.levelsGained++, x => x.battle.reward.coins = 51,
     x => x.battle.reward.coinsLost = 1, x => x.battle.ally.members[0].earnedExp = 999999,
   ]) {
     const invalid = structuredClone(end)
@@ -704,11 +713,11 @@ test('three daily invitations, one rematch per loss, independent wallet and part
   }
   g = finish(lost.state, easy, true)
   assert.equal(g.trainerDay.results.easy, 'won')
-  assert.equal(g.wallet.balance, 46)
+  assert.equal(g.wallet.balance, 66)
   assert.equal(beginChallenge(g, easy, dex, at, 1), g)
   g = finish(g, normal, true)
   g = finish(g, hard, true)
-  assert.equal(g.wallet.balance, 206)
+  assert.equal(g.wallet.balance, 326)
   assert.equal(g.wallet.dayTokens, MAX_DAY_TOKENS)
   assert.deepEqual(g.box[g.party[3]], nonparticipant)
   assert.equal(listChallenges(g, dex, at).filter(o => o.mode === 'trainer' && o.available).length, 0)

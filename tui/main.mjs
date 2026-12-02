@@ -193,6 +193,10 @@ try {
     const env = game.state.environment
     console.log((env.weatherSource === 'real' ? '실제 날씨' : '게임 날씨') + ' · ' + WEATHER_NAMES[env.weather] + ' · ' + TIME_NAMES[env.timeOfDay])
     if (game.encounterSpecies) console.log('야생 ' + game.encounterSpecies.name + shinyMark(game.state.encounter.shiny) + ' 발견!')
+    const raid = game.state.ambush
+    if (raid) console.log('어나니머스 습격 · ' + raid.tierLabel + ' ' + raid.agent + ' · 승리 상금 ' + money(raid.prize) +
+      ' · 만료 시 잔액 10%, 최대 ' + money(raid.tollCap))
+    if (game.battle?.mode === 'anonymous') console.log('배틀 상대 · ' + game.battle.tierLabel + ' ' + game.battle.opponentName)
     const report = game.state.weeklyReport?.current
     if (report) console.log('이번 주 · ' + (report.topTool?.title ?? '주간 리포트') + ' · 작업 성공 ' + report.totals.successes +
       '회 · 포획 ' + report.totals.catches + '마리 · 활동 ' + report.totals.activeDays + '일')

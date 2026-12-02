@@ -403,14 +403,14 @@ test('eggs use acquisition weights, hatch once at 200k with max three and worksp
 })
 
 test('wallet uses its own daily token remainder, both exact tier boundaries and a hard cap', () => {
-  assert.deepEqual(COIN_RULES, { firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 10000, dailyCap: 500 })
+  assert.deepEqual(COIN_RULES, { firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2500, dailyCap: 500 })
   const midnight = new Date(2026, 0, 6).getTime()
   const at = midnight - 1
   const base = 9_000_000
   let state = tokens(start(), base, at)
   const baseline = state
-  for (const [delta, earned] of [[0, 0], [999, 0], [1000, 1], [99_999, 99], [100_000, 100], [109_999, 100],
-    [110_000, 101], [1_000_000, 190], [4_099_999, 499], [4_100_000, 500], [9_000_000, 500]]) {
+  for (const [delta, earned] of [[0, 0], [999, 0], [1000, 1], [99_999, 99], [100_000, 100], [102_499, 100],
+    [102_500, 101], [1_000_000, 460], [1_099_999, 499], [1_100_000, 500], [9_000_000, 500]]) {
     state = tokens(state, base + delta, at)
     assert.deepEqual(walletView(state, at), { balance: earned, earnedToday: earned, purchaseSeq: 0 })
     assert.ok(validateGame(state))
@@ -424,11 +424,24 @@ test('wallet uses its own daily token remainder, both exact tier boundaries and 
   state = tokens(state, base + 10_001_000, at)
   state = tokens(state, base + 10_001_000, midnight)
   assert.deepEqual(walletView(state, midnight), { balance: 501, earnedToday: 1, purchaseSeq: 0 })
-  for (const prior of [999, 109_999]) {
+  for (const prior of [999, 102_499]) {
     const partial = tokens(baseline, base + prior, at)
     const next = tokens(partial, base + prior + 1, midnight)
     assert.equal(walletView(next, midnight).earnedToday, 0)
     assert.equal(walletView(tokens(next, base + prior + 1000, midnight), midnight).earnedToday, 1)
+  }
+})
+
+test('unmarked wallets retain deposits, spending and partial progress across the rate change', () => {
+  for (const [oldTokens, earned, delta, increase] of [[109_999, 100, 1, 1], [2_100_000, 300, 2_500, 1], [4_100_000, 500, 2_500, 0]]) {
+    const state = tokens(start(), 0)
+    state.wallet = {balance:12, date:state.wallet.date, purchaseSeq:3, dayTokens:oldTokens}
+    assert.ok(validateGame(state))
+    assert.deepEqual(walletView(state, now), {balance:12, purchaseSeq:3, earnedToday:earned})
+    const next = tokens(state, delta)
+    assert.deepEqual(walletView(next, now), {balance:12 + increase, purchaseSeq:3, earnedToday:earned + increase})
+    assert.ok(validateGame(next))
+    assert.deepEqual(tokens(next, delta).wallet, next.wallet)
   }
 })
 
@@ -494,7 +507,7 @@ test('token rolls count toward the special herd threshold', () => {
 
 test('purchases spend the host price for one ball, with a durable sequence and safe integer bounds', () => {
   assert.deepEqual(SHOP_PRICES, { ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
-  const funded = tokens(tokens(start(), 0), 4_100_000)
+  const funded = tokens(tokens(start(), 0), 1_100_000)
   const buy = (state, ball, expectedPurchaseSeq) => step(state, { type: 'buy', ball, expectedPurchaseSeq })
   let state = funded
   for (const ball of ['ball', 'greatBall', 'ultraBall', 'quickBall']) {
@@ -571,7 +584,9 @@ test('Master Ball catches every species and form on any valid first or repeat th
 test('signed wallet fields and compact session checkpoints require canonical ranges', () => {
   const state = tokens(start(), 0)
   for (const wallet of [null, undefined, [], {}, { ...state.wallet, date: '2026-02-30' },
-    { ...state.wallet, date: '2026-1-05' }, { ...state.wallet, dayTokens: 4_100_001 },
+    { ...state.wallet, date: '2026-1-05' }, { ...state.wallet, dayTokens: 1_100_001 },
+    { balance:0, purchaseSeq:0, date:state.wallet.date, dayTokens:4_100_001 },
+    { ...state.wallet, laterTokensPerCoin:0 },
     ...['purchaseSeq', 'balance', 'dayTokens'].flatMap(key =>
       [-1, .5, '0', undefined, Number.MAX_SAFE_INTEGER + 1].map(value => ({ ...state.wallet, [key]: value })))]) {
     assert.equal(validateGame({ ...state, wallet }), false)

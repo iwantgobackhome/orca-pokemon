@@ -5,7 +5,7 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
-import { anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
+import { ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
 import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
 import type { BattleFrame } from '../multiplayer/protocol.ts'
 import { seasonState } from '../engine/season.ts'
@@ -13,7 +13,7 @@ import { journalText } from '../engine/journal.ts'
 import { TOKENS_PER_ROLL } from '../engine/odds.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { researchSnapshot } from '../engine/research.ts'
-import { ballInventory, localDay, MAX_DAY_TOKENS, walletView } from '../engine/shop.ts'
+import { ballInventory, creditedDayTokens, localDay, MAX_DAY_TOKENS, walletView } from '../engine/shop.ts'
 import { journalToday } from './catalog.ts'
 import { invalidRequest } from './requests.ts'
 
@@ -248,12 +248,12 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
   return {
     battle: game.battle ? deskBattle(game, catalog, latest) : null, season: seasonState(now),
     ambush: a && opponent && a.expiresAt > now ? { id: a.id, agent: opponent.name, expiresAt: a.expiresAt,
-      leftMs: a.expiresAt - now, trainer: trainerSnapshot(opponent, 'intro') } : null,
+      ...ambushTerms(opponent.tier), leftMs: a.expiresAt - now, trainer: trainerSnapshot(opponent, 'intro') } : null,
     coordinates: game.anonymous?.coordinates ?? 0,
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],
       catches, tokens, coins: earnedToday, earnedToday, dailyCap, capReached,
-      dayTokens: game.wallet?.date === date ? game.wallet.dayTokens : 0, maxDayTokens: MAX_DAY_TOKENS, balance,
+      dayTokens: creditedDayTokens(game.wallet, date), maxDayTokens: MAX_DAY_TOKENS, balance,
       cooldownUntil: game.cooldownUntil, nextEncounter,
       researchBonus: research.tasks.length ? research.bonus : null,
       news: (game.journal ?? []).slice(-3).reverse().map(entry => journalText(entry, catalog)),

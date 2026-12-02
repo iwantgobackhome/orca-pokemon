@@ -9,14 +9,14 @@ import type { Ball, GameEvent, GameResult, GameState, ResearchTask, Species, Tim
 
 type Reward = { coins?: number; balls?: Partial<Record<Ball, number>> }
 const rules = {
-  encounter: { target: 3, reward: { coins: 20 } },
-  success: { target: 2, reward: { coins: 30 } },
-  newDex: { target: 1, reward: { coins: 30 } },
+  encounter: { target: 3, reward: { coins: 30 } },
+  success: { target: 2, reward: { coins: 45 } },
+  newDex: { target: 1, reward: { coins: 45 } },
   catchWeather: { target: 1, reward: { balls: { greatBall: 1 } } },
-  catchTime: { target: 1, reward: { coins: 40 } },
-  catchType: { target: 1, reward: { coins: 40 } },
+  catchTime: { target: 1, reward: { coins: 60 } },
+  catchType: { target: 1, reward: { coins: 60 } },
   catchBall: { target: 1, reward: { balls: { ball: 2 } } },
-  quickFirst: { target: 1, reward: { coins: 60 } },
+  quickFirst: { target: 1, reward: { coins: 90 } },
   useCandy: { target: 1, reward: { balls: { greatBall: 1 } } },
   evolve: { target: 1, reward: { balls: { ultraBall: 1 } } },
 } satisfies Record<string, { target: number; reward: Reward }>
