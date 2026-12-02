@@ -4,14 +4,16 @@ import type { Species, StatSpread } from '../types.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, type CombatTypes } from './matchup.ts'
 import { abilityHit, changeStage, effectiveSpeed } from './abilities.ts'
 import { guardHeal } from './rules.ts'
+import { AMBUSH_TIERS } from './anonymous.ts'
 import { battleDex, opponentIvs } from './stats.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Move, type Opponent, type Side, type Team } from './types.ts'
 
 export type Tier = 'basic' | 'standard' | 'expert' | 'master'
 const neutralIvs: StatSpread = [15,15,15,15,15,15]
 
-export function aiTier(opponent: Pick<Opponent, 'mode' | 'difficulty'>, side: Side): Tier {
+export function aiTier(opponent: Pick<Opponent, 'mode' | 'difficulty' | 'tier'>, side: Side): Tier {
   if (side === 'ally') return 'standard'
+  if (opponent.mode === 'anonymous') return AMBUSH_TIERS[opponent.tier ?? 'high'].ai
   if (opponent.mode === 'legend') return 'master'
   if (opponent.mode === 'elite' || opponent.mode === 'champion') return 'expert'
   return opponent.mode === 'trainer' && opponent.difficulty === 'easy' ? 'basic' : 'standard'

@@ -81,6 +81,11 @@ def check_anonymous(page, base):
     page.goto(base+"?scene=anonymous&poor=1")
     card=page.locator("#home .ambush-card")
     expect(card).to_contain_text("어나니머스가 나타났다!")
+    invite=game_snapshot(page)["state"]["ambush"]
+    assert invite["tier"] == "mid"
+    expect(card).to_contain_text("요원 "+invite["agent"])
+    expect(card).to_contain_text("승리 상금 150P")
+    expect(card).to_contain_text("최대 100P")
     expect(card.locator("img")).to_have_js_property("complete",True)
     check_width(page)
     screenshot(page,"anonymous-explore")
@@ -123,6 +128,7 @@ def check_anonymous(page, base):
     card.get_by_role("button",name="맞서기").focus()
     page.keyboard.press("Enter")
     expect(page.locator("#battle .ambush-roster li")).to_have_count(3)
+    expect(page.locator(".battle-stakes")).to_contain_text("승리 상금 150P · 탈취한 좌표")
     expect(page.locator(".team-choice",has_text="암호화됨")).to_be_disabled()
     expect(page.locator(".ambush-roster li").first).to_contain_text("(원래 트레이너: 나)")
     assert game_snapshot(page)["battle"] is None
@@ -131,6 +137,7 @@ def check_anonymous(page, base):
     page.locator("#battle .ambush-card button").click()
     page.get_by_role("button",name="배틀 시작",exact=True).click()
     expect(page.locator(".fighter-plate.foe")).to_contain_text("(원래 트레이너: 나)")
+    expect(page.locator(".battle-heading")).to_contain_text("요원 "+invite["agent"])
     assert not game_snapshot(page)["battle"]["auto"]
     screenshot(page,"anonymous-hostage")
     preview("opponent",page.locator("#battle .battle-arena"))

@@ -9,7 +9,8 @@ import { evolutionOptions } from '../src/engine/evolution.ts'
 import roster from '../data/anonymous.json' with {type:'json'}
 import { addPokemon, addExp, FRIENDSHIP_MS, nextLevelExp } from '../src/engine/progression.ts'
 import { ambushChance, anonymousOpponent, ransomPrice, encryptedMembers } from '../src/engine/battle/anonymous.ts'
-import { candidates, listChallenges } from '../src/engine/battle/opponents.ts'
+import { candidates, createAmbush, listChallenges } from '../src/engine/battle/opponents.ts'
+import { opponentIvs } from '../src/engine/battle/stats.ts'
 import { aiTier } from '../src/engine/battle/ai.ts'
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 import { encounterDrawOdds, ENCOUNTER_CHANCE } from '../src/engine/odds.ts'
@@ -51,12 +52,16 @@ function lastTurn(g,win,seed) {
   b.phase='turn'; b.rng=seed
   weak.members.forEach((p,i)=>{p.hp=i===weak.active?1:0})
   weak.endured=true; strong.seen=[0,1,2]; weak.guardsLeft=0; strong.guardsLeft=0
+  if (win) b.ally.gauge = g.battleGauge = 100
   valid(g)
-  const action={type:'battle.act',id:b.id,seq:b.seq,action:{type:'attack',moveType:b.ally.members[b.ally.active].types[0]}}
+  const action={type:'battle.act',id:b.id,seq:b.seq,action:win ? {type:'ultimate'} : {type:'attack',moveType:b.ally.members[b.ally.active].types[0]}}
   let result=play(g,action)
   for(let i=0;i<15 && result.state.battle.phase==='turn';i++) {
     const b=result.state.battle
-    result=play(result.state,{...action,seq:b.seq,action:{type:'attack',moveType:b.ally.members[b.ally.active].types[0]}})
+    const lead = b.ally.members[b.ally.active]
+    const move = !lead.hp ? {type:'replace',slot:b.ally.members.findIndex(p=>p.hp>0)} :
+      win && b.ally.gauge===100 ? {type:'ultimate'} : {type:'attack',moveType:lead.types[0]}
+    result=play(result.state,{...action,seq:b.seq,action:move})
   }
   assert.equal(result.state.battle.phase,win?'won':'lost')
   return result
@@ -87,10 +92,11 @@ test('5% or 20% of successful encounters become fixed ten-minute invitations, ac
       assert.equal(state.cooldownUntil,a.expiresAt);assert.equal(a.expiresAt,now+600000)
       const pending=play(state,tool,now+1,()=>assert.fail('pending invitation consumed encounter RNG')).state
       assert.deepEqual(pending.anonymous.ambush,a)
-      assert.equal(aiTier(row,'foe'),'standard')
-      assert.deepEqual(a.party.map(p=>p.level),held?[22,18,19]:[17,18,19])
+      assert.equal(a.tier,held?'high':'mid')
+      assert.equal(aiTier(row,'foe'),held?'expert':'standard')
+      assert.deepEqual(a.party.map(p=>p.level),held?[22,18,19]:[15,16,17])
       for(const p of a.party.filter(p=>!p.uid)) {
-        assert.ok(p.ivs.every(iv=>iv>=16 && iv<=31))
+        assert.ok(p.ivs.every(iv=>iv>=(held?16:10) && iv<=31))
         assert.ok(candidates(dex,p.level).some(s=>s.id===p.speciesId && s.types.includes(row.theme)))
       }
       const listed=listChallenges(state,dex,now,[...g.party].reverse().slice(0,3)).find(r=>r.id===row.id)
@@ -106,8 +112,100 @@ test('5% or 20% of successful encounters become fixed ten-minute invitations, ac
     }
   }
 })
+test('fixed seeds generate each rank at its normal and rescue frequency', () => {
+  for (const held of [false, true]) {
+    const base = player()
+    if (held) captive(base)
+    const boundaries = held ? [[0,'mid'],[.699999,'mid'],[.70,'high']] :
+      [[0,'low'],[.499999,'low'],[.50,'mid'],[.849999,'mid'],[.85,'high']]
+    for (const [draw,tier] of boundaries) {
+      const g = {...base, anonymous:{wins:0, losses:0}}
+      createAmbush(g,dex,now,()=>draw)
+      assert.equal(g.anonymous.ambush.tier,tier)
+    }
+    const counts = {low:0, mid:0, high:0}
+    for (let seed = 0; seed < 5000; seed++) {
+      const g = {...base, anonymous:{wins:0, losses:0}}
+      assert.ok(createAmbush(g, dex, now, randomStream(seed).next))
+      counts[g.anonymous.ambush.tier]++
+    }
+    const expected = held ? [0,.70,.30] : [.50,.35,.15]
+    Object.values(counts).forEach((n,i) => {
+      if (expected[i] === 0) assert.equal(n,0)
+      else assert.ok(Math.abs(n/5000 - expected[i]) < .02, JSON.stringify(counts))
+    })
+  }
+})
+
+test('tier controls agent levels, IVs, AI, both displays, payout and expiry while all defeats cap at 150P', () => {
+  for (const [seed,tier,label,offset,minIv,maxIv,ai,prize,toll] of [
+    [0,'low','말단 요원',-2,5,25,'basic',60,50],
+    [1,'mid','요원',1,10,31,'standard',150,100],
+    [4,'high','간부',3,16,31,'expert',300,150],
+  ]) {
+    const original = player(), rolls = [0,0,seed / 2**32]
+    const g = play(original,tool,now,() => rolls.shift() ?? 0).state
+    const a = g.anonymous.ambush, opponent = anonymousOpponent(a)
+    assert.equal(a.tier, tier)
+    assert.deepEqual(a.party.map(p => p.level), [14,15,16].map(l => l+offset))
+    const ivs = Array.from({length:160}, (_,i) => opponentIvs({...opponent,id:'anonymous/ambush-'+i}, 0)).flat()
+    assert.deepEqual([Math.min(...ivs),Math.max(...ivs)], [minIv,maxIv])
+    a.party.forEach((p,i) => assert.deepEqual(p.ivs,opponentIvs(opponent,i)))
+    assert.deepEqual([aiTier(opponent,'ally'),aiTier(opponent,'foe')], ['standard',ai])
+    const panel = snapshot(g,dex,sync,1,now)
+    const listed = panel.battleBoard.opponents.find(row => row.mode === 'anonymous')
+    assert.deepEqual([listed.tier,listed.levelOffset,listed.lossCap,listed.prize],[tier,offset,150,prize])
+    const wire = projection()(deskSnapshot(g,dex,[],now),now)
+    for (const card of [panel.state.ambush,wire.ambush]) {
+      assert.deepEqual([card.tier,card.tierLabel,card.prize,card.tollCap], [tier,label,prize,toll])
+    }
+    assert.ok(g.lastResult.message.includes(label+' '+opponent.name))
+    assert.equal(play(g,{type:'tick'},a.expiresAt).state.wallet.balance,2000-toll)
+    const started = begin(g)
+    assert.equal(started.battle.opponent.tier,tier)
+    const live = projection()(deskSnapshot(started,dex,[],now),now).battle
+    assert.deepEqual([live.tier,live.tierLabel], [tier,label])
+    const won = lastTurn(structuredClone(started),true,2).state
+    assert.deepEqual([won.battle.reward.coins,won.wallet.balance,won.anonymous.coordinates],[prize,2000+prize,5])
+    const lost = lastTurn(started,false,2).state
+    assert.deepEqual([lost.battle.reward.coinsLost,lost.wallet.balance],[150,1850])
+
+    for (const level of [1,100]) {
+      for (const member of Object.values(original.box)) member.level = level
+      createAmbush(original,dex,now,randomStream(seed).next)
+      assert.ok(original.anonymous.ambush.party.every(p => p.level === Math.max(1,Math.min(100,level+offset))))
+    }
+  }
+})
+
+test('tierless invitations and battles use high terms and old settled wins keep their original payout', () => {
+  const g = player()
+  createAmbush(g,dex,now,randomStream(4).next)
+  delete g.anonymous.ambush.tier
+  const a = valid(g).anonymous.ambush
+  assert.equal(anonymousOpponent(a).tier,'high')
+  assert.equal(play(g,{type:'tick'},a.expiresAt).state.wallet.balance,1850)
+  const saved = begin(g)
+  delete saved.battle.opponent.tier
+  assert.equal(aiTier(valid(saved).battle.opponent,'foe'),'expert')
+  assert.equal(snapshot(saved,dex,sync,1,now).battle.tierLabel,'간부')
+  const finished = lastTurn(saved,true,2).state
+  assert.equal(finished.battle.reward.coins,300)
+  finished.battle.reward.coins = 0
+  finished.wallet.balance = 2000
+  assert.equal(play(valid(finished),{type:'tick'}).state.wallet.balance,2000)
+  for (const invalid of [null, 'boss', 1]) {
+    const broken = structuredClone(g)
+    broken.anonymous.ambush.tier = invalid
+    assert.equal(validateGame(broken),false)
+    const battle = structuredClone(saved)
+    battle.battle.opponent.tier = invalid
+    assert.equal(validateGame(battle),false)
+  }
+})
+
 test('ignoring a raid pays the rounded and capped toll once, including an empty wallet, and records it',()=>{
-  for(const [balance,toll] of [[0,0],[119,11],[2000,150]]){
+  for(const [balance,toll] of [[0,0],[119,11],[2000,50]]){
     const g=meet(player());g.wallet.balance=balance
     const at=g.anonymous.ambush.expiresAt
     const cleared=play(g,{type:'tick'},at).state
@@ -149,7 +247,7 @@ test('loss settles deterministic heads and tails, can encrypt the buddy, caps lo
     assert.equal(seen.size,2);if(!held)assert.ok(buddyLocked)
   }
 })
-test('victory rescues every captive after settlement and refreshes coordinates without a cash prize',()=>{
+test('victory pays the tier prize, rescues every captive and refreshes coordinates',()=>{
   const g=player(), h=captive(g), h2=captive(g,133,30); g.anonymous.coordinates=3
   g.box[g.buddy].level=80
   g.party.pop()
@@ -159,8 +257,8 @@ test('victory rescues every captive after settlement and refreshes coordinates w
   const ace=Math.max(...started.battle.foe.members.map(p=>p.level))
   assert.equal(s.state.battle.reward.expPerMember,Math.floor(nextLevelExp(ace)*0.10))
   assert.equal(s.events.some(e=>e.kind==='exp' && e.uid===down.uid),false)
-  assert.deepEqual(s.state.battle.reward.rescued,[h.uid,h2.uid]);assert.equal(s.state.battle.reward.coins,0)
-  assert.equal(s.state.wallet.balance,2000); assert.equal(encryptedMembers(s.state.box).length,0)
+  assert.deepEqual(s.state.battle.reward.rescued,[h.uid,h2.uid]);assert.equal(s.state.battle.reward.coins,150)
+  assert.equal(s.state.wallet.balance,2150); assert.equal(encryptedMembers(s.state.box).length,0)
   assert.deepEqual([s.state.box[h.uid].friendship,s.state.box[h2.uid].friendship],[255,40])
   assert.equal(s.state.box[h.uid].form,h.form);assert.deepEqual(s.state.box[h.uid].ivs,h.ivs)
   assert.deepEqual(s.state.party,g.party)
@@ -236,7 +334,7 @@ test('two eligible members cannot accept a raid and still incur the expiry toll'
   const attempted=play(a,{type:'battle.start',seed:1,opponentId:row.id,uids:g.party}).state
   assert.equal(attempted.battle,undefined);assert.equal(attempted.anonymous.ambush.id,invite.id)
   const expired=play(a,{type:'tick'},invite.expiresAt).state
-  assert.equal(expired.wallet.balance,1850);assert.equal(expired.box[g.buddy].encrypted.takenAt,now)
+  assert.equal(expired.wallet.balance,1900);assert.equal(expired.box[g.buddy].encrypted.takenAt,now)
 })
 test('old detached hostages migrate once on load, preserving the original for compare-and-write',async()=>{
   const g=player(), h=captive(g)

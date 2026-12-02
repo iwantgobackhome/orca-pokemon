@@ -1,5 +1,5 @@
 import rawDex from '../../../data/pokedex.json' with { type: 'json' }
-import { ANONYMOUS } from './anonymous.ts'
+import { AMBUSH_TIERS } from './anonymous.ts'
 import { attackCategory, legacyIvs, statsFor } from '../stats.ts'
 import type { Species, StatSpread } from '../types.ts'
 import { randomStream, seedFor } from './random.ts'
@@ -11,7 +11,7 @@ const trainerRanges = { easy: [0, 15], normal: [8, 23], hard: [16, 31] } as cons
 export function opponentIvs(opponent: Omit<Opponent, 'party'>, slot: number): StatSpread {
   if (opponent.mode === 'legend' || opponent.mode === 'champion') return [31,31,31,31,31,31]
   const [min, max] = opponent.mode === 'trainer' ? trainerRanges[opponent.difficulty ?? 'normal']
-    : opponent.mode === 'anonymous' ? ANONYMOUS.ivRange : opponent.mode === 'gym' ? [20,31] : [25,31]
+    : opponent.mode === 'anonymous' ? AMBUSH_TIERS[opponent.tier ?? 'high'].ivRange : opponent.mode === 'gym' ? [20,31] : [25,31]
   const rng = randomStream(seedFor(opponent.id + '/ivs/' + slot)).next
   const roll = () => min + Math.floor(rng() * (max - min + 1))
   return [roll(), roll(), roll(), roll(), roll(), roll()]

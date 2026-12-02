@@ -2,7 +2,9 @@
 import { pathToFileURL } from 'node:url'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { applyAction, startBattle } from '../src/engine/battle/combat.ts'
-import { candidates, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
+import { candidates, createAmbush, generateTrainers, leagueOpponents, legendOpponents } from '../src/engine/battle/opponents.ts'
+import { anonymousOpponent } from '../src/engine/battle/anonymous.ts'
+import { addPokemon, createGame } from '../src/engine/progression.ts'
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 
 const totals = new Map()
@@ -91,6 +93,24 @@ function recordBalanceSeed(i) {
   }
 }
 
+function anonymousBenchmark() {
+  const base = createGame(0)
+  const ivRoll = randomStream(seedFor('anonymous/party')).next
+  const party = [2,5,8].map(id => addPokemon(base, id, 30, 0, undefined, false, ivRoll))
+  for (let i = 0; i < count; i++) {
+    for (const [tier, draw] of [['low',0.25], ['mid',0.65], ['high',0.95]]) {
+      // Pair the invitation ID, roster draws and battle seed; vary only the tier draw.
+      const game = { ...base, nextId:base.nextId + i }
+      const first = [draw], roll = randomStream(seedFor('anonymous/roster/' + i)).next
+      createAmbush(game, dex, 0, () => first.pop() ?? roll())
+      const opponent = anonymousOpponent(game.anonymous.ambush)
+      if (opponent.tier !== tier) throw new Error('Unexpected simulated tier: ' + opponent.tier)
+      record(tier, fight(party, opponent, seedFor('anonymous/battle/' + i)))
+    }
+  }
+  return {party:party.map(({speciesId,level,ivs}) => ({speciesId,level,ivs})), results:Object.fromEntries(totals)}
+}
+
 // Each fixture/seed is one observation. Keep the parties, side-specific rules, and PRNG
 // identical on the return leg and exchange controllers (including KO replacements).
 function* fixtures(i, namespace) {
@@ -153,6 +173,8 @@ export function roundRobin(seeds = 1000, namespace = 'tier-mirror') {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
+  } else if (process.argv[2] === '--anonymous') {
+    console.log(JSON.stringify(anonymousBenchmark(), null, 2))
   } else {
     for (let i = 0; i < count; i++) recordBalanceSeed(i)
     console.log(JSON.stringify(Object.fromEntries(totals), null, 2))

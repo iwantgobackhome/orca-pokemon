@@ -5,7 +5,7 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { GameState, Species } from '../engine/types.ts'
 import { environmentView } from '../engine/environment.ts'
 import { toBattleView } from '../engine/battle/combat.ts'
-import { anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
+import { ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName } from '../engine/battle/anonymous.ts'
 import type { BattleEvent, BattleState, BattleView } from '../engine/battle/types.ts'
 import type { BattleFrame } from '../multiplayer/protocol.ts'
 import { seasonState } from '../engine/season.ts'
@@ -248,7 +248,7 @@ export function deskSnapshot(game: GameState, catalog: Species[], agents: Pane[]
   return {
     battle: game.battle ? deskBattle(game, catalog, latest) : null, season: seasonState(now),
     ambush: a && opponent && a.expiresAt > now ? { id: a.id, agent: opponent.name, expiresAt: a.expiresAt,
-      leftMs: a.expiresAt - now, trainer: trainerSnapshot(opponent, 'intro') } : null,
+      ...ambushTerms(opponent.tier), leftMs: a.expiresAt - now, trainer: trainerSnapshot(opponent, 'intro') } : null,
     coordinates: game.anonymous?.coordinates ?? 0,
     today: {
       date, weekday: '일월화수목금토'[new Date(now).getDay()],

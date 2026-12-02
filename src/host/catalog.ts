@@ -8,7 +8,7 @@ import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { localDay } from '../engine/shop.ts'
-import { anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
+import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { journalText } from '../engine/journal.ts'
@@ -193,8 +193,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const today = localDay(now)
   const wallet = walletView(state, now)
   const invitation = state.anonymous?.ambush
-  const ambush = invitation && invitation.expiresAt > now ? {
-    id: 'anonymous/' + invitation.id, agent: anonymousOpponent(invitation).name, className: anonymousOpponent(invitation).className,
+  const raider = invitation && invitation.expiresAt > now && anonymousOpponent(invitation)
+  const ambush = invitation && raider ? {
+    id: raider.id, agent: raider.name, className: raider.className, ...ambushTerms(raider.tier),
     expiresAt: invitation.expiresAt, remainingMs: invitation.expiresAt - now,
     party: invitation.party.map(p => ({ name: catalog[p.speciesId - 1].name, speciesId: p.speciesId, level: p.level,
       hostage: !!p.uid, shiny: !!p.shiny, ...(p.form && { form: p.form }) })),
@@ -286,7 +287,9 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
         levels: row.party.map(p => p.level), level: row.party.length ? Math.max(...row.party.map(p => p.level)) : null,
         ...(row.mode === 'legend' && {silhouette: row.silhouette, defeated: row.defeated}),
-        levelOffset: row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0, lossCap: lossCapFor(row),
+        ...(row.tier && { tier: row.tier, tierLabel: AMBUSH_TIERS[row.tier].label }),
+        levelOffset: row.tier ? AMBUSH_TIERS[row.tier].levelOffset : row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0,
+        lossCap: lossCapFor(row),
         prize: row.mode === 'gym' && gymIds.indexOf(row.id) < (state.league?.badges ?? 0) ? 0 : prizeFor(row),
         available: row.available, reason: row.reason,
       })),

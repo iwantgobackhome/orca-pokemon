@@ -13,9 +13,10 @@ import { recordWork } from './work-activity.ts'
 import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
-import { ambushChance, AMBUSH_TOLL_CAP, AMBUSH_TOLL_RATE, ransomHostage, tollLine } from './battle/anonymous.ts'
+import { ambushChance, AMBUSH_TIERS, AMBUSH_TOLL_RATE, ransomHostage, tollLine } from './battle/anonymous.ts'
 import { coordinatesApply, fleeChance } from './odds.ts'
 import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
+import { randomStream } from './battle/random.ts'
 import { syncBattleLevel } from './battle/experience.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
@@ -47,7 +48,10 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
   // Callers record the roll (a tool call or a token roll) only after it.
   if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
     const chance = ambushChance(state)
-    if (chance && rng() < chance && createAmbush(state, catalog, now, rng)) return
+    if (chance && rng() < chance) {
+      const invitationRoll = randomStream(Math.floor(rng() * 0x100000000)).next
+      if (createAmbush(state, catalog, now, invitationRoll)) return
+    }
     const active = activeEvent(now)
     const wild = drawWildPokemon(state, catalog, now, rng, active)
     if (wild) {
@@ -289,7 +293,8 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
   }
   let toll: GameResult | undefined
   if (expiredAmbush) {
-    const amount = Math.min(AMBUSH_TOLL_CAP, Math.floor((state.wallet?.balance ?? 0) * AMBUSH_TOLL_RATE))
+    const { tollCap } = AMBUSH_TIERS[state.anonymous!.ambush!.tier ?? 'high']
+    const amount = Math.min(tollCap, Math.floor((state.wallet?.balance ?? 0) * AMBUSH_TOLL_RATE))
     if (state.wallet) state.wallet.balance -= amount
     recordJournal(state, state.anonymous!.ambush!.expiresAt, 'ambush.expired', undefined, amount)
     delete state.anonymous!.ambush

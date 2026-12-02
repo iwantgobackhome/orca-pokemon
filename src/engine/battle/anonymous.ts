@@ -4,17 +4,31 @@ import { spendCoins } from '../shop.ts'
 import { recordJournal } from '../journal.ts'
 import type { EncryptedPokemon, GameState, Pokemon, Species } from '../types.ts'
 import { randomStream, seedFor } from './random.ts'
-import type { Ambush, BattleEvent, BattleReward, BattleState, Opponent } from './types.ts'
+import type { Ambush, AmbushTier, BattleEvent, BattleReward, BattleState, Opponent } from './types.ts'
 
 export const ANONYMOUS = {
   badges: 2, teamSize: 3, chance: 0.05, rematchChance: 0.20, duration: 10 * 60_000,
-  levelOffset: 3, ivRange: [16, 31], prize: 0, lossCap: 150, coinChance: 0.5, maxHostages: 3,
+  lossCap: 150, coinChance: 0.5, maxHostages: 3,
   coordinates: 5, specialShare: 0.05,
   hesitate: 0.30, friendshipChange: 10, baseRansom: 100, perLevel: 5, dailyIncrease: 0.25,
   maxMultiplier: 3, shinyMultiplier: 2,
 } as const
 export const AMBUSH_TOLL_RATE = 0.1
-export const AMBUSH_TOLL_CAP = 150
+export const AMBUSH_TIERS = {
+  low:  { label: '말단 요원', levelOffset: -2, ivRange: [5,25], ai: 'basic', prize: 60, tollCap: 50 },
+  mid:  { label: '요원', levelOffset: 1, ivRange: [10,31], ai: 'standard', prize: 150, tollCap: 100 },
+  high: { label: '간부', levelOffset: 3, ivRange: [16,31], ai: 'expert', prize: 300, tollCap: 150 },
+} as const
+export const AMBUSH_TOLL_CAP = AMBUSH_TIERS.high.tollCap
+
+export function validAmbushTier(value: unknown): value is AmbushTier {
+  return typeof value === 'string' && Object.hasOwn(AMBUSH_TIERS, value)
+}
+
+export function ambushTerms(tier: AmbushTier = 'high') {
+  const { label, prize, tollCap } = AMBUSH_TIERS[tier]
+  return { tier, tierLabel: label, prize, tollCap }
+}
 export const coordinateLine = '어나니머스가 숨겨 둔 전설의 좌표를 손에 넣었다!'
 export const tollLine = (amount: number) => amount ? '어나니머스가 ' + amount + '코인을 털어 갔다…' : '어나니머스가 떠났어요.'
 
@@ -38,7 +52,7 @@ export function ambushChance(game: GameState) {
 export function anonymousOpponent(ambush: Ambush): Opponent {
   const { name, lines } = roster.agents[ambush.agent]
   return { id: 'anonymous/' + ambush.id, mode: 'anonymous', title: roster.title, className: roster.className,
-    name, lines, theme: roster.types[ambush.agent % roster.types.length], party: ambush.party }
+    name, lines, tier: ambush.tier ?? 'high', theme: roster.types[ambush.agent % roster.types.length], party: ambush.party }
 }
 
 export function lockedDays(takenAt: number, now: number) { return Math.max(0, Math.floor((now - takenAt) / 86_400_000)) }

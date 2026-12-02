@@ -11,7 +11,7 @@ import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
 import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
-import { ANONYMOUS, AMBUSH_TOLL_CAP, encryptedMembers } from './battle/anonymous.ts'
+import { ANONYMOUS, AMBUSH_TIERS, AMBUSH_TOLL_CAP, encryptedMembers, validAmbushTier } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
 import { DAILY_KO_COUNT_CAP, MAX_KO_EXP, winBonusExp } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
@@ -287,10 +287,13 @@ function anonymousIssue(value: unknown, box: Record<string, unknown>, nextId: nu
       !integer(a.agent, 0, agents.agents.length - 1) || !Array.isArray(a.party) ||
       !integer(a.party.length, 1, ANONYMOUS.teamSize)) return 'anonymous.ambush'
   const theme = agents.types[a.agent % agents.types.length]
+  const tier = 'tier' in a ? a.tier : 'high'
+  if (!validAmbushTier(tier)) return 'anonymous.ambush.tier'
+  const [minIv, maxIv] = AMBUSH_TIERS[tier].ivRange
   const validAgent = (p: unknown) => record(p) && speciesId(p.speciesId) && pokedex[p.speciesId - 1].types.includes(theme) &&
     integer(p.level, 1, MAX_LEVEL) && validShiny(p) && validForm(p) && !Object.hasOwn(p, 'uid') &&
     (!Object.hasOwn(p, 'friendship') || integer(p.friendship, 0, 255)) && (!Object.hasOwn(p, 'ivs') ||
-    (validIvs(p.ivs) && p.ivs.every(iv => integer(iv, ...ANONYMOUS.ivRange))))
+    (validIvs(p.ivs) && p.ivs.every(iv => integer(iv, minIv, maxIv))))
   const captives = encryptedMembers(box as GameState['box'])
   if (a.party.length < captives.length || !a.party.every((p, i) => {
     const h = captives[i]
@@ -380,6 +383,7 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !shortText(opponent.title) || !shortText(opponent.theme) || !caughtTypes.has(opponent.theme) ||
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
+  if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)

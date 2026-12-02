@@ -112,7 +112,7 @@ async function introBattle(s,b) {
   await s.pause(300); wipe.remove();
   const actor=fxNode(s.layer,'intro-trainer',portrait(trainer));
   s.animate(actor,[{transform:'translateX(105%)',opacity:.1},{transform:'translateX(0)',opacity:1}],330);
-  s.caption(b.mode==='anonymous' ? '어나니머스 요원 '+trainer.name+' 등장!' : title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
+  s.caption(b.mode==='anonymous' ? '어나니머스 '+b.tierLabel+' '+trainer.name+' 등장!' : title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
   await s.pause(1150);
   const bubble=fxNode(s.layer,'intro-bubble');
   bubble.textContent='“'+trainer.lines.greeting+'”'; s.caption(trainer.lines.greeting);
