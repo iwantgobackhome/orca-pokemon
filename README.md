@@ -6,7 +6,7 @@ Orca에서 코딩하며 전국도감 1,025종을 채우는 개인용 플러그�
 | :---: | :---: |
 | <img src="docs/media/preview/explore-idle-rain-day-light.png" width="280" alt="비 오는 들판의 이상해씨와 상단 탐험·배틀 탭"> | <a href="docs/media/pokedesk/01-Pikachu.webp"><img src="docs/media/pokedesk/01-Pikachu.webp" width="470" alt="독에 놓인 흰색 포케데스크의 창가에서 쉬는 피카츄"></a> |
 
-[설치와 첫 동행](#설치와-첫-동행) · [탐험과 자동 포획](#탐험과-자동-포획) · [시즌 이벤트](#시즌-이벤트) · [배틀](#배틀) · [파티와 도감](#파티와-도감) · [트레이너와 저장](#트레이너와-저장) · [멀티플레이](#멀티플레이) · [포케데스크](#포케데스크) · [개발과 자료](#개발과-자료)
+[설치와 첫 동행](#설치와-첫-동행) · [탐험과 자동 포획](#탐험과-자동-포획) · [시즌 이벤트](#시즌-이벤트) · [배틀](#배틀) · [이세계 수련과 메가진화](#이세계-수련과-메가진화) · [파티와 도감](#파티와-도감) · [트레이너와 저장](#트레이너와-저장) · [멀티플레이](#멀티플레이) · [포케데스크](#포케데스크) · [개발과 자료](#개발과-자료)
 
 ## 설치와 첫 동행
 
@@ -172,6 +172,32 @@ PC의 현지 날짜에 맞춰 탐험 배경, 동행 대사, 조우 가중치, �
 
 표시 이름·칭호·팀 후보·외형 설명과 게임용 창작 대사는 한 파일에서 관리합니다. [전설의 트레이너 명단](data/legends.json) · [트레이너 그림 보기](docs/media/preview/trainers-legends.png)
 
+## 이세계 수련과 메가진화
+
+**파티 → 이세계 수련**에서 빈 슬롯을 누르고 컴퓨터 속 세계로 보낼 포켓몬을 고르세요. 두 마리가 동시에 수련할 수 있습니다. 목적지는 포털이 정합니다. 도착 카드에는 지형·층수와 함께 보낸 포켓몬의 위험도가 **여유 · 적정 · 위험** 중 하나로 표시됩니다.
+
+| 첫 수련 안내 | 포털을 지나는 리자몽 | 목적지 도착 |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-guide-dark.png"><img src="docs/media/preview/training-guide-light.png" alt="컴퓨터 속 숲을 보여 주는 수련 안내 첫 장" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-portal-dark.png"><img src="docs/media/preview/training-portal-light.png" alt="회로 사이에 열린 포털로 들어가는 리자몽" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-arrival-dark.png"><img src="docs/media/preview/training-arrival-light.png" alt="도착한 맵의 난이도·층수·위험도와 관전하기 버튼" width="260"></picture> |
+
+첫 수련은 **의존성 숲**이나 **스트림 해안**에서 시작합니다. 이후에는 **레거시 동굴**, **캐시 설원**, **오버클럭 화산**에도 갈 수 있습니다. 쓰러져도 얻은 경험치는 남고, 다음 수련은 같은 맵에서 조금 더 수월하게 시작합니다. 출발한 날 중도 귀환시켜 다시 보내도 그 포켓몬의 목적지는 그대로입니다.
+
+Orca에서 도구를 쓰면 포켓몬이 길을 찾거나 야생 포켓몬과 싸웁니다. 코딩 활동이 15분간 없으면 캠프에서 쉽니다. 수련 중인 포켓몬은 파티에서 빠지며, 동행 선택·배틀·교환·사탕 사용·진화는 돌아온 뒤에 할 수 있습니다.
+
+**관전하기**를 누르면 포켓몬을 따라가며 현재 층의 경로와 전투·발견 기록을 실시간으로 봅니다. 돌아온 뒤에는 포켓몬 상세의 **발자취 보기**에서 여정을 고르세요. 타임랩스가 끝나면 기억에 남은 순간과 수련 기간, 도달한 층, 턴 수, 전투 횟수가 표시됩니다.
+
+| 다섯 맵의 지형과 위험도 | 실시간 관전 | 발자취 요약 |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-biomes-dark.png"><img src="docs/media/preview/training-biomes-light.png" alt="발자취 목록에서 비교한 숲·해안·동굴·설원·화산 지형 카드" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-live-dark.png"><img src="docs/media/preview/training-live-light.png" alt="리자몽의 위치와 층 경로, 체력, 최근 수련 기록이 보이는 관전 화면" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-summary-dark.png"><img src="docs/media/preview/training-summary-light.png" alt="최심부에 도달한 리자몽의 주요 전투와 보상 메가스톤 X를 담은 발자취 요약" width="260"></picture> |
+
+**메가진화할 수 있는 계통**의 포켓몬이 최심부를 돌파하면 그 개체가 **메가스톤**을 얻습니다. 첫 스톤을 얻으면 트레이너의 **키스톤**도 해금됩니다. 스톤을 지닌 포켓몬은 파티와 보관함에서 이름 옆 심볼로 알아볼 수 있고, 친구와 교환하면 스톤도 함께 넘어갑니다. 리자몽 계열과 뮤츠는 처음에 **X·Y** 중 하나를 고르고, 같은 개체가 다시 최심부를 돌파하면 나머지도 얻습니다.
+
+체육관 관장처럼 게임 속 트레이너와 수동으로 싸울 때 **메가진화**를 켜고 기술을 고르세요. 진화 전에 스톤을 얻었다면 메가진화할 수 있는 종으로 자란 뒤에 씁니다. 두 스톤을 모두 지녔다면 X와 Y 중 원하는 모습을 고를 수 있습니다. 메가진화는 **한 배틀에 파티 전체에서 한 번** 쓸 수 있고, 배틀이 끝나면 원래 모습으로 돌아옵니다.
+
+| 파티의 메가진화 심볼 | 배틀에서 X·Y 선택 | 메가진화한 모습 |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-party-mega-dark.png"><img src="docs/media/preview/training-party-mega-light.png" alt="파티의 리자몽 이름 옆에 표시된 메가진화 심볼" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/battle-mega-choice-dark.png"><img src="docs/media/preview/battle-mega-choice-light.png" alt="리자몽의 메가진화 X·Y 버튼 중 X를 선택해 드래곤 기술이 열린 화면" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/battle-mega-evolved-dark.png"><img src="docs/media/preview/battle-mega-evolved-light.png" alt="불꽃·드래곤 타입인 메가리자몽X가 잠만보와 싸우는 모습" width="260"></picture> |
+
 ## 파티와 도감
 
 **파티**에는 여섯 마리까지 데려갑니다. 패널을 넓히거나 좁히면 파티 카드가 너비에 맞춰 줄을 다시 채웁니다. 보관함도 열 수를 바꿔 한 페이지에 세 줄씩 표시합니다. 이름·타입·세대·이로치·최소 개체치 별로 좁히고, 잡은 시각·레벨·도감 번호·이름·개체치 평가·종족치 합계로 정렬할 수 있습니다.
@@ -221,7 +247,7 @@ PC의 현지 날짜에 맞춰 탐험 배경, 동행 대사, 조우 가중치, �
 
 ### 친구와 교환
 
-친구 목록에서 **교환 신청**을 누르고 한 마리씩 제시하세요. 한쪽이 제안을 바꾸면 양쪽이 다시 확정해야 합니다. 암호화된 포켓몬, 현재 동행, 파티의 마지막 한 마리, 배틀에 참가 중인 포켓몬은 제시할 수 없습니다.
+친구 목록에서 **교환 신청**을 누르고 한 마리씩 제시하세요. 한쪽이 제안을 바꾸면 양쪽이 다시 확정해야 합니다. 암호화된 포켓몬, 현재 동행, 파티의 마지막 한 마리, 배틀이나 이세계 수련 중인 포켓몬은 제시할 수 없습니다.
 
 받은 포켓몬은 보관함에 들어가고 교환 결과에는 **“○○ 님에게 받았어요.”**라고 표시됩니다. 파티와 보관함의 개체 상세에서 **어버이**(보낸 트레이너)와 **교환 날짜**를 확인할 수 있습니다. 친밀도는 **70**으로 시작하고 레벨·개체치·이로치 여부는 유지됩니다. 교환 진화는 받는 즉시 일어납니다. 지닌 도구 조건은 생략하므로 야돈을 교환하면 바로 야도킹이 됩니다. 진주몽은 **헌테일 또는 분홍장이** 중 무작위 한 종으로 진화합니다.
 
