@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { performance } from 'node:perf_hooks'
-import { promisify } from 'node:util'
+import { promisify, stripVTControlCharacters } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { TIME_NAMES, WEATHER_NAMES } from '../src/engine/environment.ts'
+import { localDay } from '../src/engine/shop.ts'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -147,6 +148,16 @@ async function dex() {
   }
 }
 
+const graphemes = new Intl.Segmenter('ko', {granularity:'grapheme'})
+function tradeOriginLine({ trainer, tradedAt }) {
+  const name = stripVTControlCharacters(trainer).replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, ' ')
+  const parts = Array.from(graphemes.segment(name), part => part.segment)
+  // Reserve 28 columns for labels, spacing and the date; allow two cells per grapheme.
+  const limit = Math.max(1, Math.min(24, Math.floor(((process.stdout.columns ?? 80) - 28) / 2)))
+  const visible = parts.length > limit ? parts.slice(0, limit - 1).join('') + '…' : name
+  return '  어버이 ' + visible + ' · 교환 ' + localDay(tradedAt).replaceAll('-', '.')
+}
+
 async function party(game) {
   const {state} = game
   if (!state.party.length) { console.log('첫 포켓몬을 선택해 주세요.'); return }
@@ -156,6 +167,7 @@ async function party(game) {
       (candy.expGain ? ' · 1개 사용 시 경험치 +' + candy.expGain : ' · 최고 레벨') : ''
     console.log(pokemon.uid + ' · 도감 ' + pokemon.speciesId + '번' + shinyMark(pokemon.shiny) + ' · 레벨 ' + pokemon.level +
       (state.buddy === pokemon.uid ? ' · 동행' : state.party.includes(pokemon.uid) ? ' · 파티' : ' · 보관함') + preview)
+    if (pokemon.origin) console.log(tradeOriginLine(pokemon.origin))
   }
   const choice = await ask('1 동행 선택 / 2 파티 편성 / 3 진화 선택 / 4 사탕 1개 사용 / 엔터 돌아가기')
   if (choice === '2') {

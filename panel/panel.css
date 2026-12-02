@@ -796,6 +796,10 @@ dialog[data-view="member"] {border-top:1px solid var(--line)}
 dialog[data-view="member"] .portrait {background:none;border:0;padding:0;gap:12px}
 .dialog-top h2 {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dialog-top button {flex:none;white-space:nowrap}
+#member-origin:not([hidden]) {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:baseline;gap:6px;margin:0 0 12px;font-size:var(--fs-sm)}
+#member-origin dt {color:var(--secondary)}
+#member-origin dd {margin:0;white-space:nowrap}
+#origin-trainer {min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 dialog #event-stack:has(.evolution-scene:not([hidden])) .event-toast {display:none}
 .stat-detail details {margin-top:8px;color:var(--secondary);font-size:var(--fs-sm)}
 .stat-detail summary {cursor:pointer}

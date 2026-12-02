@@ -6,6 +6,7 @@ import { createGame, diagnoseGame, evolutionOptions, receiveTradedPokemon, sendT
 import { addPokemon } from '../src/engine/progression.ts'
 import { beginChallenge } from '../src/engine/battle/challenge.ts'
 import { localDay } from '../src/engine/shop.ts'
+import { snapshot as panelSnapshot } from '../src/host/catalog.ts'
 import { legacyDevice } from './save-fixtures.mjs'
 
 const now = 1700049700000
@@ -40,6 +41,20 @@ test('Lv.1 Kadabra evolves once on receipt, gets a local UID, and registers both
   assert.deepEqual(state.shinyDex, { 64: 'caught', 65: 'caught' })
   assert.deepEqual(state.multiplayer, { appliedTrades: ['trade-A'], levelRule: 'free' })
   assert.equal(validateGame(state), true)
+})
+
+test('box and party snapshots retain the sender and trade date after immediate evolution', () => {
+  const before = player()
+  const trainer = '<b>봄</b> & "별"'
+  const uid = 'p-' + before.nextId
+  const received = receiveTradedPokemon(before, snapshot, { ...partner, trainer }, 'trade-view', now, dex)
+  for (const party of [before.party, [...before.party, uid]]) {
+    const { state } = panelSnapshot({ ...received, party }, dex, { status:'local', message:'', lastSyncedAt:null }, 1, now)
+    assert.equal(state.box[uid].speciesId, 65)
+    assert.deepEqual(state.box[uid].origin, { trainer, tradedAt: now })
+    assert.notEqual(state.box[uid].origin, received.box[uid].origin)
+    assert.ok(!Object.hasOwn(state.box[state.buddy], 'origin'))
+  }
 })
 
 test('each side of a Karrablast and Shelmet exchange requires the other offered species', () => {

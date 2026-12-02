@@ -8,7 +8,7 @@ import re
 import subprocess
 import zipfile
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image, ImageChops, ImageFilter
 
@@ -936,6 +936,63 @@ def expect_member_meters(container, member):
         expect(meter).to_have_js_property("max", 1 if at_cap else maximum)
         expect(meter).to_have_attribute("aria-valuetext", readout if at_cap else f"{maximum:,} 중 {value:,}")
         expect(meter.locator("..").get_by_text(readout, exact=True)).to_be_visible()
+
+
+def check_trade_origin(page, base):
+    names = {
+        "short": "이슬", "korean": "봄날의포켓몬트레이너" * 2, "english": "Maple" * 8,
+        "unbroken": "W" * 80, "emoji": "은하👩‍💻🌙" * 12, "special": """<b>봄</b> & "달" '별'""",
+    }
+    dialog = page.get_by_role("dialog")
+    row, trainer = dialog.locator("#member-origin"), dialog.locator("#origin-trainer")
+    layouts = {}
+    for case, name in names.items():
+        page.goto(base + "?" + urlencode({"scene":"trade-origin", "trainer":name}))
+        page.get_by_role("navigation").get_by_role("button", name="파티").click()
+        for location, cards in (("box", ".box-grid"), ("party", "#party-roster")):
+            page.locator(cards + " .member").filter(has_text="후딘").click()
+            expect(dialog).to_have_accessible_name("후딘")
+            if location == "party" and SHOTS:
+                expect(page.locator("#event-toast")).to_be_empty(timeout=10000)
+            expect(trainer).to_have_text(name)
+            expect(trainer).to_have_attribute("title", name)
+            assert trainer.evaluate("el => el.childElementCount === 0")
+            expect(row.locator("dt")).to_have_text(["어버이", "교환"])
+            expect(row.locator("time")).to_have_text("2026.12.02")
+            for width in (320, 390, 760):
+                page.set_viewport_size({"width":width, "height":850})
+                for theme in ("light", "dark"):
+                    page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+                    check_width(page)
+                    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    assert row.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    layout = row.evaluate("""el => {
+                      const cells = Array.from(el.children, cell => cell.getBoundingClientRect());
+                      const row = el.getBoundingClientRect();
+                      return {oneLine: cells.every(c => c.top === cells[0].top && c.bottom <= row.bottom),
+                              dateFits: cells[1].right <= cells[2].left && cells[3].right <= row.right + 1,
+                              positions: cells.map(c => Math.round(c.left - row.left)), height: row.height};
+                    }""")
+                    assert layout["oneLine"] and layout["dateFits"], (case, width, layout)
+                    key = (width, theme, location)
+                    assert layout == layouts.setdefault(key, layout), (case, key, layout)
+                    clipped = trainer.evaluate("""el => {
+                      const style = getComputedStyle(el);
+                      return style.textOverflow === 'ellipsis' && style.overflowX === 'hidden' &&
+                             style.whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth;
+                    }""")
+                    if case == "short" or case == "unbroken" or width == 320 and case in ("korean", "english", "emoji"):
+                        assert clipped == (case != "short"), (case, width)
+                    screenshot(page, f"trade-origin-{location}-{case}-{theme}-{width}")
+            if location == "box":
+                dialog.get_by_role("button", name="파티에 넣기").click()
+                if dialog.is_visible():
+                    page.keyboard.press("Escape")
+            else:
+                page.keyboard.press("Escape")
+        page.locator("#party-roster .member").filter(has_text="이상해씨").click()
+        expect(row).to_be_hidden()
+    print("PASS: Traded Alakazam in box and party, literal trainer names, full-name tooltips and fixed date at 320/390/760px in both themes.")
 
 
 def check_growth_meters(page, base):
@@ -3599,6 +3656,10 @@ if __name__ == "__main__":
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_achievements(page, url)
+                origin = browser.new_page(locale="ko-KR", timezone_id="Asia/Seoul")
+                origin.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_trade_origin(origin, url)
+                origin.close()
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_multiplayer(multiplayer, url)
