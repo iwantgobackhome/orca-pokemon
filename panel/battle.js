@@ -178,9 +178,10 @@ function teamPicker(row) {
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
     '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
-function battleSprite(p) {
+function battleSprite(p,side) {
   const image=art(p.speciesId,'',p.shiny);
-  return `<picture><source media="(prefers-reduced-motion: no-preference)" srcset="../sprites/battle${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">${image}</picture>`;
+  const source=(directory,back=false)=>`<source ${back ? 'data-battle-back ' : ''}media="(prefers-reduced-motion: no-preference)" srcset="../sprites/${directory}${p.shiny ? '-shiny' : ''}/${Number(p.speciesId)}.webp">`;
+  return `<picture>${side==='ally' ? source('battle-back',true) : ''}${source('battle')}${image}</picture>`;
 }
 function hpColor(hp,max) { return hp/max>.5 ? 'green' : hp/max>.2 ? 'yellow' : 'red'; }
 function poolIcons(pool,selected) {
@@ -273,7 +274,7 @@ function battleControls(b,friend,locked) {
 function activeBattle(b,friend) {
   const locked=!!battlePlayback || pendingAction || !!friend?.locked;
   const scene=fieldScene(game.state.environment,game.state.settings?.weather);
-  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side])}</div>
+  const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side],side)}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>

@@ -145,6 +145,25 @@ export async function buddyBattle(game: GameState, id: number) {
   } finally { await file?.close() }
 }
 
+/** Orca's isolated HTML panel can draw bundled artwork via a data URL. */
+export async function allyBack(game: GameState, id: number, shiny: boolean) {
+  if (!Number.isSafeInteger(id) || id<1 || id>1025 ||
+      !Object.values(game.box).some(p=>p.speciesId===id && !!p.shiny===shiny)) return {url:null}
+  for (const facing of ['back','front'] as const) {
+    const directory=(facing==='back' ? 'battle-back' : 'battle')+(shiny ? '-shiny' : '')
+    try {
+      const bytes=await readFile(new URL(`sprites/${directory}/${id}.webp`,root))
+      if (bytes.length>=16 && bytes.length<=160*1024 && bytes.toString('ascii',0,4)==='RIFF' &&
+          bytes.readUInt32LE(4)===bytes.length-8 && bytes.toString('ascii',8,12)==='WEBP') {
+        return {url:'data:image/webp;base64,'+bytes.toString('base64'),facing}
+      }
+    } catch(error) {
+      if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error
+    }
+  }
+  return {url:null}
+}
+
 export function dexPage(game: GameState, rows: Species[], now: number, query: ReturnType<typeof pageQuery>) {
   const {query: text, type, generation, offset, limit} = query
   const number = /^#?\d+$/.test(text) ? Number(text.replace('#','')) : null

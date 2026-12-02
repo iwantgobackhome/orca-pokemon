@@ -1067,6 +1067,8 @@ void uiFrame(int dt,bool reset){
   if(!dragging)lv_refr_now(nullptr);
 }
 bool visibleKey(uint16_t key,uint8_t row){
+  // Role 7 carries the ally's pre-oriented idle strip on the existing ART wire format.
+  if(((key>>12)&7)==7 && row!=0)return false;
   for(int i=0;i<count;i++)if(actors[i].key==key && (actors[i].row==row || actors[i].shown==row))return true;
   // Keep the arriving row in cache while the outgoing fighter finishes its move.
   if(scene=="battle" && row==0){

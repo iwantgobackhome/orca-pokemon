@@ -11,7 +11,7 @@ import { generateResearch } from '../src/engine/research.ts'
 import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
-import { buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
@@ -264,7 +264,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn',turns:50,seq:50})
   }
   if (scene==='battle-ultimate') {
-    const ally=[6,154,91].map((id,i)=>addPokemon(state,id,[50,100,48][i],now,undefined,false,()=>.5))
+    const ally=[6,154,91].map((id,i)=>addPokemon(state,id,[50,100,48][i],now,undefined,params.has('shiny') && i===0,()=>.5))
     const opponent={...leagueOpponents()[0],party:[182,52,91].map(speciesId=>({speciesId,level:50}))}
     state.battleGauge=100
     const recentTools=[params.has('resonance') ? 'shell' : 'web']
@@ -503,6 +503,10 @@ function bridge(session,clockOffset) {
 }
 
 async function run(model,name,input) {
+  if (name==='battle.allyBack') {
+    const {id,shiny}=dexSpriteQuery(input)
+    return allyBack(await model.session.get(),id,shiny)
+  }
   if (/^(account|profile|friends|multiplayer|records|battle|trade)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
     if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
     return model.multiplayer(name,input)
@@ -635,7 +639,7 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle)\.(?:css|js)|battle-fx\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/\d{1,4}\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('css') ? 'text/css' : 'text/javascript'

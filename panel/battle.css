@@ -122,6 +122,8 @@
 .fighter-art .shiny-fx {inset:-3% -1%;border-radius:50%}
 .fighter-art[data-type]::before {content:"";position:absolute;z-index:-1;inset:22% 19% 12%;border-radius:50%;background-color:var(--tone);box-shadow:0 0 15px 6px var(--flare);filter:blur(9px);opacity:.72}
 @media(prefers-reduced-motion:no-preference) {
+  .fighter-art.ally picture:has(source[data-battle-back]) {transform:none}
+  .fighter-art.ally picture:has(source[data-battle-back]) img {image-rendering:auto;filter:none}
   .fighter-art[data-type]::before {transition:background-color .35s,box-shadow .35s}
 }
 .fighter-plate {--plate-paper:var(--caption-paper);--plate-ink:var(--caption-ink);z-index:2;width:45%;max-width:194px;border:1px solid var(--banner-teal);border-left:4px solid var(--banner-line);border-radius:var(--r-sm) var(--r-md) var(--r-sm) var(--r-md);background:color-mix(in srgb,var(--plate-paper) 90%,transparent);color:var(--plate-ink);padding:6px 8px 4px;box-shadow:0 2px 0 var(--shadow-raised)}

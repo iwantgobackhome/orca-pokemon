@@ -142,12 +142,30 @@ async function showShinySprite(image) {
     if (image.isConnected) { image.src=url; image.classList.remove('shiny-fallback'); }
   } catch { /* The normal image remains visible with the shiny palette. */ }
 }
+const battleBackData=new Map();
 document.addEventListener('error', async event => {
   const image = event.target;
   if (!(image instanceof HTMLImageElement) || !image.dataset.sprite || image.dataset.retried) return;
   // A constrained frame or missing shiny loop can reject a picture source.
   // Remove it so the existing Pokédex fallback can take effect.
   const source=image.closest('picture')?.querySelector('source');
+  if (source?.hasAttribute('data-battle-back') && !source.srcset.startsWith('data:') && matchMedia(source.media).matches) {
+    const key=source.srcset;
+    if (!battleBackData.has(key)) {
+      battleBackData.set(key,request('battle.allyBack',{id:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')}).catch(()=>null));
+      if (battleBackData.size>16) battleBackData.delete(battleBackData.keys().next().value);
+    }
+    const result=await battleBackData.get(key);
+    if (!source.isConnected || source.srcset!==key) return;
+    if (result?.url?.startsWith('data:image/webp;base64,')) {
+      if (result.facing==='front') {
+        source.nextElementSibling.srcset=result.url;
+        source.remove();
+      } else source.srcset=result.url;
+      return;
+    }
+    battleBackData.delete(key);
+  }
   if (source) { source.remove(); return; }
   image.dataset.retried = 'true';
   try {
