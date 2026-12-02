@@ -46,6 +46,7 @@ async function fixture(t, withPending, outage = {}) {
   if (outage.trainer) started.counters.tools = 1000
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
+  if (outage.megaStones) outgoing.megaStones = outage.megaStones
   const own = tradeOffer(started, outgoing.uid)
   if (outage.training) {
     started.party = started.party.filter(uid => uid !== outgoing.uid)
@@ -334,6 +335,21 @@ test('a relay takeover pauses the game without a Firestore read and token refres
   assert.equal((await f.req('account.status')).replaced, true)
   assert.equal((await f.req('sync.reclaim')).progressPaused, undefined)
   assert.equal(f.db.sessionWrites.length, 4)
+})
+
+test('a relay rejecting a stone field releases the offer reservation and keeps the owned stones', async t => {
+  const f = await fixture(t, false, { megaStones:['x'] })
+  await f.req('account.signIn', { email:'e@example.test', password:'password' })
+  const lobby = await f.find('/lobby/A')
+  const otherRoom = '19e168d5-f59f-40ab-93e0-f0417bbbe28d'
+  for (const id of [roomId,otherRoom]) {
+    lobby.emit({type:'invite',status:'accepted',kind:'trade',roomId:id})
+    const room = await f.find('/room/'+id)
+    await f.req('trade.offer',{roomId:id,uid:f.outgoing.uid})
+    assert.deepEqual(room.sent.at(-1).offer.megaStones,['x'])
+    room.emit({type:'error',code:'invalid_snapshot',message:'invalid_snapshot'})
+  }
+  assert.equal(f.acks.length,0)
 })
 
 test('mounted panel commands authenticate without returning tokens and consume lobby, battle and live trade messages', async t => {

@@ -43,7 +43,7 @@ export type Pokemon = {
 }
 
 // Relay v1 stores exp in units of the legacy level threshold.
-export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt'> & { ivs: StatSpread }
+export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt' | 'megaStones'> & { ivs: StatSpread }
 export const APPLIED_TRADE_LIMIT = 200
 
 export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
