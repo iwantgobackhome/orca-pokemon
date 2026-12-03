@@ -8,7 +8,8 @@ import { needsTrainingTick, trainingEvent, trainingSignal } from './isekai/train
 import { activeEvent } from './season.ts'
 import { addEgg, addExp, addPokemon, collectTokens, FRIENDSHIP_MS, STARTERS, useCandy, validId } from './progression.ts'
 import { autoEvolve, evolve, speciesIndex } from './evolution.ts'
-import { ballInventory, buyBall, buyEventProduct, creditedDayTokens, isBall, localDay } from './shop.ts'
+import { ballInventory, buyBall, buyProduct, creditedDayTokens, isBall, localDay } from './shop.ts'
+import { useItem } from './items.ts'
 import { claimResearch, generateResearch, rolloverResearch, trackResearch } from './research.ts'
 import { tierUp, tryPickup } from './friendship.ts'
 import { encounterEnvironment, recordCompletion, setWeather, SHINY_STREAK, toolsSinceCompletion } from './environment.ts'
@@ -363,7 +364,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     }
     case 'tool': onTool(state, catalog, now, rng, event.name); break
     case 'buy':
-      if ('product' in event) buyEventProduct(state, event.product, event.expectedPurchaseSeq, now)
+      if ('product' in event) buyProduct(state, event.product, event.expectedPurchaseSeq, now)
       else buyBall(state, event.ball, event.expectedPurchaseSeq)
       break
     case 'research.claim': claimResearch(state, event.id, today); break
@@ -391,6 +392,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     case 'buddy': setBuddy(state, event.uid, now); break
     case 'party': setParty(state, event.uids, now); break
     case 'candy': useCandy(state, event.uid, event.expectedCount, catalog); break
+    case 'item.use': useItem(state, event, catalog); break
     case 'evolve':
       if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
         state.lastResult = { kind: 'invalid', message: '출전 멤버의 진화 경로는 배틀이 끝나면 선택할 수 있어요.' }
@@ -409,7 +411,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       if (run.launch && state.box[run.uid].level > run.launch.level) returned.add(run.uid)
     }
   }
-  if (event.type === 'candy' && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
+  if ((event.type === 'candy' || event.type === 'item.use' && event.item === 'rareCandy') && Object.hasOwn(state.box, event.uid)) candidates.add(event.uid)
   const evolutions: string[] = []
   if (state.battle && ['intro', 'turn'].includes(state.battle.phase)) {
     const battle = state.battle
@@ -418,7 +420,8 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       candidates.delete(fighter.uid!)
       syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
     }
-    if (lead.level !== previousLevel && previous.battle) {
+    const cappedLead = event.type === 'item.use' && event.item !== 'rareCandy' && event.uid === lead.uid && actionResult?.kind === 'item.use'
+    if ((lead.level !== previousLevel || cappedLead) && previous.battle) {
       const forms: BattleEvent[] = []
       changeForm(battle, 'ally', 'hp', forms)
       if (forms.length) {

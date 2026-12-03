@@ -49,7 +49,7 @@ function sceneTime(scene,params,wallTime) {
   if (scene.startsWith('journal-')) return new Date(2026,10,27,10,scene==='journal-encounter' ? 21 : 31).getTime()
   if (scene==='weekly-shiny-catch') return new Date(2026,10,22,23,58).getTime()
   if (scene==='toast-weekly') return new Date(2026,10,23,0,1).getTime()
-  if (scene.startsWith('research-') || ['toast-research','toast-bonus','shop','toast-buy'].includes(scene))
+  if (scene.startsWith('research-') || ['toast-research','toast-bonus','shop','shop-items','toast-buy'].includes(scene))
     return new Date(2026,10,27,14,0).getTime()
   if (scene.startsWith('report-') || scene.startsWith('tier-') || ['buddy-caught','buddy-failure','buddy-friendship',
     'toast-friendship','toast-pickup','toast-research-auto','friendship-miss','friendship-flee'].includes(scene)) return new Date(2026,10,27,14,0).getTime()
@@ -410,6 +410,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.daily.rawExp=600
     state.tokenBaseline={'shop-demo':200_000}
   }
+  if (scene==='shop-items') {
+    state.wallet={balance:21_000,purchaseSeq:0,date:state.daily.date,dayTokens:0}
+    state.consumables={rareCandy:1,silverCap:1}
+    state.box[state.buddy].ivs=[31,3,8,13,21,29]
+    state.box[state.buddy].exp=110
+  }
   if (scene==='shop-wild') {
     state.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:0}
     state.wallet={balance:SHOP_PRICES.masterBall+SHOP_PRICES.ball,purchaseSeq:4,date:state.daily.date,dayTokens:0}
@@ -464,6 +470,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : scene==='drive-import' ? {status:'pending',message:'Drive 백업을 가져올지 선택해 주세요.',driveImport:'offer',lastSyncedAt:null} : {...local}
+  if (scene==='shop-items' && params.has('paused')) sync.progressPaused=true
   if (scene.startsWith('mp-')) {
     if (scene==='mp-team' && params.has('shiny')) {
       for (const member of Object.values(state.box)) member.shiny=true
@@ -527,7 +534,7 @@ function bridge(session,clockOffset) {
             if (!response.ok) throw new Error(await response.text() || 'Fixture request failed');
             if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
-            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.mp','trade.confirm','trade.claim','weather.set','sync.reclaim','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.shopMidnight','fixture.mp','trade.confirm','trade.claim','weather.set','sync.reclaim','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -595,7 +602,7 @@ function bridge(session,clockOffset) {
         if (!scene?.startsWith('toast-')) return;
         const play=new MutationObserver(()=>{
           const button=scene==='toast-bonus' ? document.querySelector('.research-task .claim-button') :
-            scene==='toast-buy' ? document.querySelector('.shop-buy:not(:disabled)') :
+            scene==='toast-buy' ? document.querySelector('.shop-buy:not([aria-disabled="true"])') :
             document.querySelector('.catch-button:not(:disabled)');
           if (!button && !document.querySelector('.hero-title')) return;
           play.disconnect();
@@ -639,6 +646,12 @@ async function run(model,name,input) {
   const now=Date.now()+model.clockOffset
   let state
   switch (name) {
+    case 'fixture.shopMidnight':
+      if (model.scene!=='shop-items') throw new Error('This scene does not simulate a shop rollover')
+      model.clockOffset=new Date(now).setHours(24,0,0,0)-Date.now()
+      model.advanced=true
+      state=await model.session.get()
+      break
     case 'fixture.restore':
       if (!['discovery','branch'].includes(model.scene)) throw new Error('This scene does not simulate a restore')
       if (model.scene==='branch') {

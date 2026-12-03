@@ -3,7 +3,7 @@ import { legacyNextLevelExp } from './growth.ts'
 import { autoCatchIssue } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { TOKENS_PER_TRAINING_TOOL } from './isekai/training.ts'
-import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
+import { COIN_RULES, isBall, isConsumable, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
 import { guidePageCounts, isGuideId } from './guides.ts'
@@ -293,6 +293,11 @@ function walletIssue(value: unknown) {
   if (!record(value)) return 'wallet'
   if (!integer(value.balance)) return 'wallet.balance'
   if (!integer(value.purchaseSeq)) return 'wallet.purchaseSeq'
+  if (Object.hasOwn(value, 'dailySilverCaps')) {
+    const daily = value.dailySilverCaps
+    if (!hasOnly(daily, ['date', 'count']) || !validDate(daily.date) || !integer(daily.count, 0, 1))
+      return 'wallet.dailySilverCaps'
+  }
   const legacy = !Object.hasOwn(value, 'laterTokensPerCoin')
   if (!legacy && value.laterTokensPerCoin !== COIN_RULES.laterTokensPerCoin) return 'wallet.laterTokensPerCoin'
   if (!integer(value.dayTokens, 0, legacy ? LEGACY_MAX_DAY_TOKENS : MAX_DAY_TOKENS)) return 'wallet.dayTokens'
@@ -652,6 +657,8 @@ function gameFieldIssue(value: unknown): string | null {
   if (!record(value.counters)) return 'counters'
   for (const key of ['tools', 'successes', 'failures']) if (!integer(value.counters[key])) return 'counters.' + key
   if (!record(value.items)) return 'items'
+  if (Object.hasOwn(value, 'consumables') && (!record(value.consumables) ||
+      !Object.entries(value.consumables).every(([key, count]) => isConsumable(key) && integer(count)))) return 'consumables'
   for (const key of ['ball', 'greatBall']) if (!integer(value.items[key])) return 'items.' + key
   for (const key of ['ultraBall', 'quickBall', 'masterBall']) {
     if (Object.hasOwn(value.items, key) && !integer(value.items[key])) return 'items.' + key

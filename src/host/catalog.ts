@@ -8,7 +8,7 @@ import { researchSnapshot } from '../engine/research.ts'
 import { friendshipTier } from '../engine/friendship.ts'
 import { buddyReaction, reactionInput } from '../engine/reactions.ts'
 import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
-import { localDay } from '../engine/shop.ts'
+import { consumableCatalog, localDay, silverCapsRemaining } from '../engine/shop.ts'
 import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
@@ -355,7 +355,11 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         available: row.available, reason: row.reason,
       })),
     }) : null,
-    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES, ...(active?.event.product && { product: active.event.product }) },
+    shop: { ...wallet, prices: SHOP_PRICES, rules: COIN_RULES,
+      consumables: (Object.keys(consumableCatalog) as (keyof typeof consumableCatalog)[]).map(id =>
+        ({ id, ...consumableCatalog[id], count: state.consumables?.[id] ?? 0,
+          ...(id === 'silverCap' && { remainingToday: silverCapsRemaining(state.wallet, today) }) })),
+      ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
     partySpecies: party.map(member),

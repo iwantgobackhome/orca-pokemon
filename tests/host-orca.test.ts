@@ -6,6 +6,7 @@ import { mockHost, mountWorker } from 'orca/testing'
 import * as main from '../src/worker.ts'
 import { advance, captureChance, COIN_RULES, createGame, floorPath, nextLevelExp, replay, SHOP_PRICES, transition } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
+import { consumableCatalog } from '../src/engine/shop.ts'
 import { readCatalog } from '../src/host/catalog.ts'
 import { playerAction } from '../src/host/requests.ts'
 import { fakeFirestore } from './firestore-fixture.mjs'
@@ -536,6 +537,9 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   assert.equal((await page('Ivysaur')).total, 0)
 })
 
+const emptyConsumables = Object.entries(consumableCatalog).map(([id, item]) =>
+  ({id, ...item, count:0, ...(id === 'silverCap' && {remainingToday:1})}))
+
 test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers the real panel contract', async t => {
   const host = mockHost({results:{'agent.listSessions': {sessions:[], truncated:false}}})
   const worker = await mountWorker(main, {host})
@@ -545,7 +549,7 @@ test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers 
   assert.deepEqual(await worker.request('buddy.sprite', {speciesId:1}), {url:null})
   assert.deepEqual(await worker.request('buddy.battle', {speciesId:1}), {url:null})
   assert.deepEqual(first.candyByMember, {})
-  assert.deepEqual(first.shop, { balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES })
+  assert.deepEqual(first.shop, { balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES, consumables:emptyConsumables })
   assert.equal(first.state.items.masterBall, 0)
   assert.equal(first.sync.status, 'local')
   const starter = await worker.request('game.action', {type:'starter',speciesId:1})
@@ -725,7 +729,7 @@ test('mounted worker earns only new observed tokens on a signed legacy save and 
     assert.ok(Object.values(saved.tokenBaseline).includes(usage.totalTokens))
   })
   const legacy = await get()
-  assert.deepEqual(legacy.shop, {balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES})
+  assert.deepEqual(legacy.shop, {balance:0, purchaseSeq:0, earnedToday:0, prices:SHOP_PRICES, rules:COIN_RULES, consumables:emptyConsumables})
   assert.ok(legacy.state.daily.rawExp > 10000)
   assert.equal(legacy.state.items.masterBall, 0)
   assert.equal(Object.hasOwn(legacy.state, 'wallet'), false)

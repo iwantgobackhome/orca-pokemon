@@ -3,6 +3,7 @@ import type { Footprint, IsekaiState } from './isekai/contract.ts'
 import type { GuideId } from './guides.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
+export type Consumable = 'rareCandy' | 'silverCap'
 export type MegaStone = 'mega' | 'x' | 'y'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
 export type GrowthRate = 'slow' | 'medium-fast' | 'fast' | 'medium-slow' | 'erratic' | 'fluctuating'
@@ -61,7 +62,8 @@ export type WorkActivity = {
   lastToolAt?: number
   notice?: { kind: WorkNotice; at: number; index?: number }
 }
-export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number; laterTokensPerCoin?: number }
+export type Wallet = { balance: number; purchaseSeq: number; date: string; dayTokens: number; laterTokensPerCoin?: number;
+  dailySilverCaps?: { date: string; count: number } }
 // An ordinary increasing session needs only one number. An old, unobserved
 // session keeps [last], and a rolled-back session keeps [last, highWater].
 export type TokenBaseline = number | [last: number] | [last: number, highWater: number]
@@ -99,6 +101,7 @@ export type GameState = {
   keyStone?: { unlockedAt: number }
   isekai?: IsekaiState
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
+  consumables?: Partial<Record<Consumable, number>>
   wallet?: Wallet
   battleGauge?: number
   battleGaugeCredit?: GaugeCredit
@@ -170,6 +173,7 @@ export type GameEvent =
   | { type: 'buddy'; uid: string }
   | { type: 'party'; uids: string[] }
   | { type: 'candy'; uid: string; expectedCount: number }
+  | { type: 'item.use'; item: Consumable; uid: string; stat?: number; expectedCount: number }
   | { type: 'evolve'; uid: string; to: number }
   | { type: 'tick' }
   | { type: 'weather'; kind: Weather; at: number }

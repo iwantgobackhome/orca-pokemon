@@ -1,5 +1,6 @@
 import { isBall, maps, validThrowTiming, type GameEvent } from '../engine/index.ts'
 import { validAutoCatch } from '../engine/auto-catch.ts'
+import { isConsumable } from '../engine/shop.ts'
 import { isGuideId } from '../engine/guides.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
@@ -49,7 +50,7 @@ export type RecallRequest = Extract<GameEvent, {type:'isekai.recall'}> & { expec
 export const trainingGuides = ['intro', 'first-stone', 'first-faint', 'first-choice'] as const
 
 export function playerAction(input: unknown): GameEvent | BattleStartRequest | RecallRequest {
-  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','item','stat','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
   switch (type) {
     case 'isekai.send': {
       const { uid, mapId } = fields(input, ['type','uid','mapId'])
@@ -136,6 +137,12 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
     case 'candy': {
       const { uid, expectedCount } = fields(input, ['type','uid','expectedCount'])
       return { type, uid: identifier(uid), expectedCount: boundedInt(expectedCount, 0, Number.MAX_SAFE_INTEGER) }
+    }
+    case 'item.use': {
+      const { item, uid, stat, expectedCount } = fields(input, ['type','item','uid','stat','expectedCount'])
+      if (!isConsumable(item) || (item !== 'silverCap' && stat !== undefined)) invalidRequest()
+      return { type, item, uid: identifier(uid), expectedCount: boundedInt(expectedCount, 1, Number.MAX_SAFE_INTEGER),
+        ...(item === 'silverCap' && { stat: boundedInt(stat, 0, 5) }) }
     }
     case 'party': {
       const { uids } = fields(input, ['type','uids'])

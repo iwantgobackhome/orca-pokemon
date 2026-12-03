@@ -27,9 +27,20 @@ export function digest(value: unknown): string {
 
 export class SaveError extends Error {}
 
+function migrateSavedGame(value: GameState): GameState
+function migrateSavedGame(value: unknown): unknown
+function migrateSavedGame(value: unknown): unknown {
+  const game = migrateLegacyHostages(value)
+  if (!object(game) || !object(game.consumables)) return game
+  // A signed shop-preview save can contain a retired inventory entry.
+  const { goldCap, ...consumables } = game.consumables
+  if (typeof goldCap !== 'number' || !Number.isSafeInteger(goldCap) || goldCap < 0) return game
+  return { ...game, consumables }
+}
+
 // Verify the signed v1 record in its original shape before deriving new fields.
 export function upgradeGame(game: GameState, now: number): GameState {
-  const migrated = migrateLegacyHostages(game)
+  const migrated = migrateSavedGame(game)
   if (!validateGame(migrated)) throw new GameValidationError(game)
   return awardAchievements(migrateExp(migrated), now, 'restore')
 }
@@ -47,7 +58,7 @@ export function message(error: unknown, fallback: string): string {
 
 export function checkGame(value: unknown, validate: Validate): asserts value is GameState {
   if (!validate(value)) {
-    const migrated = migrateLegacyHostages(value)
+    const migrated = migrateSavedGame(value)
     if (migrated === value || !validate(migrated)) throw new GameValidationError(value)
   }
   if (Buffer.byteLength(canonical(value)) > maxBytes - 65536) {

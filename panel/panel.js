@@ -946,22 +946,26 @@ function shopView() {
   replace('shop-rules','<p>매일 첫 '+num(rules.firstCoins)+'P까지는 '+num(rules.firstTokensPerCoin)+'토큰당 1P, 이후에는 '+
     num(rules.laterTokensPerCoin)+'토큰당 1P를 적립해요. 하루 한도는 '+num(rules.dailyCap)+'P이며 현지 자정에 새로 시작해요.</p>'+
     '<p>첫 파트너를 고른 뒤, 업데이트 이후 새로 관측한 토큰 증가분부터 적립해요. 시작 잔액은 0P예요.</p>');
-  const focus=document.activeElement?.dataset;
-  const focusedItem=$('shop-products').contains(document.activeElement) && (focus.ball ?? focus.product);
   const goods=Object.entries(ballNames).map(([id,name])=>({id,name,price:prices[id],description:ballEffects[id],
     detail:'보유 '+num(state.items[id])+'개',icon:ballIcon(id),field:'ball'}));
   if (shop.product) goods.unshift({...shop.product,description:rewardText(shop.product),
     detail:state.environment.event.name+' 한정',icon:'🎁',field:'product'});
-  replace('shop-products',goods.map(({id,name,price,description,detail,icon,field})=>{
+  function productRow({id,name,price,description,detail,icon,field,remainingToday}) {
     const affordable=balance>=price && !!state.buddy;
-    const label=affordable ? '1개 구매' : '잔액 부족';
+    const label=remainingToday===0 ? '오늘 구매 완료' : affordable ? '1개 구매' : '잔액 부족';
+    const available=affordable && remainingToday!==0 && !sync?.progressPaused;
+    // Keep the status button focusable after buying, but skip unavailable offers when tabbing.
+    const buttonState=!available ? ' aria-disabled="true" tabindex="-1"' :
+      pendingAction ? ' aria-disabled="true" aria-busy="true"' : '';
     return '<article class="shop-item '+escapeHtml(id)+'" aria-labelledby="product-'+escapeHtml(id)+'"><div class="shop-art" aria-hidden="true">'+icon+'</div>'+
-      '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'" tabindex="-1">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
+      '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
       '<div class="shop-order"><strong>'+num(price)+'P</strong><button type="button" class="shop-buy" data-action="buy"'+
-      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+disabled(!affordable)+
-      (pendingAction && affordable ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
-  }).join(''));
-  if (focusedItem && document.activeElement===document.body) $('product-'+focusedItem)?.focus({preventScroll:true});
+      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+buttonState+'>'+label+'</button></div></article>';
+  }
+  replace('shop-products',goods.map(productRow).join(''));
+  replace('shop-consumables',(shop.consumables ?? []).map(item=>productRow({...item,field:'product',
+    detail:'보유 '+num(item.count)+'개'+(item.remainingToday===undefined ? '' : ' · 오늘 남은 수량 '+num(item.remainingToday)+'개'),
+    icon:item.id==='rareCandy' ? '🍬' : '<span class="bottle-cap"></span>'})).join(''));
 }
 
 const boxStoreKey='pokemon.boxView';
@@ -1287,6 +1291,75 @@ function hasEvolutionChoice(id) {
   const routes=species.get(id)?.evolvesTo ?? [];
   return routes.some(route=>route.to!==routes[0].to);
 }
+const capStatNames=['HP','공격','방어','특공','특방','스피드'];
+
+function itemUnavailable(item,member) {
+  if (item.count===0) return '보유 없음';
+  if (item.id==='rareCandy') return member.nextLevelExp===null ? '최고 레벨' : '';
+  return member.ivs.every(iv=>iv===31) ? '모두 31' : '';
+}
+
+function itemControls(member,intent) {
+  const items=game.shop.consumables;
+  if (!items?.length) return '';
+  const paused=pendingAction || sync?.progressPaused;
+  const rows=items.map(item=>{
+    const off=itemUnavailable(item,member);
+    const attrs=attr('uid',member.uid)+attr('item',item.id);
+    const selected=!off && intent?.item===item.id && intent.count===item.count;
+    const label=off || (item.id==='silverCap' ? '능력치 선택' : '사용');
+    let options='';
+    if (selected) {
+      const stat=intent.stat;
+      if (item.id==='silverCap') {
+        options='<fieldset class="cap-stats"><legend>올릴 개체치 선택</legend>'+capStatNames.map((name,i)=>
+          btn(name+' '+member.ivs[i]+' / 31','cap-stat',attrs+attr('stat',i)+' aria-pressed="'+(i===stat)+'"','',paused || member.ivs[i]===31)
+        ).join('')+'</fieldset>';
+      }
+      const ready=item.id!=='silverCap' || (stat!==undefined && member.ivs[stat]<31);
+      const effect=item.id==='rareCandy' ? '레벨 '+member.level+' → '+(member.level+1)+' · 새 레벨 경험치 0' :
+        capStatNames[stat]+' 개체치 '+member.ivs[stat]+' → 31';
+      options+=(ready ? '<p>'+escapeHtml(effect)+'</p>' : '')+'<div class="actions">'+btn('취소','item-cancel',attrs,'',paused)+
+        (ready ? btn(item.name+' 1개 사용','item-confirm',attrs+attr('count',item.count),'primary',paused) : '')+'</div>';
+    }
+    return '<div class="item-row"><div><strong>'+escapeHtml(item.name)+'</strong><small>보유 '+num(item.count)+'개</small></div>'+
+      btn(label,'item-pick',attrs+' aria-label="'+escapeHtml(item.name+' · '+label)+'" aria-expanded="'+selected+'"','',off || paused)+
+      (options ? '<div class="item-options">'+options+'</div>' : '')+'</div>';
+  }).join('');
+  return '<section class="item-use" aria-labelledby="item-use-title"><h3 id="item-use-title" tabindex="-1">아이템 사용</h3>'+rows+'</section>';
+}
+
+async function itemAction(button) {
+  const {action,uid,item,stat}=button.dataset;
+  if (pendingAction || sync?.progressPaused || modal?.kind!=='member' || modal.uid!==uid) return;
+  const member=game.state.box[uid], product=game.shop.consumables.find(p=>p.id===item);
+  if (!member || member.encrypted || member.trainingRestriction==='수련 중' || !product || itemUnavailable(product,member)) return;
+  const intent=modal.itemIntent;
+  let focus;
+  if (action==='item-pick') {
+    modal.itemIntent={item,count:product.count};
+    focus=item==='silverCap' ? '[data-action="cap-stat"]:enabled' : '[data-action="item-confirm"]';
+  } else {
+    if (intent?.item!==item || intent.count!==product.count) return;
+    if (action==='cap-stat') {
+      const i=Number(stat);
+      if (item!=='silverCap' || !Number.isInteger(i) || !(member.ivs[i]<31)) return;
+      intent.stat=i;
+      focus='[data-action="item-confirm"]';
+    } else {
+      if (action==='item-confirm') {
+        if (item==='silverCap' && !(member.ivs[intent.stat]<31)) return;
+        delete modal.itemIntent;
+        await act({type:'item.use',item,uid,expectedCount:intent.count,...(item==='silverCap' && {stat:intent.stat})});
+        if (modal?.kind!=='member' || modal.uid!==uid) return;
+      } else delete modal.itemIntent;
+      focus='[data-action="item-pick"][data-item="'+item+'"]:enabled';
+    }
+  }
+  memberDialog(uid);
+  ($('dialog-content').querySelector(focus) ?? $('item-use-title'))?.focus();
+}
+
 function memberDialog(uid) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
@@ -1324,17 +1397,18 @@ function memberDialog(uid) {
   const reorder=inside && state.party.length>1 ? '<div class="actions">'+btn('앞으로','party-earlier',data,'',index===0)+
     btn('뒤로','party-later',data,'',index===state.party.length-1)+'</div>' : '';
   const editing=modal?.kind==='member' && modal.uid===uid && $('party-edit')?.open;
+  const itemIntent=modal?.kind==='member' && modal.uid===uid ? modal.itemIntent : undefined;
   const editFocused=document.activeElement===$('party-edit')?.querySelector('summary');
   showModal(title,'<div class="portrait">'+art(member.speciesId,'',member.shiny)+'<div><span class="number">'+numberTag(member.speciesId)+
     '</span><strong class="member-title">'+ballIcon(caughtBall,ballNames[caughtBall])+place+'</strong><span class="detail-level">레벨 '+member.level+'</span> '+
     (tier ? '<span class="tier-badge">'+escapeHtml(tier.name)+'</span>' : '')+tagList(species.get(member.speciesId)?.types)+
     (member.form ? '<p class="minor">'+escapeHtml(member.form)+'</p>' : '')+'</div></div>'+memberMeters(member)+
     (tier ? '<p class="tier-next">'+(tier.next===null ? '최고 단계' : '다음 친밀도 단계까지 '+num(tier.next-member.friendship))+'</p>' : '')+
-    statDetails(species.get(member.speciesId)?.stats,member)+(training ? '' : candyControls(uid,candy,member)+evolutions)+
+    statDetails(species.get(member.speciesId)?.stats,member)+(training ? '' : candyControls(uid,candy,member)+evolutions+itemControls(member,itemIntent))+
     btn('발자취 보기','training-history',data)+
     '<div class="actions">'+actionButtons+'</div>'+(hint ? '<p class="subline">'+hint+'</p>' : '')+
     (inside ? '<details id="party-edit"><summary>파티 편성 정보'+(reorder ? ' · 순서 변경' : '')+'</summary><p class="minor">동행은 경험치의 100%, 다른 파티원은 30%를 받아요.</p>'+reorder+'</details>' : ''),
-    {kind:'member',uid,companionId:buddy ? currentBuddyId(game) : null});
+    {kind:'member',uid,itemIntent,companionId:buddy ? currentBuddyId(game) : null});
   $('dialog-title').insertAdjacentHTML('beforeend',memberMarks(member));
   if (editing && $('party-edit')) $('party-edit').open=true;
   if (editFocused) $('party-edit')?.querySelector('summary').focus({preventScroll:true});
@@ -1667,7 +1741,7 @@ const featureGuides={
   ]},
   shop:{name:'상점',pages:[
     ['코딩으로 포켓머니를 모아요','작업에 쓴 토큰이 포켓머니로 쌓여요. 하루 첫 100P까지는 1,000토큰당 1P예요. 상점에서 잔액과 오늘 적립한 포켓머니를 확인하세요.','노트북 옆에 쌓인 포켓머니를 보는 나옹'],
-    ['상황에 맞는 볼을 준비해요','기본은 몬스터볼이에요. 슈퍼볼과 하이퍼볼은 포획 확률을 높이고, 퀵볼은 첫 투구에 강해요. 꼭 잡고 싶은 포켓몬에게는 포획률 100%인 마스터볼을 직접 던지세요.','다섯 종류의 포획용 볼이 진열된 상점'],
+    ['볼과 육성 아이템을 골라요','퀵볼은 첫 투구에 강하고 마스터볼은 포획률이 100%예요. 포켓몬 상세에서 이상한사탕(500P)으로 레벨을 1 올리거나, 은뚜껑(10,000P)으로 개체치 하나를 31로 올리세요. 은뚜껑은 하루에 1개 살 수 있어요.','다섯 종류의 포획용 볼이 진열된 상점'],
   ]},
 };
 
@@ -1940,7 +2014,7 @@ function presentEvolution(previous,result) {
   eventStack().prepend(scene);
   evolutionScene=scene;
   evolutionTimer=setTimeout(clearEvolutionScene,3000);
-  const message=$('detail').open && state.lastResult?.kind==='candy' ? state.lastResult.message : '';
+  const message=$('detail').open && ['candy','item.use'].includes(state.lastResult?.kind) ? state.lastResult.message : '';
   scene.setAttribute('role','status');
   Promise.all(changes.map(change=>evolutionFigure(change,message))).then(figures=>{
     if (evolutionScene!==scene) return;
@@ -2347,7 +2421,7 @@ async function act(event) {
     if (page==='shop') shopView();
     if (page==='trainer' && trainerSection==='achievements') achievementsView(game.state);
     if (claim) researchView(game.state.research);
-    if (event.type==='candy' && modal?.kind==='member') memberDialog(modal.uid);
+    if (['candy','item.use'].includes(event.type) && modal?.kind==='member') memberDialog(modal.uid);
     if (isBattle && page==='battle') renderBattle();
     if (event.type==='isekai.choose' && !game.state.training.guideSeen.includes('first-choice')) {
       await request('game.action',{type:'isekai.guideSeen',id:'first-choice'});
@@ -2356,7 +2430,7 @@ async function act(event) {
     const outcome=isThrow && captureOutcome(event,next.state);
     if (outcome) await finishCapture?.(outcome);
     if (isThrow) cancelCapture?.();
-    else if (!isBattle && event.type!=='candy' && event.type!=='isekai.send') closeModal();
+    else if (!isBattle && !['candy','item.use','isekai.send'].includes(event.type)) closeModal();
     const throwFocused=isThrow && document.activeElement?.dataset.action==='throw';
     if ((isBattle || next.battleEvents?.some(e=>e.kind==='form')) && battleVisit===battleViewGeneration)
       prepareBattlePlayback(event,previousBattle,next);
@@ -2437,7 +2511,7 @@ document.addEventListener('keydown',event=>{
       event.preventDefault(); (event.shiftKey ? last : first).focus();
     }
   }
-  if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy, [data-action="title-select"]')) event.preventDefault();
+  if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy, .item-use button, [data-action="title-select"]')) event.preventDefault();
 });
 document.addEventListener('change',event=>{
   if (!game?.state.settings?.autoCatch || pendingAction || !['auto-rare','auto-limit'].includes(event.target.id)) return;
@@ -2508,8 +2582,9 @@ document.addEventListener('click',event => {
     case 'confirm-starter': void act({type:'starter',speciesId:Number(id)}); break;
     case 'buy': {
       const product=button.dataset.product, key=product ?? button.dataset.ball, seq=Number(button.dataset.seq);
-      const price=product ? game.shop.product?.id===product && game.shop.product.price : game.shop.prices[key];
-      if (page!=='shop' || pendingAction || event.detail>1 || !state?.buddy ||
+      const offer=product===game.shop.product?.id ? game.shop.product : game.shop.consumables?.find(item=>item.id===product);
+      const price=product ? offer?.price : game.shop.prices[key];
+      if (page!=='shop' || pendingAction || sync?.progressPaused || offer?.remainingToday===0 || event.detail>1 || !state?.buddy ||
           !Number.isFinite(price) || seq!==game.shop.purchaseSeq || game.shop.balance<price) break;
       if (event.detail && lastPointerBuy?.key===key && event.timeStamp-lastPointerBuy.at<400) break;
       if (event.detail) lastPointerBuy={key,at:event.timeStamp};
@@ -2541,6 +2616,7 @@ document.addEventListener('click',event => {
     case 'member': memberDialog(uid); break;
     case 'journal-more': journalExpanded=!journalExpanded; renderFieldNotes(state); break;
     case 'candy': void act({type:'candy',uid,expectedCount:Number(button.dataset.count)}); break;
+    case 'item-pick': case 'cap-stat': case 'item-confirm': case 'item-cancel': void itemAction(button); break;
     case 'add': if (state && !state.party.includes(uid) && state.party.length<6) void act({type:'party',uids:[...state.party,uid]}); break;
     case 'remove': if (state?.party.includes(uid) && state.party.length>1) void act({type:'party',uids:state.party.filter(key=>key!==uid)}); break;
     case 'party-earlier': case 'party-later': {
