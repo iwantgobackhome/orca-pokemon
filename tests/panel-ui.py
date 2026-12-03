@@ -3,6 +3,7 @@ import os
 import json
 from base64 import b64decode
 from io import BytesIO
+from itertools import product
 from pathlib import Path
 import re
 import subprocess
@@ -296,8 +297,29 @@ def check_training(page, base):
     print("PASS: Training guide, two slots, concealed destination, portal reveal, five biome cards, live floor paths and camp, recall, footprints, X/Y and Mega marks at 390/320 in both themes.")
 
 
+def check_achievement_card_text(grid, rows):
+    # DOM text can be complete even when a clamp hides the last rendered line.
+    # Check each line against its own text box and the edge of the next card section.
+    cards=grid.locator(".title-card").evaluate_all("""cards => cards.map(card => {
+      const details=card.querySelector('.title-details');
+      const footer=details.nextElementSibling.getBoundingClientRect();
+      const text=[card.querySelector('strong'),...details.children];
+      const clipped=text.filter(node => {
+        const range=document.createRange();
+        range.selectNodeContents(node);
+        const box=node.getBoundingClientRect(), edge=card.getBoundingClientRect();
+        return Array.from(range.getClientRects()).some(line =>
+          line.left < Math.max(box.left,edge.left)-1 || line.right > Math.min(box.right,edge.right)+1 ||
+          line.top < box.top-1 || line.bottom > Math.min(box.bottom,footer.top)+1);
+      });
+      return {text:text.map(node=>node.textContent),clipped:clipped.map(node=>node.textContent)};
+    })""")
+    assert [card["text"] for card in cards] == [[a["title"],a["name"],a["description"]] for a in rows]
+    assert not [text for card in cards for text in card["clipped"]], cards
+
+
 def check_achievements(page, base):
-    for theme, width in (("light", 320), ("dark", 320), ("light", 520), ("dark", 520)):
+    for width, theme in product((320,360,520),("light","dark")):
         page.set_viewport_size({"width":width, "height":880})
         page.emulate_media(reduced_motion="reduce" if theme=="dark" else "no-preference")
         page.goto(base+"?scene=achievements")
@@ -327,6 +349,16 @@ def check_achievements(page, base):
             expect(grid.locator(f"button.tier-{tier} time").first).to_contain_text("달성")
         check_width(page)
         screenshot(page, f"achievements-{theme}-{width}", full_page=True)
+        columns=grid.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+        assert columns=={320:1, 360:2, 520:3}[width], (width,columns)
+        if SHOTS and (width,theme)==(320,"dark"):
+            for card_id in ("dex-1025","kanto-151"):
+                grid.locator(".title-card").filter(has=page.locator("#title-detail-"+card_id)).screenshot(
+                    path=SHOTS/f"achievements-{card_id}-dark-320.png",animations="disabled")
+        for category in ("수집","배틀","코딩","꾸준함"):
+            categories.get_by_role("button",name=category).click()
+            check_achievement_card_text(grid,[a for a in rows if a["category"]==category])
+        categories.get_by_role("button",name="수집").click()
 
         bronze=grid.locator('button[data-id="dex-100"]')
         if (theme,width)==("light",320):
@@ -367,7 +399,7 @@ def check_achievements(page, base):
     expect(region.get_by_role("button",name="칭호 해제",exact=True)).to_be_disabled()
     expect(region.locator('button[data-id="dex-100"]')).to_be_disabled()
     page.emulate_media(reduced_motion="no-preference")
-    print("PASS: Tiered achievement cards, ranked goals, equip/unequip by click and keyboard, pending/paused controls and unlock toast at 320/520px in both themes.")
+    print("PASS: Full text on all 31 achievement cards, ranked goals, equip/unequip by click and keyboard, pending/paused controls and unlock toast at 320/360/520px in both themes.")
 
 
 def check_anonymous(page, base):
