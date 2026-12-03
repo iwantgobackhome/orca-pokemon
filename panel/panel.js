@@ -946,8 +946,6 @@ function shopView() {
   replace('shop-rules','<p>매일 첫 '+num(rules.firstCoins)+'P까지는 '+num(rules.firstTokensPerCoin)+'토큰당 1P, 이후에는 '+
     num(rules.laterTokensPerCoin)+'토큰당 1P를 적립해요. 하루 한도는 '+num(rules.dailyCap)+'P이며 현지 자정에 새로 시작해요.</p>'+
     '<p>첫 파트너를 고른 뒤, 업데이트 이후 새로 관측한 토큰 증가분부터 적립해요. 시작 잔액은 0P예요.</p>');
-  const focus=document.activeElement?.dataset;
-  const focusedItem=$('shop').contains(document.activeElement) && (focus.ball ?? focus.product);
   const goods=Object.entries(ballNames).map(([id,name])=>({id,name,price:prices[id],description:ballEffects[id],
     detail:'보유 '+num(state.items[id])+'개',icon:ballIcon(id),field:'ball'}));
   if (shop.product) goods.unshift({...shop.product,description:rewardText(shop.product),
@@ -956,17 +954,18 @@ function shopView() {
     const affordable=balance>=price && !!state.buddy;
     const label=remainingToday===0 ? '오늘 구매 완료' : affordable ? '1개 구매' : '잔액 부족';
     const available=affordable && remainingToday!==0 && !sync?.progressPaused;
+    // Keep the status button focusable after buying, but skip unavailable offers when tabbing.
+    const buttonState=!available ? ' aria-disabled="true" tabindex="-1"' :
+      pendingAction ? ' aria-disabled="true" aria-busy="true"' : '';
     return '<article class="shop-item '+escapeHtml(id)+'" aria-labelledby="product-'+escapeHtml(id)+'"><div class="shop-art" aria-hidden="true">'+icon+'</div>'+
-      '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'" tabindex="-1">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
+      '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
       '<div class="shop-order"><strong>'+num(price)+'P</strong><button type="button" class="shop-buy" data-action="buy"'+
-      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+disabled(!available)+
-      (pendingAction && available ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
+      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+buttonState+'>'+label+'</button></div></article>';
   }
   replace('shop-products',goods.map(productRow).join(''));
   replace('shop-consumables',(shop.consumables ?? []).map(item=>productRow({...item,field:'product',
     detail:'보유 '+num(item.count)+'개'+(item.remainingToday===undefined ? '' : ' · 오늘 남은 수량 '+num(item.remainingToday)+'개'),
     icon:item.id==='rareCandy' ? '🍬' : '<span class="bottle-cap"></span>'})).join(''));
-  if (focusedItem && document.activeElement===document.body) $('product-'+focusedItem)?.focus({preventScroll:true});
 }
 
 const boxStoreKey='pokemon.boxView';

@@ -599,7 +599,7 @@ function bridge(session,clockOffset) {
         if (!scene?.startsWith('toast-')) return;
         const play=new MutationObserver(()=>{
           const button=scene==='toast-bonus' ? document.querySelector('.research-task .claim-button') :
-            scene==='toast-buy' ? document.querySelector('.shop-buy:not(:disabled)') :
+            scene==='toast-buy' ? document.querySelector('.shop-buy:not([aria-disabled="true"])') :
             document.querySelector('.catch-button:not(:disabled)');
           if (!button && !document.querySelector('.hero-title')) return;
           play.disconnect();

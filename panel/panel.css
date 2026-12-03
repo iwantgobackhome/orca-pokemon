@@ -448,7 +448,6 @@ dialog .growth-meters {margin:12px 0}
 .ball-option[aria-pressed="true"]:hover:enabled {background:var(--red-wash);border-color:var(--red-text)}
 .ball-option:disabled {filter:grayscale(1)}
 .ball-option:disabled .chance-track i {background:var(--edge)}
-.shop-buy:is(:disabled,[aria-disabled="true"]) {opacity:1;color:var(--secondary);background:var(--faint);border-color:var(--line)}
 .catch-button {width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 5px;min-height:41px}
 .catch-button[aria-disabled="true"] {cursor:wait}
 .catch-button span {font-size:var(--fs-caption);color:inherit;font-variant-numeric:tabular-nums}
@@ -490,7 +489,8 @@ dialog .growth-meters {margin:12px 0}
 .shop-order strong {font-size:var(--fs-body);font-variant-numeric:tabular-nums;line-height:1.15}
 .shop-buy {min-height:32px;padding:4px 10px;background:var(--red-wash);border-color:var(--red-edge);color:var(--red-text);font-size:var(--fs-sm)}
 .shop-buy:hover:enabled:not([aria-disabled="true"]) {background:var(--red-fill);color:var(--on-red);border-color:var(--red-fill)}
-.shop-buy[aria-disabled="true"] {cursor:wait}
+button.shop-buy[aria-disabled="true"] {cursor:default;color:var(--secondary);background:var(--faint);border-color:var(--line);transform:none}
+button.shop-buy[aria-busy="true"] {cursor:wait}
 .shop-item.masterBall {border-color:var(--master-edge);background:linear-gradient(100deg,var(--master-wash),var(--surface) 78%)}
 .shop-item.masterBall .shop-art {background:var(--master-wash)}
 .bottle-cap {display:block;width:62%;aspect-ratio:1;border-radius:50%;border:3px dashed #43576a;background:radial-gradient(circle at 35% 30%,#f2f6f7,#94a5b6 63%,#455c72 66%,#b7c4cd 73%);box-shadow:0 2px 2px #17212b35}
