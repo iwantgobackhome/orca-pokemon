@@ -1452,23 +1452,49 @@ const trainingRewardLabels={
   x:'최심부 보상 · 메가스톤 X', y:'최심부 보상 · 메가스톤 Y',
   held:'메가스톤 보유', none:'메가스톤 없음 · 경험치와 발자취만',
 };
+const trainingRewardShortLabels={
+  mega:'메가스톤', choice:'메가스톤 X/Y', x:'메가스톤 X', y:'메가스톤 Y',
+  held:'메가스톤 보유', none:'경험치·발자취',
+};
 const trainingCoinHint='최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요.';
-function trainingRewardHint(p) {
+function trainingRewardHint(p,compact=false) {
   const reward=p.trainingStoneReward;
-  return '<span class="training-reward">'+(reward==='none' ? '' : megaMark)+trainingRewardLabels[reward]+'</span>';
+  const label=compact ? trainingRewardShortLabels[reward] : trainingRewardLabels[reward];
+  const title=compact ? ' title="'+escapeHtml(trainingRewardLabels[reward])+'"' : '';
+  return '<span class="training-reward"'+title+'>'+(reward==='none' ? '' : megaMark)+'<span>'+label+'</span></span>';
 }
-function trainingPicker(offset=0) {
-  const members=Object.values(game.state.box).sort((a,b)=>Number(!!a.trainingRestriction)-Number(!!b.trainingRestriction));
+function renderTrainingPickerResults(offset=0) {
+  const all=Object.values(game.state.box);
+  const query=($('training-search')?.value ?? '').trim().normalize().toLowerCase();
+  const members=all.filter(p=>!query || trainingName(p).normalize().toLowerCase().includes(query))
+    .sort((a,b)=>Number(!!a.trainingRestriction)-Number(!!b.trainingRestriction));
   const size=12;
-  const rows=members.slice(offset,offset+size).map(p=>'<button type="button" class="training-option" data-action="training-send"'+
+  const safeOffset=Math.max(0,Math.min(offset,Math.floor(Math.max(0,members.length-1)/size)*size));
+  if (modal?.kind==='training-pick') { modal.offset=safeOffset; modal.query=query; }
+  const countEl=$('training-search-count');
+  if (countEl) countEl.textContent=(query ? num(members.length)+' / ' : '')+num(all.length)+'마리';
+  const rows=members.slice(safeOffset,safeOffset+size).map(p=>'<button type="button" class="training-option" data-action="training-send"'+
     attr('uid',p.uid)+disabled(!!p.trainingRestriction)+'>'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny))+
-    '<span><strong>'+escapeHtml(trainingName(p))+'</strong><small>'+escapeHtml(p.trainingRestriction || 'Lv. '+p.level)+'</small>'+
-    trainingRewardHint(p)+'</span></button>').join('');
-  const pages=members.length>size ? '<div class="pager">'+btn('이전','training-page',attr('offset',offset-size),'',offset===0)+
-    '<span>'+num(offset+1)+'–'+num(Math.min(members.length,offset+size))+' / '+num(members.length)+'</span>'+
-    btn('다음','training-page',attr('offset',offset+size),'',offset+size>=members.length)+'</div>' : '';
-  showModal('수련할 포켓몬','<p class="minor">'+trainingCoinHint+'</p><div class="training-options">'+rows+'</div>'+pages,{kind:'training-pick',offset});
+    '<span class="training-option-meta"><strong>'+escapeHtml(trainingName(p))+'</strong><small>'+escapeHtml(p.trainingRestriction || 'Lv. '+p.level)+'</small>'+
+    trainingRewardHint(p,true)+'</span></button>').join('');
+  const pages=members.length>size ? '<div class="pager">'+btn('이전','training-page',attr('offset',safeOffset-size),'',safeOffset===0)+
+    '<span>'+num(safeOffset+1)+'–'+num(Math.min(members.length,safeOffset+size))+' / '+num(members.length)+'</span>'+
+    btn('다음','training-page',attr('offset',safeOffset+size),'',safeOffset+size>=members.length)+'</div>' : '';
+  replace('training-picker-results',members.length ? '<div class="training-options">'+rows+'</div>'+pages :
+    '<p class="empty">조건에 맞는 포켓몬이 없어요.</p>');
   paintEncrypted();
+}
+function trainingPicker(offset=0,query='') {
+  showModal('수련할 포켓몬','<p class="minor">'+trainingCoinHint+'</p>'+
+    '<div class="training-search-bar"><input id="training-search" type="search" maxlength="80" aria-label="수련할 포켓몬 검색" placeholder="포켓몬 이름 검색" autocomplete="off">'+
+    '<span id="training-search-count" class="counter" role="status"></span></div>'+
+    '<div id="training-picker-results"></div>',{kind:'training-pick',offset,query});
+  const search=$('training-search');
+  if (search) {
+    search.value=query;
+    search.oninput=()=>renderTrainingPickerResults(0);
+  }
+  renderTrainingPickerResults(offset);
 }
 function mapCardText(map,extra='') {
   const difficulty={beginner:'초급',mid:'중급',hard:'고급'}, risks={easy:'여유',fair:'적정',risky:'위험'};
@@ -1633,7 +1659,7 @@ async function trainingAction(button) {
     case 'training-pick':
       if (button.dataset.slot!==undefined) selectedTrainingSlot=Number(button.dataset.slot);
       trainingPicker();break;
-    case 'training-page': trainingPicker(Number(offset));break;
+    case 'training-page': renderTrainingPickerResults(Number(offset));break;
     case 'training-send': {
       if (!p || p.trainingRestriction) {trainingPicker();break;}
       confirmModal('포털로 보낼까요?',trainingName(p)+'의 목적지는 포털이 정해요. 돌아올 때까지 파티에서 빠져요. '+trainingCoinHint,

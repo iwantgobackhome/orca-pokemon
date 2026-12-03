@@ -512,12 +512,24 @@ dialog .growth-meters {margin:12px 0}
 .training-slot,.training-screen,.training-summary {min-width:0}
 .training-paw {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;background:var(--field-wash)}
 .training-slot small,.training-empty small,.training-option small,.training-map small,.training-guide small {display:block;color:var(--secondary);font-size:var(--fs-caption);font-weight:500}
-.training-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:6px}
-.training-reward {display:flex;align-items:center;gap:4px;color:var(--secondary);font-size:var(--fs-caption);font-weight:500}
+.training-search-bar {display:flex;align-items:center;gap:8px}
+#training-search {flex:1;min-width:0;min-height:32px;padding:3px 8px}
+#training-search-count {flex:none;color:var(--secondary);font-size:var(--fs-caption);white-space:nowrap}
+#training-picker-results {display:grid;gap:10px}
+.training-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.training-reward {display:flex;align-items:center;gap:4px;color:var(--secondary);font-size:var(--fs-caption);font-weight:500;min-width:0}
+.training-reward > span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.training-reward .mega-mark {flex:none}
 .training-option,.training-map {text-align:left;min-width:0;padding:8px}
+.training-option {gap:8px;padding:7px 8px}
+.training-option-meta {min-width:0;flex:1}
 .training-option .art,.training-option .encrypted-art {width:32px;height:32px;flex:none}
 .training-map {justify-content:space-between;padding:10px 12px}
 .training-map strong,.training-option strong {display:block}
+.training-option strong,.training-option small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:310px) {
+  .training-options {grid-template-columns:1fr}
+}
 .training-risk {padding:3px 7px;border-radius:var(--r-pill);font-size:var(--fs-caption);white-space:nowrap}
 .training-risk.easy {color:var(--field-ink);background:var(--field-wash)}
 .training-risk.fair {color:var(--bonus-ink);background:var(--bonus-wash)}

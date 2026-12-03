@@ -83,19 +83,34 @@ def check_training(page, base):
             expect(dialog.locator(".training-option").filter(has_text="현재 동행")).to_be_disabled()
             expect(dialog.locator(".training-map-card")).to_have_count(0)
             rewards=[
-                ("이브이","메가스톤 없음 · 경험치와 발자취만","none"),
-                ("꼬부기","메가스톤 보유","held"),
-                ("리자몽","최심부 보상 · 메가스톤 X/Y 선택","choice"),
+                ("이브이","경험치·발자취","메가스톤 없음 · 경험치와 발자취만","none"),
+                ("꼬부기","메가스톤 보유","메가스톤 보유","held"),
+                ("리자몽","메가스톤 X/Y","최심부 보상 · 메가스톤 X/Y 선택","choice"),
             ]
             coin_hint="최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요."
             expect(dialog).to_contain_text(coin_hint)
-            for name, label, kind in rewards:
+            if width>=320:
+                cols=dialog.locator(".training-options").evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                assert cols==2, f"Expected 2-column training picker grid at width {width}, got {cols}"
+            for name, short_label, full_label, kind in rewards:
                 option=dialog.get_by_role("button",name=re.compile(name))
                 expect(option).to_be_enabled()
-                expect(option.locator(".training-reward")).to_have_text(label)
+                expect(option.locator(".training-reward")).to_have_text(short_label)
+                expect(option.locator(".training-reward")).to_have_attribute("title", full_label)
                 expect(option.locator(".mega-mark")).to_have_count(0 if kind=="none" else 1)
+            search=dialog.locator("#training-search")
+            expect(search).to_be_visible()
+            total_options=dialog.locator(".training-option").count()
+            search.fill("리자몽")
+            expect(dialog.locator(".training-option")).to_have_count(1)
+            expect(dialog.locator("#training-search-count")).to_have_text(f"1 / {total_options}마리")
+            search.fill("존재하지않는포켓몬")
+            expect(dialog.locator(".training-option")).to_have_count(0)
+            expect(dialog.locator("#training-picker-results")).to_contain_text("조건에 맞는 포켓몬이 없어요.")
+            search.fill("")
+            expect(dialog.locator(".training-option")).to_have_count(total_options)
             shot("reward-picker")
-            for name, label, kind in rewards:
+            for name, _short_label, label, kind in rewards:
                 dialog.get_by_role("button",name=re.compile(name)).click()
                 expect(dialog).to_contain_text(coin_hint)
                 expect(dialog.locator(".training-reward")).to_have_text(label)
