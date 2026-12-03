@@ -170,7 +170,7 @@ function battleList(board) {
 }
 function trainerQuote(row,line,pose='idle',tierLabel=row.tierLabel) {
   return `<div class="battle-quote"${attr('type',row.theme)}>${portrait(row,pose)}<div><small>${jobIcon(row.className)} ${escapeHtml(row.className)}</small>
-    <strong>${tierLabel ? escapeHtml(tierLabel)+' ' : ''}${escapeHtml(row.name)}${trainerTitle(row.trainerTitle)}</strong><p>“${escapeHtml(line)}”</p></div></div>`;
+    <strong>${tierLabel ? escapeHtml(tierLabel)+' ' : ''}${escapeHtml(row.name)}${trainerTitle(row.trainerTitle,row.titleTier)}</strong><p>“${escapeHtml(line)}”</p></div></div>`;
 }
 function teamPicker(row) {
   selectedTeam=selectedTeam.filter(uid=>game.state.party.includes(uid) && !game.state.box[uid].encrypted);
@@ -308,7 +308,7 @@ function activeBattle(b,friend) {
   const scene=fieldScene(b.weather ? {...environment,weather:b.weather} : environment,game.state.settings?.weather);
   const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side],side)}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
-  return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle)}</span></div>
+  return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle,b.opponent.titleTier)}</span></div>
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
     <div class="battle-controls">${battleControls(b,friend,locked)}</div>

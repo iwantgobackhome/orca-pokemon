@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createMultiplayer, sessionReplacedMessage } from '../src/multiplayer/index.ts'
 import trainers from '../data/trainers.json' with { type: 'json' }
+import { profileSummary, validStats, validParty } from '../src/multiplayer/profile.ts'
+import { createGame } from '../src/engine/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import { achievements } from '../src/engine/achievements.ts'
+import legends from '../data/legends.json' with { type: 'json' }
 
 const config = { apiKey: 'unit-key', projectId: 'demo-orca-pokemon' }
 const signed = { localId: 'alice', idToken: 'id-a', refreshToken: 'refresh-a', expiresIn: '3600' }
@@ -11,6 +16,26 @@ const str = stringValue => ({ stringValue })
 const missing = () => Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
 const denied = () => Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status: 403 })
 const exists = () => Response.json({ error: { status: 'ALREADY_EXISTS' } }, { status: 409 })
+
+test('public summary counts caught species and exports only visible party fields in the first six slots', () => {
+  const state = createGame(0)
+  const members = [6, 150, 774, 4, 13, 25, 2].map((id, i) => addPokemon(state, id, 10+i, i))
+  Object.assign(members[0], { megaStones:['x'], ivs:[1,2,3,4,5,6], origin:{ trainer:'private', tradedAt:9 }, nickname:'private' })
+  members[1].encrypted = { takenAt:1234 }
+  Object.assign(members[2], { shiny:true, form:'코어의 모습' })
+  state.party = [members[2], members[1], members[0], ...members.slice(3)].map(p=>p.uid)
+  state.keyStone = { unlockedAt:99 }
+  Object.assign(state, { league:{ badges:7, clears:4 }, legend:{ defeated:['a','b'] }, anonymous:{ wins:5 },
+    dex:{ 4:'seen', 6:'caught', 774:'caught' }, shinyDex:{ 25:'seen', 774:'caught' }, achievements:{ unlocked:{a:0,b:99} } })
+  const { stats, party } = profileSummary(state)
+  assert.deepEqual(stats, { badges:7, championWins:4, legendsDefeated:2, dexCaught:2, shinyCaught:1, anonymousWins:5, achievementsEarned:2 })
+  assert.deepEqual(party, [{ speciesId:774, level:12, shiny:true, form:'코어의 모습' }, { speciesId:6, level:10, buddy:true, megaCapable:true },
+    { speciesId:4, level:13 }, { speciesId:13, level:14 }, { speciesId:25, level:15 }])
+  assert.ok(validParty(party) && validStats(stats))
+  assert.ok(validStats({ ...stats, achievementsEarned:achievements.length, legendsDefeated:legends.length }))
+  delete members[1].encrypted
+  assert.equal(profileSummary(state).party.length, 6)
+})
 const bobLook = { job:'backend', variant:2 }
 const bobProfile = { fields: { name:str('솔바람'), friendCode:str('ABCD-EFGH'), createdAt:{ timestampValue:timestamp },
   showcase:{ arrayValue:{} }, look:{ mapValue:{ fields:{ job:str(bobLook.job), variant:{ integerValue:'2' } } } },

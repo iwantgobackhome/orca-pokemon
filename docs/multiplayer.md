@@ -33,6 +33,7 @@ Worker는 Firebase 서비스 계정을 쓰지 않는다. 친구 관계를 확인
 2. 갱신 토큰은 `secrets:own`에 보관하고 ID 토큰(1시간)은 메모리에서만 쓴다. 로그아웃하면 둘 다 지운다.
 3. 처음 로그인하면 트레이너 이름을 정하고 8자리 **친구 코드**(예: `K7QM-2XPA`, 헷갈리는 문자 0/O/1/I 제외)를 받는다.
 4. 친구 코드를 입력하면 친구 요청이 가고, 받은 사람이 수락하면 양쪽 친구 목록에 들어간다.
+5. 친구 목록과 받은 요청의 이름·초상화를 누르면 상대의 트레이너 프로필이 열린다. 친구끼리는 친구가 된 날짜, 접속 상태, 규칙별 전적과 최근 10경기도 확인할 수 있다. 받은 요청에는 요청 날짜가 표시된다.
 
 Firebase 웹 설정값(`apiKey`, `projectId`)은 공개해도 되는 값이라 플러그인에 넣는다. 접근 제어는 보안 규칙이 맡는다.
 
@@ -40,7 +41,7 @@ Firebase 웹 설정값(`apiKey`, `projectId`)은 공개해도 되는 값이라 �
 
 | 경로 | 필드 | 누가 쓰나 |
 | --- | --- | --- |
-| `trainers/{uid}` | `name`, `friendCode`, `createdAt`, `showcase`(대표 3마리 요약) | 본인 |
+| `trainers/{uid}` | `name`, `friendCode`, `createdAt`, `showcase`(최대 3개), `look`, `lines`, 선택 필드 `title`·`stats`·`party` | 본인 |
 | `friendCodes/{code}` | `uid` | 본인, 생성만 가능(중복 방지) |
 | `friendRequests/{from}_{to}` | `from`, `to`, `createdAt`, `status` | 보낸 사람이 생성, 받은 사람이 수락·거절 |
 | `trainers/{uid}/friends/{friendUid}` | `since` | 수락된 요청이 있을 때만 양쪽 생성 |
@@ -51,6 +52,12 @@ Firebase 웹 설정값(`apiKey`, `projectId`)은 공개해도 되는 값이라 �
 - `trainers/{uid}`는 본인만 수정할 수 있다. 이름은 2~12자다.
 - `friends` 하위 문서는 `accepted` 상태의 `friendRequests`가 있을 때만 만들 수 있다.
 - 친구 목록은 본인만 읽을 수 있다.
+
+인증된 사용자는 트레이너 ID로 공개 프로필을 읽을 수 있다. 온라인인 활성 PC에서 공개 기록 또는 파티 구성이 바뀌면 바뀐 필드만 갱신한다. 예전 프로필에 공개 필드가 없으면 패널에 “아직 공개된 정보가 없어요”가 표시된다.
+
+- `stats`는 배지(`badges`, 0~8), 챔피언 승리(`championWins`), 서로 다른 전설 트레이너 격파(`legendsDefeated`), 도감 포획(`dexCaught`), 이로치 포획(`shinyCaught`), 어나니머스 승리(`anonymousWins`), 획득한 업적(`achievementsEarned`)의 정수 집계다.
+- `party`는 파티 순서대로 최대 6마리의 종 번호(`speciesId`)와 레벨(`level`)을 담는다. 해당되는 포켓몬에 이로치(`shiny`), 모습(`form`), 동행(`buddy`), 키스톤과 해당 메가스톤을 보유한 상태(`megaCapable`)를 표시한다. 암호화된 포켓몬은 이 목록에서 생략한다.
+- 칭호 색은 받은 `title` 문자열을 로컬 업적 목록과 대조해 정한다. 목록에 없는 칭호는 기본색으로 표시한다.
 
 ## 저장과 동기화
 

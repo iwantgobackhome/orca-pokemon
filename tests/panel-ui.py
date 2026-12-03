@@ -3934,6 +3934,80 @@ def check_friendship_and_report(page, base):
     print("PASS: Korean buddy reactions, tier progress, weekly cards and chart, keyboard toast navigation, and both panel themes.")
 
 
+def check_friend_profiles(page, base):
+    dialog = page.get_by_role("dialog")
+    page.emulate_media(reduced_motion="reduce")
+    for theme in ("light", "dark"):
+        for width in (320, 360, 520):
+            page.set_viewport_size({"width":width, "height":850})
+
+            def visit(scene):
+                page.goto(base + "?scene=mp-" + scene)
+                page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+
+            def capture(name):
+                check_width(page)
+                assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
+                screenshot(page, "mp-" + name + "-" + theme + "-" + str(width))
+
+            visit("friends")
+            friend = page.get_by_role("button", name="솔바람 프로필 보기")
+            friend.focus()
+            friend.press("Enter")
+            expect(dialog).to_be_visible()
+            expect(dialog.get_by_role("heading", name="트레이너 프로필")).to_be_visible()
+            expect(dialog.locator(".trainer-title.tier-bronze")).to_have_text("그린 빌더")
+            expect(dialog.locator(".mp-profile-head")).to_contain_text("친구가 된 날")
+            expect(dialog.locator(".mp-presence")).to_have_text("온라인")
+            expect(dialog.locator(".trainer-portrait img")).to_be_visible()
+            expect(dialog.locator(".mp-profile-badges")).to_contain_text("6/8")
+            expect(dialog.locator(".mp-profile-badges div span")).to_have_count(8)
+            expect(dialog.locator(".mp-profile-badges .earned")).to_have_count(6)
+            for label, count in [("챔피언 승리","3회"), ("전설 격파","2명"), ("도감 포획","247종"),
+                                 ("이로치 포획","8종"), ("업적 달성","14개"), ("어나니머스 승리","12회")]:
+                expect(dialog.locator(".mp-profile-stats div").filter(has_text=label)).to_contain_text(count)
+            party = dialog.locator(".mp-profile-party li")
+            expect(party).to_have_count(6)
+            for text in ("리자몽", "Lv.72", "동행", "이로치", "메가 가능"):
+                expect(party.first).to_contain_text(text)
+            expect(party.nth(1)).to_contain_text("코어의 모습")
+            expect(dialog.locator(".mp-profile-party img")).to_have_count(6)
+            expect(party.first.locator("source")).to_have_attribute("srcset", "../sprites/dex-shiny/6.png")
+            page.wait_for_function("document.querySelector('.mp-profile-party img')?.currentSrc.endsWith('/sprites/dex-shiny/6.png')")
+            expect(dialog.locator(".mp-totals")).to_contain_text("2승 2패 1무")
+            expect(dialog.get_by_role("button", name="솔바람 · 교환 신청")).to_be_enabled()
+            capture("profile")
+            dialog.get_by_text("최근 10경기", exact=True).click()
+            expect(dialog.locator(".mp-history li:visible")).to_have_count(10)
+            page.keyboard.press("Escape")
+            expect(friend).to_be_focused()
+            screenshot(page, f"mp-tiered-friends-{theme}-{width}")
+            sender = page.get_by_role("button", name="봄꽃 프로필 보기")
+            sender.click()
+            expect(dialog.locator(".trainer-title.tier-rainbow")).to_have_text("관동 박사")
+            expect(dialog).to_contain_text("요청을 받은 날")
+            expect(dialog).to_contain_text("친구가 되면")
+            expect(dialog.locator('[data-action="mp-challenge"]')).to_have_count(0)
+            page.keyboard.press("Escape")
+            visit("profile-fallback")
+            expect(dialog.get_by_text("아직 공개된 정보가 없어요.", exact=True)).to_have_count(2)
+            expect(dialog.locator(".mp-profile-head")).to_contain_text("여울")
+            expect(dialog.locator(".mp-presence")).to_have_text("오프라인")
+            expect(dialog.locator(".trainer-title")).to_have_class("trainer-title")
+            expect(dialog.locator('[data-action="mp-challenge"]')).to_be_disabled()
+            expect(dialog.locator('[data-action="mp-invite-trade"]')).to_be_disabled()
+            expect(dialog).to_contain_text("아직 함께한 배틀이 없어요.")
+            capture("profile-fallback")
+            visit("profile")
+            if theme == "light":
+                dialog.get_by_role("button", name="솔바람 · 대전 신청").click()
+                expect(dialog.get_by_role("heading", name="대전 규칙")).to_be_visible()
+            else:
+                dialog.get_by_role("button", name="솔바람 · 교환 신청").click()
+                expect(page.locator(".mp-invite")).to_contain_text("수락 대기 중")
+    print("PASS: Friend and request profiles, keyboard focus, six public party slots, fallback, records and invites at 320/360/520px in both themes.")
+
+
 def check_multiplayer(page, base):
     scenarios = 0
     for theme, width in (("light", 320), ("dark", 320), ("dark", 360)):
@@ -4004,7 +4078,7 @@ def check_multiplayer(page, base):
         expect(page.locator("#event-toast")).to_contain_text("저장했어요")
         expect(greeting).to_have_value("마지막까지 즐겁게!")
         expect(page.locator(".mp-account-bar strong")).to_have_text("가을")
-        shot("profile", "#multiplayer")
+        shot("own-profile", "#multiplayer")
         act("copy").click()
         expect(page.locator("#event-toast")).to_contain_text("친구 코드")
         page.locator('#multiplayer [data-nav="battle"]').click()
@@ -4032,11 +4106,13 @@ def check_multiplayer(page, base):
             expect(page.locator(".mp-list").get_by_text(name, exact=True)).to_be_visible()
         expect(page.locator(".mp-list li").filter(has_text="솔바람").locator(".trainer-title")).to_have_text("그린 빌더")
         expect(page.locator(".mp-list li").filter(has_text="봄꽃").locator(".trainer-title")).to_have_text("관동 박사")
-        expect(page.locator(".mp-list .trainer-title[class*='tier-']")).to_have_count(0)
+        expect(page.locator(".mp-list .trainer-title.tier-bronze")).to_have_text("그린 빌더")
+        expect(page.locator(".mp-list .trainer-title.tier-rainbow")).to_have_text("관동 박사")
+        expect(page.locator(".mp-list .trainer-title:not([class*='tier-'])")).to_have_text("옛 칭호")
         expect(page.locator("#mp-content")).not_to_contain_text("trainer-")
         expect(page.locator(".mp-list .trainer-portrait img")).to_have_count(3)
         for row in page.locator(".mp-list li").filter(has=act("challenge")).all():
-            same_row(row.get_by_role("button"))
+            same_row(row.locator(".mp-row-actions button"))
             expect(row.get_by_role("button", name=re.compile("교환 신청"))).to_have_count(1)
             expect(row.get_by_role("button", name=re.compile("전적"))).to_have_count(1)
         expect(act("invite-trade").last).to_be_disabled()
@@ -4099,9 +4175,19 @@ def check_multiplayer(page, base):
         for i in range(3):
             act("pick").nth(i).click()
         shot("team", "#battle")
+        expect(page.locator(".battle-quote .trainer-title.tier-bronze")).to_have_text("그린 빌더")
+        page.evaluate("""() => {
+          window.friendIntroTier = null;
+          const observer = new MutationObserver(() => {
+            const title = document.querySelector('.caption-text .trainer-title');
+            if (title) { window.friendIntroTier = title.className; observer.disconnect(); }
+          });
+          observer.observe(document.querySelector('#battle'), {subtree:true, childList:true});
+        }""")
         act("team").click()
         expect(page.locator(".battle-arena")).to_be_visible()
         expect(page.locator("#battle")).not_to_have_attribute("aria-busy", "true", timeout=10000)
+        page.wait_for_function("window.friendIntroTier?.includes('tier-bronze')")
         # Replay the first full-HP guards from a relay running the previous engine.
         if theme=="light":
             page.evaluate("""() => {
@@ -4125,7 +4211,7 @@ def check_multiplayer(page, base):
         expect(page.locator(".battle-log li").filter(has_text="상대 · 시간 초과")).to_have_count(1)
         opponent = page.locator(".battle-heading>span")
         expect(opponent).to_have_attribute("title", "솔바람")
-        expect(opponent.locator(".trainer-title")).to_have_text("그린 빌더")
+        expect(opponent.locator(".trainer-title.tier-bronze")).to_have_text("그린 빌더")
         assert opponent.evaluate("""n => n.scrollWidth <= n.clientWidth &&
             n.getBoundingClientRect().right <= document.querySelector('#battle').getBoundingClientRect().right""")
         shot("arena", "#battle")
@@ -4167,6 +4253,7 @@ def check_multiplayer(page, base):
                 expect(rooms.get_by_role("heading",name="친구 배틀")).to_be_visible()
                 expect(rooms.get_by_role("button")).to_have_count(1)
                 expect(room).to_be_visible()
+                expect(room.locator(".trainer-title.tier-bronze")).to_have_text("그린 빌더")
                 room_id = room.get_attribute("data-room")
                 shot("arena-list", "#battle .mp-rooms")
                 entry.scroll_into_view_if_needed()
@@ -4226,7 +4313,7 @@ def check_multiplayer(page, base):
         expect(page.locator(".mp-offer").last).to_contain_text("확정 전")
         expect(page.locator("#mp-content h3").filter(has_text="교환")).to_contain_text("솔바람과 교환")
         expect(page.locator("#mp-content h3 .trainer-portrait img")).to_be_visible()
-        expect(page.locator("#mp-content h3 .trainer-title")).to_have_text("그린 빌더")
+        expect(page.locator("#mp-content h3 .trainer-title.tier-bronze")).to_have_text("그린 빌더")
         shot("trade", "#multiplayer")
         frame("friend-confirm")
         expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
@@ -4507,6 +4594,7 @@ if __name__ == "__main__":
                 origin.close()
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)
                 multiplayer.close()
                 run(page, url)

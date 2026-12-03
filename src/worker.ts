@@ -56,6 +56,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   let closed = false
   let wasPaused = false
   let wasOffline = false
+  let wasClaimed = false
   let hasBuddy = false
   let publishedState: GameState | undefined
   const desk = deskBattleFeed(catalog)
@@ -102,8 +103,9 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
       if (next.offline && !wasOffline) multiplayer.suspend()
       if ((wasOffline || waitingForVerification) && save.claimed) {
         multiplayer.start()
-        multiplayer.syncTitle()
       }
+      if (save.claimed && !wasClaimed && publishedState) multiplayer.syncProfile(publishedState)
+      wasClaimed = save.claimed
       wasOffline = !!next.offline
       if (save.progressPaused && !wasPaused) {
         suspendActivity()
@@ -231,7 +233,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     if (closed) return
     desk.publish(game, previous, !event, events)
     publishedState = game
-    if (!event && (game.achievements || previous?.achievements)) multiplayer.syncTitle()
+    multiplayer.syncProfile(game)
     if (!event) { cancelAutoCatch(); cancelAutoBattle() }
     const catchStatus = scheduleAutoCatch(game)
     scheduleAutoBattle()
@@ -359,7 +361,6 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     try { state = await session.action(action) }
     finally { if (manual && publishedState && !closed) scheduleAutoCatch(publishedState) }
     if (event.type === 'starter' && state.buddy) void pollHostUpdates()
-    if (event.type === 'title.select' && (state.achievements?.selected ?? null) === event.id) multiplayer.syncTitle()
     return { ...snapshot(state, catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   }
   handle('game.action', gameAction)

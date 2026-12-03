@@ -52,8 +52,10 @@ function scenePlayer(replay) {
     if (!el || reduced) return;
     return el.animate(frames,{duration:duration(ms),easing:'ease-out',...options});
   }
-  function caption(line) {
-    textNode.textContent=line; textNode.title=line; status.textContent=line;
+  function caption(line,trainer) {
+    textNode.textContent=line;
+    if (trainer?.trainerTitle) textNode.innerHTML=trainerTitle(trainer.trainerTitle,trainer.titleTier)+escapeHtml(line.slice(trainer.trainerTitle.length));
+    textNode.title=line; status.textContent=line;
     for (const a of textNode.getAnimations()) a.cancel();
     animate(textNode,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],Math.min(410,line.length*17),{easing:'steps('+Math.max(1,line.length)+', end)'});
   }
@@ -119,7 +121,8 @@ async function introBattle(s,b) {
   await s.pause(300); wipe.remove();
   const actor=fxNode(s.layer,'intro-trainer',portrait(trainer));
   s.animate(actor,[{transform:'translateX(105%)',opacity:.1},{transform:'translateX(0)',opacity:1}],330);
-  s.caption(b.mode==='anonymous' ? '어나니머스 '+b.tierLabel+' '+trainer.name+' 등장!' : title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!');
+  s.caption(b.mode==='anonymous' ? '어나니머스 '+b.tierLabel+' '+trainer.name+' 등장!' : title+' '+particleWord(trainer.name,'이','가')+' 승부를 걸어왔다!',
+    trainer.mode==='friend' ? trainer : undefined);
   await s.pause(1150);
   const bubble=fxNode(s.layer,'intro-bubble');
   bubble.textContent='“'+trainer.lines.greeting+'”'; s.caption(trainer.lines.greeting);

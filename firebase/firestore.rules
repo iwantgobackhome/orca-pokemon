@@ -23,10 +23,7 @@ service cloud.firestore {
     function validLook(look) {
       return look is map && look.keys().hasOnly(['job', 'variant'])
         && look.variant is int && look.variant in [0, 1, 2]
-        && look.job in ['frontend', 'ios', 'android', 'game-client', 'firmware', 'accessibility', 'audio', 'keyboard',
-          'backend', 'fullstack', 'compiler', 'kernel', 'database', 'sre', 'devops', 'cloud', 'network', 'data-engineer',
-          'ml', 'security', 'bug-hunter', 'qa', 'maintainer', 'reviewer', 'tech-lead', 'cto', 'founder', 'legacy',
-          'refactor', 'intern', 'bootcamp', 'contest', 'hackathon', 'blogger', 'designer', 'pm'];
+        && look.job.matches('^(frontend|ios|android|game-client|firmware|accessibility|audio|keyboard|backend|fullstack|compiler|kernel|database|sre|devops|cloud|network|data-engineer|ml|security|bug-hunter|qa|maintainer|reviewer|tech-lead|cto|founder|legacy|refactor|intern|bootcamp|contest|hackathon|blogger|designer|pm)$');
     }
     function validLine(line) {
       return line is string && line.size() >= 1 && line.size() <= 30;
@@ -35,8 +32,39 @@ service cloud.firestore {
       return lines is map && lines.keys().hasOnly(['greeting', 'victory', 'defeat'])
         && validLine(lines.greeting) && validLine(lines.victory) && validLine(lines.defeat);
     }
-    function validProfile(data) {
-      return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines', 'title'])
+    function bounded(value, min, max) {
+      return value is int && value >= min && value <= max;
+    }
+    function validStats(s) {
+      // All seven required fields are checked below, so an exact size also excludes extra keys.
+      return s is map && s.size() == 7
+        && bounded(s.badges, 0, 8) && bounded(s.championWins, 0, 9007199254740991)
+        && bounded(s.legendsDefeated, 0, 10) && bounded(s.dexCaught, 0, 1025)
+        && bounded(s.shinyCaught, 0, 1025) && bounded(s.anonymousWins, 0, 9007199254740991)
+        && bounded(s.achievementsEarned, 0, 31);
+    }
+    function validMember(party, index, keys) {
+      let p = party[index];
+      let species = p.speciesId;
+      let level = p.level;
+      return p.keys().hasOnly(keys)
+        && species is int && species >= 1 && species <= 1025
+        && level is int && level >= 1 && level <= 100
+        && [p.get('shiny', false), p.get('megaCapable', false), p.get('buddy', false)].hasOnly([true, false])
+        && (species == 774 ? p.get('form', '코어의 모습') in ['유성의 모습', '코어의 모습'] : !('form' in p));
+    }
+    function validParty(p) {
+      let size = p.size();
+      let keys = ['speciesId', 'level', 'shiny', 'form', 'megaCapable', 'buddy'];
+      return p is list && size <= 6
+        && (size == 0 || validMember(p, 0, keys)) && (size <= 1 || validMember(p, 1, keys))
+        && (size <= 2 || validMember(p, 2, keys)) && (size <= 3 || validMember(p, 3, keys))
+        && (size <= 4 || validMember(p, 4, keys)) && (size <= 5 || validMember(p, 5, keys));
+    }
+    function validProfile() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines', 'title', 'stats', 'party'])
+        && (!('stats' in data) || validStats(data.stats)) && (!('party' in data) || validParty(data.party))
         && (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 24 && data.title.matches('.*\\S.*')))
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 12
         && validCode(data.friendCode) && data.createdAt is timestamp
@@ -56,11 +84,11 @@ service cloud.firestore {
     }
     match /trainers/{uid} {
       allow get: if verified();
-      allow create: if owner(uid) && validProfile(request.resource.data)
+      allow create: if owner(uid) && validProfile()
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid;
-      allow update: if owner(uid) && validProfile(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines', 'title']);
+      allow update: if owner(uid) && validProfile()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines', 'title', 'stats', 'party']);
     }
     match /friendCodes/{code} {
       allow get: if verified();
