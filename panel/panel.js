@@ -952,18 +952,20 @@ function shopView() {
     detail:'보유 '+num(state.items[id])+'개',icon:ballIcon(id),field:'ball'}));
   if (shop.product) goods.unshift({...shop.product,description:rewardText(shop.product),
     detail:state.environment.event.name+' 한정',icon:'🎁',field:'product'});
-  function productRow({id,name,price,description,detail,icon,field}) {
+  function productRow({id,name,price,description,detail,icon,field,remainingToday}) {
     const affordable=balance>=price && !!state.buddy;
-    const label=affordable ? '1개 구매' : '잔액 부족';
+    const label=remainingToday===0 ? '오늘 구매 완료' : affordable ? '1개 구매' : '잔액 부족';
+    const available=affordable && remainingToday!==0 && !sync?.progressPaused;
     return '<article class="shop-item '+escapeHtml(id)+'" aria-labelledby="product-'+escapeHtml(id)+'"><div class="shop-art" aria-hidden="true">'+icon+'</div>'+
       '<div class="shop-info"><h4 id="product-'+escapeHtml(id)+'" tabindex="-1">'+escapeHtml(name)+'</h4><p>'+escapeHtml(description)+'</p><span>'+escapeHtml(detail)+'</span></div>'+
       '<div class="shop-order"><strong>'+num(price)+'P</strong><button type="button" class="shop-buy" data-action="buy"'+
-      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+disabled(!affordable || sync?.progressPaused)+
-      (pendingAction && affordable ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
+      attr(field,id)+attr('seq',shop.purchaseSeq)+' aria-label="'+escapeHtml(name)+' '+num(price)+'P · '+label+'"'+disabled(!available)+
+      (pendingAction && available ? ' aria-disabled="true"' : '')+'>'+label+'</button></div></article>';
   }
   replace('shop-products',goods.map(productRow).join(''));
   replace('shop-consumables',(shop.consumables ?? []).map(item=>productRow({...item,field:'product',
-    detail:'보유 '+num(item.count)+'개',icon:item.id==='rareCandy' ? '🍬' : '<span class="bottle-cap"></span>'})).join(''));
+    detail:'보유 '+num(item.count)+'개'+(item.remainingToday===undefined ? '' : ' · 오늘 남은 수량 '+num(item.remainingToday)+'개'),
+    icon:item.id==='rareCandy' ? '🍬' : '<span class="bottle-cap"></span>'})).join(''));
   if (focusedItem && document.activeElement===document.body) $('product-'+focusedItem)?.focus({preventScroll:true});
 }
 
@@ -1317,7 +1319,7 @@ function itemControls(member,intent) {
       }
       const ready=item.id!=='silverCap' || (stat!==undefined && member.ivs[stat]<31);
       const effect=item.id==='rareCandy' ? '레벨 '+member.level+' → '+(member.level+1)+' · 새 레벨 경험치 0' :
-        item.id==='goldCap' ? '여섯 개체치를 모두 31로 올려요.' : capStatNames[stat]+' 개체치 '+member.ivs[stat]+' → 31';
+        capStatNames[stat]+' 개체치 '+member.ivs[stat]+' → 31';
       options+=(ready ? '<p>'+escapeHtml(effect)+'</p>' : '')+'<div class="actions">'+btn('취소','item-cancel',attrs,'',paused)+
         (ready ? btn(item.name+' 1개 사용','item-confirm',attrs+attr('count',item.count),'primary',paused) : '')+'</div>';
     }
@@ -1740,7 +1742,7 @@ const featureGuides={
   ]},
   shop:{name:'상점',pages:[
     ['코딩으로 포켓머니를 모아요','작업에 쓴 토큰이 포켓머니로 쌓여요. 하루 첫 100P까지는 1,000토큰당 1P예요. 상점에서 잔액과 오늘 적립한 포켓머니를 확인하세요.','노트북 옆에 쌓인 포켓머니를 보는 나옹'],
-    ['상황에 맞는 볼을 준비해요','기본은 몬스터볼이에요. 슈퍼볼과 하이퍼볼은 포획 확률을 높이고, 퀵볼은 첫 투구에 강해요. 꼭 잡고 싶은 포켓몬에게는 포획률 100%인 마스터볼을 직접 던지세요.','다섯 종류의 포획용 볼이 진열된 상점'],
+    ['볼과 육성 아이템을 골라요','퀵볼은 첫 투구에 강하고 마스터볼은 포획률이 100%예요. 포켓몬 상세에서 이상한사탕(500P)으로 레벨을 1 올리거나, 은뚜껑(10,000P)으로 개체치 하나를 31로 올리세요. 은뚜껑은 하루에 1개 살 수 있어요.','다섯 종류의 포획용 볼이 진열된 상점'],
   ]},
 };
 
@@ -2583,7 +2585,7 @@ document.addEventListener('click',event => {
       const product=button.dataset.product, key=product ?? button.dataset.ball, seq=Number(button.dataset.seq);
       const offer=product===game.shop.product?.id ? game.shop.product : game.shop.consumables?.find(item=>item.id===product);
       const price=product ? offer?.price : game.shop.prices[key];
-      if (page!=='shop' || pendingAction || sync?.progressPaused || event.detail>1 || !state?.buddy ||
+      if (page!=='shop' || pendingAction || sync?.progressPaused || offer?.remainingToday===0 || event.detail>1 || !state?.buddy ||
           !Number.isFinite(price) || seq!==game.shop.purchaseSeq || game.shop.balance<price) break;
       if (event.detail && lastPointerBuy?.key===key && event.timeStamp-lastPointerBuy.at<400) break;
       if (event.detail) lastPointerBuy={key,at:event.timeStamp};

@@ -537,7 +537,8 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   assert.equal((await page('Ivysaur')).total, 0)
 })
 
-const emptyConsumables = Object.entries(consumableCatalog).map(([id, item]) => ({id, ...item, count:0}))
+const emptyConsumables = Object.entries(consumableCatalog).map(([id, item]) =>
+  ({id, ...item, count:0, ...(id === 'silverCap' && {remainingToday:1})}))
 
 test('Orca 1.4.274 worker API accepts Claude and Codex tool reports and answers the real panel contract', async t => {
   const host = mockHost({results:{'agent.listSessions': {sessions:[], truncated:false}}})

@@ -41,25 +41,21 @@ export function useItem(state: GameState, event: Extract<GameEvent, { type: 'ite
   if (isTraining(state, uid)) return reject('수련에서 돌아오면 아이템을 사용할 수 있어요.')
   if (!state.consumables || !Number.isSafeInteger(expectedCount) || expectedCount < 1 || state.consumables[item] !== expectedCount)
     return reject('아이템 수량을 확인하고 다시 선택해 주세요.')
-  if (item === 'silverCap' ? typeof stat !== 'number' || !Number.isInteger(stat) || stat < 0 || stat >= statNames.length : stat !== undefined)
-    return reject('올릴 능력치를 다시 선택해 주세요.')
   const name = speciesIndex(catalog).byId.get(member.speciesId)!.name
   let effect: string
   if (item === 'rareCandy') {
+    if (stat !== undefined) return reject('이상한사탕은 능력치를 선택하지 않고 사용해요.')
     if (member.level >= MAX_LEVEL) return reject('최고 레벨에 도달해 이상한사탕을 사용할 수 없어요.')
     addExp(member, nextLevelExp(member.level, member.speciesId) - member.exp)
     effect = name + '의 레벨이 올랐어요! Lv.' + member.level
   } else {
+    if (typeof stat !== 'number' || !Number.isInteger(stat) || stat < 0 || stat >= statNames.length)
+      return reject('올릴 능력치를 다시 선택해 주세요.')
     const ivs: StatSpread = [...(member.ivs ?? legacyIvs(member))]
-    if (stat !== undefined) {
-      if (ivs[stat] === 31) return reject('선택한 능력치의 개체치가 이미 31이에요.')
-      ivs[stat] = 31
-    } else {
-      if (ivs.every(iv => iv === 31)) return reject('모든 능력치의 개체치가 이미 31이에요.')
-      ivs.fill(31)
-    }
+    if (ivs[stat] === 31) return reject('선택한 능력치의 개체치가 이미 31이에요.')
+    ivs[stat] = 31
     applyCaps(state, member, ivs, catalog)
-    effect = name + '의 ' + (stat === undefined ? '모든' : statNames[stat]) + ' 개체치를 31로 올렸어요.'
+    effect = name + '의 ' + statNames[stat] + ' 개체치를 31로 올렸어요.'
   }
   state.consumables[item] = expectedCount - 1
   state.lastResult = { kind: 'item.use', message: consumableCatalog[item].name + ' 1개를 사용했어요. ' + effect }

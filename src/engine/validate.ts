@@ -291,6 +291,11 @@ function walletIssue(value: unknown) {
   if (!record(value)) return 'wallet'
   if (!integer(value.balance)) return 'wallet.balance'
   if (!integer(value.purchaseSeq)) return 'wallet.purchaseSeq'
+  if (Object.hasOwn(value, 'dailySilverCaps')) {
+    const daily = value.dailySilverCaps
+    if (!hasOnly(daily, ['date', 'count']) || !validDate(daily.date) || !integer(daily.count, 0, 1))
+      return 'wallet.dailySilverCaps'
+  }
   const legacy = !Object.hasOwn(value, 'laterTokensPerCoin')
   if (!legacy && value.laterTokensPerCoin !== COIN_RULES.laterTokensPerCoin) return 'wallet.laterTokensPerCoin'
   if (!integer(value.dayTokens, 0, legacy ? LEGACY_MAX_DAY_TOKENS : MAX_DAY_TOKENS)) return 'wallet.dayTokens'

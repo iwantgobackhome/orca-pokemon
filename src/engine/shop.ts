@@ -4,8 +4,7 @@ import { activeEvent } from './season.ts'
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
 export const consumableCatalog = {
   rareCandy: { name: '이상한사탕', price: 500, description: '포켓몬의 레벨을 1 올려요.' },
-  silverCap: { name: '은뚜껑', price: 5_000, description: '선택한 능력치 하나의 개체치를 31로 올려요.' },
-  goldCap: { name: '금뚜껑', price: 30_000, description: '여섯 능력치의 개체치를 모두 31로 올려요.' },
+  silverCap: { name: '은뚜껑', price: 10_000, description: '선택한 능력치 하나의 개체치를 31로 올려요.' },
 } as const
 
 export function isConsumable(value: unknown): value is Consumable {
@@ -95,12 +94,22 @@ export function buyBall(state: GameState, ball: Ball, expectedPurchaseSeq: numbe
   purchase(state, expectedPurchaseSeq, { name: ballNames[ball], price: SHOP_PRICES[ball], balls: { [ball]: 1 } })
 }
 
+export function silverCapsRemaining(wallet: Wallet | undefined, today: string) {
+  const record = wallet?.dailySilverCaps
+  if (!record || record.date < today) return 1
+  return record.date === today ? 1 - record.count : 0
+}
+
 export function buyProduct(state: GameState, id: string, expectedPurchaseSeq: number, now: number) {
-  if (isConsumable(id)) {
-    purchase(state, expectedPurchaseSeq, { ...consumableCatalog[id], item: id })
+  if (!isConsumable(id)) return buyEventProduct(state, id, expectedPurchaseSeq, now)
+  const today = localDay(now)
+  if (id === 'silverCap' && !silverCapsRemaining(state.wallet, today)) {
+    state.lastResult = { kind: 'invalid', message: '은뚜껑은 하루에 1개만 살 수 있어요. 현지 날짜가 바뀌면 다시 구매해 주세요.' }
     return
   }
-  buyEventProduct(state, id, expectedPurchaseSeq, now)
+  if (purchase(state, expectedPurchaseSeq, { ...consumableCatalog[id], item: id }) && id === 'silverCap') {
+    state.wallet!.dailySilverCaps = { date: today, count: 1 }
+  }
 }
 
 export function buyEventProduct(state: GameState, id: string, expectedPurchaseSeq: number, now: number) {
@@ -122,12 +131,13 @@ function purchase(state: GameState, expectedPurchaseSeq: number, product: Produc
   if (!Number.isSafeInteger(owned + 1) || owned < 0 ||
       balls.some(([ball, count]) => !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
     state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
-    return
+    return false
   }
-  if (!spendCoins(state, expectedPurchaseSeq, price)) return
+  if (!spendCoins(state, expectedPurchaseSeq, price)) return false
   if ('item' in product) (state.consumables ??= {})[product.item] = owned + 1
   for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
   state.lastResult = { kind: 'buy', message: name + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
+  return true
 }
 
 export function spendCoins(state: GameState, expectedPurchaseSeq: number, price: number) {

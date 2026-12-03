@@ -3,6 +3,7 @@ import test from 'node:test'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import { createGame, diagnoseGame, evolutionOptions, statsFor, transition } from '../src/engine/index.ts'
 import { addPokemon, MAX_LEVEL } from '../src/engine/progression.ts'
+import { localDay } from '../src/engine/shop.ts'
 import { beginChallenge, gymIds } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
@@ -10,12 +11,12 @@ import { playerAction } from '../src/host/requests.ts'
 import { fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 
 const now = new Date(2026, 10, 27, 12).getTime()
-const step = (state, event) => transition(state, event, dex, now, () => .5)
-const prices = {rareCandy:500, silverCap:5000, goldCap:30000}
+const step = (state, event, at = now) => transition(state, event, dex, at, () => .5)
+const prices = {rareCandy:500, silverCap:10000}
 const buy = (product, expectedPurchaseSeq) => playerAction({type:'buy', product, expectedPurchaseSeq})
 const use = (uid, item, stat) => ({type:'item.use', item, uid, expectedCount:1, ...(stat !== undefined && {stat})})
-const view = state => snapshot(state, dex, {status:'local',message:'로컬',lastSyncedAt:null}, 1, now)
-function start(balance = 35500) {
+const view = (state, at = now) => snapshot(state, dex, {status:'local',message:'로컬',lastSyncedAt:null}, 1, at)
+function start(balance = 10500) {
   const state = step(createGame(now), {type:'starter', speciesId:1})
   state.wallet = {balance, purchaseSeq:0, date:state.daily.date, dayTokens:0}
   return state
@@ -36,7 +37,8 @@ test('each shop item costs its listed price and shares the ball and seasonal pur
     const purchased = step(state, event)
     assert.equal(purchased.lastResult.kind,'buy')
     assert.equal(purchased.consumables[item], 1)
-    assert.deepEqual(purchased.wallet, {...state.wallet,balance:state.wallet.balance-price,purchaseSeq:event.expectedPurchaseSeq+1})
+    assert.deepEqual(purchased.wallet, {...state.wallet,balance:state.wallet.balance-price,purchaseSeq:event.expectedPurchaseSeq+1,
+      ...(item === 'silverCap' && {dailySilverCaps:{date:localDay(now),count:1}})})
     const stale = step(purchased, event)
     assert.equal(stale.lastResult.kind, 'invalid')
     assert.deepEqual(stale.wallet, purchased.wallet)
@@ -46,6 +48,33 @@ test('each shop item costs its listed price and shares the ball and seasonal pur
   }
   assert.equal(state.wallet.balance, 0)
   assert.equal(diagnoseGame(state), null)
+})
+
+test('silver cap quota survives spending stock, resets at local midnight and cannot reopen on clock rollback', () => {
+  const before = new Date(2026,10,27,23,59,59,999).getTime(), midnight=before+1
+  const remaining=(state,at)=>view(state,at).shop.consumables.find(p=>p.id==='silverCap').remainingToday
+  let state=start(31_000)
+  state=step(state,buy('silverCap',0),before)
+  state=step(state,use(state.buddy,'silverCap',2),before)
+  for (let seq=1;seq<=2;seq++) state=step(state,buy('rareCandy',seq),before)
+  assert.equal(state.consumables.rareCandy,2)
+  assert.equal(remaining(state,before),0)
+  const refused=step(state,buy('silverCap',3),before)
+  assert.equal(refused.lastResult.kind,'invalid')
+  assert.match(refused.lastResult.message,/하루에 1개/)
+  assert.deepEqual(refused.wallet,state.wallet)
+  assert.deepEqual(refused.consumables,state.consumables)
+  assert.equal(remaining(state,midnight),1)
+  const stale=step(state,buy('silverCap',0),midnight)
+  assert.deepEqual(stale.wallet,state.wallet)
+  assert.equal(remaining(stale,midnight),1)
+  state=step(stale,buy('silverCap',3),midnight)
+  assert.deepEqual(state.wallet.dailySilverCaps,{date:localDay(midnight),count:1})
+  assert.equal(state.wallet.balance,10_000)
+  assert.equal(state.consumables.silverCap,1)
+  const rollback=step(state,buy('silverCap',4),before)
+  assert.deepEqual(rollback.wallet,state.wallet)
+  assert.equal(remaining(rollback,before),0)
 })
 
 test('rare candy levels a traded boxed member once, resets EXP and follows automatic or branched evolution', () => {
@@ -80,7 +109,7 @@ test('rare candy levels a traded boxed member once, resets EXP and follows autom
 })
 
 test('competing purchases and queued uses only charge and apply once', async () => {
-  let record=start(35000), competing=true
+  let record=start(30000), competing=true
   const order=buy('silverCap',0)
   const save={
     load:async()=>structuredClone(record),
@@ -97,7 +126,7 @@ test('competing purchases and queued uses only charge and apply once', async () 
   const stale=await session.action(order)
   assert.equal(stale.lastResult.kind,'invalid')
   assert.deepEqual(record.consumables,{silverCap:1})
-  assert.equal(record.wallet.balance,30000)
+  assert.equal(record.wallet.balance,20000)
   const intent=use(record.buddy,'silverCap',2)
   const results=await Promise.all([session.action(intent),session.action(intent)])
   assert.deepEqual(results.map(result=>result.lastResult.kind),['item.use','invalid'])
@@ -109,27 +138,22 @@ test('caps update only selected IVs, appraisal and actual stats, and reject no-e
   let state = start()
   const uid = state.buddy
   state.box[uid].level = 50
-  state.box[uid].ivs = [1,2,3,4,5,6]
-  state.consumables = {silverCap:2, goldCap:2}
+  state.box[uid].ivs = [31,2,31,31,31,31]
+  state.consumables = {silverCap:2}
   state = step(state, {...use(uid,'silverCap',1),expectedCount:2})
-  assert.deepEqual(state.box[uid].ivs, [1,31,3,4,5,6])
+  assert.deepEqual(state.box[uid].ivs, [31,31,31,31,31,31])
   const silver = step(state, use(uid,'silverCap',1))
   assert.equal(silver.lastResult.kind, 'invalid')
   assert.equal(silver.consumables.silverCap, 1)
-  const gold = step(state, {...use(uid,'goldCap'),expectedCount:2})
-  assert.deepEqual(gold.box[uid].ivs, Array(6).fill(31))
-  const member = view(gold).state.box[uid]
+  const member = view(state).state.box[uid]
   assert.deepEqual(member.stats, statsFor(dex[0],50,Array(6).fill(31)))
   assert.deepEqual(member.ivRating, {stars:3,percent:100})
-  const repeat = step(gold, use(uid,'goldCap'))
-  assert.equal(repeat.lastResult.kind, 'invalid')
-  assert.equal(repeat.consumables.goldCap, 1)
 })
 
-test('encrypted members, trainees, eggs and missing members cannot consume any of the three items', () => {
+test('encrypted members, trainees, eggs and missing members cannot use shop items', () => {
   const state = start()
   const uid = addPokemon(state, 7, 12, now).uid
-  state.consumables = {rareCandy:1,silverCap:1,goldCap:1}
+  state.consumables = {rareCandy:1,silverCap:1}
   const training = step(state, {type:'isekai.send',uid})
   assert.equal(training.isekai.runs[0].uid,uid)
   const encrypted = structuredClone(state)
@@ -146,8 +170,8 @@ test('encrypted members, trainees, eggs and missing members cannot consume any o
 
 test('malformed item uses and saved inventory are rejected at the IPC and reducer boundaries', () => {
   const state=start(), uid=state.buddy
-  state.consumables={rareCandy:1,silverCap:1,goldCap:1}
-  for (const event of [use(uid,'unknown'),use(uid,'goldCap',0),use(uid,'rareCandy',2),
+  state.consumables={rareCandy:1,silverCap:1}
+  for (const event of [use(uid,'unknown'),use(uid,'rareCandy',2),
     ...[undefined,-1,6,1.2,'0',null].map(stat=>use(uid,'silverCap',stat)),
     ...[0,-1,1.1,'1'].map(expectedCount=>({...use(uid,'rareCandy'),expectedCount}))]) {
     assert.throws(()=>playerAction(event), {code:'invalid_params'})
@@ -156,27 +180,36 @@ test('malformed item uses and saved inventory are rejected at the IPC and reduce
     assert.deepEqual(next.consumables,state.consumables)
     assert.deepEqual(next.box,state.box)
   }
-  assert.throws(()=>playerAction({...use(uid,'goldCap'),price:0}), {code:'invalid_params'})
-  assert.throws(()=>playerAction({...buy('goldCap',0),quantity:3}), {code:'invalid_params'})
-  for (const consumables of [null, [], {none:0}, {goldCap:-1}, {silverCap:1.5}, {rareCandy:'1'}, {goldCap:2**53}])
+  assert.throws(()=>playerAction({...use(uid,'silverCap',0),price:0}), {code:'invalid_params'})
+  assert.throws(()=>playerAction({...buy('silverCap',0),remainingToday:1}), {code:'invalid_params'})
+  for (const consumables of [null, [], {none:0}, {rareCandy:-1}, {silverCap:1.5}, {rareCandy:'1'}, {silverCap:2**53}])
     assert.equal(diagnoseGame({...state,consumables}), 'game.consumables')
+  const date=localDay(now)
+  for (const dailySilverCaps of [null, [], {date}, {date,count:2}, {date,count:-1}, {date,count:'1'}, {date:'2026-02-30',count:1}, {date,count:1,extra:0}])
+    assert.equal(diagnoseGame({...state,wallet:{...state.wallet,dailySilverCaps}}), 'game.wallet.dailySilverCaps')
 })
 
 test('an old signed save loads with zero stock and keeps purchased items across restart', async () => {
   const {save} = legacyDevice(fakeGoogle())
   const original = await save.load()
   assert.ok(!Object.hasOwn(original, 'consumables'))
-  assert.deepEqual(view(original).shop.consumables.map(p=>p.count),[0,0,0])
+  assert.deepEqual(view(original).shop.consumables.map(p=>[p.count,p.remainingToday]),[[0,undefined],[0,1]])
   const date = original.daily.date
-  await save.write({...original,wallet:{balance:500,purchaseSeq:0,date,dayTokens:0}},original)
+  await save.write({...original,wallet:{balance:20_500,purchaseSeq:0,date,dayTokens:0}},original)
   const session = () => gameSession(save,dex,()=>{},()=>now,()=>.5)
   await session().action(buy('rareCandy',0))
-  assert.equal((await session().get()).consumables.rareCandy, 1)
+  await session().action(buy('silverCap',1))
+  const restored=await session().get()
+  assert.deepEqual(restored.consumables, {rareCandy:1,silverCap:1})
+  assert.deepEqual(restored.wallet.dailySilverCaps, {date:localDay(now),count:1})
+  const duplicate=await session().action(buy('silverCap',2))
+  assert.equal(duplicate.lastResult.kind,'invalid')
+  assert.deepEqual(duplicate.wallet,restored.wallet)
 })
 
 test('a bottle cap recalculates an active battler while retaining damage taken', () => {
   const state=start()
-  state.consumables={goldCap:1}
+  state.consumables={silverCap:1}
   for (const id of [4,7]) addPokemon(state,id,30,now)
   state.box[state.buddy].level=30
   const battle=beginChallenge(state,gymIds[0],dex,now,15)
@@ -184,9 +217,9 @@ test('a bottle cap recalculates an active battler while retaining damage taken',
   const fighter=battle.battle.ally.members[0]
   fighter.hp-=4
   assert.equal(diagnoseGame(battle),null)
-  const result=step(battle,use(state.buddy,'goldCap'))
+  const result=step(battle,use(state.buddy,'silverCap',0))
   const after=result.battle.ally.members[0]
-  assert.deepEqual(after.stats,statsFor(dex[0],30,Array(6).fill(31)))
+  assert.deepEqual(after.stats,statsFor(dex[0],30,[31,16,16,16,16,16]))
   assert.equal(after.maxHp-after.hp,4)
   assert.equal(diagnoseGame(result),null)
 

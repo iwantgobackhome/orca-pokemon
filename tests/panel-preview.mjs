@@ -411,8 +411,8 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.tokenBaseline={'shop-demo':200_000}
   }
   if (scene==='shop-items') {
-    state.wallet={balance:35_500,purchaseSeq:0,date:state.daily.date,dayTokens:0}
-    state.consumables={rareCandy:1,silverCap:1,goldCap:1}
+    state.wallet={balance:21_000,purchaseSeq:0,date:state.daily.date,dayTokens:0}
+    state.consumables={rareCandy:1,silverCap:1}
     state.box[state.buddy].ivs=[31,3,8,13,21,29]
     state.box[state.buddy].exp=110
   }
@@ -534,7 +534,7 @@ function bridge(session,clockOffset) {
             if (!response.ok) throw new Error(await response.text() || 'Fixture request failed');
             if (response.headers.has('X-Preview-Offset')) offset=Number(response.headers.get('X-Preview-Offset'));
             const result=await response.json();
-            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.mp','trade.confirm','trade.claim','weather.set','sync.reclaim','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
+            if (['game.action','fixture.auto','fixture.tool','fixture.done','fixture.tokens','fixture.restore','fixture.shopMidnight','fixture.mp','trade.confirm','trade.claim','weather.set','sync.reclaim','sync.resolve','sync.skipDrive','sync.importDrive'].includes(name)) listeners.get('game.changed')?.();
             return result;
           }},
         shell:{openExternal:async () => {
@@ -643,6 +643,12 @@ async function run(model,name,input) {
   const now=Date.now()+model.clockOffset
   let state
   switch (name) {
+    case 'fixture.shopMidnight':
+      if (model.scene!=='shop-items') throw new Error('This scene does not simulate a shop rollover')
+      model.clockOffset=new Date(now).setHours(24,0,0,0)-Date.now()
+      model.advanced=true
+      state=await model.session.get()
+      break
     case 'fixture.restore':
       if (!['discovery','branch'].includes(model.scene)) throw new Error('This scene does not simulate a restore')
       if (model.scene==='branch') {
