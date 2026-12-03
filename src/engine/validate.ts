@@ -2,6 +2,7 @@ import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progre
 import { legacyNextLevelExp } from './growth.ts'
 import { autoCatchIssue } from './auto-catch.ts'
 import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
+import { TOKENS_PER_TRAINING_TOOL } from './isekai/training.ts'
 import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
@@ -133,7 +134,7 @@ function isekaiIssue(value: unknown, box: GameState['box'], party: string[], bat
   const seen = new Set<string>()
   for (const [i, run] of value.runs.entries()) {
     const path = 'isekai.runs[' + i + ']'
-    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'focus', 'inputs', 'resting', 'launch'])) return path
+    if (!hasOnly(run, ['uid', 'mapId', 'seed', 'startedAt', 'attempt', 'turns', 'budget', 'tokenRemainder', 'focus', 'inputs', 'resting', 'launch'])) return path
     if ('launch' in run && !validLaunch(run.launch)) return path + '.launch'
     const uid = run.uid
     if (typeof uid !== 'string' || !Object.hasOwn(box, uid) || box[uid].encrypted || party.includes(uid) || seen.has(uid) ||
@@ -141,6 +142,7 @@ function isekaiIssue(value: unknown, box: GameState['box'], party: string[], bat
     seen.add(uid)
     if (!isekaiMap(run.mapId)) return path + '.mapId'
     for (const key of ['seed', 'attempt', 'turns', 'budget']) if (!integer(run[key])) return path + '.' + key
+    if ('tokenRemainder' in run && !integer(run.tokenRemainder, 0, TOKENS_PER_TRAINING_TOOL - 1)) return path + '.tokenRemainder'
     if (!integer(run.startedAt, 0, MAX_DATE_MS)) return path + '.startedAt'
     if (typeof run.focus !== 'number' || !(run.focus >= 0 && run.focus <= 100)) return path + '.focus'
     if (!validList(run.inputs, validInput)) return path + '.inputs'

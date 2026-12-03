@@ -11,6 +11,9 @@ import { advance, recall } from './sim.ts'
 export type TrainingEvent = Extract<GameEvent, { type: `isekai.${string}` }>
 export const TURN_LIMIT = 32
 export const turnsPerTool = (attempt: number) => 1 + 3 * Math.min(6, attempt)
+// The normal balance profile earns 1.5M tokens in 75 calls, the heavy profile
+// 3M in 150. Both give five calls' worth of movement per 100k encounter roll.
+export const TOKENS_PER_TRAINING_TOOL = TOKENS_PER_ROLL / 5
 const invalid = (state: GameState, message: string) => { state.lastResult = { kind: 'invalid', message } }
 
 export function trainingEvent(state: GameState, event: TrainingEvent, now: number, rng: () => number) {
@@ -74,7 +77,7 @@ function charge(run: IsekaiRun, tokens: number) {
   } else run.inputs.push({ turn: run.turns, kind: 'focus', amount })
 }
 
-export function trainingSignal(state: GameState, kind: 'tool' | 'tokens' | 'tick' | 'success' | 'failure', now: number, tokens = 0) {
+export function trainingSignal(state: GameState, kind: 'tool' | 'tokens' | 'tick' | 'success' | 'failure', now: number, tokens = 0, tokenOnly = false) {
   if (!state.isekai?.runs.length) return
   if (kind === 'success' || kind === 'failure') {
     const work = state.workActivity ??= { startedAt: now, lastAt: now }
@@ -86,14 +89,21 @@ export function trainingSignal(state: GameState, kind: 'tool' | 'tokens' | 'tick
       if (now - (state.workActivity?.lastAt ?? run.startedAt) >= WORK_GAP) run.resting = true
       if (run.resting || !run.budget) continue
     } else run.resting = false
-    if (kind === 'tool') {
-      // Retracing a known map earns movement more quickly on every retry.
-      run.budget = Math.min(Number.MAX_SAFE_INTEGER, run.budget + turnsPerTool(run.attempt))
-    } else if (kind === 'tokens') charge(run, tokens)
-    else if (kind === 'success' || kind === 'failure') {
+    let calls = kind === 'tool' ? 1 : 0
+    if (kind === 'tokens') {
+      charge(run, tokens)
+      if (tokenOnly && tokens > 0) {
+        // Keep each trainee's partial credit across polls and signed restores.
+        // Add just the remainder so even a maximal token delta stays exact.
+        const partial = (run.tokenRemainder ?? 0) + tokens % TOKENS_PER_TRAINING_TOOL
+        calls = Math.floor(tokens / TOKENS_PER_TRAINING_TOOL) + Math.floor(partial / TOKENS_PER_TRAINING_TOOL)
+        run.tokenRemainder = partial % TOKENS_PER_TRAINING_TOOL
+      }
+    } else if (kind === 'success' || kind === 'failure') {
       const input: IsekaiInput = { turn: run.turns, kind }
       run.inputs.push(input)
     }
+    run.budget = Math.min(Number.MAX_SAFE_INTEGER, run.budget + calls * turnsPerTool(run.attempt))
     const spend = Math.min(TURN_LIMIT, run.budget)
     run.budget -= spend
     advance(state, run.uid, spend, now)

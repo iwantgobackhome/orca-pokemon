@@ -13,6 +13,7 @@ export type IsekaiRun = {
   attempt: number
   turns: number
   budget: number
+  tokenRemainder?: number
   focus: number
   inputs: IsekaiInput[]
   resting: boolean

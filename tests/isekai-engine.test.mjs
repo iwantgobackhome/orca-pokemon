@@ -217,9 +217,9 @@ test('work signals apply at their exact boundary, deduplicate completions and po
   const event = (e, at = now) => { state = act(state, e, at); return state.isekai.runs[0] }
   const tokens = total => event({ type: 'tokens', sessions: [{ id: 's', total }] })
   assert.equal(tokens(10_000).focus, 0)
-  assert.equal(tokens(110_000).focus, 10)
-  assert.equal(tokens(310_000).focus, 30)
-  assert.deepEqual(tokens(310_000).inputs, [{ turn: 0, kind: 'focus', amount: 30 }])
+  assert.equal(tokens(15_000).focus, .5)
+  assert.equal(tokens(25_000).focus, 1.5)
+  assert.deepEqual(tokens(25_000).inputs, [{ turn: 0, kind: 'focus', amount: 1.5 }])
   const r = event({ type: 'tool', name: 'shell' })
   assert.equal(r.turns, 1)
   const done = { type: 'done', id: 'finish-1', outcome: 'cancel' }
@@ -239,6 +239,89 @@ test('work signals apply at their exact boundary, deduplicate completions and po
   assert.equal(active.turns, 1 + TURN_LIMIT)
   assert.equal(active.budget, 86 - TURN_LIMIT)
   assert.equal(diagnoseGame(state), null)
+})
+
+test('token-only training matches a normal 75-call day and its signed footprint replays the observed frames', async () => {
+  const base = roster(), uid = base.party[1]
+  base.box[uid].footprints = [visit('volcano', 'faint')]
+  const poll = (s, total, at) => act(s, { type: 'tokens', sessions: [{ id: 'coding', total }] }, at)
+  let chat = poll(act(base, { type: 'isekai.send', uid }), 800_000, now), terminal = structuredClone(chat)
+  const observed = []
+  for (let i = 1; i <= 15; i++) {
+    const at = now + i * 5 * 60_000, total = 800_000 + i * 100_000
+    for (let call = 0; call < 5; call++) terminal = act(terminal, { type: 'tool', name: 'read' }, at - (4 - call) * 60_000)
+    terminal = poll(terminal, total, at)
+    chat = poll(chat, total, at)
+    const run = chat.isekai.runs[0]
+    assert.equal(run.turns, 5 * i)
+    assert.equal(run.turns, terminal.isekai.runs[0].turns)
+    assert.equal(run.focus, frames(run, run.turns, run.turns)[0].focus)
+    // The next poll can apply focus at the current boundary.
+    observed.push(...frames(run, observed.length, run.turns - 1))
+  }
+  assert.equal(chat.counters.tools, 0)
+  assert.equal(terminal.counters.tools, 75)
+  const run = chat.isekai.runs[0]
+  observed.push(...frames(run, run.turns, run.turns))
+  const ended = act(chat, { type: 'isekai.recall', uid }, now + 76 * 60_000)
+  const pc = device({})
+  await pc.save.write(ended)
+  const restored = await device({}, pc.host).save.load()
+  const record = restored.box[uid].footprints.at(-1)
+  assert.equal(record.outcome, 'recall')
+  observed.at(-1).moment = record.moments.at(-1)
+  assert.deepEqual(replay(record), observed)
+})
+
+test('partial token credit survives a mixed interval and signed restore, and belongs to each active trainee', async () => {
+  const base = roster(), [, first, second] = base.party
+  const mapId = nextDestination(base, first, now)
+  base.isekai = { runs: [], attempts: { [first + ':' + mapId]: 1 } }
+  let state = act(base, { type: 'isekai.send', uid: first })
+  const poll = total => { state = act(state, { type: 'tokens', sessions: [{ id: 's', total }] }) }
+  const tool = () => { state = act(state, { type: 'tool', name: 'read' }) }
+  const turns = () => state.isekai.runs.map(r => r.turns)
+  poll(0)
+  poll(19_999)
+  state = act(state, { type: 'isekai.send', uid: second })
+  tool()
+  poll(99_999)
+  assert.deepEqual(turns(), [4, 1])
+  assert.deepEqual(state.isekai.runs.map(r => r.inputs.at(-1).amount), [8, 8])
+  const pc = device({})
+  await pc.save.write(state)
+  state = await device({}, pc.host).save.load()
+  poll(100_000)
+  assert.deepEqual(turns(), [8, 1])
+  tool()
+  poll(100_000) // A zero-delta poll still closes this tool's interval.
+  poll(120_000)
+  assert.deepEqual(turns(), [16, 3])
+  poll(1) // Reset establishes the new baseline.
+  assert.deepEqual(turns(), [16, 3])
+  assert.equal(diagnoseGame(state), null)
+})
+
+test('small token polls keep camp awake, silence rests at WORK_GAP, and a token burst resumes within the tick limit', () => {
+  const base = roster(), uid = base.party[1]
+  let state = act(base, { type: 'isekai.send', uid })
+  const event = (e, at) => { state = act(state, e, at); return state.isekai.runs[0] }
+  const poll = (total, at) => event({ type: 'tokens', sessions: [{ id: 's', total }] }, at)
+  assert.equal(poll(1_000_000, now).resting, true)
+  for (let i = 1; i <= 4; i++) {
+    const at = now + i * (WORK_GAP - 1)
+    const run = poll(1_000_000 + i, at)
+    assert.equal(run.turns, 0)
+    assert.equal(run.resting, false)
+    assert.equal(event({ type: 'tick' }, at + WORK_GAP - 2).resting, false)
+  }
+  const restAt = now + 4 * (WORK_GAP - 1) + WORK_GAP
+  assert.equal(poll(1_000_004, restAt).resting, true)
+  const active = poll(2_000_004, restAt + 1)
+  assert.equal(active.resting, false)
+  assert.equal(active.turns, TURN_LIMIT)
+  assert.equal(active.budget, 50 - TURN_LIMIT)
+  assert.equal(event({ type: 'tick' }, restAt + 2).turns, 50)
 })
 
 test('signed mid-run restore, different chunk sizes and cold replay reproduce combat, fog, focus and KO experience', async () => {

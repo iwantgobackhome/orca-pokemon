@@ -113,6 +113,7 @@ test('invalid training fields report the affected save path', () => {
   rejects('isekai.runs.0.attempt', [-1])
   rejects('isekai.runs.0.turns', [1.5])
   rejects('isekai.runs.0.budget', [-1])
+  rejects('isekai.runs.0.tokenRemainder', [-1, .5, 20_000, null])
   rejects('isekai.runs.0.focus', [-1, 101, NaN])
   rejects('isekai.runs.0.resting', [0])
   rejects('isekai.runs.0.inputs', [null, [{}], [{ turn: -1, kind: 'focus' }], [{ turn: 0, kind: 'camp' }]])

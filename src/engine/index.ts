@@ -98,9 +98,10 @@ function onTokens(state: GameState, sessions: { id: string; total: number }[], c
   if (state.starterId === null) return
   const after = creditedDayTokens(state.wallet, today)
   recordWork(state, now, earned, [TOKENS_PER_ROLL, 10 * TOKENS_PER_ROLL].some(mark => before < mark && after >= mark))
-  trainingSignal(state, 'tokens', now, earned)
   const gauge = state.gauge
-  if (!gauge || gauge.toolMark !== state.counters.tools) {
+  const tokenOnly = gauge?.toolMark === state.counters.tools
+  trainingSignal(state, 'tokens', now, earned, tokenOnly)
+  if (!tokenOnly) {
     // First poll, or tool hooks reported this period's work: count nothing twice.
     state.gauge = { tokens: 0, toolMark: state.counters.tools, rolls: gauge?.rolls ?? 0 }
     return
@@ -274,7 +275,9 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     if (event.type === 'tick' && !needsTrainingTick(previous, now)) return { state: previous, events }
     if (event.type === 'done' && previous.rewardedDone.includes(event.id)) return { state: previous, events }
     if (event.type === 'workspace' && previous.visitedWorkspaces.includes(event.id)) return { state: previous, events }
-    if (event.type === 'tokens' && !needsTrainingTick(previous, now) && event.sessions.every(row => {
+    // A zero-delta poll can close a tool interval or establish an active trainee's first mark.
+    const needsToolMark = previous.gauge ? previous.gauge.toolMark !== previous.counters.tools : !!previous.isekai?.runs.length
+    if (event.type === 'tokens' && !needsToolMark && !needsTrainingTick(previous, now) && event.sessions.every(row => {
       if (!row || !validId(row.id) || !Number.isSafeInteger(row.total) || row.total < 0) return true
       const baseline = previous.tokenBaseline[row.id]
       if (Array.isArray(baseline)) return baseline.length === 2 && baseline[0] === row.total

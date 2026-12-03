@@ -224,7 +224,7 @@
     canvas.setAttribute('role', 'img');
     const turnLabel = element('span', 'turn', stage), notice = element('div', 'notice', stage);
     notice.setAttribute('role', 'status'); notice.hidden = true;
-    const camp = element('div', 'camp', stage, '캠프에서 휴식 중');
+    const camp = element('div', 'camp', stage, '캠프에서 휴식 중 · 코딩하면 다시 출발해요');
     const journal = element('div', 'journal', root);
     element('h3', 'log-title', journal, '수련 기록');
     const log = element('ol', 'log', journal);
