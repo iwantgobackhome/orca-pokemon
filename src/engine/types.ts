@@ -2,6 +2,7 @@ import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, Le
 import type { Footprint, IsekaiState } from './isekai/contract.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
+export type Consumable = 'rareCandy' | 'silverCap' | 'goldCap'
 export type MegaStone = 'mega' | 'x' | 'y'
 export type StatSpread = [hp: number, atk: number, def: number, spa: number, spd: number, spe: number]
 export type GrowthRate = 'slow' | 'medium-fast' | 'fast' | 'medium-slow' | 'erratic' | 'fluctuating'
@@ -97,6 +98,7 @@ export type GameState = {
   keyStone?: { unlockedAt: number }
   isekai?: IsekaiState
   items: { ball: number; greatBall: number; ultraBall?: number; quickBall?: number; masterBall?: number }
+  consumables?: Partial<Record<Consumable, number>>
   wallet?: Wallet
   battleGauge?: number
   battleGaugeCredit?: GaugeCredit
@@ -167,6 +169,7 @@ export type GameEvent =
   | { type: 'buddy'; uid: string }
   | { type: 'party'; uids: string[] }
   | { type: 'candy'; uid: string; expectedCount: number }
+  | { type: 'item.use'; item: Consumable; uid: string; stat?: number; expectedCount: number }
   | { type: 'evolve'; uid: string; to: number }
   | { type: 'tick' }
   | { type: 'weather'; kind: Weather; at: number }

@@ -2649,12 +2649,12 @@ def check_shop(page, base):
     expect(nav.get_by_role("button", name="탐험")).to_be_focused()
     page.locator("#shop-entry").press("Enter")
     shop = page.get_by_role("region", name="상점", exact=True)
-    expect(shop.get_by_role("article")).to_have_count(5)
+    expect(shop.get_by_role("article")).to_have_count(8)
     wallet = shop.locator(".wallet-balance strong")
     today = shop.get_by_role("progressbar", name="오늘 포켓머니 적립")
     expect(wallet).to_have_text("0P")
     expect(today).to_have_attribute("max", "1500")
-    expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
+    expect(shop.get_by_role("button", disabled=True)).to_have_count(8)
     rules = shop.locator("details")
     rules.locator("summary").press("Enter")
     for term in ("첫 100P", "1,000토큰당 1P", "2,500토큰당 1P", "1,500P", "현지 자정", "새로 관측한 토큰 증가분"):
@@ -2708,7 +2708,7 @@ def check_shop(page, base):
       };
     }""")
     buy.press("Enter")
-    expect(shop.get_by_role("button", disabled=True)).to_have_count(5)
+    expect(shop.get_by_role("button", disabled=True)).to_have_count(8)
     shop.locator("article button").evaluate_all("buttons => buttons.forEach(b => b.click())")
     packet = {"type":"buy", "ball":"greatBall", "expectedPurchaseSeq":initial["shop"]["purchaseSeq"]}
     assert page.evaluate("window.buyRequests") == [packet]
@@ -2730,6 +2730,91 @@ def check_shop(page, base):
     page.locator("#home [data-nav=shop]:visible").click()
     expect(wallet).to_have_text("85P")
     expect(great).to_contain_text("보유 4개")
+
+
+def check_shop_items(page, base):
+    page.set_viewport_size({"width":320, "height":760})
+    page.goto(base + "?scene=shop-items")
+    expect(page.locator("#home .hero")).to_be_visible()
+    page.locator("#shop-entry").press("Enter")
+    group = page.locator("#shop-consumables")
+    expect(group.get_by_role("article")).to_have_count(3)
+    group.scroll_into_view_if_needed()
+    check_candy_themes(page, "shop-items")
+    for name, price in (("이상한사탕","500"), ("은뚜껑","5,000"), ("금뚜껑","30,000")):
+        row = group.get_by_role("article", name=name)
+        expect(row).to_contain_text(price+"P")
+        row.get_by_role("button").press("Enter")
+        expect(row).to_contain_text("보유 2개")
+    expect(page.locator("#shop-wallet .wallet-balance strong")).to_have_text("0P")
+    expect(group.get_by_role("button", disabled=True)).to_have_count(3)
+    expect(page.locator("#event-toast > *")).to_have_count(0, timeout=10000)
+    page.locator("#shop [data-nav=home]").press("Enter")
+    page.locator("#home [data-action=buddy-detail]:visible").first.press("Enter")
+    dialog = page.get_by_role("dialog")
+    area = dialog.get_by_role("region", name="아이템 사용")
+    area.scroll_into_view_if_needed()
+    expect(area.get_by_text("보유 2개", exact=True)).to_have_count(3)
+    check_candy_themes(page, "item-use")
+    silver = area.get_by_role("button", name="은뚜껑 · 능력치 선택")
+    silver.press("Enter")
+    stats = area.get_by_role("group", name="올릴 개체치 선택")
+    expect(stats.get_by_role("button")).to_have_count(6)
+    expect(stats.get_by_role("button", name="HP 31 / 31")).to_be_disabled()
+    attack = stats.get_by_role("button", name="공격 3 / 31")
+    expect(attack).to_be_focused()
+    attack.press("Enter")
+    expect(area).to_contain_text("공격 개체치 3 → 31")
+    check_candy_themes(page, "silver-cap")
+    area.get_by_role("button", name="취소").press("Enter")
+    expect(silver).to_be_focused()
+    silver.press("Enter")
+    attack.press("Enter")
+    page.evaluate("""() => {
+      const request = window.orca.plugin.request;
+      window.itemRequests = [];
+      window.orca.plugin.request = async (name,input) => {
+        if (name === 'game.action' && input.type === 'item.use') {
+          window.itemRequests.push(input);
+          if (window.itemRequests.length === 1) await new Promise(resolve => {window.finishItem = resolve;});
+        }
+        return request(name,input);
+      };
+    }""")
+    area.get_by_role("button", name="은뚜껑 1개 사용").press("Enter")
+    expect(area.get_by_role("button", disabled=True)).to_have_count(3)
+    area.locator("button").evaluate_all("buttons => buttons.forEach(button => button.click())")
+    pending = page.evaluate("window.itemRequests")
+    assert len(pending) == 1 and pending[0]["expectedCount"] == 2 and pending[0]["stat"] == 1
+    page.evaluate("window.finishItem()")
+    expect(area.get_by_text("보유 1개", exact=True)).to_have_count(1)
+    initial = game_snapshot(page)
+    uid = initial["state"]["buddy"]
+    assert initial["state"]["box"][uid]["ivs"] == [31,31,8,13,21,29]
+    area.get_by_role("button", name="금뚜껑 · 사용").press("Enter")
+    area.get_by_role("button", name="금뚜껑 1개 사용").press("Enter")
+    expect(dialog.locator(".iv-appraisal")).to_contain_text("최고 · 100%")
+    expect(area.get_by_role("button", name="은뚜껑 · 모두 31")).to_be_disabled()
+    expect(area.get_by_role("button", name="금뚜껑 · 모두 31")).to_be_disabled()
+    dialog.locator('[data-detail="stats"] summary').press("Enter")
+    expect(dialog.locator(".stat-iv b", has_text="31")).to_have_count(6)
+    area.get_by_role("button", name="이상한사탕 · 사용").press("Enter")
+    expect(area).to_contain_text("레벨 15 → 16")
+    area.get_by_role("button", name="이상한사탕 1개 사용").press("Enter")
+    expect(dialog).to_have_accessible_name("이상해풀")
+    after = game_snapshot(page)
+    assert after["state"]["box"][uid]["level"] == 16 and after["state"]["box"][uid]["exp"] == 0
+    assert after["evolution"]["changes"] == [{"uid":uid, "from":1, "to":2}]
+    assert all(item["count"] == 1 for item in after["shop"]["consumables"])
+    page.keyboard.press("Escape")
+    page.goto(base + "?scene=shop-items&paused")
+    expect(page.locator("#home .hero")).to_be_visible()
+    page.locator("#shop-entry").press("Enter")
+    expect(group.get_by_role("button", disabled=True)).to_have_count(3)
+    page.locator("#shop [data-nav=home]").press("Enter")
+    page.locator("#home [data-action=buddy-detail]:visible").first.press("Enter")
+    expect(area.get_by_role("button", disabled=True)).to_have_count(3)
+    page.keyboard.press("Escape")
 
 
 def check_themes(page, base):
@@ -4353,6 +4438,7 @@ def run(page, base):
     page.keyboard.press("Escape")
     check_themes(page, base)
     check_shop(page, base)
+    check_shop_items(page, base)
     check_growth_meters(page, base)
     check_candy(page, base)
     page.add_init_script("""(() => {

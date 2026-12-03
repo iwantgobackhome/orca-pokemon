@@ -48,7 +48,7 @@ function sceneTime(scene,params,wallTime) {
   if (scene.startsWith('journal-')) return new Date(2026,10,27,10,scene==='journal-encounter' ? 21 : 31).getTime()
   if (scene==='weekly-shiny-catch') return new Date(2026,10,22,23,58).getTime()
   if (scene==='toast-weekly') return new Date(2026,10,23,0,1).getTime()
-  if (scene.startsWith('research-') || ['toast-research','toast-bonus','shop','toast-buy'].includes(scene))
+  if (scene.startsWith('research-') || ['toast-research','toast-bonus','shop','shop-items','toast-buy'].includes(scene))
     return new Date(2026,10,27,14,0).getTime()
   if (scene.startsWith('report-') || scene.startsWith('tier-') || ['buddy-caught','buddy-failure','buddy-friendship',
     'toast-friendship','toast-pickup','toast-research-auto','friendship-miss','friendship-flee'].includes(scene)) return new Date(2026,10,27,14,0).getTime()
@@ -409,6 +409,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.daily.rawExp=600
     state.tokenBaseline={'shop-demo':200_000}
   }
+  if (scene==='shop-items') {
+    state.wallet={balance:35_500,purchaseSeq:0,date:state.daily.date,dayTokens:0}
+    state.consumables={rareCandy:1,silverCap:1,goldCap:1}
+    state.box[state.buddy].ivs=[31,3,8,13,21,29]
+    state.box[state.buddy].exp=110
+  }
   if (scene==='shop-wild') {
     state.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:0}
     state.wallet={balance:SHOP_PRICES.masterBall+SHOP_PRICES.ball,purchaseSeq:4,date:state.daily.date,dayTokens:0}
@@ -463,6 +469,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   const sync=scene==='conflict' ? {status:'conflict',message:'이어갈 진행을 선택하세요.',lastSyncedAt:now-3600000,
     conflict:{token:'fixture',heads:[{id:'remote',label:'두 번째 PC'}],localAvailable:true}} : scene==='drive-import' ? {status:'pending',message:'Drive 백업을 가져올지 선택해 주세요.',driveImport:'offer',lastSyncedAt:null} : {...local}
+  if (scene==='shop-items' && params.has('paused')) sync.progressPaused=true
   if (scene.startsWith('mp-')) {
     if (scene==='mp-team' && params.has('shiny')) {
       for (const member of Object.values(state.box)) member.shiny=true

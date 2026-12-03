@@ -1,7 +1,16 @@
-import type { Ball, GameState, Wallet } from './types.ts'
+import type { Ball, Consumable, GameState, Wallet } from './types.ts'
 import { activeEvent } from './season.ts'
 
 export const SHOP_PRICES = Object.freeze({ ball: 20, greatBall: 35, ultraBall: 50, quickBall: 60, masterBall: 50_000 })
+export const consumableCatalog = {
+  rareCandy: { name: '이상한사탕', price: 500, description: '포켓몬의 레벨을 1 올려요.' },
+  silverCap: { name: '은뚜껑', price: 5_000, description: '선택한 능력치 하나의 개체치를 31로 올려요.' },
+  goldCap: { name: '금뚜껑', price: 30_000, description: '여섯 능력치의 개체치를 모두 31로 올려요.' },
+} as const
+
+export function isConsumable(value: unknown): value is Consumable {
+  return typeof value === 'string' && Object.hasOwn(consumableCatalog, value)
+}
 export const COIN_RULES = Object.freeze({ firstTokensPerCoin: 1000, firstCoins: 100, laterTokensPerCoin: 2_500, dailyCap: 1500 })
 export const ballNames: Record<Ball, string> = { ball: '몬스터볼', greatBall: '슈퍼볼', ultraBall: '하이퍼볼', quickBall: '퀵볼', masterBall: '마스터볼' }
 const firstTierTokens = COIN_RULES.firstCoins * COIN_RULES.firstTokensPerCoin
@@ -86,6 +95,14 @@ export function buyBall(state: GameState, ball: Ball, expectedPurchaseSeq: numbe
   purchase(state, expectedPurchaseSeq, { name: ballNames[ball], price: SHOP_PRICES[ball], balls: { [ball]: 1 } })
 }
 
+export function buyProduct(state: GameState, id: string, expectedPurchaseSeq: number, now: number) {
+  if (isConsumable(id)) {
+    purchase(state, expectedPurchaseSeq, { ...consumableCatalog[id], item: id })
+    return
+  }
+  buyEventProduct(state, id, expectedPurchaseSeq, now)
+}
+
 export function buyEventProduct(state: GameState, id: string, expectedPurchaseSeq: number, now: number) {
   const product = activeEvent(now)?.event.product
   if (!product || product.id !== id) {
@@ -95,15 +112,20 @@ export function buyEventProduct(state: GameState, id: string, expectedPurchaseSe
   purchase(state, expectedPurchaseSeq, product)
 }
 
-function purchase(state: GameState, expectedPurchaseSeq: number, product: { name: string; price: number; balls: Partial<Record<Ball, number>> }) {
+type Product = { name: string; price: number } & ({ balls: Partial<Record<Ball, number>> } | { item: Consumable })
+
+function purchase(state: GameState, expectedPurchaseSeq: number, product: Product) {
   const { name, price } = product
   const inventory = ballInventory(state.items)
-  const balls = Object.entries(product.balls) as [Ball, number][]
-  if (balls.some(([ball, count]) => !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
+  const balls = 'balls' in product ? Object.entries(product.balls) as [Ball, number][] : []
+  const owned = 'item' in product ? state.consumables?.[product.item] ?? 0 : 0
+  if (!Number.isSafeInteger(owned + 1) || owned < 0 ||
+      balls.some(([ball, count]) => !Number.isSafeInteger(inventory[ball]) || inventory[ball] < 0 || inventory[ball] > Number.MAX_SAFE_INTEGER - count)) {
     state.lastResult = { kind: 'invalid', message: '보관할 수 있는 수량을 초과했어요.' }
     return
   }
   if (!spendCoins(state, expectedPurchaseSeq, price)) return
+  if ('item' in product) (state.consumables ??= {})[product.item] = owned + 1
   for (const [ball, count] of balls) state.items[ball] = inventory[ball] + count
   state.lastResult = { kind: 'buy', message: name + ' 1개를 구입했어요. 포켓머니 ' + price.toLocaleString('ko-KR') + 'P를 사용했어요.' }
 }
