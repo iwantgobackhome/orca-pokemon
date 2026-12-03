@@ -309,6 +309,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     state: {
       version, starterId, party: [...party], buddy, dex: { ...dex }, cooldownUntil, bugBoostUntil, buddySince, recentTools: [...recentTools],
       training: trainingSnapshot(state),
+      guides: { seen: [...(state.guides?.seen ?? [])] },
       buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
         autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,

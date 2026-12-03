@@ -5,6 +5,7 @@ import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
 import { COIN_RULES, isBall, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
 import type { GameState, Species, WeeklyStats } from './types.ts'
+import { guidePageCounts, isGuideId } from './guides.ts'
 import { APPLIED_TRADE_LIMIT, journalKinds } from './types.ts'
 import { JOURNAL_LIMIT } from './journal.ts'
 import { achievementById } from './achievements.ts'
@@ -652,6 +653,10 @@ function gameFieldIssue(value: unknown): string | null {
   for (const key of ['ball', 'greatBall']) if (!integer(value.items[key])) return 'items.' + key
   for (const key of ['ultraBall', 'quickBall', 'masterBall']) {
     if (Object.hasOwn(value.items, key) && !integer(value.items[key])) return 'items.' + key
+  }
+  if (Object.hasOwn(value, 'guides')) {
+    if (!hasOnly(value.guides, ['seen']) || !ids(value.guides.seen, Object.keys(guidePageCounts).length) ||
+        !value.guides.seen.every(isGuideId)) return 'guides.seen'
   }
   if (Object.hasOwn(value, 'wallet')) {
     const issue = walletIssue(value.wallet)

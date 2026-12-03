@@ -1051,7 +1051,8 @@ function partyView() {
   if (!$('box-section')) initPartyView();
   const {state}=game;
   $('training-count').textContent=(state.training?.runs.length ?? 0)+' / 2';
-  replace('party-roster',titleRow('파티',countTag(state.party.length+' / 6'))+
+  replace('party-roster',titleRow('파티','<div class="actions">'+countTag(state.party.length+' / 6')+
+    '<button type="button" class="guide-help" data-action="guide-open" data-id="party" aria-label="파티 안내">?</button></div>')+
     (state.party.length ? '<div class="party-grid">'+state.party.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
   filterBox();
   const eggs = state.eggs.map((egg,index) => {
@@ -1243,7 +1244,7 @@ $('detail').addEventListener('close',() => {
   }
   returnTo=null;
   if (game && page==='training' && !document.hidden) trainingView();
-  trainingPopups();
+  checkPopups();
   observeJournal();
   if (page==='home' && game?.state.encounter && !document.hidden) { stopRing(); animateRing(); }
 });
@@ -1318,7 +1319,7 @@ function confirmModal(title,description,action,attrs,confirmLabel,info,hint='') 
   showModal(title,'<p>'+escapeHtml(description)+'</p>'+hint+'<div class="actions">'+btn('취소','close')+btn(confirmLabel,action,attrs,'primary')+'</div>',info);
 }
 
-const trainingSlots=new Map(), trainingArt=new Map();
+const trainingSlots=new Map(), panelImageCache=new Map();
 const trainingPositions=[null,null];
 let selectedTrainingSlot=0, departingUid=null;
 const outcomeNames={clear:'최심부 도달',faint:'쓰러짐',recall:'귀환'};
@@ -1333,24 +1334,24 @@ function memberMarks(p) {
   return (p.megaStones?.length ? '<span class="member-mark" role="img" title="메가진화 가능" aria-label="메가진화 가능">'+megaMark+'</span>' : '')+
     (p.trainingRestriction==='수련 중' ? '<span class="member-mark" role="img" title="수련 중" aria-label="수련 중">🐾</span>' : '');
 }
-function trainingAsset(kind,id) {
-  const key=kind+id;
-  if (!trainingArt.has(key)) {
+function panelImage(kind,id,page) {
+  const key=[kind,id,page].join('/');
+  if (!panelImageCache.has(key)) {
     const load=async()=>{
-      const first=await request('isekai.image',{kind,id,...(kind==='atlas' && {part:0})});
+      const first=await request('isekai.image',{kind,id,...(page && {page}),...(kind==='atlas' && {part:0})});
       const chunks=[first.data];
       for (let part=1;part<first.parts;part++) chunks.push((await request('isekai.image',{kind,id,part})).data);
       return 'data:image/webp;base64,'+chunks.join('');
     };
-    if (trainingArt.size>=8) trainingArt.delete(trainingArt.keys().next().value);
-    trainingArt.set(key,load().catch(error=>{trainingArt.delete(key);throw error;}));
+    if (panelImageCache.size>=8) panelImageCache.delete(panelImageCache.keys().next().value);
+    panelImageCache.set(key,load().catch(error=>{panelImageCache.delete(key);throw error;}));
   }
-  return trainingArt.get(key);
+  return panelImageCache.get(key);
 }
 function spectator(node,speciesId) {
   return window.createIsekaiView(node,{speciesId,resolveAsset:path=>{
     const atlas=path.match(/^pets\/(\d+)\.codex-pet\//);
-    return atlas ? trainingAsset('atlas',Number(atlas[1])) : spriteData(Number(path.match(/\/(\d+)\.png$/)[1]));
+    return atlas ? panelImage('atlas',Number(atlas[1])) : spriteData(Number(path.match(/\/(\d+)\.png$/)[1]));
   }});
 }
 function stopTraining() {
@@ -1607,15 +1608,105 @@ function footprintSummary({uid,id,summary:f}) {
 }
 
 let deferredChoice=null;
-function showTrainingGuide(index) {
-  const [title,description,alt]=guidePages[index], info={kind:'training-guide',guide:'intro',index};
-  showModal('수련 안내','<article class="training-guide"><div class="training-guide-art"><img id="training-guide-image" alt="'+alt+'"></div>'+
-    '<small>'+(index+1)+' / 4</small><h3>'+title+'</h3><p>'+description+'</p></article><div class="actions">'+
-    (index ? btn('이전','training-guide-page',attr('index',index-1)) : '')+
-    (index===3 ? btn('수련 화면으로','close','','primary') : btn('다음','training-guide-page',attr('index',index+1),'primary'))+'</div>',info);
-  void trainingAsset('guide',index+1).then(url=>{if (modal===info) $('training-guide-image').src=url;}).catch(()=>{
-    if (modal===info) $('training-guide-image').replaceWith(alt);
+const featureGuides={
+  welcome:{name:'첫 모험',pages:[
+    ['첫 파트너와 코딩을 시작해요','에이전트와 작업하면 야생 포켓몬을 만날 수 있어요. 도구를 쓰면 만날 기회가 생기고, 토큰이 쌓이면 동행이 경험치를 얻어요.','노트북 앞에 모인 이상해씨와 파이리, 꼬부기'],
+    ['어디로 가 볼까요?','탐험에서 야생 포켓몬을 만나고 배틀에서 상대에게 도전하세요. 파티에서 동행을 바꾸고, 도감에서 만난 종을 찾아보세요. 내 기록과 저장 상태는 트레이너에 있어요.','다섯 목적지가 표시된 지도를 살펴보는 피카츄'],
+  ]},
+  explore:{name:'탐험',pages:[
+    ['야생 포켓몬에게 볼을 던져요','야생 포켓몬이 나타나면 가진 볼을 골라 보세요. 볼과 던지는 타이밍에 따라 포획 확률이 달라져요. 원이 작아질 때 볼 던지기를 눌러 보세요.','피카츄 앞에 놓인 몬스터볼과 포획 원'],
+    ['자리를 비울 때는 자동 포획','탐험 위쪽에서 자동을 켜면 가진 볼로 던져요. 설정에서 한 번 만났을 때 몇 번 던질지, 귀한 상대에게 좋은 볼을 쓸지 정하세요. 마스터볼은 직접 고를 때만 써요.','포획용 볼 옆에서 자동 스위치를 살펴보는 꼬부기'],
+    ['오늘 동행과 무엇을 했나요?','탐험에서 동행의 성장과 오늘의 기록을 확인하세요. 아래로 내려 오늘의 리서치를 마치면 보상을 받을 수 있어요. 볼이 필요하면 상점을 열어 보세요.','이상해씨 옆에 놓인 오늘의 수첩과 포켓머니'],
+  ]},
+  battle:{name:'배틀',pages:[
+    ['세 마리로 첫 도전','파티에 세 마리를 모으면 오늘의 트레이너를 골라 도전할 수 있어요. 출전할 세 마리를 고르세요. 첫 번째로 고른 포켓몬이 선두예요.','파이리와 꼬부기, 이상해씨가 선 출전 대기선'],
+    ['배지 여덟 개를 모아요','체육관을 순서대로 이기면 배지를 받아요. 여덟 개를 모으면 사천왕과 챔피언의 5연전이 열려요. 전설의 트레이너 목록에서도 이번 주 상대와 도전 조건을 확인하세요.','여덟 개의 배지와 리그 트로피를 바라보는 이브이'],
+    ['게이지를 모아 필살기를 써요','코딩과 배틀로 게이지를 채우세요. 100이 되면 필살기를 쓸 수 있어요. 방어하면 체력을 회복하고 일반 공격을 막아요. 키스톤과 해당 메가스톤이 있으면 가능한 포켓몬으로 한 배틀에 한 번 메가진화해요.','번개 게이지와 방패, 메가스톤이 있는 배틀 단말기'],
+    ['도전 전에 잃을 돈을 확인해요','트레이너에게 지면 잔액의 10%를 잃을 수 있어요. 상대마다 상한이 있어요. 어나니머스가 습격해 오면 전투 조건도 읽어 보세요. 패배하면 출전한 한 마리의 파일이 암호화될 수 있어요.','잠긴 파일 옆에 놓인 포켓머니와 파이리'],
+  ]},
+  party:{name:'파티',pages:[
+    ['함께 다닐 여섯 마리','파티에는 최대 여섯 마리를 데려갈 수 있어요. 보관함에서 포켓몬을 눌러 파티를 꾸리세요. 동행으로 정한 포켓몬은 함께 시간을 보내며 친밀도가 올라요.','여섯 자리의 파티 명단 옆에 앉은 이브이'],
+    ['사탕을 먹이고 진화를 지켜봐요','이미 잡은 종을 또 잡으면 같은 진화 계열에 쓸 사탕을 얻어요. 상세에서 사탕을 먹여 경험치를 주세요. 성장 조건을 채우면 진화하고, 갈림길이 있으면 상세에서 모습을 골라요.','사탕을 가운데 놓고 마주 본 이상해씨와 이상해풀'],
+    ['알을 품고 수련을 떠나요','작업으로 토큰을 쌓으면 품고 있는 알이 함께 자라요. 각 알은 20만 토큰을 채우면 부화해요. 파티 위쪽의 이세계 수련에서 포켓몬을 컴퓨터 속 탐험에 보내 보세요.','알과 빛나는 포털 앞에 선 꼬부기'],
+  ]},
+  dex:{name:'도감',pages:[
+    ['만난 포켓몬을 찾아봐요','처음 만난 종에는 발견, 포획한 종에는 잡음이 표시돼요. 아직 만나지 못한 종은 실루엣으로 남아요. 카드를 눌러 발견한 종의 타입과 포획률을 살펴보세요.','포켓몬 실루엣과 피카츄가 기록된 도감 단말기'],
+    ['별표와 필터를 살펴봐요','이로치를 만나면 도감 카드에 별표가 생겨요. 도감 번호나 발견한 이름으로 검색하고, 타입과 세대 필터로 목록을 좁혀 보세요.','별표가 켜진 도감 옆의 이로치 이브이와 돋보기'],
+  ]},
+  trainer:{name:'트레이너',pages:[
+    ['이번 주 모험을 돌아봐요','주간 리포트를 열어 코딩한 날과 포획 기록을 확인하세요. 업적을 달성하면 칭호도 얻어요. 내 칭호를 고르면 친구에게도 보여요.','주간 기록표와 칭호 리본 옆에 선 피카츄'],
+    ['내 진행과 계정을 확인해요','저장 및 계정에서 이 PC의 저장 상태를 확인하세요. 멀티플레이에서 이메일 계정을 연결하면 클라우드에 동기화할 수 있어요. 가이드 다시 보기에서 필요한 안내를 다시 열 수 있어요.','노트북의 저장 파일과 구름을 살펴보는 꼬부기'],
+  ]},
+  multiplayer:{name:'멀티플레이',pages:[
+    ['친구 코드로 만나요','배틀에서 멀티플레이를 열어 이메일 계정을 연결하고 트레이너 이름과 외형을 정하세요. 내 친구 코드를 알려 주거나 친구의 코드를 입력해 신청하세요.','친구 코드 단말기를 사이에 둔 피카츄와 이브이'],
+    ['대전할까요, 교환할까요?','온라인 친구에게 대전을 신청하세요. 자유는 원래 레벨로, Lv.50 맞춤은 모두 50레벨로 겨뤄요. 교환할 때는 한 마리씩 제시하고 서로의 포켓몬을 본 뒤 두 사람 모두 확정하세요.','두 단말기 사이에서 꼬부기와 파이리를 잇는 교환 화살표'],
+  ]},
+  shop:{name:'상점',pages:[
+    ['코딩으로 포켓머니를 모아요','작업에 쓴 토큰이 포켓머니로 쌓여요. 하루 첫 100P까지는 1,000토큰당 1P예요. 상점에서 잔액과 오늘 적립한 포켓머니를 확인하세요.','노트북 옆에 쌓인 포켓머니를 보는 나옹'],
+    ['상황에 맞는 볼을 준비해요','기본은 몬스터볼이에요. 슈퍼볼과 하이퍼볼은 포획 확률을 높이고, 퀵볼은 첫 투구에 강해요. 꼭 잡고 싶은 포켓몬에게는 포획률 100%인 마스터볼을 직접 던지세요.','다섯 종류의 포획용 볼이 진열된 상점'],
+  ]},
+};
+
+function displayGuide(label,pages,info,step,finish,image) {
+  const {index}=info, [title,description,alt]=pages[index];
+  const trainingLink=info.id==='party' && index===pages.length-1 ? btn('이세계 수련 열기','guide-training') : '';
+  showModal(label+' 안내','<article class="training-guide"><div class="training-guide-art"><img id="training-guide-image" alt="'+escapeHtml(alt)+'"></div>'+
+    '<small id="guide-progress">'+(index+1)+' / '+pages.length+'</small><h3 tabindex="-1" aria-describedby="guide-progress guide-copy">'+escapeHtml(title)+'</h3><p id="guide-copy">'+escapeHtml(description)+'</p></article><div class="actions">'+
+    (index ? btn('이전',step,attr('index',index-1)) : '')+trainingLink+
+    (index===pages.length-1 ? btn(finish,info.kind==='feature-guide' ? 'guide-finish' : 'close','','primary') : btn('다음',step,attr('index',index+1),'primary'))+'</div>',info);
+  $('detail').querySelector('.training-guide h3').focus({preventScroll:true});
+  void image.then(url=>{if (modal===info) $('training-guide-image').src=url;}).catch(()=>{
+    if (modal===info) $('training-guide-image').removeAttribute('src');
   });
+}
+function showTrainingGuide(index) {
+  displayGuide('수련',guidePages,{kind:'training-guide',guide:'intro',index},'training-guide-page',
+    page==='training' ? '수련 화면으로' : '닫기',panelImage('guide',index+1));
+}
+
+const recordingGuides=new Set();
+let guidedVisit=false;
+function guideUnavailable() {
+  const choice=game?.state.training?.pendingChoice;
+  return Boolean(!game?.state.guides || sync?.progressPaused || evolutionScene || (choice && choice.uid!==deferredChoice) ||
+    battlePlayback || (game.battle && !['won','lost'].includes(game.battle.phase)) ||
+    [...mp.battles.values()].some(room=>room.type!=='battle.end'));
+}
+async function recordGuide(id) {
+  if (!game.state.starterId || game.state.guides.seen.includes(id) || recordingGuides.has(id)) return;
+  recordingGuides.add(id);
+  try {
+    const next=await request('game.action',{type:'guide.seen',id});
+    if (!next.state.guides.seen.includes(id)) recordingGuides.delete(id);
+    queueRefresh();
+  } catch {
+    recordingGuides.delete(id);
+    showNotice('가이드 확인 기록을 저장하지 못했어요.');
+  }
+}
+function showFeatureGuide(id,index=0,automatic=false) {
+  if (!battlePanelVisible || pendingAction || guideUnavailable() || !Object.hasOwn(featureGuides,id)) return;
+  if ($('detail').open && !['guide-library','feature-guide'].includes(modal?.kind)) return;
+  const {name,pages}=featureGuides[id];
+  if (!pages[index]) return;
+  guidedVisit=true;
+  const finish=automatic && id==='welcome' && page==='home' ? '탐험으로' : '닫기';
+  displayGuide(name,pages,{kind:'feature-guide',id,index,automatic},'guide-page',finish,
+    panelImage('feature-guide',id,index+1));
+  if (!index) void recordGuide(id);
+}
+function guideLibrary() {
+  if (!battlePanelVisible || pendingAction || guideUnavailable() || $('detail').open) return;
+  showModal('가이드 다시 보기','<div class="guide-library">'+Object.entries(featureGuides).map(([id,guide])=>
+    btn(guide.name,'guide-open',attr('id',id))).join('')+btn('이세계 수련','training-guide')+'</div>',{kind:'guide-library'});
+}
+function automaticGuide() {
+  if (guidedVisit) return false;
+  const seen=game.state.guides.seen, section=page==='home' ? 'explore' : page;
+  const id=!seen.includes('welcome') && !recordingGuides.has('welcome') ? 'welcome' : section;
+  if (!Object.hasOwn(featureGuides,id) || seen.includes(id) || recordingGuides.has(id)) return false;
+  showFeatureGuide(id,0,true);
+  return true;
 }
 function stoneChoice() {
   const choice=game.state.training.pendingChoice;
@@ -1626,11 +1717,18 @@ function stoneChoice() {
     '<div class="actions">'+choice.options.map(stone=>btn('메가스톤 '+stone.toUpperCase(),'training-choose',attr('uid',choice.uid)+attr('stone',stone),'primary')).join('')+'</div>',
     {kind:'training-choice',uid:choice.uid,guide:'first-choice'});
 }
-function trainingPopups() {
+function checkPopups() {
   const training=game?.state.training;
+  const choiceDue=training?.pendingChoice && training.pendingChoice.uid!==deferredChoice;
+  const unavailable=guideUnavailable();
+  for (const button of document.querySelectorAll('.guide-help,[data-action="guide-library"]')) {
+    if (button.disabled!==unavailable) button.disabled=unavailable;
+  }
+  if (['feature-guide','guide-library'].includes(modal?.kind) && unavailable) closeModal();
   if (!training || !game.state.starterId || pendingAction || sync?.progressPaused) return;
   if (modal?.kind==='training-choice' && modal.uid!==training.pendingChoice?.uid) closeModal();
   if (modal || $('detail').open) return;
+  if (!unavailable && battlePanelVisible && automaticGuide()) return;
   if (page==='training' && !training.guideSeen.includes('intro')) {showTrainingGuide(0);return;}
   if (training.keyStone && !training.guideSeen.includes('first-stone')) {
     const instruction=training.firstStoneReady===true ? '지금 배틀에서 메가진화할 수 있어요. 메가진화를 켜고 기술을 선택하세요.' :
@@ -1641,7 +1739,7 @@ function trainingPopups() {
     showModal('수련에서 돌아왔어요','<p>쓰러져도 얻은 경험치는 그대로예요. 다시 보내면 포털이 같은 곳으로 이어져요. 익숙해진 길 덕분에 다음 도전이 쉬워져요. 포켓몬 상세에서 이번 발자취를 볼 수 있어요.</p>'+btn('확인','close','','primary'),{kind:'training-notice',guide:'first-faint'});return;
   }
   if (!training.pendingChoice) deferredChoice=null;
-  if (training.pendingChoice && training.pendingChoice.uid!==deferredChoice) stoneChoice();
+  if (choiceDue) stoneChoice();
 }
 function dismissDetail() {
   const id=modal?.guide;
@@ -1692,6 +1790,8 @@ function navigate(target) {
   }
   if (['sync','report','achievements'].includes(target)) trainerSection=target;
   if (page!==next) {
+    if (modal?.kind==='feature-guide' || modal?.kind==='guide-library') closeModal();
+    guidedVisit=false;
     if (page==='battle') {
       stopBattlePlayback();
       for (const fx of $('battle').querySelectorAll('.shiny-fx')) fx.remove();
@@ -1753,7 +1853,8 @@ function renderPage() {
     if (modal?.kind==='dex') void freshDetail(modal.id);
   }
   if (modal?.kind==='member') memberDialog(modal.uid);
-  trainingPopups();
+  // Let the current snapshot mount its evolution or battle presentation first.
+  queueMicrotask(checkPopups);
   updateClock();
   stopRing();
   if (page==='home' && game.state.encounter && !$('detail').open && !document.hidden) animateRing();
@@ -1762,8 +1863,10 @@ const seenEvolutions=new Set();
 let evolutionScene=null, evolutionTimer=0;
 function clearEvolutionScene() {
   clearTimeout(evolutionTimer);
-  evolutionScene?.remove();
+  if (!evolutionScene) return;
+  evolutionScene.remove();
   evolutionScene=null;
+  queueMicrotask(checkPopups);
 }
 async function evolutionSprite(id,phase,shiny) {
   const image=new Image();
@@ -1999,6 +2102,11 @@ function setSnapshot(result, fromAction = false) {
     (!sync?.conflict || sync.conflict.token!==result.sync.conflict.token);
   const wasOffline=sync?.offline;
   game=result; sync=result.sync;
+  // A queued refresh can supersede the action response. Keep the local guard
+  // until the installed snapshot, rather than just the host, has seen the guide.
+  for (const id of result.state.guides?.seen ?? []) recordingGuides.delete(id);
+  if (!result.state.starterId) recordingGuides.clear();
+  if (!previous?.state.starterId && result.state.starterId) guidedVisit=false;
   if (wasOffline && !sync?.offline) refreshMultiplayer(true);
   if (openConflict && !(page==='trainer' && trainerSection==='sync')) navigate('sync');
   [result.buddySpecies,result.encounterSpecies,...result.partySpecies].forEach(remember);
@@ -2296,6 +2404,13 @@ function selectConflict(choice,index) {
     'confirm-resolve','','이 기록 사용',{kind:'conflict',selection});
 }
 document.addEventListener('keydown',event=>{
+  if (event.key==='Tab' && ['feature-guide','training-guide','guide-library'].includes(modal?.kind)) {
+    const actions=$('detail').querySelectorAll('.dialog-top button, #dialog-content button:enabled');
+    const first=actions[0], last=actions[actions.length-1];
+    if (document.activeElement===(event.shiftKey ? first : last)) {
+      event.preventDefault(); (event.shiftKey ? last : first).focus();
+    }
+  }
   if (event.repeat && (event.key==='Enter' || event.key===' ') && event.target.closest?.('.catch-button, .shop-buy')) event.preventDefault();
 });
 document.addEventListener('change',event=>{
@@ -2318,6 +2433,16 @@ document.addEventListener('click',event => {
   if (action?.startsWith('training-')) { void trainingAction(button); return; }
   const state=game?.state;
   switch (action) {
+    case 'guide-open': showFeatureGuide(id); break;
+    case 'guide-page': if (modal?.kind==='feature-guide') showFeatureGuide(modal.id,Number(index),modal.automatic); break;
+    case 'guide-finish':
+      if (modal?.kind==='feature-guide') {
+        if (modal.automatic && modal.id==='welcome' && page==='home') guidedVisit=false;
+        closeModal();
+      }
+      break;
+    case 'guide-library': guideLibrary(); break;
+    case 'guide-training': closeModal(); navigate('training'); break;
     case 'auto-toggle':
       if (state?.settings?.autoCatch && !pendingAction) void act({type:'catch.settings',settings:{...state.settings.autoCatch,enabled:!state.settings.autoCatch.enabled}});
       break;
