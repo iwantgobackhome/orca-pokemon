@@ -7,7 +7,7 @@ import { uploadPolicy } from './save/policy.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
 import { allyBack, battleFormArt, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
 import { formArtQuery } from './host/requests.ts'
-import { conflictChoice, dexSpriteQuery, invalidRequest, pageQuery, playerAction, spriteQuery,
+import { conflictChoice, dexSpriteQuery, fields, identifier, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
 import { completionEvents, tokensEvent, toolEvent, workspaceEvent } from './host/events.ts'
 import { gameSession } from './host/game.ts'
@@ -31,6 +31,7 @@ export function prioritySave() { return saveTriggers?.priority() }
 
 declare module 'orca' {
   interface PluginRequests {
+    'battle.panelPresence': { input: { panel: string; visible: boolean }; output: null }
     'sync.reclaim': { input: null | undefined; output: SyncStatus }
   }
 }
@@ -63,6 +64,10 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   let catchTimer: NodeJS.Timeout | undefined
   let catchAttempt = ''
   let catchGeneration = 0
+  const battlePanels = new Map<string, NodeJS.Timeout>()
+  let battleTimer: NodeJS.Timeout | undefined
+  let battleAttempt = ''
+  let battleGeneration = 0
   const policy = uploadPolicy(() => background('클라우드 동기화', runSync(save.uploadChanged)))
   let pollingTokens = false
   let barText = ''
@@ -79,6 +84,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   function suspendActivity() {
     wasPaused = true
     cancelAutoCatch()
+    cancelAutoBattle()
     clearTimeout(expiry)
     completions.dispose()
     multiplayer.suspend()
@@ -104,6 +110,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
       } else if (!save.progressPaused && wasPaused && publishedState) {
         scheduleBoundary(publishedState)
         scheduleAutoCatch(publishedState)
+        scheduleAutoBattle()
         multiplayer.start()
         void pollHostUpdates()
       }
@@ -188,13 +195,46 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return plan.status
   }
 
+  function cancelAutoBattle() {
+    clearTimeout(battleTimer)
+    battleAttempt = ''
+    battleGeneration++
+  }
+
+  function scheduleAutoBattle() {
+    const b = publishedState?.battle
+    if (closed || save.progressPaused || battlePanels.size || !b?.auto || b.opponent.mode === 'friend' ||
+        (b.phase !== 'intro' && b.phase !== 'turn')) {
+      if (battleAttempt) cancelAutoBattle()
+      return
+    }
+    const { id, seq } = b
+    const key = id + '/' + seq
+    if (key === battleAttempt) return
+    cancelAutoBattle()
+    battleAttempt = key
+    const generation = battleGeneration
+    const valid = () => !closed && !save.progressPaused && generation === battleGeneration
+    battleTimer = setTimeout(() => {
+      background('자동 전투', session.battleTurn({ type:'battle.act', id, seq, action:{ type:'auto' } }, valid)
+        .catch(error => {
+          if (valid() && error instanceof GameValidationError) cancelAutoBattle()
+          throw error
+        }).finally(() => {
+          // Publication usually arms the next turn. Retry a transient failure at normal cadence.
+          if (valid()) { cancelAutoBattle(); scheduleAutoBattle() }
+        }))
+    }, 900).unref()
+  }
+
   function published(game: GameState, event?: GameEvent, previous?: GameState, _evolved = false, events?: BattleEvent[]) {
     if (closed) return
     desk.publish(game, previous, !event, events)
     publishedState = game
     if (!event && (game.achievements || previous?.achievements)) multiplayer.syncTitle()
-    if (!event) cancelAutoCatch()
+    if (!event) { cancelAutoCatch(); cancelAutoBattle() }
     const catchStatus = scheduleAutoCatch(game)
+    scheduleAutoBattle()
     hasBuddy = !!game.buddy
     const buddy = game.buddy ? game.box[game.buddy] : undefined
     const label = catchStatus === 'empty' ? '볼이 없어 자동 포획을 멈췄어요 · 상점'
@@ -276,6 +316,22 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return { ...desk.snapshot(publishedState, agents, input), lastThrow: session.lastThrow }
   }
   handle('desk.snapshot', readDesk)
+  handle('battle.panelPresence', input => {
+    const { panel, visible } = fields(input, ['panel','visible'])
+    const id = identifier(panel)
+    if (typeof visible !== 'boolean') return invalidRequest()
+    if (closed) return null
+    clearTimeout(battlePanels.get(id))
+    if (visible) {
+      // Frames renew during playback. An unmounted frame can disappear without sending pagehide.
+      battlePanels.set(id, setTimeout(() => {
+        battlePanels.delete(id)
+        scheduleAutoBattle()
+      }, 5000).unref())
+    } else battlePanels.delete(id)
+    scheduleAutoBattle()
+    return null
+  })
   handle('game.get', async input => {
     let timing = 1
     if (input !== undefined && input !== null) {
@@ -401,6 +457,9 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     client.onEmailVerified()
     policy.clear()
     cancelAutoCatch()
+    cancelAutoBattle()
+    for (const lease of battlePanels.values()) clearTimeout(lease)
+    battlePanels.clear()
     completions.dispose()
     clearInterval(timer)
     for (const timeout of [pulse, expiry]) clearTimeout(timeout)

@@ -604,6 +604,7 @@ async function run(model,name,input) {
   if (name==='isekai.image') return trainingImage(await model.session.open(),input)
   if (['isekai.destination','isekai.live','isekai.footprints','isekai.replay'].includes(name))
     return trainingRead(await model.session.open(),name,input)
+  if (name==='battle.panelPresence') return null
   if (name==='battle.formArt') return battleFormArt(formArtQuery(input))
   if (name==='battle.allyBack') {
     const {id,shiny}=dexSpriteQuery(input)

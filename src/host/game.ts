@@ -192,9 +192,9 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     get lastThrow() { return lastThrow },
     autoThrow: (event: Extract<GameEvent, {type:'throw'}>, valid: () => boolean) =>
       serial(() => apply(event, true, undefined, undefined, valid)),
-    battleTurn: (event: Extract<GameEvent, {type:'battle.act'}>) => serial(async () => {
+    battleTurn: (event: Extract<GameEvent, {type:'battle.act'}>, backgroundValid?: () => boolean) => serial(async () => {
       const events: BattleEvent[] = []
-      const state = await apply(event, false, undefined, events)
+      const state = await apply(event, !!backgroundValid, undefined, events, backgroundValid)
       return { state, events }
     }),
     action: (event: GameEvent | BattleStartRequest, fromHost = false) => serial(() =>

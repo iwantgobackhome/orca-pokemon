@@ -15,7 +15,7 @@ function stopBattlePlayback() {
   board.replaceChildren();
 }
 function prepareBattlePlayback(event,previous,next) {
-  if (page!=='battle' || document.hidden || !next.battle) return;
+  if (page!=='battle' || !battlePanelVisible || document.hidden || !next.battle) return;
   const intro=event.type==='battle.start' && !previous && next.battle.phase==='intro';
   if (!intro && !(previous?.id===next.battle.id && next.battle.seq===previous.seq+1 && next.battleEvents?.length)) return;
   battlePlayback={before:intro ? next.battle : previous, after:next.battle, events:next.battleEvents ?? [], intro,

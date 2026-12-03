@@ -5,6 +5,9 @@ let megaChoice=null;
 // Artwork from https://www.pokemon.co.jp/ex/megaevolution/assets/img/top/symbol.svg
 const megaMark='<img class="mega-mark" data-mega-art alt="" draggable="false" src="../sprites/mega/symbol.svg">';
 let autoTimer = 0, autoMatch = '';
+const battlePanelId=crypto.getRandomValues(new Uint32Array(4)).join('-');
+let battleLeaseTimer=0, battlePanelVisible=null, battlePageAway=false, battleFrameVisible=true;
+let battleRefreshGeneration=0, battleRefreshing=false;
 const difficultyNames = { easy:'쉬움', normal:'보통', hard:'어려움' };
 
 function jobIcon(job) {
@@ -390,14 +393,49 @@ function handleBattleButton(button) {
       renderBattle(); break;
   }
 }
+function signalBattlePanel(visible) {
+  // The frame bridge can already be gone on pagehide. The worker expires this panel's lease.
+  return request('battle.panelPresence',{panel:battlePanelId,visible}).catch(()=>{});
+}
+function updateBattlePanelVisibility() {
+  const visible=!document.hidden && !battlePageAway && battleFrameVisible;
+  if (visible===battlePanelVisible) return;
+  battlePanelVisible=visible;
+  const generation=++battleRefreshGeneration;
+  battleRefreshing=visible;
+  if (visible) {
+    // Acquire foreground pacing before reading. An already committed worker turn is in this snapshot.
+    void signalBattlePanel(true).then(()=>{
+      if (generation===battleRefreshGeneration) return refresh();
+    }).finally(()=>{
+      if (generation===battleRefreshGeneration) { battleRefreshing=false; scheduleAutoBattle(); }
+    });
+  } else {
+    void signalBattlePanel(false);
+    stopBattlePlayback();
+  }
+  scheduleAutoBattle();
+}
 function scheduleAutoBattle() {
   const b=game?.battle;
-  const active=b?.auto && ['intro','turn'].includes(b.phase) && !pendingAction && !battlePlayback && !document.hidden;
+  const watching=battlePanelVisible && !document.hidden && b && b.mode!=='friend' && ['intro','turn'].includes(b.phase);
+  if (watching && !battleLeaseTimer) {
+    void signalBattlePanel(true);
+    // Renew independently of the turn timer, even during a long attack animation.
+    battleLeaseTimer=setInterval(()=>{
+      if (document.hidden) updateBattlePanelVisibility();
+      else void signalBattlePanel(true);
+    },1500);
+  } else if (!watching && battleLeaseTimer) {
+    clearInterval(battleLeaseTimer); battleLeaseTimer=0;
+  }
+  const active=watching && b.auto && !sync?.progressPaused && !battleRefreshing && !pendingAction && !battlePlayback;
   const key=active ? b.id+'/'+b.seq : '';
   if (autoTimer && autoMatch===key && active) return;
   clearTimeout(autoTimer); autoTimer=0; autoMatch=key;
   if (active) autoTimer=setTimeout(()=>{
     autoTimer=0;
-    if (!pendingAction && !battlePlayback && !document.hidden && game?.battle?.auto && game.battle.id+'/'+game.battle.seq===key) sendMove({type:'auto'});
+    if (battlePanelVisible && !document.hidden && !battleRefreshing && !sync?.progressPaused && !pendingAction &&
+        !battlePlayback && game?.battle?.auto && game.battle.id+'/'+game.battle.seq===key) sendMove({type:'auto'});
   },battleFast ? 350 : 850);
 }

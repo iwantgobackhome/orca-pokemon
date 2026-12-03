@@ -644,6 +644,58 @@ def check_battle_forms(browser, base):
             page.close()
 
 
+def check_auto_battle_handoff(page, base):
+    # A mounted plugin iframe can be hidden by its parent while its document still reports visible.
+    host = base.rsplit("/", 1)[0] + "/test-host"
+    page.route(host, lambda route: route.fulfill(content_type="text/html",
+        body=f'<iframe name="pokemon" style="width:420px;height:720px" src="{base}?scene=battle-ultimate"></iframe>'))
+    page.goto(host)
+    page.unroute(host)
+    frame = page.frame(name="pokemon")
+    frame.locator('.tabs [data-nav="battle"]').click()
+    frame.locator('[data-action="battle-toggle"]').click()
+    board = frame.locator("#battle")
+    expect(board).to_have_attribute("aria-busy", "true")
+    notices = []
+
+    def record(req):
+        if req.method == "POST" and "/fixture/" in req.url:
+            notices.append(req.post_data_json)
+
+    def presence(req, visible):
+        return (req.method == "POST" and "/fixture/" in req.url and req.post_data_json["name"] == "battle.panelPresence"
+                and req.post_data_json["input"]["visible"] == visible)
+
+    page.on("request", record)
+    try:
+        with page.expect_request(lambda req: presence(req, False)) as released:
+            page.locator("iframe").evaluate("f => f.style.display='none'")
+        assert not frame.evaluate("document.hidden")
+        expect(board).not_to_have_attribute("aria-busy","true")
+        notices.clear()
+        page.wait_for_timeout(1800)
+        assert not any(call["name"] in ("battle.panelPresence","game.action") for call in notices)
+
+        # Advance the fixture externally while the UI is hidden. The returning frame reads the new sequence.
+        endpoint = released.value.url
+        prior = page.request.post(endpoint, data={"name":"game.get"}).json()["battle"]
+        turn = {"type":"battle.act","id":prior["id"],"seq":prior["seq"],"action":{"type":"auto"}}
+        updated = page.request.post(endpoint, data={"name":"game.action","input":turn}).json()["battle"]
+        assert updated["seq"] == prior["seq"] + 1
+        with page.expect_request(lambda req: presence(req, True)) as restored:
+            page.locator("iframe").evaluate("f => f.style.display=''")
+        assert restored.value.post_data_json["input"]["panel"] == released.value.post_data_json["input"]["panel"]
+        frame.wait_for_function("seq => game?.battle?.seq === seq", arg=updated["seq"])
+        with page.expect_request(lambda req: presence(req, False)):
+            frame.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide'))")
+        with page.expect_request(lambda req: presence(req, True)):
+            frame.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+        expect(board).to_have_attribute("aria-busy","true")
+    finally:
+        page.remove_listener("request", record)
+    print("PASS: Auto-battle releases hidden frames, reclaims a fresh turn, and resumes animation after pageshow.")
+
+
 def check_battle_presentation(page, base):
     # Stop the JS clock between real engine events to inspect short-lived frames.
     from datetime import datetime, timedelta, timezone
@@ -4361,6 +4413,7 @@ if __name__ == "__main__":
                 page.close()
                 battle = browser.new_page(locale="ko-KR")
                 battle.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_auto_battle_handoff(battle, url)
                 check_trainer_battle(battle, url)
                 check_ultimate_controls(battle, url)
                 check_replacement_picker(battle, url)

@@ -215,6 +215,117 @@ test('worker throws without panel reads, pauses at empty stock, resumes after pu
   assert.equal(durable().encounter.throws,2)
 })
 
+test('solo auto-battle hands turns between live panels and the worker, expires abandoned panels and finishes once', async t => {
+  const now = incidentTime, catalog = await readCatalog()
+  t.mock.timers.enable({ apis:['Date','setTimeout','setInterval'], now })
+  t.mock.method(Math, 'random', () => .9)
+  const pc = device(fakeGoogle())
+  t.after(() => pc.save.dispose())
+  const party = transition(createGame(now), {type:'starter',speciesId:4}, catalog, now, () => .9)
+  party.box[party.buddy!].level = 60
+  for (const id of [6,38]) addPokemon(party, id, 60, now)
+  await pc.save.seed(party)
+  const host = mockHost({storage:Object.fromEntries(pc.host.data),secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[],truncated:false}}})
+  let worker = await mountWorker(main, {host})
+  t.after(() => worker.deactivate())
+  const read = async () => (await worker.request('game.get')).battle
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); return read() }
+  const act = (input: unknown) => worker.request('game.action', input)
+  const presence = (panel: string, visible: boolean) => worker.request('battle.panelPresence', {panel,visible})
+  let b = (await act({type:'battle.start',opponentId:'gym-spout'})).battle
+  const move = (action: unknown) => ({type:'battle.act',id:b.id,seq:b.seq,action})
+  assert.equal(b.phase,'intro')
+  assert.equal((await tick(6000)).seq,b.seq)
+  for (const bad of [null,{panel:'A'},{panel:'A',visible:1},{panel:'A',visible:true,seq:0}])
+    await assert.rejects(worker.request('battle.panelPresence',bad), /요청 값/)
+
+  await presence('A',true)
+  b = (await act(move({type:'setAuto',enabled:true}))).battle
+  for (let i=0; i<4; i++) {
+    assert.equal((await tick(2000)).seq,b.seq)
+    await presence('A',true)
+  }
+  const panelTurn = await act(move({type:'auto'}))
+  assert.ok(panelTurn.battleEvents.length)
+  b = panelTurn.battle
+  await presence('B',true)
+  await presence('A',false)
+  assert.equal((await tick(2000)).seq,b.seq)
+  await presence('B',false)
+  assert.equal((await tick(899)).seq,b.seq)
+  const stale = move({type:'auto'})
+  const background = await tick(1)
+  assert.equal(background.seq,b.seq+1)
+  const replay = await act(stale)
+  assert.deepEqual(replay.battle,background)
+  assert.deepEqual(replay.battleEvents,[])
+  b = background
+
+  // A timer that has already entered the session queue still yields to a returning panel.
+  t.mock.timers.tick(900)
+  await presence('B',true)
+  assert.equal((await read()).seq,b.seq)
+  // This time the frame vanishes without releasing its lease.
+  assert.equal((await tick(4999)).seq,b.seq)
+  await tick(1)
+  const afterUnmount = await tick(900)
+  assert.equal(afterUnmount.seq,b.seq+1)
+  b = afterUnmount
+  b = (await act(move({type:'setAuto',enabled:false}))).battle
+  assert.equal((await tick(9000)).seq,b.seq)
+  b = (await act(move({type:'setAuto',enabled:true}))).battle
+  await worker.deactivate()
+  const saved = () => JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game
+  t.mock.timers.tick(9000)
+  assert.equal(saved().battle.seq,b.seq)
+  worker = await mountWorker(main, {host})
+  for (let i=0; i<80 && b.phase==='turn'; i++) {
+    const next = await tick(900)
+    assert.equal(next.seq,b.seq+1)
+    b = next
+  }
+  assert.equal(b.phase,'won')
+  assert.ok(b.reward.coins>0)
+  const settled = saved()
+  await presence('new-panel',true)
+  assert.deepEqual(await read(),b)
+  await presence('new-panel',false)
+  assert.deepEqual(await tick(9000),b)
+  assert.deepEqual(saved().wallet,settled.wallet)
+})
+
+test('a saved auto-battle advances from intro to defeat without a single panel request', async t => {
+  const now = incidentTime, catalog = await readCatalog()
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now})
+  const pc = device(fakeGoogle())
+  t.after(() => pc.save.dispose())
+  const party = transition(createGame(now), {type:'starter',speciesId:4}, catalog, now, () => .5)
+  party.box[party.buddy!].level = 1
+  for (const id of [13,265]) addPokemon(party,id,1,now)
+  const started = transition(party,{type:'battle.start',opponentId:'gym-spout',seed:23},catalog,now,()=>.5)
+  const battle = started.battle!
+  const game = transition(started,{type:'battle.act',id:battle.id,seq:battle.seq,action:{type:'setAuto',enabled:true}},catalog,now,()=>.5)
+  await pc.save.seed(game)
+  const host = mockHost({storage:Object.fromEntries(pc.host.data),secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[],truncated:false}}})
+  const worker = await mountWorker(main,{host})
+  t.after(() => worker.deactivate())
+  const durable = () => JSON.parse(String(host.data().storage['pokemon.save.v1'])).data.game.battle
+  assert.equal(durable().phase,'intro')
+  for (let i=0; i<30 && ['intro','turn'].includes(durable().phase); i++) {
+    const seq = durable().seq
+    t.mock.timers.tick(900)
+    await t.waitFor(() => assert.equal(durable().seq,seq+1))
+  }
+  const result = durable()
+  assert.equal(result.phase,'lost')
+  const writes = host.callsOf('storage.set').length
+  t.mock.timers.tick(9000)
+  assert.equal((await worker.request('game.get')).battle.seq,result.seq)
+  assert.equal(host.callsOf('storage.set').length,writes)
+})
+
 test('mounted battle actions serialize against coding updates and deliver both results through the live desk projection', async t => {
   const now = new Date(2026, 11, 24, 12).getTime(), catalog = await readCatalog()
   t.mock.timers.enable({apis:['Date','setInterval'], now})
@@ -804,6 +915,7 @@ test('a displaced installation freezes host activity, timers, panel and desk act
   const catalog = await readCatalog(), initial = createGame(incidentTime)
   const started = transition(initial, { type:'starter', speciesId:4 }, catalog, incidentTime, () => .5)
   started.settings = { autoCatch: { ...defaultAutoCatch, enabled:true } }
+  for (const id of [6,38]) addPokemon(started,id,40,incidentTime)
   await pc.save.write(started)
   const usage = { agent:'codex', hostId:'local', sessionId:'activity', totalTokens:1000, title:'',
     workspaceId:null, branch:null, createdAt:null, updatedAt:incidentTime, messageCount:1, running:true }
@@ -822,8 +934,11 @@ test('a displaced installation freezes host activity, timers, panel and desk act
   await worker.request('sync.now')
   const tool = () => worker.hooks.fire('agent.tool.after', { agent:'codex', tool:'read', workspaceId:null, input:{} })
   await tool()
+  const battle = (await worker.request('game.action', {type:'battle.start',opponentId:'gym-spout'})).battle
+  await worker.request('game.action', {type:'battle.act',id:battle.id,seq:battle.seq,action:{type:'setAuto',enabled:true}})
   const frozen = durable(), wild = frozen.encounter
   assert.ok(wild)
+  assert.equal(frozen.battle.auto,true)
   await other.save.startup()
   const status = await main.prioritySave()
   assert.equal(status?.message, '다른 PC에서 플레이를 이어 가고 있어요.')
@@ -855,6 +970,10 @@ test('a displaced installation freezes host activity, timers, panel and desk act
   assert.deepEqual(resumed.wallet, frozen.wallet)
   assert.deepEqual(resumed.gauge, frozen.gauge)
   assert.deepEqual(resumed.counters, frozen.counters)
+  t.mock.timers.tick(900)
+  const advanced = (await worker.request('game.get')).battle
+  assert.equal(advanced.seq,resumed.battle.seq+1)
+  assert.equal(advanced.phase,'turn')
   await tool()
   assert.equal(durable().counters.tools, frozen.counters.tools + 1)
   host.respond('agent.listSessions', { sessions:[{ ...usage, totalTokens:502000 }], truncated:false })

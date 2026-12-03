@@ -2414,13 +2414,22 @@ buddyMotion.addEventListener('change',()=>{
   if (battlePlayback && battlePlayback.reduced!==buddyMotion.matches) { stopBattlePlayback(); renderPage(); }
 });
 document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden && battlePanelVisible) queueRefresh();
+  updateBattlePanelVisibility();
   if (document.hidden && page==='training') stopTraining();
-  if (document.hidden) { cancelCapture?.(); stopBattlePlayback(); scheduleAutoBattle(); }
-  if (document.hidden) { stopRing(); clearEvolutionScene(); } else { renderPage(); queueRefresh(); }
+  if (document.hidden) { cancelCapture?.(); stopRing(); clearEvolutionScene(); } else renderPage();
 });
+window.addEventListener('pagehide',()=>{ battlePageAway=true; updateBattlePanelVisibility(); });
+window.addEventListener('pageshow',()=>{ battlePageAway=false; updateBattlePanelVisibility(); });
+// A host can hide a mounted iframe without changing the document's visibility state.
+new IntersectionObserver(([entry])=>{
+  battleFrameVisible=entry.isIntersecting;
+  updateBattlePanelVisibility();
+}).observe(document.documentElement);
 document.documentElement.lang='ko';
 window.orca?.plugin?.on('game.changed',()=>{ queueRefresh(); refreshMultiplayer(); });
 setInterval(updateClock,500);
 void loadJournalReadState();
-void refresh();
+updateBattlePanelVisibility();
+if (!battlePanelVisible) void refresh();
 refreshMultiplayer();
