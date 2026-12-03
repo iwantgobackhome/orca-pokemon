@@ -676,19 +676,56 @@ progress {display:block;width:100%;height:7px;accent-color:var(--red);margin-top
 #research {margin-top:16px;scroll-margin-top:48px}
 .trainer-links button {white-space:nowrap;padding-inline:5px}
 .trainer-title {display:inline-block;vertical-align:middle;padding:2px 6px;border-radius:var(--r-sm);font-size:var(--fs-caption);font-weight:650;letter-spacing:0;line-height:1.45;color:var(--field-ink);background:var(--field-wash);white-space:normal;overflow-wrap:anywhere}
-.achievement-picker,.achievement-group {border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
-.achievement-picker {display:grid;gap:7px;padding:14px}
-.achievement-picker label {font-weight:750;font-size:var(--fs-md)}
-.achievement-picker select {width:100%;padding-inline:8px}
-.achievement-group {margin-top:8px}
-.achievement-group summary {padding:12px 14px;font-weight:700}
-.achievement-group summary .counter {margin-left:4px}
-.achievement-group ul {list-style:none;padding:0 14px}
-.achievement-group li {padding:9px 0;border-top:1px solid var(--line)}
-.achievement-group li div {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
-.achievement-group li span,.achievement-group li small {font-size:var(--fs-caption);color:var(--secondary);font-variant-numeric:tabular-nums}
-.achievement-group li p {color:var(--secondary);font-size:var(--fs-sm)}
-.achievement-group .earned small,.achievement-group .earned div:last-child span {color:var(--field-ink);font-weight:700}
+.tier-bronze {--title-ink:light-dark(#824325,#edb08e);--title-edge:light-dark(#bc8562,#976b56)}
+.tier-silver {--title-ink:light-dark(#3e5977,#b8d1ee);--title-edge:light-dark(#829bb4,#738ba5)}
+.tier-gold {--title-ink:var(--bonus-ink);--title-edge:light-dark(#c99e44,#a78c48)}
+.tier-rainbow {--title-ink:light-dark(#674085,#dfbdf7);--title-edge:light-dark(#a076bd,#a082b9);
+  --title-frame:linear-gradient(115deg,#c27483,#d2a34b 27%,#6ca586 53%,#6e99c6 75%,#a479ba)}
+.trainer-title[class*="tier-"],button.title-card,.event-toast[data-kind="achievement"] {
+  --title-paper:color-mix(in srgb,var(--title-edge) 12%,var(--surface));
+  border:1px solid transparent;background:linear-gradient(var(--title-paper),var(--title-paper)) padding-box,
+    var(--title-frame,linear-gradient(var(--title-edge),var(--title-edge))) border-box}
+.trainer-title[class*="tier-"] {color:var(--title-ink)}
+.title-showcase {padding:13px 15px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+.title-showcase .section-head {margin:0 0 9px}
+#achievement-equipped {min-width:0}
+#achievement-equipped .trainer-title {display:inline-flex;align-items:center;gap:9px;border-width:2px;padding:5px 12px;
+  border-radius:var(--r-md);font-size:var(--fs-lg);font-weight:800}
+#achievement-equipped .trainer-title::before {content:"✦" / "";font-size:var(--fs-lg)}
+.title-showcase button {flex:none}
+#achievements [aria-disabled="true"] {cursor:default;color:var(--secondary)}
+#achievement-goals {margin:12px 0;padding:10px 13px;border-inline-start:3px solid var(--field-ink);border-radius:var(--r-sm);
+  background:var(--field-wash)}
+#achievement-goal-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:7px 16px;margin-top:7px}
+.title-goal strong {display:block;font-size:var(--fs-sm);margin-bottom:3px}
+.title-progress {display:flex;align-items:center;gap:6px}
+.title-progress progress {appearance:none;flex:1;width:0;height:5px;border:0;border-radius:var(--r-pill);overflow:hidden;background:var(--growth-track)}
+.title-progress progress::-webkit-progress-bar {background:var(--growth-track)}
+.title-progress progress::-webkit-progress-value {border-radius:var(--r-pill);background:var(--title-ink,var(--secondary))}
+.title-progress small,.title-card time {font-size:var(--fs-caption);color:var(--secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+#achievement-categories {display:flex;gap:4px;padding:3px;margin:12px 0 9px;background:var(--faint);border-radius:var(--r-md)}
+#achievement-categories button {flex:1;padding:5px 2px;min-height:32px;border-color:transparent;background:transparent;color:var(--secondary)}
+#achievement-categories button[aria-pressed="true"] {background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:0 1px 3px var(--shadow-soft)}
+#achievement-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:8px}
+.title-card {display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0;padding:11px 10px;border-radius:var(--r-lg);
+  font-weight:400;text-align:start;line-height:1.35;overflow-wrap:anywhere}
+button.title-card {--title-paper:var(--surface)}
+button.title-card:is([aria-pressed="true"],:hover:not([aria-disabled="true"])) {
+  --title-paper:color-mix(in srgb,var(--title-edge) 12%,var(--surface));border-color:transparent}
+.title-card[aria-pressed="true"] {box-shadow:inset 0 0 0 1px var(--title-edge)}
+.title-card[aria-disabled="true"] {cursor:default}
+.title-card-head {display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;font-size:var(--fs-caption);font-weight:700}
+.title-rank {display:inline-flex;gap:3px;align-items:center;padding:2px 6px;border-radius:var(--r-pill);color:var(--title-ink);
+  background:color-mix(in srgb,var(--title-edge) 18%,var(--surface))}
+.title-equipped,.title-card>strong {color:var(--title-ink)}
+.title-card>strong {font-size:var(--fs-md);letter-spacing:-.03em}
+.title-details {display:grid;grid-template-columns:minmax(0,1fr);flex:none;gap:2px;white-space:normal;
+  font-size:var(--fs-sm);line-height:1.5;color:var(--secondary)}
+.title-details b {font-size:var(--fs-caption)}
+.title-card time,.title-card .title-progress {margin-top:auto;padding-top:5px}
+.title-card.locked {border:1px dashed var(--line);background:var(--paper);color:var(--secondary)}
+.title-card.locked :is(strong,.title-rank) {color:var(--secondary)}
+.title-card.locked .title-rank {background:var(--faint)}
 .buddy-reaction {position:relative;flex-basis:100%;min-width:0;border:1px solid var(--line);border-radius:var(--r-md);padding:7px 12px;background:var(--surface);color:var(--ink);text-align:start}
 .buddy-reaction:empty {display:none}
 .buddy-reaction::before {content:"";position:absolute;top:-5px;right:21%;width:8px;height:8px;background:inherit;border:solid var(--line);border-width:1px 0 0 1px;transform:rotate(45deg)}
@@ -835,6 +872,8 @@ dialog .event-toast .catch-stats {display:none}
 dialog .event-toast p[title] {pointer-events:auto}
 .event-toast {display:flex;align-items:center;gap:11px;padding:12px 15px;border:1px solid var(--edge);border-radius:var(--r-lg);box-shadow:0 6px 30px var(--shadow-raised);background:var(--surface);color:var(--ink)}
 .event-toast .toast-icon {display:grid;place-items:center;flex:none;width:34px;height:34px;background:var(--red-wash);color:var(--red-text);border-radius:50%;font:800 var(--fs-lg)/1 system-ui}
+.event-toast[data-kind="achievement"] {color:var(--title-ink);border-width:2px}
+.event-toast[data-kind="achievement"] .toast-icon {background:var(--title-ink);color:var(--surface)}
 .event-toast p {font-size:var(--fs-caption);color:var(--secondary);margin-top:2px;line-height:1.4;white-space:pre-line}
 .event-toast[data-kind="shiny"] {--shiny-gold:#e6c785;background:linear-gradient(105deg,#302844,#443953);border-color:var(--shiny-gold);color:var(--caption-paper)}
 .event-toast[data-kind="shiny"] .toast-icon {background:var(--banner-glass);color:var(--on-banner-gold)}

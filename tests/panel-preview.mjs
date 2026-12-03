@@ -472,9 +472,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
   }
   if (scene==='achievements') {
-    for (let id=1; id<=112; id++) state.dex[id]='caught'
+    for (let id=1; id<=503; id++) state.dex[id]='caught'
     state.counters.successes=99
     state.counters.tools=1320
+    if (params.has('paused')) Object.assign(sync,{status:'displaced',progressPaused:true})
   }
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
@@ -488,6 +489,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
   if (scene==='mp-friends') await model.session.action({type:'title.select',id:'successes-10'})
+  if (scene==='achievements') await model.session.action({type:'title.select',id:'kanto-151'})
   if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model

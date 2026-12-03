@@ -129,12 +129,15 @@
           <div id="report-history"></div>
         </section>
         <section id="achievements" aria-label="업적" hidden>
-          <div class="achievement-picker">
-            <div class="section-head"><label for="title-picker">내 칭호</label><span id="achievement-count" class="counter"></span></div>
-            <select id="title-picker" aria-describedby="title-help"></select>
-            <p id="title-help" class="minor">선택한 칭호는 친구에게도 보여요.</p>
+          <div class="title-showcase">
+            <div class="section-head"><h3>내 칭호</h3><span id="achievement-count" class="counter"></span></div>
+            <div class="row-between"><div id="achievement-equipped"></div><button type="button" class="text-button" data-action="title-clear">칭호 해제</button></div>
           </div>
-          <div id="achievement-groups"></div>
+          <section id="achievement-goals" aria-label="다음 목표" hidden>
+            <h4>다음 목표</h4><div id="achievement-goal-list"></div>
+          </section>
+          <div id="achievement-categories" role="group" aria-label="칭호 분류"></div>
+          <div id="achievement-grid"></div>
         </section>
         <section id="sync" aria-label="저장 및 계정" hidden>
           <div id="sync-state"></div>

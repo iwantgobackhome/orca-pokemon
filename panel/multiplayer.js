@@ -216,7 +216,7 @@ function accountView() {
   const look=mp.profile?.look;
   const title=game?.state.title===undefined ? mp.profile?.title : game.state.title;
   return '<div class="mp-account-bar">'+(look ? portrait({mode:'friend',look,className:trainerJobs.get(look.job)}) : '')+
-    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+'</strong>'+trainerTitle(title)+
+    '<div class="mp-identity"><strong>'+escapeHtml(mp.profile?.name ?? '트레이너 계정')+'</strong>'+trainerTitle(title,game?.state.titleTier)+
     mpPresence(state,a.online&&!mpUnavailable())+'</div><div class="mp-account-actions">'+
     (!a.online && mp.profile && !mpUnavailable() ? mpButton('다시 연결','connect') : '')+mpButton('로그아웃','signout','','text-button')+'</div></div>';
 }

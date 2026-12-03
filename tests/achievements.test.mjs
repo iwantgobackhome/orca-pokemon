@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { achievements, achievementView, awardAchievements, selectedTitle } from '../src/engine/achievements.ts'
+import { achievements, achievementView, awardAchievements, selectedTitle, titleTier } from '../src/engine/achievements.ts'
 import { createGame, transition, validateGame } from '../src/engine/index.ts'
-import { readCatalog } from '../src/host/catalog.ts'
+import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { playerAction } from '../src/host/requests.ts'
 import { createSave } from '../src/save/index.ts'
@@ -16,6 +16,18 @@ test('achievement ids and cosmetic titles are unique and fit public profiles', (
   assert.equal(new Set(achievements.map(a => a.id)).size, achievements.length)
   assert.equal(new Set(achievements.map(a => a.title)).size, achievements.length)
   assert.ok(achievements.every(a => a.title.trim() && [...a.title].length <= 24 && a.description && a.name))
+})
+
+test('catalog rows and displayed titles share the series tiers, including the single-milestone exceptions', () => {
+  const rows = achievementView(start())
+  assert.deepEqual(rows.filter(a => a.tier === 'rainbow').map(a => a.id).sort(), [
+    'anonymous-10', 'badges-8', 'champion-1', 'days-7', 'dex-1025', 'kanto-151',
+    'legends-3', 'shiny-10', 'streak-10', 'successes-500', 'tools-10000', 'weeks-8',
+  ])
+  assert.deepEqual(rows.filter(a => a.id.startsWith('dex-')).map(a => a.tier), ['bronze','silver','gold','rainbow'])
+  assert.equal(titleTier('축제 기록가'), 'gold')
+  assert.equal(titleTier('알 수 없는 칭호'), null)
+  assert.ok(rows.every(a => titleTier(a.title) === a.tier))
 })
 
 test('a signed legacy save retro-unlocks on open, validates, and retains dates and title across restart', async t => {
@@ -44,6 +56,9 @@ test('a signed legacy save retro-unlocks on open, validates, and retains dates a
   const picked = await choose('kanto-151')
   assert.deepEqual(picked, { ...retro, achievements: { ...retro.achievements, selected: 'kanto-151' } })
   assert.equal(selectedTitle(picked), '관동 박사')
+  const panel = state => snapshot(state, catalog, {status:'local'}, 1, at).state
+  assert.equal(panel(picked).titleTier, 'rainbow')
+  assert.equal(panel(retro).titleTier, null)
   const reopened = gameSession(save, catalog, () => {}, () => at+86400000)
   assert.deepEqual(await reopened.open(), picked)
   assert.deepEqual(await reopened.action({type:'title.select',id:null}), retro)
