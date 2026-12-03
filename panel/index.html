@@ -20,7 +20,7 @@
 <body>
   <div class="shell">
     <header class="mast">
-      <div class="brand"><i class="pokeball brand-ball" aria-hidden="true"></i><h1>오르카 포켓몬</h1></div>
+      <div class="brand"><i class="pokeball brand-ball" aria-hidden="true"></i><h1>오르카 포켓몬</h1><button type="button" class="guide-help" data-action="guide-open" data-id="welcome" aria-label="첫 모험 안내">?</button></div>
       <button type="button" id="sync-pill" class="status-pill" data-nav="sync"><i aria-hidden="true"></i><span>저장 상태</span></button>
     </header>
     <nav class="tabs" aria-label="트레이너 메뉴">
@@ -39,6 +39,7 @@
         <div id="home-start"><p class="empty">모험 기록을 불러오는 중…</p></div>
         <div id="explore-tools" hidden>
           <div class="catch-toolbar">
+            <button type="button" class="guide-help" data-action="guide-open" data-id="explore" aria-label="탐험 안내">?</button>
             <button type="button" class="auto-switch" role="switch" aria-label="자동 포획" data-action="auto-toggle"><i aria-hidden="true"></i>자동</button>
             <span id="auto-status" role="status"></span>
             <button type="button" id="shop-entry" class="text-button" data-nav="shop">상점 ›</button>
@@ -79,6 +80,7 @@
         <section id="research" aria-label="오늘의 리서치" tabindex="-1" hidden></section>
       </section>
       <section id="battle-tab" aria-label="포켓몬 배틀" hidden>
+        <div class="section-head"><h2>배틀</h2><button type="button" class="guide-help" data-action="guide-open" data-id="battle" aria-label="배틀 안내">?</button></div>
         <button type="button" class="friends-entry" data-action="mp-friends">
           <strong>멀티플레이</strong><span>친구 · 대전 · 교환</span><b aria-hidden="true">›</b>
         </button>
@@ -91,7 +93,7 @@
         <div id="training-slots"></div>
       </section>
       <section id="dex" aria-label="전국도감" hidden>
-        <div class="section-head"><h2>전국도감</h2><span id="dex-progress" class="counter"></span></div>
+        <div class="section-head"><h2>전국도감</h2><div class="actions"><span id="dex-progress" class="counter"></span><button type="button" class="guide-help" data-action="guide-open" data-id="dex" aria-label="도감 안내">?</button></div></div>
         <div class="gen-card"><h3>세대별 포획</h3><div id="gen-progress"></div></div>
         <label class="search"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="도감번호 또는 발견한 이름 검색" aria-label="도감번호 또는 발견한 포켓몬 이름 검색" maxlength="80"></label>
         <div class="filters">
@@ -101,7 +103,7 @@
         <div id="dex-rows" aria-live="polite"></div>
       </section>
       <section id="shop" aria-label="상점" tabindex="-1" hidden>
-        <div class="section-head"><h2>상점</h2><button type="button" class="text-button" data-nav="home">탐험으로</button></div>
+        <div class="section-head"><h2>상점</h2><div class="actions"><button type="button" class="guide-help" data-action="guide-open" data-id="shop" aria-label="상점 안내">?</button><button type="button" class="text-button" data-nav="home">탐험으로</button></div></div>
         <div id="shop-wallet" class="wallet"></div>
         <details class="explainer"><summary>포켓머니 적립 방법</summary><div id="shop-rules"></div></details>
         <div class="block">
@@ -110,13 +112,13 @@
         </div>
       </section>
       <section id="multiplayer" aria-label="멀티플레이" tabindex="-1" hidden>
-        <div class="section-head"><h2>멀티플레이</h2><button type="button" class="text-button" data-nav="battle">아레나로</button></div>
+        <div class="section-head"><h2>멀티플레이</h2><div class="actions"><button type="button" class="guide-help" data-action="guide-open" data-id="multiplayer" aria-label="멀티플레이 안내">?</button><button type="button" class="text-button" data-nav="battle">아레나로</button></div></div>
         <div id="mp-account"></div>
         <div id="mp-menu"></div>
         <div id="mp-content"></div>
       </section>
       <section id="trainer" aria-label="트레이너" hidden>
-        <div class="section-head"><h2 id="trainer-name">트레이너</h2></div>
+        <div class="section-head"><h2 id="trainer-name">트레이너</h2><button type="button" class="guide-help" data-action="guide-open" data-id="trainer" aria-label="트레이너 안내">?</button></div>
         <div id="trainer-card"></div>
         <div class="trainer-links" role="group" aria-label="트레이너 메뉴 선택">
           <button type="button" data-nav="report" hidden>주간 리포트</button>
@@ -141,6 +143,7 @@
         </section>
         <section id="sync" aria-label="저장 및 계정" hidden>
           <div id="sync-state"></div>
+          <button type="button" data-action="guide-library">가이드 다시 보기</button>
         </section>
       </section>
     </main>

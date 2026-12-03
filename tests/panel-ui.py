@@ -38,6 +38,125 @@ def game_snapshot(page):
     return page.evaluate("() => window.orca.plugin.request('game.get')")
 
 
+def check_onboarding(page, base):
+    guides = {"welcome": ("첫 모험", 2), "explore": ("탐험", 3), "battle": ("배틀", 4),
+              "party": ("파티", 3), "dex": ("도감", 2), "trainer": ("트레이너", 2),
+              "multiplayer": ("멀티플레이", 2), "shop": ("상점", 2)}
+    dialog = page.locator("#detail")
+    tabs = page.locator(".tabs")
+    page.emulate_media(reduced_motion="reduce")
+
+    def guide_open(id):
+        expect(dialog).to_have_accessible_name(guides[id][0] + " 안내")
+        expect(dialog.locator(".training-guide small")).to_have_text(f"1 / {guides[id][1]}")
+
+    def tab(id):
+        tabs.locator(f'[data-nav="{id}"]').press("Enter")
+
+    def close():
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+
+    page.goto(base + "?scene=guide-onboarding&images=data")
+    starter = page.locator('[data-action="starter"]').first
+    expect(starter).to_be_visible()
+    expect(dialog).to_be_hidden()
+    starter.press("Enter")
+    expect(dialog).to_have_accessible_name("첫 파트너 선택")
+    dialog.get_by_role("button", name="함께 시작").press("Enter")
+    guide_open("welcome")
+    close()
+    # The first landing is reserved for welcome. The next visit to 탐험 gets its own guide.
+    for id in ("party", "battle", "multiplayer", "dex", "trainer", "explore", "shop"):
+        if id == "shop":
+            page.locator("#shop-entry").press("Enter")
+        elif id == "multiplayer":
+            page.locator(".friends-entry").press("Enter")
+        else:
+            tab("home" if id == "explore" else id)
+        guide_open(id)
+        close()
+    page.wait_for_function("async () => (await orca.plugin.request('game.get')).state.guides.seen.length === 8")
+    page.reload()
+    expect(page.locator('#shop-entry')).to_be_visible()
+    for target in ("battle", "party", "dex", "trainer", "home"):
+        tab(target)
+        expect(dialog).to_be_hidden()
+    page.locator("#shop-entry").press("Enter")
+    expect(dialog).to_be_hidden()
+    tab("battle")
+    page.locator(".friends-entry").press("Enter")
+    expect(dialog).to_be_hidden()
+    page.locator("#sync-pill").press("Enter")
+    page.get_by_role("button", name="가이드 다시 보기").press("Enter")
+    expect(dialog.locator(".guide-library button")).to_have_count(9)
+    dialog.get_by_role("button", name="이세계 수련").press("Enter")
+    expect(dialog.locator(".training-guide small")).to_have_text("1 / 4")
+    close()
+
+    page.goto(base + "?scene=guide-onboarding")
+    page.locator('[data-action="starter"]').first.click()
+    dialog.get_by_role("button", name="함께 시작").click()
+    dialog.get_by_role("button", name="다음").click()
+    dialog.get_by_role("button", name="탐험으로").click()
+    guide_open("explore")
+    close()
+
+    for theme in ("light", "dark"):
+        page.set_viewport_size({"width": 360, "height": 740})
+        for id, (name, count) in guides.items():
+            page.goto(base + "?scene=guide-" + id + "&images=data")
+            page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+            guide_open(id)
+            for index in range(1, count + 1):
+                expect(dialog.locator(".training-guide small")).to_have_text(f"{index} / {count}")
+                img = dialog.locator(".training-guide-art img")
+                expect(img).to_have_attribute("src", re.compile("^data:image/webp;base64,"))
+                assert img.evaluate("e=>e.naturalWidth===430 && e.naturalHeight===205 && !!e.alt")
+                assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().width<=innerWidth")
+                check_width(page)
+                if index == 1:
+                    screenshot(page, f"guide-{id}-{theme}-360")
+                    for _ in range(4):
+                        page.keyboard.press("Tab")
+                        assert dialog.evaluate("e=>e.contains(document.activeElement)")
+                if index == 2:
+                    dialog.get_by_role("button", name="이전").press("Enter")
+                    guide_open(id)
+                    dialog.get_by_role("button", name="다음").press("Enter")
+                dialog.locator(".actions .primary").press("Enter")
+            expect(dialog).to_be_hidden()
+            opener = page.get_by_role("button", name=name + " 안내", exact=True)
+            opener.press("Enter")
+            guide_open(id)
+            close()
+            expect(opener).to_be_focused()
+
+    # A guide that is due must wait even if a tab is opened by an incoming navigation.
+    page.goto(base + "?scene=battle-replacement&unseenGuide=battle")
+    tab("battle")
+    expect(page.locator("#battle")).to_be_visible()
+    assert game_snapshot(page)["battle"]["phase"] in ("intro", "turn")
+    expect(page.locator('#battle-tab .guide-help')).to_be_disabled()
+    expect(dialog).to_be_hidden()
+    page.goto(base + "?scene=branch&unseenGuide=dex")
+    tab("party")
+    slowpoke = page.locator("#party .member").filter(has_text="야돈").first
+    slowpoke.click()
+    dialog.get_by_role("button", name="동행으로 선택").click()
+    expect(slowpoke).to_contain_text("동행")
+    page.evaluate("orca.plugin.request('fixture.done')")
+    expect(slowpoke).to_contain_text("진화 선택 가능")
+    slowpoke.click()
+    expect(dialog.get_by_role("heading", name="진화할 포켓몬 선택")).to_be_visible()
+    page.evaluate("navigate('dex')")
+    expect(dialog.get_by_role("heading", name="진화할 포켓몬 선택")).to_be_visible()
+    page.keyboard.press("Escape")
+    guide_open("dex")
+    close()
+    print("PASS: Starter welcome, eight first-visit/replay guides, all 20 illustrations, signed host flags, keyboard, battle/evolution deferral, 360px light and dark.")
+
+
 def check_training(page, base):
     dialog = page.locator("#detail")
     page.emulate_media(reduced_motion="reduce")
@@ -4493,6 +4612,7 @@ if __name__ == "__main__":
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 training = browser.new_page(locale="ko-KR")
                 training.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_onboarding(training, url)
                 check_training(training, url)
                 training.close()
                 shiny = browser.new_page(locale="ko-KR")

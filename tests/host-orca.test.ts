@@ -90,6 +90,13 @@ test('mounted training bridge validates inputs and streams real live and archive
   assert.deepEqual(restored,replay(expected.box[uid].footprints![0]))
   assert.equal((await action({type:'isekai.choose',uid:pending,stone:'y'})).state.training.keyStone,true)
   assert.deepEqual((await action({type:'isekai.guideSeen',id:'first-stone'})).state.training.guideSeen,['first-stone'])
+  const guided = (await action({type:'guide.seen',id:'party'})).state
+  assert.deepEqual(guided.guides.seen,['party'])
+  assert.deepEqual(guided.training.guideSeen,['first-stone'])
+  assert.deepEqual((await read('game.get')).state.guides,guided.guides)
+  const page = await read('isekai.image',{kind:'feature-guide',id:'party',page:3})
+  assert.equal(Buffer.from(page.data,'base64').toString('ascii',8,12),'WEBP')
+  await assert.rejects(action({type:'guide.seen',id:'unknown'}),/요청 값/)
 })
 
 test('worker replays incident-time auto and USB throws alongside battle, weather, and usage polls', async t => {

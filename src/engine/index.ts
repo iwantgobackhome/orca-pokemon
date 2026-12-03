@@ -2,6 +2,7 @@ import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
   encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
 import { migrateExp } from './growth.ts'
+import { isGuideId } from './guides.ts'
 import { isTraining } from './isekai/lock.ts'
 import { needsTrainingTick, trainingEvent, trainingSignal } from './isekai/training.ts'
 import { activeEvent } from './season.ts'
@@ -244,6 +245,12 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
 export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
   previous = migrateExp(previous)
   let events: BattleEvent[] = []
+  if (event.type === 'guide.seen') {
+    if (!isGuideId(event.id)) return { state: { ...previous, lastResult: { kind: 'invalid', message: '가이드를 확인해 주세요.' } }, events }
+    const seen = previous.guides?.seen ?? []
+    return { state: !previous.starterId || seen.includes(event.id) ? previous :
+      { ...previous, guides: { seen: [...seen, event.id] } }, events }
+  }
   if (event.type === 'title.select') {
     const owned = previous.achievements
     if (event.id !== null && !Object.hasOwn(owned?.unlocked ?? {}, event.id))
