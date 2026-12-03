@@ -292,11 +292,14 @@ function friendshipHearts(member) {
 function memberCard(uid, boxed = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
-  if (member.encrypted) return '<button type="button" class="member encrypted-member" data-action="member"'+attr('uid',uid)+'>'+
+  const sortable=!boxed && state.party.length>1;
+  const sortKeys=sortable ? ' aria-describedby="party-sort-hint" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"' : '';
+  const grip=sortable ? '<span class="party-grip" aria-hidden="true"></span>' : '';
+  if (member.encrypted) return '<button type="button" class="member encrypted-member" data-action="member"'+attr('uid',uid)+sortKeys+'>'+grip+
     (uid===state.buddy ? badge('동행') : '')+encryptedArt(member)+'<strong>'+escapeHtml(member.encrypted.name)+memberMarks(member)+'</strong><small>Lv.?? · 암호화됨</small></button>';
   const name=escapeHtml(shinyName(game.boxSpecies[member.speciesId]?.name ?? sName(member.speciesId),member.shiny));
   const choice=evolutionOptions[uid]?.length && hasEvolutionChoice(member.speciesId);
-  return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + ' title="'+name+' · 레벨 '+member.level+'">' +
+  return '<button type="button" class="member"' + attr('action','member') + attr('uid',uid) + sortKeys+' title="'+name+' · 레벨 '+member.level+'">' + grip +
     (uid===state.buddy ? badge('동행') : '') + art(member.speciesId,'',member.shiny) + '<strong>'+name+memberMarks(member)+'</strong>'+
     (boxed ? '' : '<small>Lv. '+member.level+'</small>'+friendshipHearts(member))+
     (choice ? '<span class="evolution-ready" title="진화 선택 가능"><span aria-hidden="true">↑</span><span class="sr-only">진화 선택 가능</span></span>' : '')+'</button>';
@@ -1048,6 +1051,10 @@ function initPartyView() {
   replace('party','<button type="button" data-nav="training" class="training-entry"><span aria-hidden="true">🐾</span><strong>이세계 수련</strong><span id="training-count"></span><b aria-hidden="true">›</b></button><div class="roster-layout"><div id="party-roster"></div><div id="box-section">'+
     titleRow('보관함','<span class="counter" id="box-count" role="status"></span>')+tools+
     '<div id="box-results"></div></div></div><div class="egg-section" id="party-eggs"></div>');
+  // Chromium can treat a fast handle drag as a fling and consume the next tap.
+  $('party-roster').addEventListener('touchmove',event=>{
+    if (partyDrag && event.target.closest('.party-grip') && event.cancelable) event.preventDefault();
+  },{passive:false});
   const form=$('box-tools');
   try {
     const prefs=JSON.parse(localStorage.getItem(boxStoreKey));
@@ -1075,15 +1082,151 @@ function initPartyView() {
   }).observe($('box-section'));
 }
 
-function partyView() {
-  if (!$('box-section')) initPartyView();
+let partyDrag=null, partyMove=null, suppressPartyClick=null;
+const partyKeys='키보드에서는 Alt와 왼쪽 또는 오른쪽 방향키를 함께 누르세요.';
+
+function partySortLock() {
+  if (pendingAction) return '진행 중인 작업을 마치면 순서를 바꿀 수 있어요.';
+  if (sync?.progressPaused) return '진행을 재개하면 순서를 바꿀 수 있어요.';
+  if (game.state.training?.runs.some(run=>game.state.party.includes(run.uid))) return '수련 중인 포켓몬은 파티에 편성할 수 없어요.';
+  return '';
+}
+
+function movePartyMember(uid, to, releaseRect) {
+  const uids=[...game.state.party], from=uids.indexOf(uid);
+  if (partySortLock() || from<0 || to<0 || to>=uids.length || from===to) return;
+  uids.splice(from,1);
+  uids.splice(to,0,uid);
+  const name=trainingName(game.state.box[uid]);
+  partyMove={uids, message:name+'의 자리를 '+(to+1)+'번째로 옮겼어요.'};
+  void act({type:'party',uids}).finally(()=>{ partyMove=null; });
+  const card=releaseRect && $('party-roster')?.querySelector('[data-uid="'+CSS.escape(uid)+'"]');
+  if (card && !buddyMotion.matches) {
+    const target=card.getBoundingClientRect();
+    const dx=releaseRect.left-target.left+(releaseRect.width-target.width)/2;
+    const dy=releaseRect.top-target.top+(releaseRect.height-target.height)/2;
+    card.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+releaseRect.width/target.width+')'},
+      {transform:'none'}],{duration:165,easing:'ease-out'});
+  }
+}
+
+function endPartyDrag() {
+  const drag=partyDrag;
+  if (!drag) return;
+  partyDrag=null;
+  if (drag.slot) {
+    suppressPartyClick=drag.id;
+    drag.slot.remove();
+    drag.card.classList.remove('party-lift');
+    for (const prop of ['left','top','width','height']) drag.card.style.removeProperty(prop);
+  }
+  if (drag.card.hasPointerCapture(drag.id)) drag.card.releasePointerCapture(drag.id);
+}
+
+function trackPartyPointer(event) {
+  const drag=partyDrag;
+  if (!drag || event.pointerId!==drag.id) return;
+  const {card,grid}=drag, x=event.clientX, y=event.clientY;
+  if (!drag.slot) {
+    if (Math.hypot(x-drag.x,y-drag.y)<6) return;
+    const rect=card.getBoundingClientRect();
+    drag.offsetX=drag.x-rect.left;
+    drag.offsetY=drag.y-rect.top;
+    drag.slot=document.createElement('div');
+    drag.slot.className='party-drop-slot';
+    drag.slot.setAttribute('aria-hidden','true');
+    drag.slot.style.minHeight=rect.height+'px';
+    card.before(drag.slot);
+    card.style.width=rect.width+'px';
+    card.style.height=rect.height+'px';
+    card.classList.add('party-lift');
+  }
+  card.style.left=Math.max(0,Math.min(x-drag.offsetX,document.documentElement.clientWidth-card.offsetWidth))+'px';
+  card.style.top=Math.max(0,Math.min(y-drag.offsetY,innerHeight-card.offsetHeight))+'px';
+  const bounds=grid.getBoundingClientRect();
+  drag.to=-1;
+  if (x<bounds.left || x>bounds.right || y<bounds.top || y>bounds.bottom) return;
+  // The placeholder participates in grid layout, including where rows wrap at narrow widths.
+  const cells=[...grid.children].filter(cell=>cell!==card);
+  let nearest=Infinity;
+  cells.forEach((cell,index)=>{
+    const rect=cell.getBoundingClientRect();
+    const distance=Math.hypot(x-rect.left-rect.width/2,y-rect.top-rect.height/2);
+    if (distance<nearest) { nearest=distance; drag.to=index; }
+  });
+  if (cells[drag.to]!==drag.slot) {
+    const others=cells.filter(cell=>cell!==drag.slot);
+    grid.insertBefore(drag.slot,others[drag.to] ?? null);
+  }
+}
+
+$('party').addEventListener('pointerdown',event=>{
+  if (!event.isPrimary || event.button!==0 || partyDrag) return;
+  suppressPartyClick=null;
+  const card=event.target.closest('#party-roster .member[aria-keyshortcuts]');
+  if (!card || partySortLock() || (event.pointerType!=='mouse' && !event.target.closest('.party-grip'))) return;
+  card.setPointerCapture(event.pointerId);
+  partyDrag={card,grid:card.parentElement,id:event.pointerId,x:event.clientX,y:event.clientY,slot:null};
+});
+$('party').addEventListener('dragstart',event=>{
+  if (event.target.closest('#party-roster .member')) event.preventDefault();
+});
+$('party').addEventListener('pointermove',trackPartyPointer);
+$('party').addEventListener('pointerup',event=>{
+  const drag=partyDrag;
+  if (!drag || drag.id!==event.pointerId) return;
+  if (drag.slot) trackPartyPointer(event);
+  const rect=drag.slot && drag.card.getBoundingClientRect();
+  endPartyDrag();
+  if (!rect) return;
+  const drop=()=>{ if (page==='party' && drag.card.isConnected) movePartyMember(drag.card.dataset.uid,drag.to,rect); };
+  // Let the browser finish the touch sequence on its original node before the roster is rebuilt.
+  if (event.pointerType==='touch') setTimeout(drop,0);
+  else drop();
+});
+for (const type of ['pointercancel','lostpointercapture']) $('party').addEventListener(type,event=>{
+  if (event.pointerId===partyDrag?.id) endPartyDrag();
+});
+$('party').addEventListener('click',event=>{
+  if (suppressPartyClick===null || !event.detail || !event.target.closest('#party-roster')) return;
+  if ('pointerId' in event && event.pointerId!==suppressPartyClick) return;
+  suppressPartyClick=null;
+  event.preventDefault();
+  event.stopPropagation();
+});
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && partyDrag) { event.preventDefault(); endPartyDrag(); return; }
+  const card=event.target.closest?.('#party-roster .member[aria-keyshortcuts]');
+  if (!card || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  if (!event.repeat && !partyDrag) movePartyMember(card.dataset.uid,game.state.party.indexOf(card.dataset.uid)+(event.key==='ArrowLeft' ? -1 : 1));
+});
+window.addEventListener('blur',endPartyDrag);
+
+function renderPartyRoster() {
   const {state}=game;
-  $('training-count').textContent=(state.training?.runs.length ?? 0)+' / 2';
+  const uids=pendingAction && partyMove ? partyMove.uids : state.party;
   replace('party-roster',titleRow('파티','<div class="actions">'+countTag(state.party.length+' / 6')+
     '<button type="button" class="guide-help" data-action="guide-open" data-id="party" aria-label="파티 안내">?</button></div>')+
-    (state.party.length ? '<div class="party-grid">'+state.party.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
+    (uids.length>1 ? '<p id="party-sort-hint"></p>' : '')+
+    (uids.length ? '<div class="party-grid">'+uids.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
+  const lock=partySortLock();
+  if (partyDrag && (lock || !partyDrag.card.isConnected)) endPartyDrag();
+  const hint=$('party-sort-hint');
+  if (!hint) return;
+  $('party-roster').toggleAttribute('data-sort-locked',!!lock);
+  const label=lock || '손잡이를 끌어 순서를 바꿔요 · Alt + ←/→';
+  if (hint.textContent!==label) hint.textContent=label;
+  hint.title=lock || partyKeys;
+  for (const grip of $('party-roster').querySelectorAll('.party-grip')) grip.title=lock || '순서 변경 · '+partyKeys;
+}
+
+function partyView() {
+  if (!$('box-section')) initPartyView();
+  $('training-count').textContent=(game.state.training?.runs.length ?? 0)+' / 2';
+  renderPartyRoster();
   filterBox();
-  const eggs = state.eggs.map((egg,index) => {
+  const eggs = game.state.eggs.map((egg,index) => {
     const progress=Math.floor(egg.tokens/200000*100);
     return '<div class="egg" title="'+num(egg.tokens)+' / 200,000 토큰"><span class="egg-ring" style="--progress:'+progress+'%" aria-hidden="true"><i></i></span>'+
       '<span>알 '+(index+1)+'<small>'+progress+'%</small></span><progress class="sr-only" value="'+egg.tokens+'" max="200000" aria-label="알 '+(index+1)+' 부화 진행"></progress></div>';
@@ -1394,8 +1537,9 @@ function memberDialog(uid) {
   const tier=member.friendshipTier ?? (buddy ? state.buddyView?.tier : null);
   const place=buddy ? '동행 포켓몬' : inside ? '파티 소속' : '보관함';
   const index=state.party.indexOf(uid);
-  const reorder=inside && state.party.length>1 ? '<div class="actions">'+btn('앞으로','party-earlier',data,'',index===0)+
-    btn('뒤로','party-later',data,'',index===state.party.length-1)+'</div>' : '';
+  const lock=partySortLock(), reorderData=data+(lock ? ' title="'+escapeHtml(lock)+'"' : '');
+  const reorder=inside && state.party.length>1 ? '<div class="actions">'+btn('앞으로','party-earlier',reorderData,'',!!lock || index===0)+
+    btn('뒤로','party-later',reorderData,'',!!lock || index===state.party.length-1)+'</div>' : '';
   const editing=modal?.kind==='member' && modal.uid===uid && $('party-edit')?.open;
   const itemIntent=modal?.kind==='member' && modal.uid===uid ? modal.itemIntent : undefined;
   const editFocused=document.activeElement===$('party-edit')?.querySelector('summary');
@@ -1888,6 +2032,7 @@ function navigate(target) {
   }
   if (['sync','report','achievements'].includes(target)) trainerSection=target;
   if (page!==next) {
+    if (page==='party') endPartyDrag();
     if (modal?.kind==='feature-guide' || modal?.kind==='guide-library') closeModal();
     guidedVisit=false;
     if (page==='battle') {
@@ -2246,7 +2391,8 @@ function setSnapshot(result, fromAction = false) {
   if (!evolved && (fromAction || newSpecies || lostEntries) && !pendingClaim && priorToast===toastRevision &&
       !(modal?.guide==='first-stone' && last?.kind==='isekai.stone') &&
       (page!=='home' || !last || last.kind==='ransom' || $('detail').open)) {
-    showNotice(last?.message ?? '진행을 저장했어요.');
+    const reordered=partyMove && fromAction && last?.kind==='party' && partyMove.uids.every((uid,i)=>result.state.party[i]===uid);
+    showNotice(reordered ? partyMove.message : last?.message ?? '진행을 저장했어요.');
   }
 }
 
@@ -2419,9 +2565,10 @@ async function act(event) {
     const finishCapture=isThrow ? beginCapture(event) : null;
     if (page==='home' && !isThrow) homeView();
     if (page==='shop') shopView();
+    if (page==='party') renderPartyRoster();
     if (page==='trainer' && trainerSection==='achievements') achievementsView(game.state);
     if (claim) researchView(game.state.research);
-    if (['candy','item.use'].includes(event.type) && modal?.kind==='member') memberDialog(modal.uid);
+    if ((['candy','item.use'].includes(event.type) || (event.type==='party' && partyMove)) && modal?.kind==='member') memberDialog(modal.uid);
     if (isBattle && page==='battle') renderBattle();
     if (event.type==='isekai.choose' && !game.state.training.guideSeen.includes('first-choice')) {
       await request('game.action',{type:'isekai.guideSeen',id:'first-choice'});
@@ -2475,6 +2622,7 @@ async function refreshSync() {
     if (seq!==syncSeq) return;
     sync=result;
     renderStatus();
+    if (page==='party') renderPartyRoster();
   } catch {
     if (page==='trainer' && trainerSection==='sync' && seq===syncSeq) showNotice('저장 상태를 불러오지 못했어요. 상태 새로고침을 눌러 주세요.');
   }
@@ -2620,11 +2768,7 @@ document.addEventListener('click',event => {
     case 'add': if (state && !state.party.includes(uid) && state.party.length<6) void act({type:'party',uids:[...state.party,uid]}); break;
     case 'remove': if (state?.party.includes(uid) && state.party.length>1) void act({type:'party',uids:state.party.filter(key=>key!==uid)}); break;
     case 'party-earlier': case 'party-later': {
-      const uids=[...state.party], from=uids.indexOf(uid), to=from+(action==='party-earlier' ? -1 : 1);
-      if (from>=0 && to>=0 && to<uids.length) {
-        [uids[from],uids[to]]=[uids[to],uids[from]];
-        void act({type:'party',uids});
-      }
+      movePartyMember(uid,state.party.indexOf(uid)+(action==='party-earlier' ? -1 : 1));
       break;
     }
     case 'buddy': if (state?.box[uid]) void act({type:'buddy',uid}); break;

@@ -3670,6 +3670,151 @@ def check_sidebar_layout(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_party_reorder(page, base):
+    cards = page.locator("#party-roster .member")
+    slot = page.locator(".party-drop-slot")
+    toast = page.locator('#event-toast[aria-live="polite"]')
+    dialog = page.locator("#detail")
+    actions = []
+
+    def record(req):
+        if req.method == "POST" and "/fixture/" in req.url:
+            call = req.post_data_json
+            if call["name"] == "game.action" and call["input"]["type"] == "party":
+                actions.append(call["input"])
+
+    def visit(suffix=""):
+        page.goto(base+"?scene=party-grid"+suffix)
+        page.locator('.tabs [data-nav="party"]').click()
+        expect(cards).to_have_count(6)
+        actions.clear()
+        return game_snapshot(page)["state"]["party"]
+
+    def center(locator):
+        box = locator.bounding_box()
+        return (box["x"] + box["width"]/2, box["y"] + box["height"]/2)
+
+    def drag(to):
+        start, end = center(cards.first.locator(".party-grip")), center(cards.nth(to))
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(*end, steps=5)
+
+    def verify_order(uids):
+        assert game_snapshot(page)["state"]["party"] == uids
+        assert cards.evaluate_all("els=>els.map(el=>el.dataset.uid)") == uids
+        expect(dialog).to_be_hidden()
+        expect(slot).to_have_count(0)
+
+    page.on("request", record)
+    for width, theme in product((320, 520), ("light", "dark")):
+        page.set_viewport_size({"width":width, "height":790})
+        page.emulate_media(reduced_motion="reduce" if theme=="dark" else "no-preference")
+        original = visit()
+        page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        page.evaluate("""()=>{window.settles=0; const animate=Element.prototype.animate;
+          Element.prototype.animate=function(...args) {
+            if (this.matches('.party-grid .member')) window.settles++;
+            return animate.apply(this,args);
+          };
+        }""")
+        expect(page.get_by_role("button", name="파티 안내")).to_be_visible()
+        check_width(page)
+        screenshot(page, f"party-reorder-idle-{theme}-{width}")
+        drag(2)
+        expect(slot).to_be_visible()
+        expect(cards.first).to_have_class(re.compile("party-lift"))
+        check_width(page)
+        screenshot(page, f"party-reorder-drag-{theme}-{width}")
+        page.mouse.up()
+        expected = [original[1], original[2], original[0], *original[3:]]
+        expect(toast).to_contain_text("이상해씨의 자리를 3번째로 옮겼어요")
+        verify_order(expected)
+        assert actions == [{"type":"party", "uids":expected}]
+        assert game_snapshot(page)["state"]["buddy"] == original[0]
+        assert page.evaluate("window.settles") == (0 if theme=="dark" else 1)
+
+    original = visit()
+    cards.first.locator(".party-grip").click()
+    expect(dialog).to_contain_text("이상해씨")
+    page.keyboard.press("Escape")
+    drag(2)
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    drag(0)
+    page.mouse.up()
+    verify_order(original)
+    assert not actions
+
+    # Keep the real request in flight while trying both input methods again.
+    held = []
+    def hold_party(route):
+        if route.request.post_data_json.get("input", {}).get("type") == "party":
+            held.append(route)
+        else:
+            route.continue_()
+    page.route("**/fixture/*", hold_party)
+    cards.first.press("Alt+ArrowRight")
+    hint = page.locator("#party-sort-hint")
+    expect(hint).to_contain_text("진행 중인 작업")
+    cards.nth(1).press("Alt+ArrowRight")
+    drag(2)
+    expect(slot).to_have_count(0)
+    page.mouse.up()
+    assert len(held) == 1
+    held.pop().continue_()
+    expect(toast).to_contain_text("이상해씨의 자리를 2번째로 옮겼어요")
+    page.unroute("**/fixture/*", hold_party)
+    expected = [original[1], original[0], *original[2:]]
+    verify_order(expected)
+    assert actions == [{"type":"party", "uids":expected}]
+    cards.nth(1).press("Alt+ArrowLeft")
+    expect(toast).to_contain_text("1번째로 옮겼어요")
+    verify_order(original)
+    expect(cards.first).to_be_focused()
+
+    # If saving fails, restore the authoritative grid and keep the shortcut usable.
+    page.route("**/fixture/*", hold_party)
+    cards.first.press("Alt+ArrowRight")
+    expect(cards.nth(1)).to_have_attribute("data-uid", original[0])
+    expect(hint).to_contain_text("진행 중인 작업")
+    held.pop().abort()
+    expect(toast).to_contain_text("완료하지 못했어요")
+    verify_order(original)
+    page.unroute("**/fixture/*", hold_party)
+
+    original = visit("&paused")
+    expect(hint).to_contain_text("진행을 재개")
+    cards.first.press("Alt+ArrowRight")
+    drag(2)
+    page.mouse.up()
+    verify_order(original)
+    assert not actions
+
+    # Chromium generates trusted touch Pointer Events and the compatibility click on tap.
+    original = visit()
+    touch = page.context.new_cdp_session(page)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled":True})
+    def finger(kind, point=None):
+        touch.send("Input.dispatchTouchEvent", {"type":kind,
+                   "touchPoints":[{"x":point[0], "y":point[1]}] if point else []})
+    finger("touchStart", center(cards.first.locator(".party-grip")))
+    finger("touchMove", center(cards.nth(2)))
+    expect(slot).to_be_visible()
+    finger("touchEnd")
+    expect(toast).to_contain_text("3번째로 옮겼어요")
+    expected = [original[1], original[2], original[0], *original[3:]]
+    verify_order(expected)
+    assert actions == [{"type":"party", "uids":expected}]
+    finger("touchStart", center(cards.nth(2)))
+    finger("touchEnd")
+    expect(dialog).to_contain_text("이상해씨")
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled":False})
+    touch.detach()
+    page.remove_listener("request", record)
+    print("PASS: Six-member party reorder, clicks, touch, Escape, no-op, keyboard focus and announcement, pending and paused, 320/520px light/dark.")
+
+
 def check_wild_levels(page, base):
     page.set_viewport_size({"width": 390, "height": 680})
     page.emulate_media(reduced_motion="reduce")
@@ -4817,6 +4962,10 @@ if __name__ == "__main__":
                 page = browser.new_page(locale="ko-KR")
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
+                party = browser.new_page(locale="ko-KR", has_touch=True)
+                party.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_party_reorder(party, url)
+                party.close()
                 training = browser.new_page(locale="ko-KR")
                 training.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_onboarding(training, url)

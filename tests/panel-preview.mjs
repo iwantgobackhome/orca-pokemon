@@ -483,8 +483,8 @@ async function fixture(scene,params=new URLSearchParams()) {
     for (let id=1; id<=503; id++) state.dex[id]='caught'
     state.counters.successes=99
     state.counters.tools=1320
-    if (params.has('paused')) Object.assign(sync,{status:'displaced',progressPaused:true})
   }
+  if (params.has('paused')) Object.assign(sync,{status:'displaced',progressPaused:true})
   const guide = scene.startsWith('guide-') ? scene.slice(6) : params.get('unseenGuide')
   state.guides = { seen: guide === 'onboarding' ? [] : Object.keys(guidePageCounts).filter(id => id !== guide) }
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
