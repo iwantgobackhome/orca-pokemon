@@ -44,8 +44,20 @@ const progress = {
 }
 type Metric = keyof typeof progress
 type Category = '수집' | '배틀' | '코딩' | '꾸준함'
+export type TitleTier = 'bronze' | 'silver' | 'gold' | 'rainbow'
+
+// Each series advances bronze → silver → gold, with rainbow reserved for its final milestone.
+// Single milestones are gold, except completing Kanto and entering the Hall of Fame.
+function seriesTier(metric: Metric, index: number, length: number): TitleTier {
+  if (length === 1) return metric === 'kanto' || metric === 'champion' ? 'rainbow' : 'gold'
+  if (index === length - 1) return 'rainbow'
+  return index === 0 ? 'bronze' : index === 1 ? 'silver' : 'gold'
+}
 function series(category: Category, metric: Metric, description: (target: number) => string, rows: [number, string, string][]) {
-  return rows.map(([target, name, title]) => ({ id: metric + '-' + target, category, metric, target, name, title, description: description(target) }))
+  return rows.map(([target, name, title], index) => ({
+    id: metric + '-' + target, category, metric, target, name, title, description: description(target),
+    tier: seriesTier(metric, index, rows.length),
+  }))
 }
 export const achievements = [
   ...series('수집', 'dex', n => '도감에 포획한 포켓몬 ' + n + '종 등록', [
@@ -85,6 +97,10 @@ export const achievements = [
   ]),
 ]
 export const achievementById = new Map(achievements.map(a => [a.id, a]))
+const tierByTitle = new Map(achievements.map(a => [a.title, a.tier]))
+export function titleTier(title: string | undefined | null): TitleTier | null {
+  return tierByTitle.get(title ?? '') ?? null
+}
 
 function measure(state: GameState, recoverHistory = false) {
   const counts: Partial<Record<Metric, number>> = {}

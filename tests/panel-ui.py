@@ -297,26 +297,77 @@ def check_training(page, base):
 
 
 def check_achievements(page, base):
-    for theme, width in (("light", 520), ("dark", 520), ("dark", 320)):
+    for theme, width in (("light", 320), ("dark", 320), ("light", 520), ("dark", 520)):
         page.set_viewport_size({"width":width, "height":880})
+        page.emulate_media(reduced_motion="reduce" if theme=="dark" else "no-preference")
         page.goto(base+"?scene=achievements")
         page.evaluate("d=>document.documentElement.classList.toggle('dark',d)", theme=="dark")
         region=page.get_by_role("region",name="업적",exact=True)
-        picker=region.get_by_role("combobox",name="내 칭호")
-        expect(region.locator("summary")).to_have_count(4)
-        expect(region.get_by_text("113 / 300",exact=True)).to_be_visible()
-        expect(picker.locator("option[value='dex-300']")).to_have_count(0)
-        picker.select_option("dex-100")
-        expect(page.locator("#trainer-name")).to_have_text("단풍 도감 연구원")
-        expect(page.locator("#event-toast")).to_be_empty(timeout=10000)
+        expect(region.locator("#achievement-equipped .tier-rainbow")).to_have_text("관동 박사")
+        expect(page.locator("#trainer-name .tier-rainbow")).to_have_text("관동 박사")
+        rows=game_snapshot(page)["state"]["achievements"]
+        earned=[a for a in rows if a["unlockedAt"] is not None]
+        expect(region.locator("#achievement-count")).to_have_text(f"{len(earned)} / {len(rows)} 달성")
+        goals=sorted((a for a in rows if a["unlockedAt"] is None and a["current"]>0),
+                     key=lambda a: a["current"]/a["target"],reverse=True)[:2]
+        goal_list=region.get_by_role("region",name="다음 목표")
+        expect(goal_list.locator("strong")).to_have_text([a["title"] for a in goals])
+        for bar, goal in zip(goal_list.get_by_role("progressbar").all(),goals,strict=True):
+            expect(bar).to_have_attribute("value",str(goal["current"]))
+            expect(bar).to_have_attribute("max",str(goal["target"]))
+        categories=region.get_by_role("group",name="칭호 분류")
+        expect(categories.get_by_role("button")).to_have_text(["수집","배틀","코딩","꾸준함"])
+        grid=region.locator("#achievement-grid")
+        expect(grid.get_by_role("button",pressed=True)).to_contain_text("장착 중")
+        locked=grid.locator(".locked").filter(has_text="전국도감 박사")
+        expect(locked).to_contain_text("잠김")
+        expect(locked.get_by_role("progressbar")).to_have_attribute("max","1025")
+        expect(grid.get_by_role("button",name=re.compile("전국도감 박사"))).to_have_count(0)
+        for tier in ("bronze","silver","gold","rainbow"):
+            expect(grid.locator(f"button.tier-{tier} time").first).to_contain_text("달성")
         check_width(page)
-        screenshot(page, f"achievements-{theme}-{width}")
-        picker.select_option("")
+        screenshot(page, f"achievements-{theme}-{width}", full_page=True)
+
+        bronze=grid.locator('button[data-id="dex-100"]')
+        if (theme,width)==("light",320):
+            page.evaluate("""() => {
+              const original=orca.plugin.request;
+              orca.plugin.request=(name,input)=>name==='game.action' && input.type==='title.select'
+                ? new Promise(resolve=>{window.finishSelect=()=>{orca.plugin.request=original;resolve(original(name,input))}})
+                : original(name,input);
+            }""")
+            bronze.click()
+            expect(bronze).to_be_disabled()
+            expect(region.get_by_role("button",name="칭호 해제",exact=True)).to_be_disabled()
+            page.evaluate("()=>finishSelect()")
+        else:
+            bronze.click()
+        expect(page.locator("#trainer-name .tier-bronze")).to_have_text("도감 연구원")
+        expect(bronze).to_have_attribute("aria-pressed","true")
+        expect(bronze).to_be_focused()
+        bronze.press("Enter")
         expect(page.locator("#trainer-name")).to_have_text("단풍")
+        expect(region.locator("#achievement-equipped")).to_have_text("장착한 칭호 없음")
+        categories.get_by_role("button",name="코딩").press("Enter")
+        expect(categories.get_by_role("button",name="코딩",pressed=True)).to_be_focused()
+        silver=grid.locator('button[data-id="tools-1000"]')
+        silver.press("Enter")
+        expect(page.locator("#trainer-name .tier-silver")).to_have_text("자동화 장인")
+        region.get_by_role("button",name="칭호 해제",exact=True).click()
+        expect(silver).to_have_attribute("aria-pressed","false")
         page.evaluate("()=>window.orca.plugin.request('fixture.done')")
-        expect(page.locator("#event-toast")).to_contain_text("업적 달성 · 백 번의 완료", timeout=10000)
-        expect(picker.locator("option[value='successes-100']")).to_have_count(1)
-    print("PASS: Achievement progress, automatic unlock toast, title selection and clearing in light, dark and 320px panels.")
+        toast=page.locator("#event-toast.tier-silver")
+        expect(toast).to_contain_text("업적 달성 · 백 번의 완료",timeout=15000)
+        expect(toast).to_contain_text("새 칭호 · 릴리스 엔지니어")
+        if theme=="dark":
+            assert toast.evaluate("el=>el.getAnimations({subtree:true}).length") == 0
+        expect(grid.locator('button[data-id="successes-100"]')).to_be_enabled()
+    page.goto(base+"?scene=achievements&paused=1")
+    expect(region.locator("#achievement-equipped .tier-rainbow")).to_have_text("관동 박사")
+    expect(region.get_by_role("button",name="칭호 해제",exact=True)).to_be_disabled()
+    expect(region.locator('button[data-id="dex-100"]')).to_be_disabled()
+    page.emulate_media(reduced_motion="no-preference")
+    print("PASS: Tiered achievement cards, ranked goals, equip/unequip by click and keyboard, pending/paused controls and unlock toast at 320/520px in both themes.")
 
 
 def check_anonymous(page, base):
@@ -3949,6 +4000,7 @@ def check_multiplayer(page, base):
             expect(page.locator(".mp-list").get_by_text(name, exact=True)).to_be_visible()
         expect(page.locator(".mp-list li").filter(has_text="솔바람").locator(".trainer-title")).to_have_text("그린 빌더")
         expect(page.locator(".mp-list li").filter(has_text="봄꽃").locator(".trainer-title")).to_have_text("관동 박사")
+        expect(page.locator(".mp-list .trainer-title[class*='tier-']")).to_have_count(0)
         expect(page.locator("#mp-content")).not_to_contain_text("trainer-")
         expect(page.locator(".mp-list .trainer-portrait img")).to_have_count(3)
         for row in page.locator(".mp-list li").filter(has=act("challenge")).all():
@@ -3961,6 +4013,7 @@ def check_multiplayer(page, base):
         own_title = account.locator(".trainer-title")
         expect(account.locator("strong")).to_have_text("단풍")
         expect(own_title).to_have_text("주니어 개발자")
+        expect(own_title).to_have_class(re.compile("tier-bronze"))
         expect(account.locator(".mp-presence")).to_have_text("온라인")
         title_box = own_title.bounding_box()
         logout_box = account.get_by_role("button", name="로그아웃").bounding_box()
@@ -3970,7 +4023,7 @@ def check_multiplayer(page, base):
         if theme=="light":
             page.locator('.tabs [data-nav="trainer"]').click()
             page.get_by_role("button",name="업적",exact=True).click()
-            page.get_by_role("combobox",name="내 칭호").select_option("")
+            page.get_by_role("button",name="칭호 해제",exact=True).click()
             expect(page.locator("#trainer-name .trainer-title")).to_have_count(0)
             page.locator('.tabs [data-nav="battle"]').click()
             page.locator(".friends-entry").click()
