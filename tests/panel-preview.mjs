@@ -545,7 +545,10 @@ function bridge(session,clockOffset) {
         if (target) navigate(target);
         // Deep-link into the same public controls a trainer uses, once the fake worker has replied.
         const steps=battleRoom ? ['#battle [data-action="mp-room"]'] :
-          scene==='mp-profile' ? ['[data-section="profile"]'] : scene==='mp-records' ? ['[data-action="mp-records"]'] :
+          scene==='mp-own-profile' ? ['[data-section="profile"]'] :
+          scene==='mp-profile' ? ['[data-action="mp-peer"][data-uid="trainer-sol"]'] :
+          scene==='mp-profile-fallback' ? ['[data-action="mp-peer"][data-uid="trainer-rin"]'] :
+          scene==='mp-records' ? ['[data-action="mp-records"]'] :
           scene==='mp-pending' ? ['[data-section="trade"]'] :
           ['mp-trade','mp-trade-open','mp-trade-result'].includes(scene) ? ['[data-section="trade"]','#mp-content [data-action="mp-room"]'] : [];
         if (steps.length) {
@@ -752,7 +755,7 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'

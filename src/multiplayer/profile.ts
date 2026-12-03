@@ -1,0 +1,43 @@
+import type { GameState } from '../engine/types.ts'
+import { object } from '../save/format.ts'
+
+export function profileSummary(state: GameState) {
+  const caught = (dex: GameState['dex']) => Object.values(dex).filter(mark => mark === 'caught').length
+  const stats = {
+    badges: state.league?.badges ?? 0,
+    championWins: state.league?.clears ?? 0,
+    legendsDefeated: state.legend?.defeated.length ?? 0,
+    dexCaught: caught(state.dex),
+    shinyCaught: caught(state.shinyDex ?? {}),
+    anonymousWins: state.anonymous?.wins ?? 0,
+    achievementsEarned: Object.keys(state.achievements?.unlocked ?? {}).length,
+  }
+  const party = state.party.slice(0, 6).flatMap(uid => {
+    const member = state.box[uid]
+    if (!member || member.encrypted) return []
+    return [{ speciesId: member.speciesId, level: member.level, ...(member.shiny && { shiny: true }),
+      ...(member.form && { form: member.form }), ...(uid === state.buddy && { buddy: true }),
+      ...(state.keyStone && member.megaStones?.length && { megaCapable: true }) }]
+  })
+  return { stats, party }
+}
+
+export type ProfileSummary = ReturnType<typeof profileSummary>
+const limits: Record<keyof ProfileSummary['stats'], number> = {
+  badges: 8, championWins: Number.MAX_SAFE_INTEGER, legendsDefeated: 10, dexCaught: 1025,
+  shinyCaught: 1025, anonymousWins: Number.MAX_SAFE_INTEGER, achievementsEarned: 31,
+}
+function integer(value: unknown, min: number, max: number) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+}
+export function validStats(value: unknown): value is ProfileSummary['stats'] {
+  return object(value) && Object.keys(value).length === Object.keys(limits).length &&
+    Object.entries(limits).every(([key, max]) => integer(value[key], 0, max))
+}
+export function validParty(value: unknown): value is ProfileSummary['party'] {
+  return Array.isArray(value) && value.length <= 6 && value.every(p => object(p) &&
+    Object.keys(p).every(k => ['speciesId', 'level', 'shiny', 'form', 'buddy', 'megaCapable'].includes(k)) &&
+    integer(p.speciesId, 1, 1025) && integer(p.level, 1, 100) &&
+    (!('form' in p) || (p.speciesId === 774 && (p.form === '유성의 모습' || p.form === '코어의 모습'))) &&
+    ['shiny', 'buddy', 'megaCapable'].every(k => !(k in p) || typeof p[k] === 'boolean'))
+}

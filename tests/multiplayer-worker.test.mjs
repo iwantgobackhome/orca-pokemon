@@ -100,8 +100,15 @@ async function fixture(t, withPending, outage = {}) {
       return Response.json({})
     } })
     if (outage.trainer) {
-      client.getProfile = async () => ({...outage.trainer})
-      client.updateTitle = async (uid, title) => { assert.equal(uid, 'A'); outage.trainer.title = title }
+      outage.reads = 0
+      outage.writes = []
+      client.getProfile = async () => { outage.reads++; return structuredClone(outage.trainer) }
+      client.updatePublicProfile = async (uid, changes) => {
+        assert.equal(uid, 'A')
+        outage.writes.push(structuredClone(changes))
+        Object.assign(outage.trainer, changes)
+        if (changes.title === null) delete outage.trainer.title
+      }
     }
     const storage = { ...orca.storage, async set(key, value) {
       if (failWrite && key === 'pokemon.save.v1') throw new Error('disk unavailable')
@@ -156,6 +163,38 @@ test('selecting and clearing an unlocked local title publishes it to the signed-
   assert.equal((await select('dex-500')).state.title, '자동화 장인')
   assert.equal((await select(null)).state.title, null)
   await t.waitFor(() => assert.equal(trainer.title, undefined))
+})
+
+test('public summary sync reads and writes only on change, and skips unclaimed and offline play', async t => {
+  const outage = { trainer:{ uid:'A', name:'봄날' } }, f = await fixture(t, false, outage)
+  const buddy = f.started.buddy
+  const party = uids => f.req('game.action', { type:'party', uids })
+  await party([buddy, f.outgoing.uid])
+  assert.equal(outage.reads, 0)
+  await f.req('account.signIn', {email:'alice@example.test',password:'test-password'})
+  await t.waitFor(() => assert.equal(outage.writes.length, 1))
+  assert.deepEqual(outage.trainer.party.map(p=>p.speciesId), [1,4])
+  assert.ok(outage.trainer.stats.achievementsEarned > 0)
+  const reads = outage.reads
+  for (let i=0; i<3; i++) await f.req('game.get')
+  await party([buddy, f.outgoing.uid])
+  assert.equal(outage.reads, reads)
+  await party([buddy])
+  await t.waitFor(() => assert.equal(outage.writes.length, 2))
+  assert.deepEqual(Object.keys(outage.writes[1]), ['party'])
+  await f.req('profile.get')
+  assert.equal(outage.writes.length, 2)
+  outage.save = true
+  assert.equal((await f.req('sync.now')).offline, true)
+  const offlineReads = outage.reads
+  await party([buddy, f.twin.uid])
+  await f.req('game.get')
+  assert.equal(outage.reads, offlineReads)
+  assert.equal(outage.writes.length, 2)
+  outage.save = false
+  await f.req('sync.now')
+  await t.waitFor(() => assert.equal(outage.writes.length, 3))
+  assert.deepEqual(outage.trainer.party.map(p=>p.speciesId), [1,4])
 })
 
 test('manual sync refreshes a cached unverified token and claims when verification is complete', async t => {
@@ -239,7 +278,7 @@ test('cold offline token restoration keeps host activity and retries identity on
   outage.auth = 'online'
   await f.req('sync.now')
   assert.equal(f.db.game().counters.tools, before + 1)
-  assert.equal(f.authCalls.length, 3)
+  assert.equal(f.authCalls.filter(url => url.includes('securetoken.')).length, 3)
   assert.equal((await f.req('sync.status')).offline, undefined)
   await f.find('/lobby/A')
 })

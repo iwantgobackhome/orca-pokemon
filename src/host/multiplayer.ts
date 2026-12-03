@@ -10,7 +10,10 @@ import type { gameSession } from './game.ts'
 import type { deskBattleFeed } from './desk.ts'
 import { fields, identifier, boundedInt, battleMove, invalidRequest } from './requests.ts'
 import { BATTLE_LOG_LIMIT } from '../engine/battle/types.ts'
-import { selectedTitle } from '../engine/achievements.ts'
+import { selectedTitle, titleTier } from '../engine/achievements.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { profileSummary } from '../multiplayer/profile.ts'
+import type { GameState } from '../engine/types.ts'
 
 type Client = ReturnType<typeof createMultiplayer>
 type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
@@ -70,25 +73,40 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const reserved = new Map<string, string>()
   const applying = new Map<string, Promise<void>>()
   let accounts = Promise.resolve()
-  let titles = Promise.resolve()
-  function ownProfile() {
+  let profileWrites = Promise.resolve()
+  let observed: { uid: string; title?: string; summary: ReturnType<typeof profileSummary> } | undefined
+  const canPublish = (uid: string | null) => !!uid && !closed && uid === client.provider.uid() && hooks.canPlay?.() !== false
+  function ownProfile(background = false) {
     const uid = client.provider.uid()
-    const result = titles.then(async () => {
+    const result = profileWrites.then(async () => {
+      if (background && !canPublish(uid)) return null
       const profile = await client.getProfile()
-      if (!profile || !uid || profile.uid !== uid || closed || hooks.canPlay?.() === false) return profile
-      const title = selectedTitle(await game.open())
-      if (title === profile.title || uid !== client.provider.uid() || hooks.canPlay?.() === false) return profile
-      await client.updateTitle(uid, title)
-      await relay?.refreshLobby()
-      if (title) return { ...profile, title }
-      const { title: removed, ...cleared } = profile
-      return cleared
+      if (!profile || !uid || profile.uid !== uid || !canPublish(uid)) return profile
+      const state = await game.open()
+      const { stats, party } = profileSummary(state), title = selectedTitle(state)
+      const changes = { ...(title !== profile.title && { title: title ?? null }),
+        ...(!isDeepStrictEqual(stats, profile.stats) && { stats }), ...(!isDeepStrictEqual(party, profile.party) && { party }) }
+      if (Object.keys(changes).length && canPublish(uid)) {
+        await client.updatePublicProfile(uid, changes)
+        if ('title' in changes && canPublish(uid)) await relay?.refreshLobby()
+        const { title: oldTitle, titleTier: oldTier, ...base } = profile
+        return { ...base, stats, party, ...(title && { title, titleTier: titleTier(title) }) }
+      }
+      return profile
     })
-    titles = result.then(() => {}, () => {})
+    profileWrites = result.then(() => {}, () => {})
     return result
   }
-  function syncTitle() {
-    if (client.provider.uid() && hooks.canPlay?.() !== false) void ownProfile().catch(error => problem(error))
+  function syncProfile(state: GameState) {
+    const uid = client.provider.uid()
+    if (!uid || !canPublish(uid)) return
+    const next = { uid, title: selectedTitle(state), summary: profileSummary(state) }
+    if (isDeepStrictEqual(observed, next)) return
+    observed = next
+    void ownProfile(true).catch(error => {
+      if (observed === next) observed = undefined
+      if (canPublish(uid)) problem(error)
+    })
   }
   const active = () => {
     if (hooks.canPlay?.() === false || !relay || relay.signal.aborted) throw offline()
@@ -211,6 +229,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   }
   function accountChange<T>(operation: () => Promise<T>): Promise<T> {
     const job = accounts.then(async () => {
+      observed = undefined
       reset()
       await Promise.all(applying.values())
       const prior = client.provider.uid()
@@ -259,9 +278,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       return uid === undefined ? undefined : { uid: identifier(uid) }
     }, p => p ? client.getProfile(p.uid) : ownProfile()),
     'profile.create': request(key('name'), async name => {
-      const profile = await client.createProfile(name)
+      await client.createProfile(name)
       if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)
-      return (await game.open()).achievements?.selected ? ownProfile() : profile
+      return ownProfile()
     }),
     'profile.update': request(appearance, async p => {
       await client.updateAppearance(p.look, p.lines, p.name)
@@ -304,8 +323,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'battle.forfeit': request(roomId, id => active().room(id, { type: 'battle.forfeit' })),
     'battle.current': request(roomId, id => {
       const frame = battles.get(id), until = relay?.reconnectUntil(id)
-      return frame && 'reconnectDeadline' in frame && until
-        ? { ...frame, reconnectDeadline: { ...frame.reconnectDeadline, ally: until } } : frame ?? null
+      if (!frame) return null
+      return { ...frame, ...(frame.opponent && { opponent: { ...frame.opponent, titleTier: titleTier(frame.opponent.trainerTitle) } }),
+        ...('reconnectDeadline' in frame && until && { reconnectDeadline: { ...frame.reconnectDeadline, ally: until } }) }
     }),
     'trade.invite': request(key('to'), to => active().lobby({ type: 'invite', kind: 'trade', to })),
     'trade.answer': answerRequest,
@@ -338,13 +358,14 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     }, () => recover(true)),
     'records.get': request(key('friendUid'), uid => active().records(uid)),
   }
-  return { handlers, start, syncTitle, problem,
+  return { handlers, start, syncProfile, problem,
     suspend() {
+      observed = undefined
       const wasReplaced = replaced
       reset()
       replaced = wasReplaced
     },
-    async close() { closed = true; reset(); await accounts; await Promise.all(applying.values()) },
+    async close() { closed = true; reset(); await accounts; await profileWrites; await Promise.all(applying.values()) },
   }
 }
 

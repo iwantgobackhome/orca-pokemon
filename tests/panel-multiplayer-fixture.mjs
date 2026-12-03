@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { startBattle, toBattleView, applyTurn } from '../src/engine/battle/combat.ts'
 import { teamMember, tradeOffer } from '../src/multiplayer/trades.ts'
 import { tradeEvolution } from '../src/engine/evolution.ts'
+import { titleTier } from '../src/engine/achievements.ts'
 
 const uid='me', peer='trainer-sol', roomId='preview-room'
 const lines={greeting:'오늘은 내가 먼저 던질게!',victory:'다음에도 같이 겨루자!',defeat:'멋진 한 수였어!'}
@@ -9,16 +10,19 @@ function trainer(uid,name,friendCode,job,variant) {
   return {uid,name,friendCode,look:{job,variant},lines:{...lines},createdAt:'2026-11-01T09:00:00Z',showcase:[]}
 }
 const profiles=new Map([
-  {...trainer(peer,'솔바람','GHJK-LMNP','backend',2),title:'그린 빌더'},
-  trainer('trainer-rin','여울','PQRS-TUVW','ios',1),
+  {...trainer(peer,'솔바람','GHJK-LMNP','backend',2),title:'그린 빌더',
+    stats:{badges:6,championWins:3,legendsDefeated:2,dexCaught:247,shinyCaught:8,anonymousWins:12,achievementsEarned:14},
+    party:[{speciesId:6,level:72,shiny:true,buddy:true,megaCapable:true},{speciesId:774,level:54,form:'코어의 모습'},
+      {speciesId:25,level:50},{speciesId:130,level:47},{speciesId:282,level:45},{speciesId:143,level:42}]},
+  {...trainer('trainer-rin','여울','PQRS-TUVW','ios',1),title:'옛 칭호'},
   {...trainer('trainer-bom','봄꽃','YZAB-CDEF','android',0),title:'관동 박사'},
   trainer('trainer-gaeul','가을빛','ABCD-EFGH','pm',1),
-].map(profile=>[profile.uid,profile]))
+].map(profile=>[profile.uid,{...profile,titleTier:titleTier(profile.title)}]))
 const friendRow=id=>{
-  const {name,look,title}=profiles.get(id)
-  return {uid:id,name,look,title,since:'2026-11-05T12:00:00Z'}
+  const {name,look,title,titleTier,stats,party}=profiles.get(id)
+  return {uid:id,name,look,title,titleTier,stats,party,since:'2026-11-05T12:00:00Z'}
 }
-const opponent={id:peer,name:profiles.get(peer).name,trainerTitle:profiles.get(peer).title,className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
+const opponent={id:peer,name:profiles.get(peer).name,trainerTitle:profiles.get(peer).title,titleTier:profiles.get(peer).titleTier,className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
 const roomPair=(ally,foe)=>({ally,foe})
 const grace=()=>roomPair(null,null)
 export function multiplayerFixture(model,catalog) {
@@ -28,7 +32,7 @@ export function multiplayerFixture(model,catalog) {
   let profile=trainer(uid,'단풍','K7QM-2XPA','frontend',1)
   let friends=[friendRow(peer),friendRow('trainer-rin')]
   const sender=profiles.get('trainer-bom')
-  let incoming=[{from:sender.uid,to:uid,status:'pending',createdAt:'2026-11-30T08:00:00Z',name:sender.name,look:sender.look,title:sender.title}]
+  let incoming=[{from:sender.uid,to:uid,status:'pending',createdAt:'2026-11-30T08:00:00Z',name:sender.name,look:sender.look,title:sender.title,titleTier:sender.titleTier}]
   let requestSent=false
   let invites=[], battle=null, trade=null, match=null, claimed=false
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
@@ -131,6 +135,7 @@ export function multiplayerFixture(model,catalog) {
         return null
       case 'multiplayer.connect': account.online=true; return null
       case 'records.get':
+        if (input.friendUid==='trainer-rin') return {totals:{free:{win:0,lose:0,draw:0},fifty:{win:0,lose:0,draw:0}},recent:[]}
         assert.equal(input.friendUid,peer)
         return {totals:{free:{win:3,lose:2,draw:0},fifty:{win:2,lose:2,draw:1}},
           recent:Array.from({length:10},(_,i)=>({at:now()-i*86400000,room:'r'+i,rule:i%2 ? 'fifty' : 'free',result:['lose','draw','win'][i%3],reason:'time'}))}

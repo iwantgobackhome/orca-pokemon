@@ -119,6 +119,28 @@ test('a cosmetic title can be omitted, set or removed only by the owner', async 
   assert.equal((await getDoc(path)).data().title, undefined)
 })
 
+test('public stats and all six party slots enforce bounds, public fields and ownership', async () => {
+  const { alice, bob } = await players()
+  const path = doc(alice, 'trainers/alice')
+  const stats = { badges:8, championWins:4, legendsDefeated:3, dexCaught:1025, shinyCaught:12, anonymousWins:2, achievementsEarned:31 }
+  const member = { speciesId:774, level:100, shiny:true, form:'코어의 모습', buddy:true }
+  const party = [member, ...Array(5).fill({ speciesId:6, level:1, megaCapable:true })]
+  const full = Array.from({length:6}, (_,i) => ({ ...member, buddy:i===0, megaCapable:false }))
+  await assertSucceeds(register(dbFor('full'), 'full', 'ABCD-PQRS', '여름', { title:'리그 챔피언', party:full, stats }))
+  await assertSucceeds(updateDoc(path, { stats, party }))
+  assert.deepEqual((await getDoc(doc(bob, 'trainers/alice'))).data().party, party)
+  await assertFails(updateDoc(doc(bob, 'trainers/alice'), { stats, party:[] }))
+  for (const invalid of [null, { badges:1 }, { ...stats, badges:9 }, { ...stats, championWins:-1 },
+    { ...stats, legendsDefeated:1.5 }, { ...stats, shinyCaught:'2' }, { ...stats, dexCaught:1026 },
+    { ...stats, anonymousWins:false }, { ...stats, achievementsEarned:32 }, { ...stats, private:0 }])
+    await assertFails(updateDoc(path, { stats:invalid }))
+  for (const invalid of [Array(7).fill(member), {}, ['private'], [{ level:1 }], [{ ...member, speciesId:0 }],
+    [{ ...member, level:101 }], [{ ...member, form:'닉네임' }], [{ ...member, shiny:1 }], [{ ...member, buddy:'yes' }],
+    [{ ...member, megaCapable:1 }], [...party.slice(0,5), { ...member, ivs:[31,31,31,31,31,31] }]])
+    await assertFails(updateDoc(path, { party:invalid }))
+  await assertSucceeds(updateDoc(path, { party:[] }))
+})
+
 test('appearance accepts every catalog job and checks outfit and all three lines', async () => {
   const { alice } = await players()
   const path = doc(alice, 'trainers/alice')
@@ -262,12 +284,16 @@ async function clientFor(uid) {
 test('production REST requests register profiles, deliver an inbox request, and list the accepted friendship on each side', async () => {
   const alice = await clientFor('rest-alice'), bob = await clientFor('rest-bob')
   const [a, b] = await Promise.all([alice.createProfile('봄날'), bob.createProfile('여름')])
-  await alice.updateTitle(a.uid, '도감 연구원')
+  const stats = { badges:6, championWins:1, legendsDefeated:0, dexCaught:147, shinyCaught:3, anonymousWins:2, achievementsEarned:7 }
+  const party = [{ speciesId:774, level:54, shiny:true, form:'코어의 모습', buddy:true }]
+  await alice.updatePublicProfile(a.uid, { title:'도감 연구원', stats, party })
   assert.equal(await alice.sendFriendRequest(b.friendCode), b.uid)
   assert.equal((await bob.getProfile(a.uid)).name, '봄날')
   const [incoming] = await bob.listIncomingRequests()
   assert.deepEqual([incoming.from, incoming.name, incoming.look], [a.uid, a.name, a.look])
   assert.equal(incoming.title, '도감 연구원')
+  assert.equal(incoming.titleTier, 'bronze')
+  assert.deepEqual([incoming.stats, incoming.party], [stats, party])
   await bob.acceptFriendRequest(a.uid)
   await bob.acceptFriendRequest(a.uid)
   assert.deepEqual((await alice.listFriends()).map(f => [f.uid, f.name, f.look]), [[b.uid, b.name, b.look]])
@@ -278,6 +304,7 @@ test('production REST requests register profiles, deliver an inbox request, and 
   assert.equal((await bob.listFriends())[0].title, '도감 연구원')
   await alice.updateTitle(a.uid, undefined)
   assert.equal((await bob.listFriends())[0].title, undefined)
+  assert.deepEqual((await bob.listFriends())[0].party, party)
 })
 
 test('the multiplayer provider and installation ID can round-trip a save under the checked-in rules', async () => {
