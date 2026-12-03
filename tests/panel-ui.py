@@ -453,6 +453,14 @@ def check_achievements(page, base):
         expect(page.locator("#trainer-name .tier-rainbow")).to_have_text("관동 박사")
         rows=game_snapshot(page)["state"]["achievements"]
         earned=[a for a in rows if a["unlockedAt"] is not None]
+        waiting=sum(a["claimedAt"] is None for a in earned)
+        badges=page.locator(".achievement-dot")
+        assert badges.count()==2 and all(dot.is_visible() for dot in badges.all())
+        expect(page.locator(".trainer-links [data-nav='achievements']")).to_have_accessible_description(f"받을 업적 보상 {waiting}개")
+        counter=region.locator("#achievement-waiting")
+        claim_all=region.get_by_role("button",name="모두 받기")
+        expect(counter).to_have_text(f"받을 보상 {waiting}개")
+        expect(claim_all).to_be_enabled()
         expect(region.locator("#achievement-count")).to_have_text(f"{len(earned)} / {len(rows)} 달성")
         goals=sorted((a for a in rows if a["unlockedAt"] is None and a["current"]>0),
                      key=lambda a: a["current"]/a["target"],reverse=True)[:2]
@@ -470,9 +478,14 @@ def check_achievements(page, base):
         expect(locked.get_by_role("progressbar")).to_have_attribute("max","1025")
         expect(grid.get_by_role("button",name=re.compile("전국도감 박사"))).to_have_count(0)
         for tier in ("bronze","silver","gold","rainbow"):
-            expect(grid.locator(f"button.tier-{tier} time").first).to_contain_text("달성")
+            expect(grid.locator(f".earned.tier-{tier} time").first).to_contain_text("달성")
+        expect(grid.get_by_role("button",name="도감 편집자 보상 받음")).to_be_disabled()
+        expect(locked.locator(".title-reward")).to_contain_text("은뚜껑 ×2")
+        expect(locked.locator(".title-reward")).to_contain_text("마스터볼 ×1")
         check_width(page)
         screenshot(page, f"achievements-{theme}-{width}", full_page=True)
+        if SHOTS and width in (320,520):
+            page.locator(".trainer-links").screenshot(path=SHOTS/f"achievement-tab-badge-{theme}-{width}.png")
         columns=grid.evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
         assert columns=={320:1, 360:2, 520:3}[width], (width,columns)
         if SHOTS and (width,theme)==(320,"dark"):
@@ -481,10 +494,15 @@ def check_achievements(page, base):
                     path=SHOTS/f"achievements-{card_id}-dark-320.png",animations="disabled")
         for category in ("수집","배틀","코딩","꾸준함"):
             categories.get_by_role("button",name=category).click()
-            check_achievement_card_text(grid,[a for a in rows if a["category"]==category])
+            group=[a for a in rows if a["category"]==category]
+            check_achievement_card_text(grid,group)
+            for card, row in zip(grid.locator(".title-card").all(),group,strict=True):
+                for item in row["reward"]:
+                    expect(card.locator(".title-reward")).to_contain_text(f'{item["name"]} ×{item["count"]}')
         categories.get_by_role("button",name="수집").click()
 
-        bronze=grid.locator('button[data-id="dex-100"]')
+        bronze=grid.locator('[data-action="title-select"][data-id="dex-100"]')
+        claim=grid.get_by_role("button",name="도감 연구원 보상 받기")
         if (theme,width)==("light",320):
             page.evaluate("""() => {
               const original=orca.plugin.request;
@@ -494,6 +512,8 @@ def check_achievements(page, base):
             }""")
             bronze.click()
             expect(bronze).to_be_disabled()
+            expect(claim).to_be_disabled()
+            expect(claim_all).to_be_disabled()
             expect(region.get_by_role("button",name="칭호 해제",exact=True)).to_be_disabled()
             page.evaluate("()=>finishSelect()")
         else:
@@ -504,9 +524,23 @@ def check_achievements(page, base):
         bronze.press("Enter")
         expect(page.locator("#trainer-name")).to_have_text("단풍")
         expect(region.locator("#achievement-equipped")).to_have_text("장착한 칭호 없음")
+        before=game_snapshot(page)
+        candy=lambda g: next(i["count"] for i in g["shop"]["consumables"] if i["id"]=="rareCandy")
+        claim.press("Enter")
+        receipt=grid.get_by_role("button",name="도감 연구원 보상 받음")
+        expect(receipt).to_be_focused()
+        expect(receipt).to_be_disabled()
+        expect(counter).to_have_text(f"받을 보상 {waiting-1}개")
+        assert candy(game_snapshot(page))==candy(before)+1
+        expect(bronze).to_have_attribute("aria-pressed","false")
+        claim_all.press("Enter")
+        expect(counter).to_have_text("받을 보상 없음")
+        expect(counter).to_be_focused()
+        expect(claim_all).to_be_hidden()
+        assert not any(dot.is_visible() for dot in badges.all())
         categories.get_by_role("button",name="코딩").press("Enter")
         expect(categories.get_by_role("button",name="코딩",pressed=True)).to_be_focused()
-        silver=grid.locator('button[data-id="tools-1000"]')
+        silver=grid.locator('[data-action="title-select"][data-id="tools-1000"]')
         silver.press("Enter")
         expect(page.locator("#trainer-name .tier-silver")).to_have_text("자동화 장인")
         region.get_by_role("button",name="칭호 해제",exact=True).click()
@@ -515,15 +549,20 @@ def check_achievements(page, base):
         toast=page.locator("#event-toast.tier-silver")
         expect(toast).to_contain_text("업적 달성 · 백 번의 완료",timeout=15000)
         expect(toast).to_contain_text("새 칭호 · 릴리스 엔지니어")
+        expect(toast).to_contain_text("보상 받기를 눌러 주세요")
+        expect(counter).to_have_text("받을 보상 1개")
+        assert all(dot.is_visible() for dot in badges.all())
         if theme=="dark":
             assert toast.evaluate("el=>el.getAnimations({subtree:true}).length") == 0
-        expect(grid.locator('button[data-id="successes-100"]')).to_be_enabled()
+        expect(grid.get_by_role("button",name="릴리스 엔지니어 보상 받기")).to_be_enabled()
     page.goto(base+"?scene=achievements&paused=1")
     expect(region.locator("#achievement-equipped .tier-rainbow")).to_have_text("관동 박사")
     expect(region.get_by_role("button",name="칭호 해제",exact=True)).to_be_disabled()
-    expect(region.locator('button[data-id="dex-100"]')).to_be_disabled()
+    expect(region.get_by_role("button",name="도감 연구원 보상 받기")).to_be_disabled()
+    expect(region.get_by_role("button",name="모두 받기")).to_be_disabled()
+    expect(region.locator('[data-action="title-select"][data-id="dex-100"]')).to_be_disabled()
     page.emulate_media(reduced_motion="no-preference")
-    print("PASS: Full text on all 31 achievement cards, ranked goals, equip/unequip by click and keyboard, pending/paused controls and unlock toast at 320/360/520px in both themes.")
+    print("PASS: All 31 achievement cards and rewards, single and bulk claims, inventory, badge updates, keyboard focus, paused/pending controls and unlock toast at 320/360/520px in both themes.")
 
 
 def check_anonymous(page, base):

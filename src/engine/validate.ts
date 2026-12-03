@@ -249,7 +249,8 @@ function validJournal(value: unknown) {
           (ANONYMOUS.baseRansom + MAX_LEVEL * ANONYMOUS.perLevel) * ANONYMOUS.maxMultiplier * ANONYMOUS.shinyMultiplier))) ||
         (entry.kind === 'ambush.expired' ? !integer(entry.toll, 0, AMBUSH_TOLL_CAP) : Object.hasOwn(entry, 'toll')) ||
         (entry.kind === 'achievement' ? typeof entry.achievementId !== 'string' || !achievementById.has(entry.achievementId) : Object.hasOwn(entry, 'achievementId')) ||
-        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice', 'achievementId'].includes(k))) return false
+        (entry.kind === 'achievement.claim' ? !integer(entry.claimCount, 1, achievementById.size) : Object.hasOwn(entry, 'claimCount')) ||
+        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice', 'achievementId', 'claimCount'].includes(k))) return false
   }
   return true
 }
@@ -630,9 +631,16 @@ function gameFieldIssue(value: unknown): string | null {
   if ('keyStone' in value && (!hasOnly(value.keyStone, ['unlockedAt']) || !integer(value.keyStone.unlockedAt, 0, MAX_DATE_MS))) return 'keyStone'
   if (Object.hasOwn(value, 'achievements')) {
     const a = value.achievements
-    if (!record(a) || !record(a.unlocked) || Object.keys(a).some(k => k !== 'unlocked' && k !== 'selected')) return 'achievements'
+    if (!record(a) || !record(a.unlocked) || Object.keys(a).some(k => !['unlocked', 'selected', 'claimed'].includes(k))) return 'achievements'
     if (Object.entries(a.unlocked).some(([id, at]) => !achievementById.has(id) || !integer(at, 0, MAX_DATE_MS))) return 'achievements.unlocked'
     if (a.selected !== null && (typeof a.selected !== 'string' || !Object.hasOwn(a.unlocked, a.selected))) return 'achievements.selected'
+    if (Object.hasOwn(a, 'claimed')) {
+      if (!record(a.claimed)) return 'achievements.claimed'
+      for (const [id, at] of Object.entries(a.claimed)) {
+        const unlockedAt = a.unlocked[id]
+        if (!Object.hasOwn(a.unlocked, id) || typeof unlockedAt !== 'number' || !integer(at, unlockedAt, MAX_DATE_MS)) return 'achievements.claimed'
+      }
+    }
   }
   if (Object.hasOwn(value, 'multiplayer')) {
     const mp = value.multiplayer

@@ -26,7 +26,7 @@ import { syncBattleLevel } from './battle/experience.ts'
 import { changeForm, logBattleTurn } from './battle/combat.ts'
 import { rememberBuddyReaction } from './reactions.ts'
 import { recordJournal } from './journal.ts'
-import { awardAchievements } from './achievements.ts'
+import { awardAchievements, claimAchievementRewards } from './achievements.ts'
 import { migrateIvs } from './stats.ts'
 import { autoCatchPlan, throwCount, validAutoCatch } from './auto-catch.ts'
 
@@ -260,6 +260,8 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     return { state: !owned || event.id === owned.selected ? previous :
       { ...previous, achievements: { ...owned, selected: event.id } }, events }
   }
+  if (event.type === 'achievement.claim' || event.type === 'achievement.claimAll')
+    return { state: claimAchievementRewards(previous, event, now), events }
   previous = migrateIvs(previous)
   const today = localDay(now)
   const week = isoWeek(today)

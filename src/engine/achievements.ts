@@ -1,6 +1,6 @@
-import type { GameState } from './types.ts'
+import type { Consumable, GameState, GameEvent } from './types.ts'
 import { activeEvent } from './season.ts'
-import { localDay } from './shop.ts'
+import { ballNames, consumableCatalog, localDay } from './shop.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
 import { appendJournal } from './journal.ts'
 
@@ -45,6 +45,19 @@ const progress = {
 type Metric = keyof typeof progress
 type Category = '수집' | '배틀' | '코딩' | '꾸준함'
 export type TitleTier = 'bronze' | 'silver' | 'gold' | 'rainbow'
+type RewardItem = Consumable | 'masterBall'
+function rewardName(item: RewardItem) {
+  return item === 'masterBall' ? ballNames[item] : consumableCatalog[item].name
+}
+function reward(item: RewardItem, count: number) {
+  return { item, name: rewardName(item), count }
+}
+const tierRewards = {
+  bronze: [reward('rareCandy', 1)],
+  silver: [reward('rareCandy', 3)],
+  gold: [reward('silverCap', 1)],
+  rainbow: [reward('silverCap', 2), reward('masterBall', 1)],
+} satisfies Record<TitleTier, ReturnType<typeof reward>[]>
 
 // Each series advances bronze → silver → gold, with rainbow reserved for its final milestone.
 // Single milestones are gold, except completing Kanto and entering the Hall of Fame.
@@ -54,10 +67,10 @@ function seriesTier(metric: Metric, index: number, length: number): TitleTier {
   return index === 0 ? 'bronze' : index === 1 ? 'silver' : 'gold'
 }
 function series(category: Category, metric: Metric, description: (target: number) => string, rows: [number, string, string][]) {
-  return rows.map(([target, name, title], index) => ({
-    id: metric + '-' + target, category, metric, target, name, title, description: description(target),
-    tier: seriesTier(metric, index, rows.length),
-  }))
+  return rows.map(([target, name, title], index) => {
+    const tier = seriesTier(metric, index, rows.length)
+    return { id: metric + '-' + target, category, metric, target, name, title, description: description(target), tier, reward: tierRewards[tier] }
+  })
 }
 export const achievements = [
   ...series('수집', 'dex', n => '도감에 포획한 포켓몬 ' + n + '종 등록', [
@@ -113,8 +126,46 @@ export function achievementView(state: GameState) {
   const count = measure(state)
   return achievements.map(({ metric, ...row }) => {
     const unlockedAt = state.achievements?.unlocked[row.id] ?? null
-    return { ...row, unlockedAt, current: unlockedAt === null ? Math.min(count(metric), row.target) : row.target }
+    const claimedAt = state.achievements?.claimed?.[row.id] ?? null
+    return { ...row, unlockedAt, claimedAt, current: unlockedAt === null ? Math.min(count(metric), row.target) : row.target }
   })
+}
+
+export function claimAchievementRewards(state: GameState, event: Extract<GameEvent, { type: 'achievement.claim' | 'achievement.claimAll' }>, at: number): GameState {
+  const owned = state.achievements
+  const invalid = (message: string) => ({ ...state, lastResult: { kind: 'invalid', message } })
+  let available
+  if (event.type === 'achievement.claim') {
+    const a = achievementById.get(event.id)
+    if (!a || !owned || !Object.hasOwn(owned.unlocked, a.id)) return invalid('업적을 달성하면 보상을 받을 수 있어요.')
+    if (Object.hasOwn(owned.claimed ?? {}, a.id)) return invalid('이미 받은 업적 보상이에요.')
+    available = [a]
+  } else {
+    if (!owned) return invalid('받을 수 있는 업적 보상이 없어요.')
+    available = achievements.filter(a => Object.hasOwn(owned.unlocked, a.id) && !Object.hasOwn(owned.claimed ?? {}, a.id))
+  }
+  if (!available.length) return invalid('받을 수 있는 업적 보상이 없어요.')
+
+  const totals = new Map<RewardItem, number>()
+  for (const a of available) {
+    for (const { item, count } of a.reward) totals.set(item, (totals.get(item) ?? 0) + count)
+  }
+  for (const [item, count] of totals) {
+    const stock = item === 'masterBall' ? state.items.masterBall : state.consumables?.[item]
+    if (!Number.isSafeInteger((stock ?? 0) + count)) return invalid('보관할 수 있는 수량을 초과했어요.')
+  }
+  const next = structuredClone(state)
+  const claimed = next.achievements!.claimed ??= {}
+  for (const a of available) claimed[a.id] = Math.max(at, owned.unlocked[a.id])
+  const received = []
+  for (const [item, count] of totals) {
+    if (item === 'masterBall') next.items[item] = (next.items[item] ?? 0) + count
+    else (next.consumables ??= {})[item] = (next.consumables[item] ?? 0) + count
+    received.push(rewardName(item) + ' ' + count + '개')
+  }
+  next.lastResult = { kind: 'achievement.claim', at, message: '업적 보상을 받았어요. ' + received.join(' · ') }
+  appendJournal(next, { kind: 'achievement.claim', at, claimCount: available.length })
+  return next
 }
 
 // No-op checks retain the input reference, including at startup and during idle ticks.
@@ -129,7 +180,7 @@ export function awardAchievements(state: GameState, at: number, scope: 'all' | '
   const next = { ...state }
   if (best > (state.bestSuccessStreak ?? 0)) next.bestSuccessStreak = best
   if (earned.length) {
-    next.achievements = { selected: state.achievements?.selected ?? null, unlocked: { ...state.achievements?.unlocked } }
+    next.achievements = { selected: null, ...state.achievements, unlocked: { ...unlocked } }
     next.journal = [...(state.journal ?? [])]
     for (const a of earned) {
       next.achievements.unlocked[a.id] = at

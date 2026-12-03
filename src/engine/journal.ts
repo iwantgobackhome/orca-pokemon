@@ -47,6 +47,7 @@ export function journalText(entry: JournalEntry, catalog: Species[]): string {
     case 'pickup': return who + ' 볼을 주워 왔어요'
     case 'research': return '리서치 과제를 달성했어요'
     case 'research.auto': return '지난 리서치 보상을 받았어요'
+    case 'achievement.claim': return '업적 ' + entry.claimCount + '개의 보상을 받았어요'
     case 'weekly': return '주간 리포트가 도착했어요'
   }
 }
