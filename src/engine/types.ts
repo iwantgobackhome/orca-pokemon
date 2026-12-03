@@ -88,8 +88,8 @@ export type WeeklyStats = {
 }
 export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 'evolved',
-  'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted', 'achievement'] as const
-export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string }
+  'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted', 'achievement', 'achievement.claim'] as const
+export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string; claimCount?: number }
 export type GameState = {
   version: 1
   guides?: { seen: GuideId[] }
@@ -129,7 +129,7 @@ export type GameState = {
   bigTaskBoostUntil?: number
   successStreak?: number
   bestSuccessStreak?: number
-  achievements?: { unlocked: Record<string, number>; selected: string | null }
+  achievements?: { unlocked: Record<string, number>; selected: string | null; claimed?: Record<string, number> }
   toolsSinceCompletion?: number
   buddySince: number
   pickups?: { date: string; count: number }
@@ -155,6 +155,8 @@ export type GameEvent =
   | { type: 'isekai.guideSeen'; id: string }
   | { type: 'guide.seen'; id: string }
   | { type: 'title.select'; id: string | null }
+  | { type: 'achievement.claim'; id: string }
+  | { type: 'achievement.claimAll' }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
   | { type: 'battle.act'; id: string; seq: number; action: BattleAction }

@@ -652,7 +652,7 @@ function walkingParty(state) {
 }
 
 const tokenFormat=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
-const journalIcons={research:'✓','research.auto':'✓',weekly:'▤',achievement:'✦'};
+const journalIcons={research:'✓','research.auto':'✓',weekly:'▤',achievement:'✦','achievement.claim':'✓'};
 function journalItem(entry) {
   const date=new Date(entry.at), time=String(date.getHours()).padStart(2,'0')+':'+String(date.getMinutes()).padStart(2,'0');
   const icon=entry.speciesId ? art(entry.speciesId,'',entry.shiny) :
@@ -827,6 +827,7 @@ function achievementProgress(a) {
     escapeHtml(a.name)+'" aria-valuetext="'+amount+'"></progress><small>'+amount+'</small></span>';
 }
 
+const rewardWaiting=a=>a.unlockedAt!==null && a.claimedAt===null;
 function achievementCard(a,selectedId,paused) {
   const earned=a.unlockedAt!==null, equipped=a.id===selectedId;
   const rank=titleTierNames[a.tier], css='title-card'+tierClass(a.tier);
@@ -836,18 +837,33 @@ function achievementCard(a,selectedId,paused) {
   const detailsId='title-detail-'+escapeHtml(a.id);
   const body='<span class="title-card-head">'+tier+status+'</span><strong>'+escapeHtml(a.title)+'</strong>'+
     '<span class="title-details" id="'+detailsId+'"><b>'+escapeHtml(a.name)+'</b><span>'+escapeHtml(a.description)+'</span></span>';
-  if (!earned) return '<article class="'+css+' locked">'+body+achievementProgress(a)+'</article>';
+  const items=a.reward.map(({item,name,count})=>{
+    const icon=item==='masterBall' ? ballIcon(item) : item==='rareCandy' ? '🍬' : '<i class="bottle-cap"></i>';
+    return '<span><i class="reward-icon" aria-hidden="true">'+icon+'</i>'+escapeHtml(name)+' ×'+count+'</span>';
+  }).join('');
+  const rewards='<div class="title-reward"><span class="sr-only">달성 보상</span>'+items+'</div>';
+  if (!earned) return '<article class="'+css+' locked"><div class="title-content">'+body+achievementProgress(a)+'</div>'+rewards+'</article>';
   const date=new Date(a.unlockedAt);
-  return '<button type="button" class="'+css+'" data-action="title-select"'+attr('id',a.id)+' aria-pressed="'+equipped+
+  const waiting=rewardWaiting(a);
+  const claim=btn(waiting ? '보상 받기' : '✓ 받음','achievement-claim',attr('id',a.id)+' aria-label="'+
+    escapeHtml(a.title)+' 보상 '+(waiting ? '받기' : '받음')+'" aria-disabled="'+(paused || !waiting)+'"'+
+    (waiting ? '' : ' tabindex="-1"'),'title-claim'+(waiting ? '' : ' received'));
+  return '<article class="'+css+' earned"><button type="button" class="title-content" data-action="title-select"'+attr('id',a.id)+' aria-pressed="'+equipped+
     '" aria-disabled="'+paused+'" aria-label="'+escapeHtml(a.title)+' · '+rank+' 칭호 '+(equipped ? '해제' : '장착')+
     '" aria-describedby="'+detailsId+'">'+body+'<time datetime="'+date.toISOString()+'">'+
-    date.toLocaleDateString('ko-KR')+' 달성</time></button>';
+    date.toLocaleDateString('ko-KR')+' 달성</time></button>'+rewards+claim+'</article>';
 }
 
 function achievementsView(state) {
   const rows=state.achievements, earned=rows.filter(a=>a.unlockedAt!==null);
   const paused=pendingAction || !!sync?.progressPaused;
   $('achievement-count').textContent=earned.length+' / '+rows.length+' 달성';
+  const waiting=earned.filter(rewardWaiting).length;
+  $('achievement-waiting').textContent=waiting ? '받을 보상 '+waiting+'개' : '받을 보상 없음';
+  const claimAll=$('achievement-claim-all');
+  if (!waiting && document.activeElement===claimAll) $('achievement-waiting').focus({preventScroll:true});
+  claimAll.hidden=!waiting;
+  claimAll.setAttribute('aria-disabled',String(paused));
   replace('achievement-equipped',state.title ? trainerTitle(state.title,state.titleTier) : '<span class="minor">장착한 칭호 없음</span>');
   $('achievements').querySelector('[data-action="title-clear"]').setAttribute('aria-disabled',String(paused || !state.title));
 
@@ -1876,7 +1892,7 @@ const featureGuides={
     ['별표와 필터를 살펴봐요','이로치를 만나면 도감 카드에 별표가 생겨요. 도감 번호나 발견한 이름으로 검색하고, 타입과 세대 필터로 목록을 좁혀 보세요.','별표가 켜진 도감 옆의 이로치 이브이와 돋보기'],
   ]},
   trainer:{name:'트레이너',pages:[
-    ['이번 주 모험을 돌아봐요','주간 리포트를 열어 코딩한 날과 포획 기록을 확인하세요. 업적을 달성하면 칭호도 얻어요. 내 칭호를 고르면 친구에게도 보여요.','주간 기록표와 칭호 리본 옆에 선 피카츄'],
+    ['이번 주 모험을 돌아봐요','주간 리포트에서 코딩한 날과 포획 기록을 확인하세요. 달성한 업적 카드에서 칭호를 장착하면 친구에게도 보여요. 보상 받기를 누르면 등급에 맞는 아이템을 받아요. 내 칭호에서 모두 받기도 할 수 있어요.','주간 기록표와 칭호 리본 옆에 선 피카츄'],
     ['내 진행과 계정을 확인해요','저장 및 계정에서 이 PC의 저장 상태를 확인하세요. 멀티플레이에서 이메일 계정을 연결하면 클라우드에 동기화할 수 있어요. 가이드 다시 보기에서 필요한 안내를 다시 열 수 있어요.','노트북의 저장 파일과 구름을 살펴보는 꼬부기'],
   ]},
   multiplayer:{name:'멀티플레이',pages:[
@@ -2065,6 +2081,11 @@ function navigate(target) {
 }
 function renderPage() {
   updateBattleBadge();
+  const waiting=game?.state.achievements.filter(rewardWaiting).length ?? 0;
+  for (const dot of document.querySelectorAll('.achievement-dot')) {
+    dot.hidden=!waiting;
+    dot.parentElement.ariaDescription=waiting ? '받을 업적 보상 '+waiting+'개' : null;
+  }
   if (page==='battle' && game) renderBattle();
   queueMicrotask(paintEncrypted);
   scheduleAutoBattle();
@@ -2386,7 +2407,7 @@ function setSnapshot(result, fromAction = false) {
     const earned=new Set(previous.state.achievements.filter(a=>a.unlockedAt!==null).map(a=>a.id));
     const fresh=result.state.achievements.filter(a=>a.unlockedAt!==null && !earned.has(a.id));
     if (fresh.length) fieldToast('achievement','업적 달성 · '+fresh[0].name,
-      fresh.length===1 ? '새 칭호 · '+fresh[0].title : '칭호 '+fresh.length+'개를 얻었어요.',fresh[0].tier);
+      (fresh.length===1 ? '새 칭호 · '+fresh[0].title : '칭호 '+fresh.length+'개를 얻었어요.')+' · 업적에서 보상 받기를 눌러 주세요.',fresh[0].tier);
   }
   if (!evolved && (fromAction || newSpecies || lostEntries) && !pendingClaim && priorToast===toastRevision &&
       !(modal?.guide==='first-stone' && last?.kind==='isekai.stone') &&
@@ -2683,6 +2704,11 @@ document.addEventListener('click',event => {
     case 'title-category':
       achievementCategory=button.dataset.category;
       achievementsView(state);
+      break;
+    case 'achievement-claim':
+    case 'achievement-claim-all':
+      if (!pendingAction && !sync?.progressPaused && button.getAttribute('aria-disabled')!=='true')
+        void act(action==='achievement-claim' ? {type:'achievement.claim',id} : {type:'achievement.claimAll'});
       break;
     case 'title-select':
     case 'title-clear':

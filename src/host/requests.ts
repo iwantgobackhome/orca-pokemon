@@ -2,6 +2,7 @@ import { isBall, maps, validThrowTiming, type GameEvent } from '../engine/index.
 import { validAutoCatch } from '../engine/auto-catch.ts'
 import { isConsumable } from '../engine/shop.ts'
 import { isGuideId } from '../engine/guides.ts'
+import { achievementById } from '../engine/achievements.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
 
@@ -82,6 +83,14 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
       const { id } = fields(input, ['type', 'id'])
       return { type, id: id === null ? null : identifier(id) }
     }
+    case 'achievement.claim': {
+      const id = identifier(fields(input, ['type','id']).id)
+      if (!achievementById.has(id)) return invalidRequest()
+      return { type, id }
+    }
+    case 'achievement.claimAll':
+      fields(input, ['type'])
+      return { type }
     case 'battle.start': {
       const { opponentId, uids } = fields(input, ['type','opponentId','uids'])
       if (uids !== undefined && (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3)) invalidRequest()

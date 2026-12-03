@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { achievements, achievementView, awardAchievements, selectedTitle, titleTier } from '../src/engine/achievements.ts'
 import { createGame, transition, validateGame } from '../src/engine/index.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
+import { deskSnapshot } from '../src/host/desk.ts'
 import { gameSession } from '../src/host/game.ts'
 import { playerAction } from '../src/host/requests.ts'
 import { createSave } from '../src/save/index.ts'
@@ -28,6 +29,117 @@ test('catalog rows and displayed titles share the series tiers, including the si
   assert.equal(titleTier('축제 기록가'), 'gold')
   assert.equal(titleTier('알 수 없는 칭호'), null)
   assert.ok(rows.every(a => titleTier(a.title) === a.tier))
+})
+
+const claim = id => playerAction({type:'achievement.claim', id})
+const claimAll = playerAction({type:'achievement.claimAll'})
+const dexIds = ['dex-100','dex-300','dex-500','dex-1025']
+function oldAwards(...ids) {
+  return { ...start(), achievements: { selected: ids[0], unlocked: Object.fromEntries(ids.map(id => [id, at])) } }
+}
+
+test('every achievement shows its tier reward while locked and grants exactly those items once', () => {
+  const rewards = {
+    bronze: [{item:'rareCandy', name:'이상한사탕', count:1}],
+    silver: [{item:'rareCandy', name:'이상한사탕', count:3}],
+    gold: [{item:'silverCap', name:'은뚜껑', count:1}],
+    rainbow: [{item:'silverCap', name:'은뚜껑', count:2}, {item:'masterBall', name:'마스터볼', count:1}],
+  }
+  for (const row of achievementView(start())) {
+    assert.deepEqual(row.reward, rewards[row.tier])
+    assert.equal(row.claimedAt, null)
+    assert.equal(row.unlockedAt, null)
+  }
+  for (const id of dexIds) {
+    const old = oldAwards(id)
+    old.consumables = {rareCandy:3, silverCap:1}
+    old.items.masterBall = 2
+    const row = achievementView(old).find(a => a.id === id)
+    const next = step(old, claim(id))
+    const expected = { ...old.consumables, masterBall:old.items.masterBall }
+    for (const {item, name, count} of rewards[row.tier]) {
+      expected[item] += count
+      assert.ok(next.lastResult.message.includes(name+' '+count+'개'))
+    }
+    assert.equal(next.lastResult.kind, 'achievement.claim')
+    assert.deepEqual({...next.consumables, masterBall:next.items.masterBall}, expected)
+    assert.deepEqual(next.achievements, {...old.achievements, claimed:{[id]:at}})
+    assert.equal(achievementView(next).find(a => a.id === id).claimedAt, at)
+    assert.equal(next.journal.at(-1).kind, 'achievement.claim')
+    assert.ok(validateGame(next))
+    for (const replay of [claim(id), claim('tools-100'), claimAll]) {
+      const rejected = step(next, replay)
+      assert.equal(rejected.lastResult.kind, 'invalid')
+      assert.deepEqual({...rejected,lastResult:next.lastResult}, next)
+    }
+  }
+})
+
+test('claim-all pays only remaining rewards atomically, including a previously purchased daily silver cap', () => {
+  const old = oldAwards(...dexIds)
+  old.wallet = {balance:20000, purchaseSeq:0, date:old.daily.date, dayTokens:0}
+  const first = step(old, claim('dex-500'))
+  const bought = step(first, {type:'buy',product:'silverCap',expectedPurchaseSeq:0})
+  assert.equal(bought.lastResult.kind, 'buy')
+  assert.equal(bought.consumables.silverCap, 2)
+  for (const item of ['rareCandy','silverCap','masterBall']) {
+    const full = structuredClone(bought)
+    const inventory = item === 'masterBall' ? full.items : full.consumables
+    inventory[item] = Number.MAX_SAFE_INTEGER
+    const refused = step(full, claimAll)
+    assert.equal(refused.lastResult.kind, 'invalid')
+    assert.deepEqual({...refused,lastResult:full.lastResult}, full)
+  }
+  const paid = step(bought, claimAll, at+10)
+  assert.deepEqual(paid.consumables, {rareCandy:4, silverCap:4})
+  assert.equal(paid.items.masterBall, (bought.items.masterBall ?? 0)+1)
+  assert.deepEqual(paid.wallet, bought.wallet)
+  assert.deepEqual(paid.achievements.claimed, {'dex-500':at, 'dex-100':at+10, 'dex-300':at+10, 'dex-1025':at+10})
+  assert.deepEqual(paid.journal.at(-1), {kind:'achievement.claim', at:at+10, claimCount:3})
+  const desk = deskSnapshot(paid, catalog, [], at+10)
+  assert.equal(desk.today.news[0], '업적 3개의 보상을 받았어요')
+  assert.equal(desk.balls.masterBall, paid.items.masterBall)
+  assert.match(paid.lastResult.message, /이상한사탕 4개 · 은뚜껑 2개 · 마스터볼 1개/)
+  assert.ok(validateGame(paid))
+  const limited = step(paid, {type:'buy',product:'silverCap',expectedPurchaseSeq:1})
+  assert.equal(limited.lastResult.kind, 'invalid')
+  assert.deepEqual(limited.wallet, bought.wallet)
+  paid.counters.tools = 100
+  assert.deepEqual(awardAchievements(paid, at+11).achievements.claimed, paid.achievements.claimed)
+})
+
+test('a signed save with unlocked titles loads without an inventory change and concurrent claims survive restart once', async t => {
+  const save = createSave(memory(), validateGame)
+  t.after(() => save.dispose())
+  const old = oldAwards('dex-1025')
+  await save.write(old)
+  const session = () => gameSession(save, catalog, () => {}, () => at+1)
+  const live = session()
+  assert.deepEqual(await live.open(), old)
+  const [single, replay] = await Promise.all([live.action(claim('dex-1025')), live.action(claimAll)])
+  assert.equal(single.lastResult.kind, 'achievement.claim')
+  assert.equal(replay.lastResult.kind, 'invalid')
+  const reload = await session().open()
+  assert.equal(reload.consumables.silverCap, 2)
+  assert.equal(reload.items.masterBall, (old.items.masterBall ?? 0)+1)
+  assert.equal(reload.achievements.claimed['dex-1025'], at+1)
+  assert.equal((await session().action(claim('dex-1025'))).lastResult.kind, 'invalid')
+})
+
+test('claims validate known unlocked ids, timestamps, receipt counts and request fields', () => {
+  const old = oldAwards('dex-100')
+  for (const claimed of [null, [], {'dex-300':at}, {bad:at}, {'dex-100':at-1}, {'dex-100':'now'},
+    {'dex-100':NaN}, {'dex-100':8_640_000_000_000_001}]) {
+    assert.equal(validateGame({...old, achievements:{...old.achievements,claimed}}), false)
+  }
+  for (const entry of [{kind:'achievement.claim'}, {kind:'achievement.claim', claimCount:0},
+    {kind:'achievement.claim', claimCount:32}, {kind:'weekly', claimCount:1}]) {
+    assert.equal(validateGame({...old,journal:[{at,...entry}]}), false)
+  }
+  for (const event of [{type:'achievement.claim'}, {type:'achievement.claim',id:'unknown'},
+    {type:'achievement.claim',id:'dex-100',count:99}, {type:'achievement.claimAll',id:'dex-100'}]) {
+    assert.throws(() => playerAction(event))
+  }
 })
 
 test('a signed legacy save retro-unlocks on open, validates, and retains dates and title across restart', async t => {

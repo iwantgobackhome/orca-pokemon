@@ -499,7 +499,10 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
   if (scene==='mp-friends') await model.session.action({type:'title.select',id:'successes-10'})
-  if (scene==='achievements') await model.session.action({type:'title.select',id:'kanto-151'})
+  if (scene==='achievements') {
+    await model.session.action({type:'title.select',id:'kanto-151'})
+    await model.session.action({type:'achievement.claim',id:'dex-300'})
+  }
   if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
