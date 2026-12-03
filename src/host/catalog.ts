@@ -17,7 +17,7 @@ import { megaForm } from '../engine/battle/mega.ts'
 import { trainingStoneReward } from '../engine/isekai/rewards.ts'
 import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
-import { achievementView, selectedTitle } from '../engine/achievements.ts'
+import { achievementView, selectedTitle, titleTier } from '../engine/achievements.ts'
 import { environmentView } from '../engine/environment.ts'
 import { activeEvent } from '../engine/season.ts'
 import { gymIds, listChallenges, leagueProgress, prizeFor, toBattleView, TRAINER_OFFSET } from '../engine/battle/index.ts'
@@ -293,6 +293,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     ...(encounter.weather && { weather: encounter.weather }), ...(encounter.timeOfDay && { timeOfDay: encounter.timeOfDay }),
   }
   const reference = partyReferenceLevel(state)
+  const title = selectedTitle(state) ?? null
   const result = lastResult && {
     kind: lastResult.kind, message: lastResult.message,
     ...(lastResult.shiny !== undefined && { shiny: lastResult.shiny }),
@@ -309,6 +310,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     state: {
       version, starterId, party: [...party], buddy, dex: { ...dex }, cooldownUntil, bugBoostUntil, buddySince, recentTools: [...recentTools],
       training: trainingSnapshot(state),
+      guides: { seen: [...(state.guides?.seen ?? [])] },
       buddyView, environment, settings: { weather: { mode, ...(city && { city: { name: city.name, lat: city.lat, lon: city.lon } }) },
         autoCatch: { ...(state.settings?.autoCatch ?? defaultAutoCatch) } },
       autoCatchStatus: autoCatchPlan(state, catalog, now).status,
@@ -320,7 +322,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       eggs: eggs.map(e => ({ id: e.id, speciesId: e.speciesId, tokens: e.tokens, ...(e.form && { form: e.form }) })),
       daily: { date: daily.date, rawExp: daily.rawExp },
       today: journalToday(state, today, wallet.earnedToday),
-      achievements: achievementView(state), selectedTitleId: state.achievements?.selected ?? null, title: selectedTitle(state) ?? null,
+      achievements: achievementView(state), selectedTitleId: state.achievements?.selected ?? null, title, titleTier: titleTier(title),
       journal: (state.journal ?? []).slice(-10).reverse().map(entry => ({ ...entry, text: journalText(entry, catalog) })),
       research: researchSnapshot(state.research, today),
       weeklyReport: weeklySnapshot(state, catalog, now),

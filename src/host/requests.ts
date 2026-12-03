@@ -1,6 +1,7 @@
 import { isBall, maps, validThrowTiming, type GameEvent } from '../engine/index.ts'
 import { validAutoCatch } from '../engine/auto-catch.ts'
 import { isConsumable } from '../engine/shop.ts'
+import { isGuideId } from '../engine/guides.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
 
@@ -66,6 +67,11 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
       const { uid, stone } = fields(input, ['type','uid','stone'])
       if (stone !== 'x' && stone !== 'y') invalidRequest()
       return { type, uid: identifier(uid), stone }
+    }
+    case 'guide.seen': {
+      const { id } = fields(input, ['type','id'])
+      if (!isGuideId(id)) return invalidRequest()
+      return { type, id }
     }
     case 'isekai.guideSeen': {
       const { id } = fields(input, ['type','id'])

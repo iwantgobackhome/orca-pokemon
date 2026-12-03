@@ -2,6 +2,7 @@ import { open, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { floorPath, floorView, frames, maps, replay, risk, type GameState } from '../engine/index.ts'
 import { megaForm } from '../engine/battle/mega.ts'
+import { guidePageCounts, isGuideId } from '../engine/guides.ts'
 import { speciesById } from '../engine/isekai/maps.ts'
 import { recentMoments } from '../engine/isekai/sim.ts'
 import type { Footprint, Frame, IsekaiRun } from '../engine/isekai/contract.ts'
@@ -111,7 +112,7 @@ function mapCard(record: IsekaiRun | Footprint) {
 
 // The frame may only accept data: images. Accept a bounded index instead of a file path.
 export async function trainingImage(game: GameState, input: unknown) {
-  const { kind } = fields(input, ['kind','id','part'])
+  const { kind } = fields(input, ['kind','id','page','part'])
   if (kind === 'symbol') {
     fields(input, ['kind'])
     const bytes = await readFile(new URL('sprites/mega/symbol.svg', assetRoot))
@@ -122,6 +123,11 @@ export async function trainingImage(game: GameState, input: unknown) {
   if (kind === 'guide') {
     const { id } = fields(input, ['kind','id'])
     file = 'panel/guide/training-' + boundedInt(id, 1, 4) + '.webp'
+    limit = chunkSize
+  } else if (kind === 'feature-guide') {
+    const { id, page } = fields(input, ['kind','id','page'])
+    if (!isGuideId(id)) return invalidRequest()
+    file = 'panel/guide/' + id + '-' + boundedInt(page, 1, guidePageCounts[id]) + '.webp'
     limit = chunkSize
   } else if (kind === 'atlas') {
     const params = fields(input, ['kind','id','part'])

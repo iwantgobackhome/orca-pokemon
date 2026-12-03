@@ -1,5 +1,6 @@
 import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
 import type { Footprint, IsekaiState } from './isekai/contract.ts'
+import type { GuideId } from './guides.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type Consumable = 'rareCandy' | 'silverCap' | 'goldCap'
@@ -90,6 +91,7 @@ export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 
 export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string }
 export type GameState = {
   version: 1
+  guides?: { seen: GuideId[] }
   expVersion?: 2
   starterId: number | null
   box: Record<string, Pokemon>
@@ -150,6 +152,7 @@ export type GameEvent =
   | { type: 'isekai.recall'; uid: string }
   | { type: 'isekai.choose'; uid: string; stone: MegaStone }
   | { type: 'isekai.guideSeen'; id: string }
+  | { type: 'guide.seen'; id: string }
   | { type: 'title.select'; id: string | null }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }

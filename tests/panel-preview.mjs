@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { advance, COIN_RULES, createGame, frames, markShinyEncounter, receiveTradedPokemon, SHOP_PRICES, transition, validateGame } from '../src/engine/index.ts'
 import { encounterRolls } from './encounter-rolls.mjs'
+import { guidePageCounts } from '../src/engine/guides.ts'
 import { addPokemon, MAX_LEVEL, nextLevelExp } from '../src/engine/progression.ts'
 import { BIG_TASK_TOOLS, gameWeather, SHINY_STREAK } from '../src/engine/environment.ts'
 import { generateResearch } from '../src/engine/research.ts'
@@ -162,7 +163,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   const start=scene==='training-atlas' ? now-100*86400000 : ['toast-weekly','toast-research-auto'].includes(scene) ? now-86400000 : now
   let state = createGame(start)
   if (scene.startsWith('journal-')) state=journalScene(scene,now)
-  else if (!['starter','research-empty'].includes(scene)) {
+  else if (!['starter','research-empty','guide-onboarding'].includes(scene)) {
     const speciesId=scene==='wartortle' ? 7 : scene==='battle-fire' ? 4 : 1
     state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
@@ -479,10 +480,13 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
   }
   if (scene==='achievements') {
-    for (let id=1; id<=112; id++) state.dex[id]='caught'
+    for (let id=1; id<=503; id++) state.dex[id]='caught'
     state.counters.successes=99
     state.counters.tools=1320
+    if (params.has('paused')) Object.assign(sync,{status:'displaced',progressPaused:true})
   }
+  const guide = scene.startsWith('guide-') ? scene.slice(6) : params.get('unseenGuide')
+  state.guides = { seen: guide === 'onboarding' ? [] : Object.keys(guidePageCounts).filter(id => id !== guide) }
   if (!validateGame(state)) throw new Error('Invalid panel fixture')
   const model={state,sync,scene,throws:0,clockOffset:now-wallTime,rolls:[],pollWeather:await weatherPoller(weatherFetch)}
   if (scene==='branch') model.alternateSave=structuredClone(state)
@@ -495,6 +499,7 @@ async function fixture(scene,params=new URLSearchParams()) {
   }
   model.session=gameSession(save,catalog,()=>{},()=>Date.now()+model.clockOffset,()=>model.rolls.shift() ?? 0.01)
   if (scene==='mp-friends') await model.session.action({type:'title.select',id:'successes-10'})
+  if (scene==='achievements') await model.session.action({type:'title.select',id:'kanto-151'})
   if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
@@ -542,7 +547,8 @@ function bridge(session,clockOffset) {
         const target=battleRoom ? 'battle' :
           scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
-          ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer',achievements:'achievements','toast-buy':'shop'})[scene];
+          ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer',achievements:'achievements','toast-buy':'shop',
+            'guide-battle':'battle','guide-party':'party','guide-dex':'dex','guide-shop':'shop','guide-trainer':'trainer','guide-multiplayer':'multiplayer'})[scene];
         if (target) navigate(target);
         // Deep-link into the same public controls a trainer uses, once the fake worker has replied.
         const steps=battleRoom ? ['#battle [data-action="mp-room"]'] :
