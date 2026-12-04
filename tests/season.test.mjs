@@ -181,11 +181,11 @@ test('ice receives season and event weights once per species, with a single four
   s.settings = { weather: { mode: 'real' } }
   const rows = [['ice','ice'], ['fighting']].map((types, i) => ({ ...catalog[i], types, evolvesTo: [] }))
   s.recentTools = ['web']
-  for (const [day, hour, weather, factor] of [[17,12,'fog',1.2],[18,12,'fog',1.92],[18,22,'fog',2.88],[18,22,'snow',4]]) {
+  for (const [day, hour, weather, factor] of [[17,12,'fog',3.2],[18,12,'fog',4],[18,4,'fog',4],[18,4,'snow',4]]) {
     const now = at(2026,12,day,hour)
     s.realWeather = { kind: weather, at: now }
     const odds = eligibleEncounterOdds(s, rows, now)
-    assert.ok(Math.abs(odds[1] / odds[2] - 2 * factor) < 1e-9)
+    assert.ok(Math.abs(odds[1] / odds[2] - factor) < 1e-9)
     assert.ok(Math.abs(odds[1] + odds[2] - .04) < 1e-12)
   }
 })

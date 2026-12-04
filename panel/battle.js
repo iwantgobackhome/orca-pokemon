@@ -276,7 +276,7 @@ function ultimateButton(b,manual) {
   const factor=hint && matchupHint(hint.effectiveness);
   const info=hint ? ', '+typeNames[hint.moveType]+' 타입, 효과 '+factor+(hint.resonant ? ', 공명' : '') : '';
   const title=hint ? typeNames[hint.moveType]+' 필살기 · 유리한 내 타입을 고르고 방어 중에도 절반의 피해를 줘요.'+
-    (b.mode==='friend' ? '' : '\n✦ 도구 타입과 공명하면 피해가 1.2배예요.') : name;
+    (b.mode==='friend' ? '' : '\n✦ 평소보다 사용 비중이 가장 많이 늘어난 도구의 공명 타입과 맞으면 피해가 1.2배예요.') : name;
   const icon=hint ? '<span class="ultimate-type'+(hint.resonant ? ' resonant' : '')+'"'+attr('type',hint.moveType)+'>'+mark(hint.moveType)+'</span>' : '';
   return `<button class="ultimate-button${ready ? ' ready' : ''}" type="button" data-action="battle-ultimate" style="--charge:${b.gauge}%"
     title="${title}" aria-label="${name}, 게이지 ${b.gauge}/100${info}"${disabled(manual || !ready)}>

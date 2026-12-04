@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { createGame, transition, validateGame } from '../src/engine/index.ts'
-import { encounterEnvironment, environmentView, gameWeather, HOUR_MS, timeOfDay, WEATHER_TYPES } from '../src/engine/environment.ts'
+import { encounterEnvironment, environmentMultiplier, environmentView, gameWeather, HOUR_MS, timeOfDay, timeSlotTypes, WEATHER_TYPES } from '../src/engine/environment.ts'
+import { encounterDrawOdds, encounterWeight } from '../src/engine/odds.ts'
+import { TOOL_TYPES, toolBaseline, typeWeights } from '../src/engine/tools.ts'
 import { dexPage, readCatalog, snapshot } from '../src/host/catalog.ts'
 import { pageQuery } from '../src/host/requests.ts'
 
@@ -24,6 +26,77 @@ test('local time periods switch at exactly 05, 08, 17 and 20', () => {
     assert.equal(timeOfDay(at), period)
     if (hour) assert.notEqual(timeOfDay(at - 1), period)
   }
+})
+
+test('two-hour local slots cover every type once and rotate through ten types between 09:00 and 18:00', () => {
+  const all = [], working = new Set()
+  for (let hour = 0; hour < 24; hour += 2) {
+    const at = +new Date(2026, 0, 5, hour), types = timeSlotTypes(at)
+    assert.ok(types.length >= 1 && types.length <= 2)
+    assert.deepEqual(timeSlotTypes(at + 2 * HOUR_MS - 1), types)
+    assert.notDeepEqual(timeSlotTypes(at - 1), types)
+    all.push(...types)
+    if (hour + 2 > 9 && hour < 18) for (const type of types) working.add(type)
+  }
+  assert.deepEqual(all.sort(), [...new Set(catalog.flatMap(row => row.types))].sort())
+  assert.equal(working.size, 10)
+})
+
+test('weather keeps its own factor across both modes and overlaps with time only once per species', () => {
+  for (const [weather, types] of Object.entries(WEATHER_TYPES)) {
+    const expected = ['clear', 'partlyCloudy'].includes(weather) ? 1.5 : 2.5
+    const label = environmentView({ ...real, realWeather: { kind: weather, at: now } }, now).boosts[0]
+    assert.ok(label.label.endsWith(expected + '배'))
+    for (const type of types) {
+      nearly(environmentMultiplier({ types: [type] }, weather, [type], false), expected)
+      nearly(environmentMultiplier({ types: [type, 'test'] }, weather, ['test'], false), expected)
+    }
+  }
+})
+
+const heavy = { shell: .7, read: .3, write: 0, web: 0, agent: 0, other: 0 }
+const shells = Array(20).fill('shell')
+const typical = [...Array(14).fill('shell'), ...Array(6).fill('read')]
+
+test('all six tool groups boost only their positive excess over baseline, up to 3x', () => {
+  assert.deepEqual(Object.values(TOOL_TYPES).flat().sort(), [...new Set(catalog.flatMap(row => row.types))].sort())
+  for (const [group, types] of Object.entries(TOOL_TYPES)) {
+    const baseline = { ...heavy, shell: 0, read: 0, [group === 'other' ? 'shell' : 'other']: 1 }
+    const weights = typeWeights({ recentTools: Array(20).fill(group), toolBaseline: baseline })
+    assert.deepEqual([...weights], types.map(type => [type, 3]))
+  }
+  assert.equal(typeWeights({ recentTools: typical, toolBaseline: heavy }).size, 0)
+  assert.equal(typeWeights({ recentTools: shells, toolBaseline: heavy }).get('fire'), 1.6)
+  nearly(typeWeights({ recentTools: shells, toolBaseline: toolBaseline({}) }).get('fire'), 8 / 3)
+})
+
+test('real-catalog shares stay within twice the plain fire share for a shell-heavy player at clear noon', t => {
+  const clear = step(real, { type: 'weather', kind: 'clear', at: now })
+  const env = encounterEnvironment(clear, now)
+  assert.equal(env.weatherSource, 'real')
+  assert.equal(catalog.length, 1025)
+  const share = (weights, type) => catalog.reduce((sum, s, i) => sum + (s.types.includes(type) ? weights[i] : 0), 0) /
+    weights.reduce((a, b) => a + b, 0)
+  const plainFire = share(catalog.map(() => 1), 'fire')
+  nearly(plainFire, 81 / 1025)
+  const scenarios = [
+    ['no tools', [], heavy], ['shell, heavy baseline', shells, heavy], ['shell, uniform baseline', shells, toolBaseline({})],
+  ]
+  for (const [name, recentTools, baseline] of scenarios) {
+    const weights = typeWeights({ recentTools, toolBaseline: baseline })
+    for (const useEnv of [false, true]) {
+      const raw = catalog.map(s => encounterWeight(s, weights, useEnv ? environmentMultiplier(s, env.weather, timeSlotTypes(now), false) : 1))
+      const shares = ['fire', 'water', 'normal', 'ghost'].map(type => share(raw, type))
+      if (baseline === heavy) assert.ok(shares[0] <= 2 * plainFire)
+      t.diagnostic([name, useEnv ? 'clear noon' : 'no environment', ...shares.map(p => (p * 100).toFixed(2) + '%')].join(' | '))
+    }
+  }
+  // Exercise the real draw too, including winter, the unlocked herds and their normalization.
+  const state = { ...clear, counters: { ...clear.counters, tools: 500 }, toolBaseline: heavy }
+  const odds = encounterDrawOdds({ ...state, recentTools: shells }, catalog, now, 100)
+  assert.ok(share(catalog.map(s => odds[s.id]), 'fire') <= 2 * plainFire)
+  assert.deepEqual(encounterDrawOdds({ ...state, recentTools: typical }, catalog, now, 100),
+    encounterDrawOdds({ ...state, recentTools: [] }, catalog, now, 100))
 })
 
 test('the same local calendar hour determines weather across time zones and repeated DST hours', () => {
@@ -78,7 +151,8 @@ test('real weather lasts through exactly three hours and existing encounters kee
   const model = view(changed, now + 100)
   assert.deepEqual([model.environment.weather, model.encounter.weather, model.encounter.timeOfDay], ['fog', 'rain', 'day'])
   assert.deepEqual(model.settings.weather, { mode: 'real', city })
-  assert.deepEqual(model.environment.boostedTypes, ['ghost', 'dark', 'fire', 'bug', 'electric', 'ice'])
+  assert.deepEqual(model.environment.boostedTypes, ['ghost', 'dark', 'fire', 'normal', 'ice'])
+  assert.equal(model.environment.boosts[1].label, '낮 · 불꽃·노말 가중치 1.5배')
   assert.deepEqual(model.environment.boosts.map(b => b.kind), ['weather', 'time', 'season'])
   assert.deepEqual(view(started).settings.weather, { mode: 'game' })
   assert.equal(step(rain, { type: 'weather.set', mode: 'game' }).settings.weather.city.name, city.name)
@@ -92,13 +166,13 @@ test('the Pokédex publishes the capped multiplicative weights actually sampled 
     { types: ['rock'], special: true, legendary: true }, { types: ['rock'], special: true, mythical: true },
     { types: ['rock'], special: true, sublegendary: true }, { types: ['rock'], special: true },
   ].map((row, i) => ({ ...catalog[i], special: false, evolvesTo: [], ...row }))
-  const weights = [8, 6, 6, 1, 4, 4, 4, 1]
+  const weights = [4, 4, 4, 1, 4, 4, 4, 1]
   const active = { ...game, bigTaskBoostUntil: now + 1 }
   const table = (state, at) => dexPage(state, rows, at, pageQuery({})).rows
   assert.ok(table({ ...active, counters: { ...active.counters, tools: 498 } }, now).slice(4).every(row => row.encounterChance === 0))
   let preceding = 0
   for (const [i, row] of table(active, now).entries()) {
-    const expected = .04 * (i < 4 ? .99 / 21 : .01 / 13) * weights[i]
+    const expected = .04 * (i < 4 ? .99 : .01) * weights[i] / 13
     nearly(row.encounterChance, expected)
     assert.equal(row.eligibleEncounterChance, row.encounterChance)
     const draws = [0, 0, (preceding + expected / 2) / .04, .99]

@@ -1,5 +1,5 @@
 import { speciesIndex } from './evolution.ts'
-import { TOOL_TYPES, toolGroup } from './odds.ts'
+import { toolGroups, toolGroup } from './tools.ts'
 import { localDay } from './shop.ts'
 import type { GameEvent, GameResult, GameState, Species, ToolGroup, WeeklyStats } from './types.ts'
 
@@ -8,7 +8,6 @@ export const weeklyCounters = ['successes', 'failures', 'encounters', 'catches',
 const titles: Record<ToolGroup, string> = {
   shell: '터미널 마법사', write: '코드 장인', read: '탐색가', web: '웹 서퍼', agent: '팀 리더', other: '만능 트레이너',
 }
-const groups = Object.keys(TOOL_TYPES) as ToolGroup[]
 const dayMs = 86_400_000
 
 // The input is already a local calendar date. UTC arithmetic on its components
@@ -103,7 +102,7 @@ export function weeklyReport(week: WeeklyStats, catalog: Species[], previous?: W
     for (const k of ['tools', ...weeklyCounters, 'activeDays'] as const) delta[k] = counts[k] - delta[k]
   }
   let topTool: { group: ToolGroup; title: string; count: number } | null = null
-  for (const group of groups) {
+  for (const group of toolGroups) {
     const count = week.tools[group] ?? 0
     if (count > (topTool?.count ?? 0)) topTool = { group, title: titles[group], count }
   }

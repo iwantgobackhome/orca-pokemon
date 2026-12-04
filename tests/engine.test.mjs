@@ -78,11 +78,12 @@ test('probability mass, 500th call boundary, recent history and failure boost', 
   assert.ok(heated[4] > heated[7] && heated[4] > base[4])
   assert.ok(heated[6] === 0 && heated[984] === 0)
   for (let i = 0; i < 20; i++) s = step(s, { type: 'tool', name: 'unknown tool' }, now, sequence(.04))
-  assert.deepEqual(odds(s), base)
+  const other = odds(s)
+  assert.ok(other[19] > base[19]) // Rattata is Normal.
   assert.deepEqual(s.recentTools, Array(20).fill('other'))
   const failed = step(s, { type: 'done', id: 'fail', outcome: 'failure' })
-  assert.ok(odds(failed)[10] > base[10])
-  assert.deepEqual(encounterOdds(failed, catalog, now + 600_000), base)
+  assert.ok(odds(failed)[10] > other[10])
+  assert.deepEqual(encounterOdds(failed, catalog, now + 600_000), other)
   s.counters.tools = 498
   assert.equal(odds(s)[150], 0)
   s = step(s, { type: 'tool', name: 'Read' }, now, sequence(.9))
