@@ -1,7 +1,8 @@
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { legacyNextLevelExp } from './growth.ts'
 import { autoCatchIssue } from './auto-catch.ts'
-import { TOKENS_PER_ROLL, TOOL_TYPES, validThrowTiming } from './odds.ts'
+import { TOKENS_PER_ROLL, validThrowTiming } from './odds.ts'
+import { TOOL_TYPES, toolGroups } from './tools.ts'
 import { TOKENS_PER_TRAINING_TOOL } from './isekai/training.ts'
 import { COIN_RULES, isBall, isConsumable, LEGACY_MAX_DAY_TOKENS, MAX_DAY_TOKENS } from './shop.ts'
 import { isTimeOfDay, isWeather, validWeatherSettings } from './environment.ts'
@@ -258,6 +259,17 @@ function validJournal(value: unknown) {
 function validIsoWeek(week: unknown): week is string {
   return typeof week === 'string' && /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) &&
     week <= isoWeek(week.slice(0, 4) + '-12-28')
+}
+
+function validToolBaseline(value: unknown) {
+  if (!record(value) || Object.keys(value).length !== toolGroups.length) return false
+  let sum = 0
+  for (const group of toolGroups) {
+    const share = value[group]
+    if (typeof share !== 'number' || !Number.isFinite(share) || share < 0 || share > 1) return false
+    sum += share
+  }
+  return Math.abs(sum - 1) < 1e-9
 }
 
 function validWeek(value: unknown): value is WeeklyStats {
@@ -728,6 +740,7 @@ function gameFieldIssue(value: unknown): string | null {
   if (!ids(value.visitedWorkspaces)) return 'visitedWorkspaces'
   if (!Array.isArray(value.recentTools) || value.recentTools.length > 20 ||
       !value.recentTools.every(t => typeof t === 'string' && Object.hasOwn(TOOL_TYPES, t))) return 'recentTools'
+  if (Object.hasOwn(value, 'toolBaseline') && !validToolBaseline(value.toolBaseline)) return 'toolBaseline'
   const lastResult = resultIssue(value.lastResult)
   if (lastResult) return lastResult
 

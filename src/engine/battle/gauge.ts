@@ -1,6 +1,7 @@
 import { localDay } from '../shop.ts'
 import type { GameState } from '../types.ts'
 import { dominantToolType } from './combat.ts'
+import { toolBaseline } from '../tools.ts'
 
 export const DAILY_GAUGE_CAP = 100
 export const TOKENS_PER_GAUGE = 10_000
@@ -21,7 +22,7 @@ export function creditBattleGauge(game: GameState, work: GaugeWork, now: number)
   const battleGaugeCredit = { date, earned: earned + added, tokens: partial % TOKENS_PER_GAUGE }
   const battle = game.battle
   if (battle && battle.opponent.mode !== 'friend' && (battle.phase === 'intro' || battle.phase === 'turn')) {
-    const toolType = work.type === 'tool' ? dominantToolType(game.recentTools) : battle.toolType
+    const toolType = work.type === 'tool' ? dominantToolType(game.recentTools, toolBaseline(game)) : battle.toolType
     if (battle.ally.gauge !== battleGauge || toolType !== battle.toolType) {
       return { ...game, battleGauge, battleGaugeCredit, battle: { ...battle, toolType, seq: battle.seq + 1,
         ally: { ...battle.ally, gauge: battleGauge } } }

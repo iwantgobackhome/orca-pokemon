@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createGame, EGG_TOKENS, transition, validateGame, weeklyReport } from '../src/engine/index.ts'
 import { localDay } from '../src/engine/shop.ts'
 import { bestCatchScore, isoWeek } from '../src/engine/weekly.ts'
+import { toolBaseline } from '../src/engine/tools.ts'
 import { readCatalog, snapshot } from '../src/host/catalog.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 
@@ -214,9 +215,12 @@ test('signed v1 migrates from the first new event and round-trips the archived w
   const env = fakeGoogle(), pc = legacyDevice(env)
   const legacy = await pc.save.load()
   assert.equal(legacy.weekly, undefined)
+  assert.equal(legacy.toolBaseline, undefined)
   assert.ok(validateGame(legacy))
   assert.equal(view(legacy, sunday).current.totals.tools, 0)
   const played = step(legacy, tool('bash'), sunday)
+  assert.equal(played.toolBaseline.shell, 1 / 6 + (1 - 1 / 6) * 2 / 501)
+  assert.equal(legacy.toolBaseline, undefined)
   assert.equal(played.weekly.newDex, 0)
   assert.equal(view(played, sunday).current.totals.tools, 1)
   await pc.save.write(played, legacy)
@@ -224,6 +228,30 @@ test('signed v1 migrates from the first new event and round-trips the archived w
   await pc.save.write(archived, played)
   assert.deepEqual(await device(env, pc.host).save.load(), archived)
   assert.strictEqual(step(createGame(sunday), tick, nextMonday).weekly, undefined)
+})
+
+test('both archived and current tool counts seed a legacy baseline once; each call updates its 500-tool EMA', () => {
+  let legacy = step(start(sunday), tool('read'), sunday)
+  legacy = step(legacy, tool('bash'), nextMonday)
+  delete legacy.toolBaseline
+  assert.ok(validateGame(legacy))
+  assert.deepEqual(toolBaseline(legacy), { shell: .5, read: .5, write: 0, web: 0, agent: 0, other: 0 })
+  let state = legacy
+  for (let i = 0; i < 500; i++) state = step(state, tool('bash'), nextMonday)
+  const expectedRead = .5 * (1 - 2 / 501) ** 500
+  assert.ok(Math.abs(state.toolBaseline.read - expectedRead) < 1e-12)
+  assert.ok(Math.abs(state.toolBaseline.shell - (1 - expectedRead)) < 1e-12)
+  assert.ok(validateGame(state))
+  assert.equal(legacy.toolBaseline, undefined)
+})
+
+test('saved tool shares require exactly six finite nonnegative numbers totaling one', () => {
+  const s = start(), valid = s.toolBaseline
+  const { web, ...missing } = valid
+  for (const invalid of [null, undefined, [], {}, missing, { ...valid, extra: 0 }, { ...valid, read: 0 },
+    ...[NaN, Infinity, -.1, 1.01, '0.2'].map(read => ({ ...valid, read }))]) {
+    assert.equal(validateGame({ ...s, toolBaseline: invalid }), false)
+  }
 })
 
 test('weekly validation rejects malformed counters, unknown fields, dates and out-of-order history', () => {

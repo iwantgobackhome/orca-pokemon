@@ -171,7 +171,11 @@ test('critical hits, one endurance per side, and AI guard probability at low HP'
 })
 
 test('AI uses best own type, charged ultimate takes priority, and tool mapping follows encounter weights', () => {
-  assert.equal(dominantToolType(['other']), null)
+  assert.equal(dominantToolType(['other']), 'normal')
+  const baseline = { shell: .75, read: 0, web: .25, write: 0, agent: 0, other: 0 }
+  assert.equal(dominantToolType(['shell', 'shell', 'shell', 'web'], baseline), null)
+  assert.equal(dominantToolType(['shell', 'shell', 'shell', 'read'], baseline), 'grass')
+  assert.equal(dominantToolType(['read', 'shell']), 'grass')
   assert.equal(dominantToolType(['shell', 'read', 'read', 'other']), 'grass')
   const b = match([mon(6)], [mon(1)], { gauge: 100, recentTools: ['web', 'web', 'read'] })
   b.ally.members[0].hp = 1

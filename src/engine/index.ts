@@ -1,6 +1,7 @@
 import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
-  encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, toolGroup, validThrowTiming } from './odds.ts'
+  encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, validThrowTiming } from './odds.ts'
+import { recordTool, toolBaseline, toolGroup } from './tools.ts'
 import { migrateExp } from './growth.ts'
 import { isGuideId } from './guides.ts'
 import { isTraining } from './isekai/lock.ts'
@@ -86,7 +87,7 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   rollEncounter(state, catalog, now, rng)
   state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
-  state.recentTools = [...state.recentTools.slice(-19), toolGroup(name)]
+  recordTool(state, toolGroup(name))
   Object.assign(state, creditBattleGauge(state, { type: 'tool' }, now))
   recordWork(state, now, 'tool')
   trainingSignal(state, 'tool', now)
@@ -294,6 +295,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     }
   }
   let state = structuredClone(previous)
+  state.toolBaseline ??= toolBaseline(state)
   const priorNotice = state.workActivity?.notice
   if (resetStats) state.dailyStats = { date: today, catches: 0, encounters: 0 }
   if (resetPickups) state.pickups = { date: today, count: 0 }

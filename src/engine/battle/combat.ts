@@ -1,8 +1,8 @@
 import { speciesIndex } from '../evolution.ts'
 import { AMBUSH_TIERS, ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
-import { typeWeights } from '../odds.ts'
-import type { GameState, MegaStone, Species, StatSpread, Weather } from '../types.ts'
+import { typeWeights } from '../tools.ts'
+import type { GameState, MegaStone, Species, StatSpread, ToolBaseline, ToolGroup, Weather } from '../types.ts'
 import { formLine, nextForm, setForm, type FormTrigger } from './forms.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
@@ -15,9 +15,9 @@ import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePo
 import { availableMegas, battleSpecies } from './mega.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
-export function dominantToolType(recentTools: string[]): string | null {
-  let best: string | null = null, highest = 0
-  for (const [type, weight] of typeWeights({ recentTools })) {
+export function dominantToolType(recentTools: ToolGroup[], toolBaseline?: ToolBaseline): string | null {
+  let best: string | null = null, highest = 1
+  for (const [type, weight] of typeWeights({ recentTools, toolBaseline })) {
     if (weight > highest) {
       highest = weight
       best = type
@@ -48,7 +48,7 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, levelR
   return team
 }
 
-export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: string[]
+export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; seed: number; gauge?: number; recentTools?: ToolGroup[]; toolBaseline?: ToolBaseline
   levelRule?: 'free' | 'fifty'; weather?: Weather }
 
 export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState {
@@ -58,7 +58,7 @@ export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
   const state: BattleState = { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, setup.levelRule, allyIvs),
     foe: makeTeam(party, catalog, 0, setup.levelRule, friend ? allyIvs : (member, slot) => member.ivs ?? opponentIvs(opponent, slot)),
-    toolType: friend ? null : dominantToolType(setup.recentTools ?? []), ...(!friend && setup.weather && {weather:setup.weather}),
+    toolType: friend ? null : dominantToolType(setup.recentTools ?? [], setup.toolBaseline), ...(!friend && setup.weather && {weather:setup.weather}),
     rng: setup.seed >>> 0, seq: 0, turns: 0, phase: 'intro', auto: false, lastLine: opponent.lines.greeting }
   for (const side of ['ally','foe'] as const) {
     changeForm(state, side, 'entry')

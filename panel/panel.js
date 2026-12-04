@@ -421,7 +421,8 @@ function fieldBoosts(environment) {
   const list=environment.boosts.map(boost=>'<li><strong>'+escapeHtml(names[boost.kind] ?? '보너스')+'</strong><span>'+escapeHtml(boost.label)+
     (Number.isFinite(boost.until) ? '<small>'+new Date(boost.until).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'})+'까지</small>' : '')+'</span></li>').join('');
   return '<button type="button" class="field-boosts" popovertarget="boost-list" aria-label="조우 보너스 자세히 보기">'+
-    '<span aria-hidden="true">'+dots+'</span>보너스</button><div id="boost-list" popover><h3>조우 보너스</h3><ul class="boost-list">'+list+'</ul></div>';
+    '<span aria-hidden="true">'+dots+'</span>보너스</button><div id="boost-list" popover><h3>조우 보너스</h3><ul class="boost-list">'+list+
+    '</ul><p class="minor">날씨와 시간대가 겹치면 더 큰 배율을 적용해요.</p></div>';
 }
 function catchView() {
   const {state, encounterSpecies:wild, capture} = game;

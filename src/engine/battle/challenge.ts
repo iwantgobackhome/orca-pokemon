@@ -8,6 +8,7 @@ import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
 import { applyAction, changeForm, displayFighter, logBattleTurn, startBattle } from './combat.ts'
 import { encounterEnvironment } from '../environment.ts'
+import { toolBaseline } from '../tools.ts'
 import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
@@ -21,7 +22,8 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
   if (!challenge?.available) return game
   const { available, reason, silhouette, defeated, ...opponent } = challenge
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: uids.map(uid => game.box[uid]),
-    opponent, seed, weather:encounterEnvironment(game, now).weather, gauge: game.battleGauge, recentTools: game.recentTools }, catalog)
+    opponent, seed, weather:encounterEnvironment(game, now).weather, gauge: game.battleGauge,
+    recentTools: game.recentTools, toolBaseline: toolBaseline(game) }, catalog)
   battle.startedDay = localDay(now)
   const next = { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
   if (opponent.mode === 'anonymous') {

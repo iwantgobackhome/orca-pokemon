@@ -1,5 +1,6 @@
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
+import { toolBaseline } from './tools.ts'
 import { MAX_LEVEL, nextLevelExp } from './growth.ts'
 import { speciesIndex } from './evolution.ts'
 import { registerCaught } from './dex.ts'
@@ -19,7 +20,7 @@ export function createGame(now: number): GameState {
   return {
     version: 1, expVersion: 2, starterId: null, box: {}, party: [], buddy: null, items: ballInventory({ ball: 5, greatBall: 0 }),
     dex: {}, encounter: null, counters: { tools: 0, successes: 0, failures: 0 }, eggs: [],
-    recentTools: [], cooldownUntil: 0, bugBoostUntil: 0, buddySince: now,
+    recentTools: [], toolBaseline: toolBaseline({}), cooldownUntil: 0, bugBoostUntil: 0, buddySince: now,
     tokenBaseline: {}, tokenRemainder: 0, daily: { date: localDay(now), rawExp: 0 },
     rewardedDone: [], visitedWorkspaces: [], nextId: 1, lastResult: null,
   }

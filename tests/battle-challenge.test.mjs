@@ -61,6 +61,16 @@ function finish(game, id, win, now = at) {
   return lastTurn(started, win, now).state
 }
 
+test('starting a challenge and updating its gauge both compare recent tools with this trainer’s baseline', () => {
+  const game = player()
+  game.recentTools = [...Array(14).fill('shell'), ...Array(6).fill('read')]
+  game.toolBaseline = { shell: .7, read: .3, web: 0, agent: 0, write: 0, other: 0 }
+  const started = beginChallenge(game, trainer('easy'), dex, at, 42)
+  assert.equal(started.battle.toolType, null)
+  const updated = transition(started, { type: 'tool', name: 'web.run' }, dex, at, () => .99)
+  assert.equal(updated.battle.toolType, 'water')
+})
+
 test('legend rotation uses ISO weeks and repeats five fixed pairs, including across New Year', () => {
   const pairs = [['torvalds','hopper'], ['turing','carmack'], ['hinton','lovelace'], ['zuckerberg','satoshi'], ['gates','ritchie']]
   const g = player()

@@ -1,5 +1,7 @@
 import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
-import { encounterEnvironment, environmentMultiplier } from './environment.ts'
+import { encounterEnvironment, environmentMultiplier, timeSlotTypes } from './environment.ts'
+import { typeWeights } from './tools.ts'
+export { TOOL_TYPES, toolGroup, typeWeights } from './tools.ts'
 import { activeEvent, seasonAt } from './season.ts'
 import { speciesIndex, wildStageAt } from './evolution.ts'
 import eggGroups from '../../data/egg-groups.json' with { type: 'json' }
@@ -19,26 +21,6 @@ export const ENCOUNTER_MS = 600_000
 // One roll per this many tokens roughly matches one Claude Code tool call.
 export const TOKENS_PER_ROLL = 100_000
 export const MAX_TOKEN_ROLLS = 10
-export const TOOL_TYPES = {
-  shell: ['fire', 'electric', 'fighting'],
-  write: ['steel', 'ground', 'rock'],
-  read: ['grass', 'psychic', 'bug'],
-  web: ['water', 'flying', 'ice'],
-  agent: ['ghost', 'dark', 'dragon'],
-  other: [],
-}
-
-export function toolGroup(name: string): keyof typeof TOOL_TYPES {
-  const normalized = name.toLowerCase()
-  const segments = normalized.split(/__|[./:]/)
-  const tool = segments.at(-1) ?? ''
-  if (segments.includes('web') || /^(websearch|webfetch|web_search|web_fetch|web_run|fetch|browse)$/.test(tool)) return 'web'
-  if (/^(bash|shell|powershell|exec|exec_command|run_command|terminal)$/.test(tool)) return 'shell'
-  if (/^(edit|write|write_file|edit_file|replace|apply_patch|notebookedit|multiedit)$/.test(tool)) return 'write'
-  if (/^(read|read_file|grep|glob|find|list_files|list_directory|search_files)$/.test(tool)) return 'read'
-  if (/^(task|agent|spawn_agent|wait_agent|send_message|followup_task)$/.test(tool)) return 'agent'
-  return 'other'
-}
 
 const ballMultipliers: Record<Exclude<Ball, 'masterBall'>, number> = { ball: 1, greatBall: 1.5, ultraBall: 2, quickBall: 3 }
 
@@ -79,18 +61,13 @@ export function pickForm(species: Species, rng: () => number) {
   return undefined
 }
 
-export function typeWeights(state: Pick<GameState, 'recentTools'>) {
-  const weights = new Map<string, number>()
-  for (const group of state.recentTools) {
-    for (const type of TOOL_TYPES[group as keyof typeof TOOL_TYPES]) {
-      weights.set(type, (weights.get(type) ?? 1) + 1)
-    }
-  }
-  return weights
-}
-
 function speciesWeight(species: Species, weights: Map<string, number>, bugBoost = false): number {
   return species.types.reduce((sum, type) => sum + (weights.get(type) ?? 1) * (bugBoost && type === 'bug' ? 3 : 1), 0) / species.types.length
+}
+
+export function encounterWeight(species: Species, weights: Map<string, number>, environmentFactor = 1, bugBoost = false) {
+  // With no tools or environment bonuses, every eligible species has unit weight.
+  return Math.min(4, speciesWeight(species, weights, bugBoost) * environmentFactor)
 }
 
 const PARADOX_LEVEL = 50
@@ -107,6 +84,7 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
   const table: Record<number, number> = {}
   const weights = typeWeights(state)
   const env = encounterEnvironment(state, now)
+  const slot = timeSlotTypes(now)
   const season = seasonAt(now), featured = active?.featured ?? []
   const bigTask = (state.bigTaskBoostUntil ?? 0) > now
   let ordinary = 0
@@ -122,9 +100,8 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
       featuredSpecialCount++
       continue
     }
-    const base = speciesWeight(species, weights)
-    const adjusted = state.bugBoostUntil > now ? speciesWeight(species, weights, true) : base
-    const capped = Math.min(4 * base, adjusted * environmentMultiplier(species, env.weather, env.timeOfDay, bigTask, season, active?.event))
+    const factor = environmentMultiplier(species, env.weather, slot, bigTask, season, active?.event)
+    const capped = encounterWeight(species, weights, factor, state.bugBoostUntil > now)
     // Apply the spotlight after the environment cap so featured species always get the full 3×.
     const weight = isFeatured ? 3 * capped : capped
     table[species.id] = weight
