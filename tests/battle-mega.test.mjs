@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import forms from '../data/megas.json' with { type: 'json' }
 import dex from '../data/pokedex.json' with { type: 'json' }
@@ -74,6 +75,22 @@ test('Generation VI catalog includes precisely the 48 Mega Pokémon IDs and supp
     assert.ok(f.types.length && f.types.length <= 2 && f.types.every(t => types.has(t)))
     assert.ok(f.ability === null || Object.hasOwn(abilities.names, f.ability))
   }
+})
+
+test('README lists every Mega species by generation in catalog order', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const header = '| 세대 | 메가진화할 수 있는 포켓몬 |'
+  const table = readme.slice(readme.indexOf(header)).split(/\n\s*\n/)[0]
+  const listed = [...table.matchAll(/^\| (\d) \| (.+) \|$/gm)]
+  const expected = new Map()
+  for (const f of forms) {
+    const s = dex[f.speciesId-1]
+    const label = s.name+(f.stone === 'mega' ? '' : '(X·Y)')
+    const names = expected.get(s.generation) ?? []
+    if (!names.includes(label)) names.push(label)
+    expected.set(s.generation, names)
+  }
+  assert.deepEqual(listed.map(([, gen, names]) => [Number(gen), names.split(', ')]), [...expected])
 })
 
 test('key, active species, held stone, battle mode and manual action gate both offer and execution', () => {
