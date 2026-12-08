@@ -227,6 +227,8 @@ test('guard beats lethal speed; expert can guard into a useful ultimate and hold
 
 test('all tiers can guard to catch up in the damage race without spending a forecast roll', () => {
   const b = match([52],[52])
+  // Isolate the 31-damage guard threshold from Meowth's passive move boost.
+  for (const team of [b.ally,b.foe]) team.members[0].ability = 'pickup'
   // Both Meowth deal an estimated 31. At 44 HP a guard restores 22 and buys a third hit.
   b.foe.members[0].hp = 44
   b.ally.members[0].hp = 63
@@ -262,6 +264,7 @@ test('expert spends a charged ultimate for a second-type weakness and for a reso
 
 test('AI discounts guard healing against a publicly charged ultimate without inspecting the opposing gauge', () => {
   const b = match([52],[52])
+  for (const team of [b.ally,b.foe]) team.members[0].ability = 'pickup'
   b.foe.members[0].hp=44
   b.ally.members[0].hp=63
   Object.defineProperty(b.ally,'gauge',{get(){throw Error('private opposing gauge')}})

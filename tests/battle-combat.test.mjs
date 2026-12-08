@@ -53,7 +53,7 @@ test('BattleView has the exact display contract, and seeded actions neither muta
   assert.deepEqual(Object.keys(view).sort(), ['id','mode','title','opponentName','opponentClass','ally','foe','allyRemaining',
     'foeRemaining','gauge','guardsLeft','foeGuardsLeft','lastLine','phase','auto','seq','moveHints','ultimateHint'].sort())
   assert.deepEqual(view.moveHints, {normal:1})
-  assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 68, maxHp: 68, types: ['normal'], shiny: true })
+  assert.deepEqual(view.ally, { speciesId: 52, name: '나옹', level: 30, hp: 68, maxHp: 68, types: ['normal'], shiny: true, ability:'technician', abilityName:'테크니션' })
   assert.equal(view.allyRemaining, 2)
   assert.ok(!Object.hasOwn(view.foe, 'shiny'))
   view.ally.types.pop()
@@ -363,12 +363,14 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
     // Both starters gain pinch boosts. The faster Charmander can finish before Torrent fires.
     { label: 'level -5 with type advantage 3v3', ally: mon(7), foe: mon(4, 35), min: 83, max: 100 },
     { label: 'level +20 neutral 3v3', ally: mon(52, 50), foe: mon(52), min: 95, max: 100 },
-    // Healing can recover part of the opening ultimate. A full gauge still gives a clear advantage.
-    { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 55, max: 70 },
+    // Technician boosts normal moves only. Also retain the original gauge control with Pickup.
+    { label: 'initial gauge 100 neutral 3v3', ally: mon(52), foe: mon(52), gauge: 100, min: 49, max: 60 },
+    { label: 'gauge 100 without Technician', ally:mon(52), foe:mon(52), gauge:100, ability:'pickup', min:55, max:70 },
   ]
-  for (const { label, size = 3, ally, foe, gauge = 0, min, max } of scenarios) {
+  for (const { label, size = 3, ally, foe, gauge = 0, ability, min, max } of scenarios) {
     await t.test(label, t => {
       const base = match(Array(size).fill(ally), Array(size).fill(foe), { gauge })
+      if (ability) for (const team of [base.ally,base.foe]) for (const member of team.members) member.ability=ability
       let wins = 0, turns = 0
       for (let rng = 0; rng < count; rng++) {
         let b = { ...base, rng }
@@ -383,8 +385,8 @@ test('AI balance over 4,096 common seeds per matchup', async t => {
       t.diagnostic(label + ' mean turns=' + meanTurns.toFixed(3) + ' ally wins=' + wins + '/' + count + ' (' + winRate.toFixed(2) + '%)')
       assert.ok(winRate >= min && winRate <= max, 'win rate ' + winRate + ' outside ' + min + '–' + max + '%')
       if (size === 1) {
-        // Equal-speed Meowth still average 2.98 turns in a single duel.
-        assert.ok(meanTurns >= 2.9 && meanTurns <= 5, 'individual turns ' + meanTurns)
+        // Either Technician Meowth finishes with its second ordinary attack.
+        assert.ok(meanTurns >= 2 && meanTurns <= 3, 'individual turns ' + meanTurns)
       } else assert.ok(meanTurns <= 15, 'team turns ' + meanTurns)
     })
   }

@@ -134,10 +134,11 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     const { baseExp } = speciesIndex(catalog).byId.get(foe.speciesId)!
     const divisor = dailyKoDivisor(state, localDay(now))
     const lead = battle.ally.members[battle.ally.active]
+    const finisherSurvived = !events.some(event => event.kind === 'faint' && event.side === 'ally')
     const gains: BattleEvent[] = []
     for (const fighter of [lead, ...battle.ally.members.filter(member => member !== lead)]) {
       const member = state.box[fighter.uid!]
-      awardBattleExp(state, battle, fighter, koExp(baseExp, foe.level, member.level, fighter === lead, divisor), catalog, now, gains)
+      awardBattleExp(state, battle, fighter, koExp(baseExp, foe.level, member.level, finisherSurvived && fighter === lead, divisor), catalog, now, gains)
     }
     events.splice(faint + 1, 0, ...gains)
   }
