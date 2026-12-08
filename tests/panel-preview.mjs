@@ -13,6 +13,7 @@ import { activeEvent, previewDate } from '../src/engine/season.ts'
 import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
 import { legendOpponents } from '../src/engine/battle/opponents.ts'
+import legends from '../data/legends.json' with { type: 'json' }
 import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { trainingImage, trainingRead } from '../src/host/isekai.ts'
@@ -289,7 +290,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     if (scene==='battle-legend' && params.get('cleared')==='1') {
       state.league={badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
       state.legend={week:'2026-W01',beaten:['legend-hopper'],defeated:['legend-torvalds','legend-hopper']}
-      const team=[493,644,716].map(id=>addPokemon(state,id,100,now,undefined,false,()=>.99))
+      if (params.has('allLegends')) state.legend.defeated=legends.filter(row=>row.pair!==undefined).map(row=>row.id)
+      if (params.has('allLegends') && params.has('bossWon')) {
+        state.legend.finalDefeated=true
+        state.legend.beaten.push('legend-von-neumann')
+      }
+      const team=(params.has('allLegends') ? [150,382,483] : [493,644,716]).map(id=>addPokemon(state,id,100,now,undefined,false,()=>.99))
       state.party=team.map(p=>p.uid)
       state.buddy=state.party[0]
     }

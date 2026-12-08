@@ -121,7 +121,7 @@ test('both mock battles replay turns, replacements and a terminal result before 
   assert.equal(view.battle,null);assert.equal(view.season,null)
 })
 
-test('294 flash frame indexes agree with resident atlas offsets, including masked agent variants',()=>{
+test('297 flash frame indexes agree with resident atlas offsets, with the final trainer appended',()=>{
   const paths=Object.entries(manifest.desk.frames).sort((a,b)=>a[1].offset-b[1].offset).map(([path])=>path)
   const all=new Set()
   for(const [id,job] of Object.entries(manifest.jobs)){
@@ -143,10 +143,11 @@ test('294 flash frame indexes agree with resident atlas offsets, including maske
     const f=trainerFrames({id:'anonymous',variant,pose:'lose'})
     for(const [key,pose] of [['idle','idle'],['throw','throw'],['result','lose']]){
       assert.equal(paths[f[key]],'anonymous/v'+variant+'-'+pose+'.png')
-      assert.ok(f[key]>=285);all.add(f[key])
+      assert.ok(f[key]>=285 && f[key]<=293);all.add(f[key])
     }
   }
-  assert.equal(all.size,294)
+  assert.equal(trainerFrames({id:'legend-von-neumann',pose:'lose'}).idle,294)
+  assert.equal(all.size,297)
   const raw=mockGame('battle-won').snapshot()
   const legend={...manifest.legends['legend-turing'],id:'legend-turing',mode:'legend',lines:{defeat:'축하해요.',victory:'다음에 만나요.'}}
   raw.battle.mode=legend.mode

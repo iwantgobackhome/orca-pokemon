@@ -562,7 +562,7 @@ def check_achievements(page, base):
     expect(region.get_by_role("button",name="모두 받기")).to_be_disabled()
     expect(region.locator('[data-action="title-select"][data-id="dex-100"]')).to_be_disabled()
     page.emulate_media(reduced_motion="no-preference")
-    print("PASS: All 31 achievement cards and rewards, single and bulk claims, inventory, badge updates, keyboard focus, paused/pending controls and unlock toast at 320/360/520px in both themes.")
+    print(f"PASS: All {len(rows)} achievement cards and rewards, single and bulk claims, inventory, badge updates, keyboard focus, paused/pending controls and unlock toast at 320/360/520px in both themes.")
 
 
 def check_anonymous(page, base):
@@ -1499,7 +1499,7 @@ def check_legend_board(page, base):
         expect(cards).to_have_count(2)
         expect(cards.first).to_contain_text("리누스 토발즈")
         expect(cards.last).to_contain_text("그레이스 호퍼")
-        rows = [r for r in game_snapshot(page)["battleBoard"]["opponents"] if r["mode"] == "legend"]
+        rows = [r for r in game_snapshot(page)["battleBoard"]["opponents"] if r["mode"] == "legend" and not r.get("finalBoss")]
         assert all("party" not in row and "pool" not in row and "ace" not in row for row in rows)
         for card, row in zip(cards.all(), rows):
             assert row["silhouette"] is (not unlocked)
@@ -1558,6 +1558,38 @@ def check_legend_board(page, base):
             expect(defeat).to_have_js_property("naturalWidth", TRAINER_WIDTH)
             assert game_snapshot(page)["battle"]["reward"]["coins"] == 300
     print("PASS: Locked/unlocked legend cards at 320/420px in both themes, all three trainer poses and a 300-coin win.")
+
+    for theme in ("light", "dark"):
+        for unlocked in (False, True):
+            page.goto(base + "?scene=battle-legend&cleared=1" + ("&allLegends" if unlocked else ""))
+            page.emulate_media(reduced_motion="reduce")
+            page.set_viewport_size({"width": 320, "height": 760})
+            page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+            page.locator('.tabs [data-nav="battle"]').click()
+            section = page.locator(".final-legend-section")
+            card = section.get_by_role("button")
+            expect(card.locator("img")).to_have_js_property("naturalWidth", TRAINER_WIDTH)
+            expect(card).to_have_accessible_name(re.compile("존 폰 노이만" if unlocked else "트레이너 10명"))
+            expect(card).to_be_enabled(enabled=unlocked)
+            expect(section).to_contain_text("1,000코인" if unlocked else "10명을 모두 이기면")
+            assert ("brightness(0)" in card.locator("img").evaluate("e => getComputedStyle(e).filter")) is (not unlocked)
+            check_width(page)
+            if SHOTS:
+                section.screenshot(path=SHOTS / f"von-neumann-{'unlocked' if unlocked else 'locked'}-{theme}.png")
+            if unlocked:
+                card.click()
+                page.locator('[data-action="battle-start"]').click()
+                expect(page.locator(".battle-heading")).to_contain_text("존 폰 노이만")
+                expect(page.get_by_role("progressbar", name="아르세우스 HP", exact=True).first).to_be_visible()
+                expect(page.locator('.battle-moves button').first).to_be_enabled(timeout=10000)
+                check_width(page)
+                screenshot(page, f"von-neumann-battle-{theme}")
+    page.goto(base + "?scene=battle-legend&cleared=1&allLegends&bossWon")
+    page.locator('.tabs [data-nav="battle"]').click()
+    section = page.locator(".final-legend-section")
+    expect(section.get_by_role("button", name=re.compile("존 폰 노이만"))).to_be_disabled()
+    expect(section.locator(".battle-help")).to_have_text("이번 주에 이미 이겼어요.")
+    print("PASS: Hidden final trainer, unlock hint, permanent card, playable battle in both themes and weekly win lock.")
 
 
 def check_trainer_battle(page, base):

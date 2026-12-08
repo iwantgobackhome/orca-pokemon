@@ -82,6 +82,7 @@ globalThis.trainerArtUrl = (() => {
     ["legend-satoshi", "legends"],
     ["legend-gates", "legends"],
     ["legend-ritchie", "legends"],
+    ["legend-von-neumann", "legends"],
   ])
   // END GENERATED ROSTER
 

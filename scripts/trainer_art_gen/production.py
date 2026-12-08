@@ -144,21 +144,23 @@ def write_atlas(manifest):
     # packing saves flash. Canvas origins restore foot placement at display time.
     frames = {}
     dest = ART / "desk/trainers.bin"
+    # Existing desks address poses by index. Append the hidden trainer after the masked agents.
+    actors = [actor for group in GROUPS for actor in characters(manifest, group)]
+    actors.sort(key=lambda actor: actor[0] == "legend-von-neumann")
     with dest.open("wb") as stream:
-        for group in GROUPS:
-            for _, paths in characters(manifest, group):
-                for path in paths.values():
-                    with Image.open(ART / "desk" / path) as src:
-                        x, y, right, bottom = src.getchannel("A").getbbox()
-                        image = src.crop((x, y, right, bottom))
-                    offset = stream.tell()
-                    stream.write(struct.pack("<BBxx", *image.size))
-                    r, g, b, a = np.asarray(image, dtype="uint16").transpose(2, 0, 1)
-                    color = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
-                    stream.write(color.astype("<u2").tobytes())
-                    stream.write(a.astype("uint8").tobytes())
-                    stream.write(bytes(-stream.tell() % 4))
-                    frames[path] = {"offset": offset, "x": x, "y": y}
+        for _, paths in actors:
+            for path in paths.values():
+                with Image.open(ART / "desk" / path) as src:
+                    x, y, right, bottom = src.getchannel("A").getbbox()
+                    image = src.crop((x, y, right, bottom))
+                offset = stream.tell()
+                stream.write(struct.pack("<BBxx", *image.size))
+                r, g, b, a = np.asarray(image, dtype="uint16").transpose(2, 0, 1)
+                color = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+                stream.write(color.astype("<u2").tobytes())
+                stream.write(a.astype("uint8").tobytes())
+                stream.write(bytes(-stream.tell() % 4))
+                frames[path] = {"offset": offset, "x": x, "y": y}
     manifest["desk"] = {"base": "sprites/trainers/desk/", "size": list(DESK_SIZE),
                         "scale": 2, "baseline": DESK_FLOOR, "atlas": "trainers.bin",
                         "format": "ornament-rgb565le-a8", "bytes": dest.stat().st_size, "frames": frames}

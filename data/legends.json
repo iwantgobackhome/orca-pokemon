@@ -1,62 +1,68 @@
 [
   {
     "id": "legend-torvalds", "pair": 0, "name": "리누스 토발즈", "className": "전설의 트레이너", "title": "커널의 정비사", "theme": "water",
-    "ace": 382, "mega": 130, "pool": [484, 646, 395, 245, 378, 490, 1009],
+    "ace": 382, "mega": 130, "pool": [381, 380, 644, 691],
     "lines": {"greeting": "커널을 빌드하는 동안 한 판 할까요?", "victory": "우리 팀은 부팅부터 순조로웠네요.", "defeat": "그 한 수, 다음 커널에도 넣고 싶군요."},
     "design": "Linus Torvalds, a friendly middle-aged Finnish man with short sandy hair, rectangular glasses and a rounded clean-shaven face, wearing a cobalt polo and sand khakis. Cradle a plump black-and-cream penguin plush with oversized apricot feet."
   },
   {
     "id": "legend-hopper", "pair": 0, "name": "그레이스 호퍼", "className": "전설의 트레이너", "title": "컴파일러의 제독", "theme": "bug",
-    "ace": 649, "mega": 212, "pool": [795, 794, 637, 145, 988, 994, 596],
+    "ace": 649, "mega": 718, "pool": [794, 768, 596, 637],
     "lines": {"greeting": "기록장을 펼쳤어요. 오늘은 어떤 버그를 만날까요?", "victory": "나방 한 마리도 놓치지 않는 팀이죠.", "defeat": "멋진 수예요. 코볼로 옮겨 적어 볼까요?"},
     "design": "Grace Hopper, a short elderly US Navy officer with swept white hair, round spectacles and an alert kind face. Navy blue uniform jacket and skirt, cream shirt and black shoes. Carry a large open tan logbook showing one taped brown moth and a tiny loop of copper nanosecond wire clipped to its spine."
   },
   {
     "id": "legend-turing", "pair": 1, "name": "앨런 튜링", "className": "전설의 트레이너", "title": "테이프 위의 수학자", "theme": "psychic",
-    "ace": 493, "mega": 376, "pool": [150, 800, 151, 386, 376, 380, 786],
+    "ace": 493, "mega": 376, "pool": [150, 800, 151, 386, 687, 647, 717],
     "lines": {"greeting": "빈 테이프의 첫 칸에 어떤 수를 적으시겠어요?", "victory": "마지막 기호 덕분에 암호가 풀렸군요.", "defeat": "아름다운 풀이예요. 첫 칸부터 다시 따라가 볼게요."},
     "design": "Alan Turing, a young British mathematician with dark side-parted wavy hair, strong brows and a thoughtful long face. A warm brown 1940s tweed suit, cream shirt and muted burgundy tie. Hold one compact brass rotor machine with a curling loop of perforated paper tape."
   },
   {
     "id": "legend-carmack", "pair": 1, "name": "존 카맥", "className": "전설의 트레이너", "title": "입체 세계의 엔진공", "theme": "ghost",
-    "ace": 487, "mega": 94, "pool": [643, 646, 146, 244, 806, 1020, 1004],
+    "ace": 487, "mega": 94, "pool": [643, 646, 146, 244, 806, 1020, 1004, 717, 635],
     "lines": {"greeting": "엔진이 첫 프레임을 그렸어요. 출발할까요?", "victory": "마지막 프레임까지 궤도가 매끄러웠어요.", "defeat": "시야 밖에서 들어왔군요. 다시 돌려 보고 싶어요."},
     "design": "John Carmack, lean middle-aged American programmer with short light-brown hair, thin rectangular glasses and an intent half smile, muted slate tee, denim and sneakers. Hold a large ivory-and-ink VR headset; a small red-tipped toy science rocket is clipped at the belt."
   },
   {
     "id": "legend-hinton", "pair": 2, "name": "제프리 힌턴", "className": "전설의 트레이너", "title": "신경망의 스승", "theme": "psychic",
-    "ace": 792, "mega": 65, "pool": [1008, 791, 644, 474, 898, 1006, 480],
+    "ace": 792, "mega": 65, "pool": [687, 892, 1005, 862, 474, 1006],
     "lines": {"greeting": "첫 층에 신호가 왔어요. 어디까지 전해질까요?", "victory": "작은 연결들이 모여 좋은 답을 냈군요.", "defeat": "예측이 빗나갔네요. 그 차이에서 배우겠어요."},
     "design": "Geoffrey Hinton, tall slim elderly man, swept wispy white hair and a gently curious face. Russet cardigan over a pale blue open collar, charcoal trousers. Unfurl one broad midnight scroll showing three luminous amber and blue layers of joined neural nodes."
   },
   {
     "id": "legend-lovelace", "pair": 2, "name": "에이다 러브레이스", "className": "전설의 트레이너", "title": "해석기관의 작곡가", "theme": "fairy",
-    "ace": 716, "mega": 719, "pool": [488, 648, 719, 785, 787, 1006, 905],
+    "ace": 716, "mega": 719, "pool": [791, 385, 494, 1000, 809],
     "lines": {"greeting": "천공 카드에 적은 순서대로 톱니가 춤출 거예요.", "victory": "주석 속의 계산이 한 곡처럼 맞아떨어졌어요.", "defeat": "그 카드 한 장이 전혀 다른 선율을 만들었군요."},
     "design": "Ada Lovelace, Victorian British mathematician with dark center-parted ringlets swept up and a small ribbon. Plum and ivory Victorian gown with shaped sleeves and a compact bell skirt, toes visible. Cradle one miniature brass analytical engine, visibly geared, threaded with a short fan of punched cards."
   },
   {
     "id": "legend-zuckerberg", "pair": 3, "name": "마크 저커버그", "className": "전설의 트레이너", "title": "연결망의 설계자", "theme": "flying",
-    "ace": 384, "mega": 384, "pool": [249, 717, 250, 718, 890, 381, 641],
+    "ace": 384, "mega": 384, "partners": [249, 717, 381, 641], "pool": [249, 717, 381, 641, 395, 379],
     "lines": {"greeting": "두 팀이 만나면 연결선이 하나 더 생기죠.", "victory": "친구의 친구까지, 신호가 잘 닿았네요.", "defeat": "그런 연결도 있었군요. 지도가 더 넓어졌어요."},
     "design": "Mark Zuckerberg, slim American man with short light-brown curls, softly squared youthful face. Heather grey tee, open muted blue hoodie and jeans. One palm supports a large navy globe covered in a simple luminous amber social graph of linked nodes."
   },
   {
     "id": "legend-satoshi", "pair": 3, "name": "사토시 나카모토", "className": "전설의 트레이너", "title": "이름 없는 기록자", "theme": "dark",
-    "ace": 491, "mega": 359, "pool": [720, 802, 893, 717, 798, 1003, 992],
+    "ace": 491, "mega": 248, "pool": [792, 888, 249],
     "lines": {"greeting": "이름 대신 백서 한 장을 건네요. 첫 블록을 열까요?", "victory": "이번 블록에 우리 팀의 승리를 기록했어요.", "defeat": "누구든 검증할 수 있는 멋진 승리였어요."},
     "design": "Satoshi Nakamoto as an anonymous, entirely faceless figure: a deep ink hood opening filled with solid opaque dark shadow, no features, eyes, nose, mouth or skin visible in any pose. Midnight hooded coat, muted amber lining, gloves and boots. Carry a single oversized gold key chained to a glowing geometric block."
   },
   {
     "id": "legend-gates", "pair": 4, "name": "빌 게이츠", "className": "전설의 트레이너", "title": "책상 위의 개척자", "theme": "steel",
-    "ace": 801, "mega": 306, "pool": [894, 385, 809, 243, 807, 483, 642],
+    "ace": 801, "mega": 376, "pool": [717, 249, 487, 145],
     "lines": {"greeting": "책상마다 컴퓨터가 있다면 어디서든 대전할 수 있겠죠?", "victory": "작은 책상에서도 제법 큰 승부가 열리네요.", "defeat": "새 창을 연 기분이에요. 다음 판이 기대돼요."},
     "design": "Bill Gates in his early PC era, slim man with side-swept sandy hair, large square glasses and a shy grin. Teal crewneck sweater over a cream collared shirt, tan trousers. Carry a single small boxy beige retro CRT computer with four simple window panes on its dark blue screen, no brand logo."
   },
   {
     "id": "legend-ritchie", "pair": 4, "name": "데니스 리치", "className": "전설의 트레이너", "title": "유닉스의 장인", "theme": "normal",
-    "ace": 493, "mega": 115, "pool": [486, 379, 483, 485, 383, 888, 798],
+    "ace": 493, "mega": 115, "pool": [487, 792, 149, 888, 249],
     "lines": {"greeting": "작은 도구 셋을 이어 봅시다. 유닉스 방식으로요.", "victory": "각자 한 가지씩 잘해 주니 흐름이 이어졌어요.", "defeat": "짧고 명료한 한 수군요. C 예제로 남기고 싶어요."},
     "design": "Dennis Ritchie, a gentle older programmer with longish graying hair, a full beard and wire-rim glasses. Muted rust overshirt and charcoal trousers. Carry a single thick cream C programming manual with one oversized plain C on its cover as the only lettering."
+  },
+  {
+    "id": "legend-von-neumann", "name": "존 폰 노이만", "className": "전설의 트레이너", "title": "마지막 수의 수학자", "theme": "normal",
+    "party": [493, 483, 717],
+    "lines": {"greeting": "표 한 칸에 우리 둘의 수를 적어 봅시다. 먼저 두시겠어요?", "victory": "그 수까지 생각해 두었지요. 자, 자리를 바꿔 한 번 더?", "defeat": "내 표에 빈칸이 있었군요! 거기에 당신의 수를 적겠습니다."},
+    "design": "John von Neumann as a cheerful 1950s mathematician with receding slicked-back dark hair, round cheeks and a broad forehead. Charcoal navy double-breasted suit, ivory shirt, burgundy tie and brown shoes. Hold a green pocket notebook with an ivory payoff grid and a pencil."
   }
 ]

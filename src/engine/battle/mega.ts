@@ -1,8 +1,9 @@
 import data from '../../../data/megas.json' with { type: 'json' }
 import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
 import { speciesIndex } from '../evolution.ts'
+import { attackCategory, statsFor } from '../stats.ts'
 import { battleDex } from './stats.ts'
-import type { BattleState } from './types.ts'
+import type { BattleState, Battler } from './types.ts'
 
 type MegaForm = (typeof data)[number] & { stone: MegaStone; stats: StatSpread }
 const forms = data as MegaForm[]
@@ -24,6 +25,14 @@ export function megaForm(speciesId: number, stone: unknown, individual?: unknown
 export function battleSpecies(base: Species, stone: unknown, individual?: unknown): Species {
   const form = stone ? megaForm(base.id, stone, individual) : undefined
   return form ? { ...base, name: form.name, types: form.types, stats: form.stats } : base
+}
+
+// Combat and AI previews preserve the same HP fraction and legacy HP offset.
+export function megaStats(fighter: Pick<Battler,'level'|'ivs'|'stats'|'hp'|'maxHp'>, species: Species) {
+  const stats = statsFor(species, fighter.level, fighter.ivs!)
+  const maxHp = fighter.maxHp + stats[0] - fighter.stats![0]
+  const hp = fighter.hp && Math.max(1, Math.round(fighter.hp * maxHp / fighter.maxHp))
+  return {stats, maxHp, hp, types:[...species.types], category:attackCategory(species)}
 }
 
 export function availableMegas(battle: BattleState, box?: GameState['box'], keyStone?: GameState['keyStone']) {
