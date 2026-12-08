@@ -5,6 +5,7 @@ import test from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { captureChance, createGame, speciesCaptureChance, transition } from '../src/engine/index.ts'
 import { dexPage, snapshot } from '../src/host/catalog.ts'
+import { dexEvolution } from '../src/host/dex-evolution.ts'
 import { pageQuery, playerAction } from '../src/host/requests.ts'
 import { assertCaught } from './capture-assertions.mjs'
 import abilities from '../data/abilities.json' with { type: 'json' }
@@ -135,6 +136,51 @@ test('trade evolution flags and required partners match every trade method in th
       assert.equal(rule.tradeWith, targets.get(rule.to))
     }
   }
+})
+
+test('dex evolution starts at the family root, including baby roots with higher national numbers', () => {
+  const state = createGame(0)
+  state.dex = { 1:'caught', 2:'seen', 3:'seen', 25:'caught' }
+  const bulb = dexEvolution(state, catalog, 3)
+  assert.deepEqual([bulb.speciesId, bulb.name, bulb.seen], [1, '이상해씨', 'caught'])
+  const [ivy] = bulb.branches
+  const [venus] = ivy.target.branches
+  assert.deepEqual([ivy.conditions, ivy.target.speciesId, ivy.target.seen], [['Lv. 16'], 2, 'seen'])
+  assert.deepEqual([venus.conditions, venus.target.speciesId, venus.target.branches], [['Lv. 32'], 3, []])
+  const pichu = dexEvolution(state, catalog, 25)
+  assert.deepEqual([pichu.speciesId, pichu.seen, pichu.name], [172, null, null])
+  const [pika] = pichu.branches
+  assert.deepEqual([pika.target.name, pika.conditions], ['피카츄', ['친밀도 220']])
+  const [raichu] = pika.target.branches
+  assert.deepEqual([raichu.target.name, raichu.conditions, raichu.originalItem], [null, ['Lv. 20 · 친밀도 80'], '천둥의돌'])
+  assert.deepEqual(dexEvolution(state, catalog, 128).branches, [])
+})
+
+test('dex evolution lists all eight Eevee branches from any stage with undiscovered names masked', () => {
+  const state = createGame(0)
+  state.dex = {133:'caught', 135:'seen'}
+  const root = dexEvolution(state, catalog, 135)
+  assert.equal(root.speciesId, 133)
+  assert.deepEqual(root.branches.map(b => b.target.speciesId), [134,135,136,196,197,470,471,700])
+  assert.deepEqual(root.branches.map(b => b.target.name), [null,'쥬피썬더',null,null,null,null,null,null])
+  assert.deepEqual(root.branches[0].conditions, ['Lv. 20 · 친밀도 80'])
+  assert.deepEqual(root.branches[3].conditions, ['친밀도 160'])
+  assert.ok(root.branches.every(b => !b.target.branches.length))
+})
+
+test('dex evolution offers trade as an alternative and masks unseen partners and forms', () => {
+  const state = createGame(0)
+  const kadabra = dexEvolution(state, catalog, 64).branches[0].target
+  assert.deepEqual(kadabra.branches[0].conditions, ['Lv. 20 · 친밀도 80', '교환'])
+  const trade = id => dexEvolution(state, catalog, id).branches[0].conditions
+  assert.deepEqual(trade(588), ['Lv. 20 · 친밀도 80', '???와 교환'])
+  assert.equal(dexEvolution(state, catalog, 670).branches[0].target.excludedForm, undefined)
+  state.dex = {588:'caught', 616:'seen', 670:'seen'}
+  assert.deepEqual(trade(588), ['Lv. 20 · 친밀도 80', '쪼마리와 교환'])
+  assert.deepEqual(trade(616), ['Lv. 20 · 친밀도 80', '딱정곤과 교환'])
+  const floette = dexEvolution(state, catalog, 670).branches[0].target
+  assert.equal(floette.excludedForm, '영원의꽃')
+  assert.deepEqual(floette.branches[0].conditions, ['Lv. 20 · 친밀도 80'])
 })
 
 test('all six base stats match the default Pokémon for every species in the pinned CSVs', async () => {

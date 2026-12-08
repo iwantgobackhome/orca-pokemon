@@ -681,6 +681,66 @@ def check_anonymous(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_dex_evolution(page, base):
+    page.goto(base+"?scene=dex-evolution")
+    page.get_by_role("navigation").get_by_role("button", name="도감").click()
+    dialog = page.get_by_role("dialog")
+    chain = dialog.get_by_role("region", name="진화", exact=True)
+
+    def open_detail(number):
+        page.get_by_role("searchbox").fill(str(number))
+        page.locator(f'.dex-item[data-id="{number}"]').press("Enter")
+        expect(chain).to_be_visible()
+
+    for width, theme in [(320, "light"), (420, "dark")]:
+        page.set_viewport_size({"width":width, "height":900})
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme=="dark")
+        open_detail(1)
+        expect(chain.get_by_role("button")).to_have_count(3)
+        expect(chain.locator('[aria-current="true"]')).to_have_accessible_name("#0001 이상해씨")
+        expect(chain.locator(".dex-evolution-edge")).to_have_text(["Lv. 16", "Lv. 32"])
+        check_width(page)
+        screenshot(page, f"dex-evolution-bulbasaur-{theme}-{width}")
+        chain.get_by_role("button", name="#0002 이상해풀").press("Enter")
+        expect(dialog).to_have_accessible_name("이상해풀")
+        expect(chain.locator('[aria-current="true"]')).to_have_accessible_name("#0002 이상해풀")
+        page.keyboard.press("Escape")
+        expect(page.locator('.dex-item[data-id="1"]')).to_be_focused()
+
+        open_detail(133)
+        expect(chain.get_by_role("button")).to_have_count(9)
+        leaves = chain.locator(".dex-evolution-tree > li > ul > li")
+        assert leaves.evaluate_all("""items => {
+          const rows = items.map(el=>el.offsetTop);
+          return rows[0] === rows[1] && new Set(rows).size > 1
+        }""")
+        expect(chain).to_contain_text("친밀도 160")
+        expect(chain).to_contain_text("원작 도구 · 천둥의돌")
+        check_width(page)
+        assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
+        screenshot(page, f"dex-evolution-eevee-{theme}-{width}")
+        page.keyboard.press("Escape")
+
+        open_detail(25)
+        hidden = chain.get_by_role("button", name="???", exact=True)
+        expect(hidden).to_have_count(2)
+        for button in hidden.all():
+            expect(button).to_be_disabled()
+            assert "brightness(0)" in button.locator("img").evaluate("e=>getComputedStyle(e).filter")
+        for spoiler in ["피츄", "라이츄", "#0172", "#0026"]:
+            assert spoiler not in chain.aria_snapshot()
+        expect(chain).to_contain_text("친밀도 220")
+        expect(chain).to_contain_text("Lv. 20 · 친밀도 80")
+        check_width(page)
+        screenshot(page, f"dex-evolution-unseen-{theme}-{width}")
+        page.keyboard.press("Escape")
+
+    open_detail(128)
+    expect(chain).to_contain_text("진화하지 않는 포켓몬이에요.")
+    page.keyboard.press("Escape")
+    print("PASS: Pokédex family roots, branch grid, keyboard navigation and masked evolution hints at 320/420px.")
+
+
 def check_stats(page, base):
     page.set_viewport_size({"width":360, "height":760})
     page.goto(base+"?scene=stats")
@@ -5566,6 +5626,7 @@ if __name__ == "__main__":
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_dex_evolution(field, url)
                 check_stats(field, url)
                 check_tab_homes(field, url)
                 check_ability_cards(field, url)

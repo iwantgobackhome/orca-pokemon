@@ -26,7 +26,7 @@ export type Species = {
   mythical?: boolean
   forms?: { name: string; captureRate: number }[]
   baseStage?: boolean
-  evolvesTo?: { to: number; level: number; friendship: number; trade?: true; tradeWith?: number }[]
+  evolvesTo?: { to: number; level: number; friendship: number; trade?: true; tradeWith?: number; originalItem?: string }[]
 }
 
 export type Pokemon = {

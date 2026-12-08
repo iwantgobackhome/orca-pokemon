@@ -14,7 +14,7 @@ import { autoCatchPlan, throwCount } from '../src/engine/auto-catch.ts'
 import { leagueOpponents, startBattle } from '../src/engine/battle/index.ts'
 import { legendOpponents } from '../src/engine/battle/opponents.ts'
 import legends from '../data/legends.json' with { type: 'json' }
-import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
+import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexDetail, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { trainingImage, trainingRead } from '../src/host/isekai.ts'
 import { allyBackQuery, dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
@@ -392,6 +392,9 @@ async function fixture(scene,params=new URLSearchParams()) {
     addPokemon(state,802,12,now,undefined,true)
     state.buddy=state.party.at(-1)
   }
+  if (scene==='dex-evolution') {
+    for (const id of [2,3,134,135,136,196,197,470,471,700]) state.dex[id]='seen'
+  }
   if (['shiny-party','shiny-buddy','shiny-buddy-wild','dex-grid','trainer'].includes(scene)) {
     state.box[state.buddy].shiny=true
     addPokemon(state,4,12,now)
@@ -749,6 +752,7 @@ async function run(model,name,input) {
       break
     }
     case 'dex.page': return dexPage(await model.session.get(),catalog,now,pageQuery(input))
+    case 'dex.detail': return dexDetail(await model.session.get(),catalog,now,spriteQuery(input))
     case 'dex.sprite': {
       const {id,shiny}=dexSpriteQuery(input)
       return sprite(id,shiny,shiny ? await model.session.get() : undefined)

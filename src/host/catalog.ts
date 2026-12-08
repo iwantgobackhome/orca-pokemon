@@ -26,7 +26,8 @@ import {
   ballInventory, candyFor, captureChance, COIN_RULES, eligibleEncounterOdds, encounterHasThrown, evolutionOptions,
   SHOP_PRICES, speciesCaptureChance, walletView, type Ball, type GameState, type Species,
 } from '../engine/index.ts'
-import type { pageQuery } from './requests.ts'
+import { pageQuery } from './requests.ts'
+import { dexEvolution } from './dex-evolution.ts'
 import type { SyncStatus } from '../save/index.ts'
 import { trainingRestriction, trainingSnapshot } from './isekai.ts'
 
@@ -217,6 +218,12 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
     }
   })
   return { total: filtered.length, rows: page }
+}
+
+export function dexDetail(game: GameState, catalog: Species[], now: number, id: number) {
+  const [row] = dexPage(game, catalog, now, pageQuery({ query: String(id), limit: 1 })).rows
+  if (!row) throw new Error('도감에서 포켓몬을 찾을 수 없어요.')
+  return { row, evolution: dexEvolution(game, catalog, id) }
 }
 
 export function journalToday(state: GameState, date: string, earnedToday: number) {

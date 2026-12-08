@@ -495,6 +495,12 @@ test('dex.page keeps numeric lookups and odds available while name searches foll
   assert.equal(filtered.total, grass.length)
   assert.deepEqual(filtered.rows.map(row => row.id), grass.slice(1, 4).map(row => row.id))
   assert.ok(filtered.rows.every(row => row.seen === null && row.shiny === null))
+  assert.ok(filtered.rows.every(row => !('evolution' in row)))
+  const detail = await worker.request('dex.detail', {id:2})
+  assert.deepEqual(detail.row, (await page('2')).rows[0])
+  assert.equal(detail.evolution.speciesId, 1)
+  assert.equal(detail.evolution.branches[0].target.name, null)
+  await assert.rejects(worker.request('dex.detail', {id:0}), /요청 값/)
 
   const started = await worker.request('game.action', {type:'starter', speciesId:7})
   assert.deepEqual(started.state.shinyDex, {seen:0, caught:0})
