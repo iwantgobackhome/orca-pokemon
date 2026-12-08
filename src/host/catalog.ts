@@ -67,7 +67,7 @@ export async function sprite(id: number, shiny = false, game?: GameState, artId?
     }
     return { url: 'data:image/png;base64,' + bytes.toString('base64') }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return artId ? sprite(id, shiny, game) : { url: null }
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { url: null }
     throw error
   } finally { await file?.close() }
 }
@@ -147,13 +147,8 @@ export async function buddyBattle(game: GameState, id: number) {
   try {
     const artId = regionalForm(battleDex[id - 1], buddy.form)?.artId
     const dir = buddy.shiny ? 'battle-shiny' : 'battle'
-    if (artId) {
-      file = await open(new URL(`sprites/${dir}/forms/${artId}.webp`, root)).catch(error => {
-        if (error.code !== 'ENOENT') throw error
-        return undefined
-      })
-    }
-    file ??= await open(new URL(`sprites/${dir}/${id}.webp`, root))
+    const key = artId ? 'forms/' + artId : id
+    file = await open(new URL(`sprites/${dir}/${key}.webp`, root))
     const { size } = await file.stat()
     if (size < 30 || size > 160 * 1024) return fallback
     const bytes = Buffer.alloc(size)
@@ -222,7 +217,7 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
     const { regionalForms, ...baseRow } = row
     const appearances = regionalForms?.map(f => {
       const status = game.dexForms?.[row.id]?.[f.name] ?? null
-      return status ? { status, name: f.name, artId: f.artId, hint: regionHints[f.region] } : { status }
+      return status ? { status, name: f.name, artId: f.artId, hint: regionHints[f.region], types:f.types, stats:f.stats } : { status }
     })
     const forms = row.forms?.map(form => ({ ...form, ...dexChances(form, captureLevel, reference) }))
     const captureRate = wild && !forms ? wild.captureRate :

@@ -1,7 +1,7 @@
 import abilities from '../../data/abilities.json' with { type: 'json' }
 import type { Region, Species, TimeOfDay, Weather } from './types.ts'
 
-const regionNames = { alola: '알로라', galar: '가라르', hisui: '히스이', paldea: '팔데아' }
+export const regionNames = { alola: '알로라', galar: '가라르', hisui: '히스이', paldea: '팔데아' }
 const weatherRegion: Record<Weather, Region> = { clear: 'alola', partlyCloudy: 'alola', rain: 'galar',
   cloudy: 'galar', snow: 'hisui', fog: 'hisui', windy: 'paldea' }
 const regionTimes: Record<Region, TimeOfDay[]> = { alola: ['day'], galar: ['dusk'], hisui: ['dawn', 'night'], paldea: ['day'] }

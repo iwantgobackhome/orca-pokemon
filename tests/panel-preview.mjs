@@ -190,6 +190,12 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.dexForms[52][galar]='seen'
     addPokemon(state,26,28,now,alola)
     state.dex[172]='seen'
+    if (scene==='regional-dex') {
+      for (const id of [53,79,80,128,194,195,199,704,705,706,863,980]) state.dex[id]='seen'
+      for (const id of [53,79,80,128,194,199,705,706]) {
+        state.dexForms[id]=Object.fromEntries(catalog[id-1].regionalForms.map(f=>[f.name,'seen']))
+      }
+    }
     if (scene==='regional-encounter') {
       state.settings={weather:{mode:'real',city:{name:'서울',lat:37.57,lon:126.98}}}
       state.realWeather={kind:'clear',at:now}

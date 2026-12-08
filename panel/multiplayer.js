@@ -355,7 +355,7 @@ function peerStats(stats) {
 function publicPartyArt(p) {
   // A peer's shiny appearance is public even when the viewer hasn't discovered it.
   const key=p.artId ? 'forms/'+Number(p.artId) : Number(p.speciesId);
-  const shiny=p.shiny ? '<source srcset="../sprites/dex-shiny/'+key+'.png">'+(p.artId ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '') : '';
+  const shiny=p.shiny ? '<source srcset="../sprites/dex-shiny/'+key+'.png">' : '';
   return '<picture>'+shiny+art(p.speciesId,'',false,p.artId)+'</picture>';
 }
 function peerParty(party) {

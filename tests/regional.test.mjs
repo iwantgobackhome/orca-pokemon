@@ -16,6 +16,7 @@ import { validParty } from '../src/multiplayer/profile.ts'
 import { statsFor } from '../src/engine/stats.ts'
 import { playerAction } from '../src/host/requests.ts'
 import { dexDetail, sprite } from '../src/host/catalog.ts'
+import { dexEvolution } from '../src/host/dex-evolution.ts'
 import { encounterRolls } from './encounter-rolls.mjs'
 
 const alola = '알로라의 모습', galar = '가라르의 모습', hisui = '히스이의 모습', paldea = '팔데아의 모습'
@@ -23,6 +24,26 @@ const now = new Date(2026, 3, 8, 12).getTime()
 const at = id => dex[id-1]
 const player = () => transition(createGame(now), {type:'starter',speciesId:1}, dex, now, () => .9)
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-12)
+
+test('independent roots have private lineage labels, while shared ancestors retain both branches', () => {
+  const state=player()
+  state.dex={52:'caught',53:'seen',863:'seen'}
+  state.dexForms={52:{[galar]:'caught'}}
+  const {regionalLineages,branches}=dexEvolution(state,dex,52)
+  assert.deepEqual(regionalLineages.map(line=>line.label),[null,'가라르'])
+  const hidden=regionalLineages[0].root
+  assert.equal(hidden.name,null)
+  assert.equal(hidden.branches[0].target.name,null)
+  assert.ok(!JSON.stringify(hidden).includes('알로라'))
+  assert.equal(branches[0].target.name,'페르시온')
+  assert.equal(regionalLineages[1].root.branches[0].target.name,'나이킹')
+  state.dexForms[53]={[alola]:'seen'}
+  const alolan=dexEvolution(state,dex,53).regionalLineages[0]
+  assert.equal(alolan.label,'알로라')
+  assert.equal(alolan.root.name,null)
+  assert.equal(alolan.root.branches[0].target.name,'알로라 페르시온')
+  for (const id of [25,104,102,109,156,704,705]) assert.equal(dexEvolution(state,dex,id).regionalLineages,undefined)
+})
 
 test('all obtainable regional art IDs join the source type, stat, and EXP tables', async () => {
   const csv = async file => (await readFile(new URL('../data/source/'+file+'.csv',import.meta.url),'utf8'))
@@ -151,5 +172,6 @@ test('saves, profiles, hall and trade snapshots validate form identity and regio
   game.dexForms[75][galar]='caught'
   assert.equal(diagnoseGame(game),'game.dexForms')
   assert.deepEqual(await sprite(37,false,undefined,10107),{url:null})
-  assert.ok((await sprite(37,false,undefined,10103)).url?.startsWith('data:image/png'))
+  const artwork=await readFile(new URL('../sprites/dex/forms/10103.png',import.meta.url))
+  assert.equal((await sprite(37,false,undefined,10103)).url,'data:image/png;base64,'+artwork.toString('base64'))
 })

@@ -168,6 +168,7 @@ document.addEventListener('error', async event => {
       if (art?.url) { source.srcset=art.url; return; }
       battleBackData.delete(key);
     }
+    if (image.dataset.artId) { picture.replaceWith(image); return; }
     picture.outerHTML=battleSprite({speciesId:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')},
       source.dataset.facing==='back' ? 'ally' : 'foe',source.media==='all');
     return;
@@ -1257,10 +1258,10 @@ function partyView() {
 
 function dexName(row) { return recordNames[row.seen] ? row.name : '???'; }
 function dexShiny(row) { return !!(recordNames[row.seen] && recordNames[row.shiny]); }
-function dexArt(row) {
+function dexArt(row,appearance) {
   // Only the transparent sprite is filtered. Its neutral tile stays visible, even
   // when an isolated frame replaces the source with a data URL from dex.sprite.
-  return '<span class="sprite-tile">'+art(row.id,recordNames[row.seen] ? '' : 'silhouette',dexShiny(row))+'</span>';
+  return '<span class="sprite-tile">'+art(row.id,recordNames[row.seen] ? '' : 'silhouette',!appearance && dexShiny(row),appearance?.artId)+'</span>';
 }
 function dexStatus(row) {
   const status = recordNames[row.seen] ? row.seen : 'unknown';
@@ -1329,25 +1330,42 @@ function rarityLabel(chance) {
   if (chance>=0.00005) return '드묾';
   return chance>=0.00001 ? '희귀' : '매우 희귀';
 }
-function dexEvolutionSection(root,currentId) {
+function dexEvolutionSection(root,currentId,currentForm) {
+  const matches=node=>node.seen && node.speciesId===currentId && node.form===currentForm;
+  const containsCurrent=node=>matches(node) || node.branches.some(({target})=>containsCurrent(target));
+  function nodeButton(node,label) {
+    const current=matches(node) ? ' aria-current="true"' : '';
+    const action=node.seen ? attr('action','dex-detail')+attr('id',node.speciesId)+(node.form ? attr('form',node.form) : '') : ' disabled';
+    const number=node.seen && !label ? '<small class="number">'+numberTag(node.speciesId)+'</small>' : '';
+    return '<button type="button" class="dex-evolution-node"'+current+action+'>'+
+      art(node.speciesId,node.seen ? '' : 'silhouette',false,node.artId)+'<span>'+number+'<strong>'+escapeHtml(label ?? node.name ?? '???')+'</strong></span></button>';
+  }
   function stage(node,edge) {
-    const current=node.speciesId===currentId && !node.form && node.seen ? ' aria-current="true"' : '';
-    const action=node.seen ? attr('action','dex-detail')+attr('id',node.speciesId) : ' disabled';
-    const number=node.seen ? '<small class="number">'+numberTag(node.speciesId)+'</small>' : '';
-    const button='<button type="button" class="dex-evolution-node"'+current+action+'>'+
-      art(node.speciesId,node.seen ? '' : 'silhouette',false,node.artId)+'<span>'+number+'<strong>'+escapeHtml(node.name ?? '???')+'</strong></span></button>';
     const condition=edge ? '<div class="dex-evolution-edge">'+edge.conditions.map(escapeHtml).join(' 또는 ')+
       (edge.originalItem ? '<small>원작 도구 · '+escapeHtml(edge.originalItem)+'</small>' : '')+'</div>' : '';
     const note=node.excludedForm ? '<small class="dex-form-note">'+escapeHtml(node.excludedForm)+' 모습은 진화할 수 없어요.</small>' : '';
     const branches=node.branches.map(branch => stage(branch.target,branch));
-    return '<li><div class="dex-evolution-step">'+condition+button+note+'</div>'+
+    return '<li><div class="dex-evolution-step">'+condition+nodeButton(node)+note+'</div>'+
       (branches.length ? '<ul>'+branches.join('')+'</ul>' : '')+'</li>';
   }
-  return '<section class="dex-evolution" aria-labelledby="dex-evolution-title"><h3 id="dex-evolution-title">진화</h3>'+
-    ([root,...root.regionalRoots ?? []].some(r=>r.branches.length) ? '<ul class="dex-evolution-tree">'+[root,...root.regionalRoots ?? []].map(r=>stage(r)).join('')+'</ul>' : '<p class="minor">진화하지 않는 포켓몬이에요.</p>')+'</section>';
+  const tree=node=>'<ul class="dex-evolution-tree">'+stage(node)+'</ul>';
+  const noEvolution='<p class="minor">진화하지 않는 포켓몬이에요.</p>';
+  let content;
+  if (root.regionalLineages?.length) {
+    const lineages=[{label:'기본',root},...root.regionalLineages];
+    if (lineages.every(line=>!line.root.branches.length)) {
+      content=noEvolution+'<ul class="dex-singletons" aria-label="모습 선택">'+lineages.map(line=>
+        '<li>'+nodeButton(line.root,line.root.seen ? line.label : '???')+'</li>').join('')+'</ul>';
+    } else content='<div class="dex-lineages">'+
+      lineages.map((line,i)=>'<section class="dex-lineage" aria-labelledby="dex-lineage-'+i+'"'+
+        (containsCurrent(line.root) ? ' data-current' : '')+'><h4 id="dex-lineage-'+i+'">'+escapeHtml(line.label ?? '미발견')+'</h4>'+
+        tree(line.root)+'</section>').join('')+'</div>';
+  } else content=root.branches.length ? tree(root) : noEvolution;
+  return '<section class="dex-evolution" aria-labelledby="dex-evolution-title"><h3 id="dex-evolution-title">진화</h3>'+content+'</section>';
 }
-function dexDetails(row,evolution) {
+function dexDetails(row,evolution,appearance) {
   const forms = row.forms ?? [];
+  const chain = dexEvolutionSection(evolution,row.id,appearance?.name);
   const odds = n => percent(n,dexPercentFormat);
   const ballOdds = entry => [
     ['몬스터볼',odds(entry.ballChance)],['슈퍼볼',odds(entry.greatBallChance)],
@@ -1358,15 +1376,16 @@ function dexDetails(row,evolution) {
   const formList = forms.map((form,index) => '<h4>'+escapeHtml(recordNames[row.seen] ? form.name : '형태 '+(index+1))+'</h4>'+facts([
     ['포획 수치',form.captureRate], ...ballOdds(form),
   ])).join('');
-  return '<div class="portrait">'+dexArt(row)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(row.types)+
-    '<p class="minor">'+row.generation+'세대 · '+dexStatus(row)+'</p></div></div>'+
+  return '<div class="portrait">'+dexArt(row,appearance)+'<div><span class="number">'+numberTag(row.id)+'</span>'+tagList(appearance?.types ?? row.types)+
+    '<p class="minor">'+row.generation+'세대 · '+dexStatus(appearance ? {...row,seen:appearance.status} : row)+'</p></div></div>'+
     (row.appearances?.length ? '<section class="dex-appearances"><h3>모습</h3>'+facts(row.appearances.map(f=>[f.name ?? '???',f.status ? recordNames[f.status]+' · '+f.hint : '미발견']))+'</section>' : '')+
+    (evolution.regionalLineages ? chain : '')+
     facts([['등장 빈도',rarityLabel(row.eligibleEncounterChance)],['등장 조건',lock]])+
     '<details class="explainer" data-detail="odds"><summary>등장·포획 확률 자세히 보기</summary>'+
     facts([['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)]])+
     '<h3>볼 한 개의 포획 확률</h3><p class="minor">Lv. '+num(row.captureLevel)+' · 타이밍 1배'+(forms.length ? ' · 형태 평균' : '')+'</p>'+
     facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList+'</details>'+
-    dexEvolutionSection(evolution,row.id)+statDetails(row.stats);
+    (evolution.regionalLineages ? '' : chain)+statDetails(appearance?.stats ?? row.stats);
 }
 function replaceDialogContent(html,preserve) {
   const content=$('dialog-content');
@@ -1384,7 +1403,10 @@ async function freshDetail(id) {
   try {
     const {row,evolution} = await request('dex.detail',{id});
     if (modal?.kind==='dex' && seq===detailSeq && row.id===id) {
-      remember(row); $('dialog-title').textContent=shinyName(dexName(row),dexShiny(row)); replaceDialogContent(dexDetails(row,evolution),true);
+      const appearance=row.appearances?.find(f=>f.status && f.name===modal.form);
+      remember(row);
+      $('dialog-title').textContent=appearance ? row.name+' ('+appearance.name+')' : shinyName(dexName(row),dexShiny(row));
+      replaceDialogContent(dexDetails(row,evolution,appearance),true);
     }
   } catch {
     if (modal?.kind==='dex' && seq===detailSeq) replace('dialog-content','<p>도감 정보를 불러오지 못했어요.</p>'+btn('다시 시도','dex-detail',attr('id',id)));
@@ -2827,7 +2849,7 @@ document.addEventListener('click',event => {
       'evolve',attr('uid',uid)+attr('id',id)+(button.dataset.form ? attr('form',button.dataset.form) : ''),'진화하기',{kind:'evolve'}); break;
     case 'evolve': void act({type:'evolve',uid,to:Number(id),...(button.dataset.form && {toForm:button.dataset.form})}); break;
     case 'dex-detail':
-      showModal(button.querySelector('strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id)});
+      showModal(button.querySelector('strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id),form:button.dataset.form});
       if (button.classList.contains('dex-evolution-node')) {
         $('detail').querySelector('[data-action="close"]').focus();
         $('detail').scrollTop=0;

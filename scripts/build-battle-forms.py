@@ -116,6 +116,9 @@ def main():
     parser.add_argument("--update-index", action="store_true")
     args = parser.parse_args()
     forms = json.loads((ROOT / "data/battle-forms.json").read_bytes())
+    # Regional battle transformations are built and verified with their regional family artwork.
+    regional = json.loads((ROOT / "data/regional-art.json").read_bytes())
+    forms = {number: row for number, row in forms.items() if number not in regional}
     if args.verify:
         recorded = json.loads(INDEX.read_bytes())
         assert set(forms) == set(recorded)

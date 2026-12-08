@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import regionalArt from '../../data/regional-art.json' with {type:'json'}
 import { trainerFrames } from './trainer-art.mjs'
 import formSources from '../../data/battle-form-sources.json' with {type:'json'}
 import megas from '../../data/megas.json' with {type:'json'}
@@ -6,11 +6,7 @@ const balls = ['ball','greatBall','ultraBall','quickBall','masterBall']
 export { balls }
 export const spriteKey = (p,role) => p ? 0x8000 | p.speciesId | (p.shiny ? 2048 : 0) | (role<<12) : 0
 export const battleAllyRole = 7
-const megaSpecies = new Map(megas.map(f=>[f.pokemonId,f.speciesId]))
-let regionalArt = {}
-try { regionalArt = JSON.parse(readFileSync(new URL('../../data/regional-art.json',import.meta.url),'utf8')) }
-catch (error) { if (error.code !== 'ENOENT') throw error }
-export const formBaseSpecies = new Map([...megaSpecies, ...Object.entries(regionalArt).map(([id,row])=>[Number(id),row.speciesId])])
+export const megaSpecies = new Map(megas.map(f=>[f.pokemonId,f.speciesId]))
 const priorities = {'waiting-input':0, working:1, failed:2, done:3, idle:4}
 const celebrateMs=75_000, departMs=90_000, idleMs=15_000, farewellMs=8_000
 const bounded = (value, min, max) => Math.max(min, Math.min(max, Math.trunc(value) || 0))

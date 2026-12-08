@@ -691,24 +691,66 @@ def check_regional(page, base):
             if scene == "encounter":
                 expect(page.locator(".hero-title")).to_have_text("알로라 식스테일")
                 expect(page.locator(".wild-caption")).to_contain_text("얼음")
+                page.wait_for_function("document.querySelector('.ring-stage img')?.currentSrc.endsWith('/sprites/dex/forms/10103.png')")
             elif scene == "battle":
                 page.locator('.tabs [data-nav="battle"]').click()
                 expect(page.locator(".fighter-plate.ally")).to_contain_text("알로라 나인테일")
                 expect(page.locator(".fighter-plate.foe")).to_contain_text("가라르 나옹")
+                for side,asset in (("ally","battle-back/forms/10104.webp"),("foe","battle/forms/10161.webp")):
+                    page.wait_for_function("([side,path])=>document.querySelector('.fighter-art.'+side+' img')?.currentSrc.endsWith(path)",arg=[side,asset])
                 assert page.locator(".fighter-plate.ally small").first.evaluate("el => el.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).lineHeight)")
             else:
                 page.locator('.tabs [data-nav="dex"]').click()
-                for number in (52, 25):
+                for number in (52, 79, 25, 194, 128, 705):
                     page.get_by_role("searchbox").fill(str(number))
                     page.locator(f'.dex-item[data-id="{number}"]').click()
+                    chain=dialog.get_by_role("region",name="진화",exact=True)
+                    current=chain.locator('[aria-current="true"]')
+                    expect(current).to_have_count(1)
+                    assert current.get_attribute("data-form") is None
+                    lineages=chain.locator(".dex-lineage")
                     if number == 52:
-                        expect(dialog.locator(".dex-appearances")).to_contain_text("알로라의 모습")
-                        expect(dialog.locator(".dex-appearances")).to_contain_text("가라르의 모습")
+                        expect(lineages.locator("h4")).to_have_text(["기본","알로라","가라르"])
+                        expect(lineages.locator(".dex-evolution-edge")).to_have_text(["Lv. 28","친밀도 160","Lv. 28"])
+                        for index,name in enumerate(["페르시온","알로라 페르시온","나이킹"]):
+                            expect(lineages.nth(index).locator("strong").last).to_have_text(name)
+                    elif number == 79:
+                        expect(lineages.locator("h4")).to_have_text(["기본","가라르"])
+                        expect(lineages.nth(1).locator("strong")).to_have_text(["가라르 야돈","가라르 야도란","가라르 야도킹"])
+                        for lineage in lineages.all():
+                            y=lineage.locator("li > ul button").evaluate_all("nodes=>nodes.map(n=>n.getBoundingClientRect().top)")
+                            assert len(y)==2 and abs(y[0]-y[1])<1, y
+                    elif number == 194:
+                        expect(lineages.locator("h4")).to_have_text(["기본","팔데아"])
+                        expect(lineages.nth(1)).to_contain_text("토오")
+                    elif number == 128:
+                        expect(chain).to_contain_text("진화하지 않는 포켓몬이에요.")
+                        expect(chain.locator(".dex-singletons strong")).to_have_text(["기본","팔데아 · 컴뱃종","팔데아 · 블레이즈종","팔데아 · 워터종"])
+                        expect(chain.locator(".dex-evolution-edge")).to_have_count(0)
                     else:
-                        expect(dialog.locator(".dex-evolution")).to_contain_text("알로라 라이츄")
-                    dialog.locator(".dex-appearances" if number == 52 else ".dex-evolution").scroll_into_view_if_needed()
+                        expect(lineages).to_have_count(0)
+                        expect(chain).to_contain_text("알로라 라이츄" if number==25 else "히스이 미끄래곤")
+                    chain.scroll_into_view_if_needed()
                     check_width(page)
-                    screenshot(page, f"regional-dex-{number}-{theme}-{width}")
+                    assert chain.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    if number in (52,79,25):
+                        page.wait_for_function("Array.from(document.querySelectorAll('.dex-evolution img')).every(img=>img.complete && img.naturalWidth)")
+                        screenshot(page, f"regional-dex-{number}-{theme}-{width}")
+                    regional=chain.locator("button[data-form]").first
+                    form=regional.get_attribute("data-form")
+                    art_id=regional.locator("img").get_attribute("data-art-id")
+                    regional.press("Enter")
+                    expect(dialog).to_have_accessible_name(re.compile(re.escape(form)))
+                    expect(current).to_have_attribute("data-form",form)
+                    expect(dialog.locator(".portrait img")).to_have_attribute("data-art-id",art_id)
+                    if lineages.count():
+                        expect(chain.locator(".dex-lineage[data-current]")).to_have_count(1)
+                        expect(chain.locator(".dex-lineage[data-current] [aria-current]")).to_have_count(1)
+                    if number == 52:
+                        chain.get_by_role("button",name=re.compile("나이킹")).press("Enter")
+                        expect(dialog).to_have_accessible_name("나이킹")
+                        expect(chain.locator(".dex-lineage[data-current] h4")).to_have_text("가라르")
+                        expect(current).to_contain_text("나이킹")
                     page.keyboard.press("Escape")
                 continue
             check_width(page)
