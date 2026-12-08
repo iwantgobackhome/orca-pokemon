@@ -165,6 +165,7 @@ export type GameEvent =
   | { type: 'achievement.claimAll' }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
+  | { type: 'league.forfeit' }
   | { type: 'battle.act'; id: string; seq: number; action: BattleAction; championAccount?: string }
   | { type: 'battle.dismiss'; id: string }
   | { type: 'anonymous.ransom'; uid: string; expectedPurchaseSeq: number }

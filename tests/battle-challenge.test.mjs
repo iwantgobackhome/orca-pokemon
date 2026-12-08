@@ -23,6 +23,9 @@ import { applyAction, applyTurn, beginChallenge, creditBattleGauge, DAILY_GAUGE_
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { deskBattleFeed } from '../src/host/desk.ts'
 import { projection, spriteKey } from '../desk/bridge/view.mjs'
+import { playerAction } from '../src/host/requests.ts'
+import { tradeOffer, teamMember } from '../src/multiplayer/trades.ts'
+import { upgradeGame } from '../src/save/format.ts'
 
 const at = new Date(2026, 10, 28, 12).getTime(), day = localDay(at)
 const nextDay = new Date(2026, 10, 29, 12).getTime(), nextWeek = new Date(2026, 10, 30, 0).getTime()
@@ -65,6 +68,51 @@ function finish(game, id, win, now = at) {
   assert.notEqual(started, game)
   return lastTurn(started, win, now).state
 }
+
+test('league registration locks party changes, acquisitions, trades and training until forfeit', () => {
+  const g=player(50)
+  g.league={badges:8,eliteWins:0,clears:0}
+  const run=beginChallenge(g,leagueRunIds[0],dex,at,15,g.party.slice(1))
+  assert.deepEqual(run.league.roster,g.party)
+  assert.notStrictEqual(run.league.roster,g.party)
+  const boxed=addPokemon(run,133,8,at).uid
+  assert.deepEqual(run.party,g.party)
+  const uid=g.party[3]
+  for (const event of [{type:'party',uids:[...g.party].reverse()},{type:'party',uids:g.party.slice(0,3)},
+    {type:'buddy',uid:boxed},{type:'isekai.send',uid}]) {
+    const locked=transition(run,playerAction(event),dex,at,()=>.5)
+    assert.match(locked.lastResult.message,/리그/)
+    assert.deepEqual(locked.party,g.party)
+  }
+  assert.throws(()=>tradeOffer(run,uid))
+  assert.equal(teamMember(run,uid).speciesId,run.box[uid].speciesId)
+  const ended=transition(run,playerAction({type:'league.forfeit'}),dex,at,()=>.5)
+  assert.equal(ended.battle,undefined)
+  assert.deepEqual(ended.league,g.league)
+  assert.equal(validateGame(ended),true)
+  assert.ok(tradeOffer(ended,uid))
+})
+
+test('league selection respects registered UIDs and encryption while other opponents use the party', () => {
+  const g=player(50)
+  g.league={badges:8,eliteWins:2,clears:0}
+  assert.equal(validateGame(g),true)
+  assert.deepEqual(beginChallenge(g,leagueRunIds[2],dex,at,1).league.roster,g.party)
+  g.league.roster=g.party.slice(1)
+  assert.equal(validateGame(g),true)
+  assert.equal(beginChallenge(g,leagueRunIds[2],dex,at,1,g.party.slice(0,3)),g)
+  assert.deepEqual(beginChallenge(g,leagueRunIds[2],dex,at,1).battle.ally.members.map(p=>p.uid),g.league.roster)
+  assert.ok(beginChallenge(g,gymIds[0],dex,at,1,g.party.slice(0,3)).battle)
+  g.box[g.party[3]].encrypted={takenAt:at}
+  assert.match(listChallenges(g,dex,at).find(r=>r.id===leagueRunIds[2]).reason,/리그를 포기/)
+  assert.equal(beginChallenge(g,leagueRunIds[2],dex,at,1),g)
+  const unrelated=beginChallenge(g,gymIds[0],dex,at,1)
+  assert.equal(transition(unrelated,{type:'league.forfeit'},dex,at,()=>.5).battle.id,unrelated.battle.id)
+  delete g.box[g.party[3]].encrypted
+  g.league.roster[2]='p-9999'
+  assert.equal(validateGame(g),false)
+  assert.deepEqual(upgradeGame(g,at).league,{badges:8,eliteWins:0,clears:0})
+})
 
 test('starting a challenge and updating its gauge both compare recent tools with this trainer’s baseline', () => {
   const game = player()
@@ -911,6 +959,27 @@ test('KOs past midnight use the new local day while finishing the previous train
   const win = lastTurn(resumed,true,nextDay).state
   assert.deepEqual(win.trainerDay,{date:tomorrow,kos:2,results:{}})
   assert.ok(listChallenges(win,dex,nextDay).find(row=>row.id===trainer('normal',tomorrow)).available)
+})
+
+test('winning the championship snapshots all six registered members after battle settlement', () => {
+  const g=player(90)
+  addPokemon(g,150,75,at)
+  addPokemon(g,25,45,at)
+  const lead=g.box[g.party[1]]
+  lead.exp=nextLevelExp(lead.level,lead.speciesId)-1
+  g.league={badges:8,eliteWins:4,clears:0,roster:[...g.party]}
+  const started=beginChallenge(g,leagueRunIds[4],dex,at,7,g.party.slice(1,4))
+  const win=lastTurn(started,true,at,(s,move,t)=>playBattleAction(s,s.battle.id,s.battle.seq,move,dex,t,'champ')).state
+  const actual=win.hall.candidate.party
+  assert.ok(win.box[lead.uid].level>lead.level)
+  assert.deepEqual(actual.map(p=>[p.speciesId,p.level,p.friendship]),g.party.map(uid=>{
+    const p=win.box[uid]
+    return [p.speciesId,p.level,p.friendship]
+  }))
+  const level=actual[0].level
+  win.box[g.buddy].level=100
+  assert.equal(actual[0].level,level)
+  assert.equal(win.league.roster,undefined)
 })
 
 test('gym order and repeats, five-fight progression saved between opponents, champion loss resets the run', () => {

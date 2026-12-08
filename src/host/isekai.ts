@@ -41,6 +41,7 @@ export function trainingRestriction(game: GameState, uid: string) {
   if (game.box[uid].encrypted) return '암호화됨'
   if (game.buddy === uid) return '현재 동행'
   if (game.isekai?.runs.some(r => r.uid === uid)) return '수련 중'
+  if (game.league?.roster?.includes(uid)) return '리그 도전 중'
   if (game.box[uid].pendingMegaClears || game.isekai?.pendingChoice?.uid === uid) return '메가스톤 선택 대기'
   const battle = game.battle
   if (battle && ['intro','turn'].includes(battle.phase) &&

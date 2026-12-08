@@ -58,7 +58,7 @@ export type Team = { members: Battler[]; active: number; gauge: number; endured:
   friendMega?: { keyStone: boolean; stones: MegaStone[][] }
   seen?: number[]; switchedOutOn?: number[]; heldTurns?: number; publicCharge?: number }
 export type BattleState = {
-  hall?: HallAttempt & { stones: MegaStone[][] }
+  hall?: HallAttempt & { stones: MegaStone[][]; registeredLevels?: number[] }
   id: string
   startedDay?: string
   weather?: Weather
@@ -103,5 +103,5 @@ export type BattleEvent = {
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }
-export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string }
+export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string; roster?: string[] }
 export type LegendProgress = { week: string; beaten: string[]; defeated: string[]; finalDefeated?: true }

@@ -38,16 +38,18 @@ export function multiplayerFixture(model,catalog) {
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
   const eligible=(scene==='mp-mega' ? state.party : Object.keys(state.box)).filter(id=>!state.box[id].encrypted).slice(0,3)
   const since=now()-40000
-  const hallParty=[6,131,25].map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
+  const species=scene==='mp-hall-arena' || scene==='mp-hall-list' ? [6,131,25,448,149,94] : [6,131,25]
+  const hallParty=species.map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
     ...(i===0 && {megaStones:['x'],shiny:true})}))
   const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
   let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []
   const entries=scene==='mp-hall-empty' ? [] : [entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
-  if (scene==='mp-hall-discovery') {
+  if (scene==='mp-hall-discovery' || scene==='mp-hall-arena') {
     entries[1]={...entries[1],wins:12,losses:3}
     for (const [i,name] of ['하늘','가람','노을','가을','은솔','여름','푸름','겨울','파도'].entries())
       entries.push({...entry,uid:'hall-'+i,name,wins:10,losses:4+i,registeredAt:since-i-1})
   }
+  if (scene==='mp-hall-arena') entries.push({...entry,...profile,wins:4,losses:3})
   const presentation=e=>({...e,party:e.party.map(p=>({...p,name:catalog[p.speciesId-1].name}))})
   const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ivs:[31,30,29,24,22,19],ball:'greatBall',caughtAt:since}
   function invite(kind,incoming=true) {
@@ -128,7 +130,7 @@ export function multiplayerFixture(model,catalog) {
   return async function run(name,input) {
     switch (name) {
       case 'hall.entry': return scene.startsWith('mp-hall') ? entries.filter(e=>e.uid===input.uid).map(presentation)[0] ?? null : null
-      case 'hall.today': return entries.slice(0,3).map((e,i)=>({...presentation(e),similar:i===0}))
+      case 'hall.today': return entries.slice(0,3).map((e,i)=>({...presentation(e),similar:scene==='mp-hall-arena' ? i===1 : scene!=='mp-hall-list' && i===0}))
       case 'hall.ranking': {
         const rows=entries.filter(e=>e.wins+e.losses>=5).map(e=>({...presentation(e),rankScore:Math.round(1e6*(e.wins+2)/(e.wins+e.losses+4))}))
           .sort((a,b)=>b.rankScore-a.rankScore || b.wins-a.wins || a.registeredAt-b.registeredAt || a.uid.localeCompare(b.uid))
@@ -142,10 +144,12 @@ export function multiplayerFixture(model,catalog) {
       }
       case 'hall.notices': return notices
       case 'hall.seen': notices=notices.filter(n=>n.seq>input.seq); return null
-      case 'hall.challenge':
-        assert.equal(input.version,entry.version)
-        await model.session.startHall(entries.find(e=>e.uid===input.uid),uid,new AbortController().signal)
+      case 'hall.challenge': {
+        const target=entries.find(e=>e.uid===input.uid)
+        if (!target || input.version!==target.version) throw Error('전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.')
+        await model.session.startHall(target,uid,new AbortController().signal,input.uids)
         return null
+      }
       case 'hall.register':
         await model.session.multiplayerWrite(uid,new AbortController().signal,g=>{
           assert.equal(g.hall.candidate.clears,input.clears)
@@ -218,6 +222,10 @@ export function multiplayerFixture(model,catalog) {
       case 'trade.pending': return []
       case 'trade.claim': assert.equal(input.confirm,true); claimed=true; exchange(true); await commit(); return [{roomId,tradeId:trade.tradeId}]
       case 'fixture.mp':
+        if (input.event==='hall-reregister') {
+          entry.version++
+          entry.party=entry.party.map(p=>({...p,level:p.level+1}))
+        }
         if (input.event==='mega-ko') {
           match.foe.members.forEach((p,i)=>p.hp=i===0 ? 1 : 0)
           match.foe.endured=true

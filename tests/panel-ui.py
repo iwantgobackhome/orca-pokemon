@@ -4589,6 +4589,7 @@ def check_hall(page, base):
         visit("champion")
         page.get_by_role("button", name="전당 등록", exact=True).click()
         party = page.locator('#detail .mp-profile-party')
+        expect(party.locator("li")).to_have_count(6)
         gap = party.evaluate("el => el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom")
         assert gap >= 8, f"Hall registration copy is only {gap}px below the party"
         shot("registration", "#detail")
@@ -4600,18 +4601,54 @@ def check_hall(page, base):
         visit("list")
         page.locator('[data-action="mp-peer"][data-uid="trainer-sol"]').first.click()
         expect(page.locator("#detail .hall-card")).to_contain_text("방어 3승 1패")
-        page.locator("#detail").get_by_role("button", name="닫기", exact=True).click()
+        dialog=page.locator("#detail")
+        dialog.get_by_role("button", name="솔바람 파티에 도전하기").click()
+        expect(page.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+        assert game_snapshot(page)["battle"] is None
+        page.get_by_role("button", name="목록으로", exact=True).click()
+        expect(dialog.locator(".hall-card")).to_be_visible()
+        dialog.get_by_role("button", name="닫기", exact=True).click()
         page.locator('[data-section="hall"]').click()
         cards=page.locator("#mp-content .hall-card")
         expect(cards).to_have_count(2)
         expect(cards.first).to_contain_text("솔바람")
+        levels = ["Lv.72", "Lv.69", "Lv.66", "Lv.63", "Lv.60", "Lv.57"]
+        expect(cards.first.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(levels)
+        expect(page.locator("#mp-content")).to_contain_text("내 포켓몬은 현재 레벨로 출전해요.")
         shot("list", "#mp-content")
+        state = game_snapshot(page)["state"]
         cards.first.get_by_role("button", name="도전하기").click()
-        expect(page.locator("#battle")).to_be_visible()
+        board=page.locator("#battle")
+        expect(board.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+        expect(board.locator(".hall-team-preview")).to_contain_text("솔바람")
+        expect(board.locator(".hall-team-preview")).to_contain_text("그린 빌더")
+        expect(board.locator(".hall-team-preview .mp-profile-party small").filter(has_text="Lv.")).to_have_text(levels)
+        expect(board.locator(".battle-stakes")).to_contain_text("각 파티에 처음 이기면 120P")
+        assert game_snapshot(page)["battle"] is None
+        chosen=board.locator('.team-choice[aria-pressed="true"]')
+        assert chosen.evaluate_all("es=>es.map(e=>e.dataset.uid)")==state["party"][:3]
+        for choice in chosen.all()[::-1]:
+            choice.click()
+        start=board.get_by_role("button",name="배틀 시작")
+        expect(start).to_be_disabled()
+        order=[state["party"][i] for i in [3,0,2]]
+        for i,uid in enumerate(order):
+            choice=board.locator(f'.team-choice[data-uid="{uid}"]')
+            choice.press("Enter")
+            expect(choice.locator("b")).to_have_text(str(i+1))
+            expect(choice).to_contain_text(f'Lv. {state["box"][uid]["level"]}')
+        shot("picker", "#battle")
+        start.press("Enter")
+        expect(board.locator(".hall-picked li")).to_have_count(3)
+        revealed = game_snapshot(page)["battle"]["defenders"]
+        expect(board.locator(".hall-picked li strong")).to_have_text([p["name"] for p in revealed])
+        expect(page.locator("#battle .fighter-plate.foe")).to_contain_text(f'Lv.{revealed[0]["level"]}')
+        assert all("Lv."+str(p["level"]) in levels for p in revealed)
+        expect(page.locator("#battle .fighter-plate.ally")).to_contain_text(f'Lv.{state["box"][order[0]]["level"]}')
+        assert [p["uid"] for p in game_snapshot(page)["battle"]["members"]]==order
         page.locator('[data-action="battle-guard"]').first.click()
         expect(page.locator('#battle [data-action="battle-guard"]')).to_contain_text("1회 남음")
         assert game_snapshot(page)["battle"]["phase"] == "turn"
-        expect(page.locator("#battle")).to_contain_text("Lv.50")
         shot("battle", "#battle")
         visit("notice")
         expect(page.locator(".hall-notice")).to_contain_text("새 도전 2건 · 1승 1패")
@@ -4619,6 +4656,182 @@ def check_hall(page, base):
         page.locator(".hall-notice button").click()
         expect(page.locator(".hall-notice")).to_have_count(0)
     print("PASS: Hall registration, friends-first discovery, local battle and defense receipts in both themes.")
+
+def check_league_roster(page, base):
+    def shot(locator, name):
+        check_width(page)
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            locator.screenshot(path=SHOTS / (name + ".png"), animations="disabled")
+    for width, theme in [(390, "light"), (320, "dark")]:
+        page.set_viewport_size({"width": width, "height": 800})
+        page.goto(base + "?scene=battle&league=1")
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+        page.locator('.tabs [data-nav="battle"]').click()
+        run = page.locator("#league-run")
+        expect(run).to_contain_text("리그 도전 중 · 2/5 연승")
+        expect(run.locator(".league-run-card li")).to_have_count(len(game_snapshot(page)["state"]["party"]))
+        shot(run, f"league-arena-{theme}-{width}")
+        page.locator('.tabs [data-nav="party"]').click()
+        banner = page.locator(".league-party-banner")
+        expect(banner).to_contain_text("리그 도전 중 · 파티 잠김")
+        shot(page.locator("#party-roster"), f"league-party-{theme}-{width}")
+        page.locator("#party-roster .member").first.click()
+        expect(page.get_by_role("button", name="보관함으로 보내기")).to_be_disabled()
+        page.keyboard.press("Escape")
+        banner.get_by_role("button").click()
+        run.get_by_role("button", name="리그 포기").click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_contain_text("현재 연승 기록이 초기화")
+        shot(dialog, f"league-forfeit-{theme}-{width}")
+        dialog.get_by_role("button", name="취소").click()
+        expect(run).to_contain_text("2/5 연승")
+        run.get_by_role("button", name="리그 포기").click()
+        dialog.get_by_role("button", name="리그 포기").click()
+        expect(run.locator(".league-run-card")).to_have_count(0)
+        expect(run).to_contain_text("0 / 5 연승")
+
+
+def check_arena_hall(page, base):
+    hall = page.get_by_role("region", name="명예의 전당")
+    battle_tab = page.locator('.tabs [data-nav="battle"]')
+    calls = []
+    def observe(req):
+        if req.method == "POST" and "/fixture/" in req.url:
+            calls.append(req.post_data_json["name"])
+    def visit(scene, width, theme):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(base + "?scene=mp-" + scene)
+        page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+        battle_tab.click()
+    def shot(name):
+        check_width(page)
+        if SHOTS:
+            folder = SHOTS / "arena-hall"
+            folder.mkdir(parents=True, exist_ok=True)
+            hall.screenshot(path=folder / (name + ".png"), animations="disabled")
+    page.on("request", observe)
+    try:
+        for width, theme in [(390, "light"), (320, "dark")]:
+            calls.clear()
+            visit("hall-arena", width, theme)
+            expect(hall.locator("xpath=preceding-sibling::*[1]")).to_contain_text("사천왕과 챔피언")
+            expect(hall.locator("xpath=following-sibling::*[1]")).to_contain_text("전설의 트레이너")
+            spotlight = hall.locator(".hall-spotlight")
+            expect(spotlight.get_by_role("button", name="봄꽃 파티에 도전하기")).to_be_enabled()
+            expect(spotlight).to_contain_text("관동 박사")
+            expect(spotlight).to_contain_text("방어 12승 3패")
+            expect(spotlight.locator(".trainer-portrait img")).to_be_visible()
+            expect(spotlight.locator(".mp-profile-party img")).to_have_count(6)
+            expect(spotlight.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66", "Lv.63", "Lv.60", "Lv.57"])
+            expect(hall.locator(".hall-own")).to_contain_text("방어 4승 3패")
+            podium = hall.get_by_role("button", name=re.compile("전당 랭킹 전체 보기"))
+            places = podium.locator(".hall-place")
+            expect(places).to_have_count(3)
+            expect(places.first.locator(".hall-podium-party img")).to_have_count(6)
+            first, second, third = places.locator("b").evaluate_all("es=>es.map(e=>[e.offsetLeft,e.offsetHeight])")
+            assert second[0] < first[0] < third[0] and first[1] > second[1] > third[1]
+            shot(f"signed-in-{theme}-{width}")
+            podium.focus()
+            page.evaluate("renderBattle()")
+            expect(podium).to_be_focused()
+            daily_reads = ("hall.today", "hall.ranking", "hall.entry")
+            assert all(calls.count(name) == 1 for name in daily_reads)
+            podium.press("Enter")
+            ranking = page.get_by_role("tab", name="랭킹", exact=True)
+            expect(ranking).to_have_attribute("aria-selected", "true")
+            expect(page.locator("#hall-results .hall-card")).to_have_count(8)
+            page.locator("#hall-results .hall-card").first.get_by_role("button",name="도전하기").click()
+            expect(page.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+            page.get_by_role("button", name="목록으로", exact=True).click()
+            expect(ranking).to_have_attribute("aria-selected", "true")
+            battle_tab.click()
+            hall.get_by_role("button", name="명예의 전당 전체 보기").press("Enter")
+            expect(ranking).to_have_attribute("aria-selected", "true")
+            page.get_by_role("tab", name="오늘의 도전자").click()
+            expect(page.locator("#hall-results .hall-card")).to_have_count(3)
+            battle_tab.click()
+            assert all(calls.count(name) == 1 for name in daily_reads)
+            page.evaluate("() => { const now=Date.now(); Date.now=()=>now+86400000; }")
+            page.wait_for_function("() => document.querySelector('#arena-hall')?.dataset.day===hallToday()")
+            expect(spotlight).to_be_visible()
+            assert all(calls.count(name) == 2 for name in daily_reads)
+
+        for scene in ("account", "verify", "offline", "active"):
+            calls.clear()
+            visit(scene, 320, "dark")
+            account = hall.get_by_role("button", name=re.compile("멀티플레이 계정 보기"))
+            expect(account).to_be_visible()
+            expect(hall.locator(".hall-silhouette")).to_be_visible()
+            expect(hall.locator(".hall-spotlight")).to_have_count(0)
+            if scene == "account":
+                shot("locked-dark-320")
+                account.press("Enter")
+                expect(page.locator("#mp-login")).to_be_visible()
+            assert not any(name.startswith("hall.") for name in calls), calls
+
+        visit("hall-empty", 320, "light")
+        expect(hall).to_contain_text("오늘은 도전할 파티가 아직 없어요.")
+        expect(hall).to_contain_text("방어 5회 이상인 파티가 아직 없어요.")
+        expect(hall).to_contain_text("리그를 우승하면 우승 파티를 전당에 올릴 수 있어요.")
+
+        pending = []
+        def delay_today(route):
+            if route.request.post_data_json["name"] == "hall.today" and not pending:
+                pending.append(route)
+            else:
+                route.continue_()
+        page.route("**/fixture/*", delay_today)
+        try:
+            visit("hall-list", 320, "light")
+            expect(hall.get_by_role("status")).to_contain_text("불러오는 중")
+            pending[0].fulfill(status=503, body="전당 조회 실패")
+            retry = hall.get_by_role("button", name="다시 시도")
+            expect(retry).to_be_visible()
+            before = calls.count("hall.today")
+            page.evaluate("renderBattle()")
+            assert calls.count("hall.today") == before
+            retry.press("Enter")
+            challenge = hall.get_by_role("button", name="솔바람 파티에 도전하기")
+            expect(challenge).to_be_enabled()
+            expect(hall.get_by_role("button", name="명예의 전당 전체 보기")).to_be_focused()
+            assert calls.count("hall.today") == before + 1
+        finally:
+            page.unroute("**/fixture/*", delay_today)
+        challenge.press("Enter")
+        start=page.locator("#battle").get_by_role("button",name="배틀 시작")
+        expect(start).to_be_enabled()
+        page.evaluate("window.orca.plugin.request('fixture.mp',{event:'hall-reregister'})")
+        start.click()
+        expect(page.locator("#event-toast")).to_contain_text("전당 등록이 바뀌었어요")
+        expect(page.locator(".hall-team-preview")).to_contain_text("Lv.73")
+        assert game_snapshot(page)["battle"] is None
+        start.click()
+        expect(page.locator('#battle [data-action="battle-guard"]').first).to_be_visible()
+        assert game_snapshot(page)["battle"]["opponentName"] == "솔바람"
+        page.evaluate("""async () => {
+            const req=window.orca.plugin.request;
+            let {battle}=await req('game.get');
+            for (let i=0; i<150 && ['turn','intro'].includes(battle.phase); i++)
+                ({battle}=await req('game.action',{type:'battle.act',id:battle.id,seq:battle.seq,action:{type:'auto'}}));
+        }""")
+        page.get_by_role("button", name="결과 닫기").click()
+        expect(challenge).to_be_enabled()
+        assert calls.count("hall.today") == before + 2
+
+        visit("hall-champion", 320, "light")
+        page.get_by_role("button", name="결과 닫기").click()
+        register = hall.get_by_role("button", name="전당 등록", exact=True)
+        expect(register).to_be_visible()
+        before = calls.count("hall.today")
+        register.click()
+        page.get_by_role("button", name="전당 등록하기").click()
+        expect(hall.locator(".hall-own")).to_contain_text("방어 0승 0패")
+        assert calls.count("hall.today") == before + 1
+    finally:
+        page.remove_listener("request", observe)
+    print("PASS: Arena Hall spotlight, podium, daily cache, registration, battle results, offline locks and retry at 320–390px.")
 
 def check_hall_discovery(page, base):
     calls=[]
@@ -5323,6 +5536,8 @@ if __name__ == "__main__":
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_friend_megas(multiplayer, url)
                 check_hall(multiplayer, url)
+                check_arena_hall(multiplayer, url)
+                check_league_roster(multiplayer, url)
                 check_hall_discovery(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)

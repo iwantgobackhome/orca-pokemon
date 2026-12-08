@@ -14,12 +14,13 @@ import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experi
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
 import { finalLegendId } from './legends.ts'
-import { battleParty, gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
+import { battleParty, gymIds, isLeagueRun, leagueProgress, leagueRunIds, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState, Battler } from './types.ts'
 export type { BattleReward } from './types.ts'
 
 export function beginChallenge(game: GameState, opponentId: string, catalog: Species[], now: number, seed: number,
-  uids = battleParty(game).slice(0, 3)): GameState {
+  uids?: string[]): GameState {
+  uids ??= battleParty(game).filter(uid => !leagueRunIds.includes(opponentId) || !game.league?.roster || game.league.roster.includes(uid)).slice(0, 3)
   const challenge = listChallenges(game, catalog, now, uids).find(row => row.id === opponentId)
   if (!challenge?.available) return game
   const { available, reason, silhouette, defeated, ...opponent } = challenge
@@ -28,6 +29,7 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
     recentTools: game.recentTools, toolBaseline: toolBaseline(game) }, catalog)
   battle.startedDay = localDay(now)
   const next = { ...game, nextId: game.nextId + 1, battle, battleGauge: battle.ally.gauge }
+  if (isLeagueRun(opponent.mode) && !next.league?.roster) next.league = { ...leagueProgress(game), roster: [...game.party] }
   if (opponent.mode === 'anonymous') {
     next.anonymous = { ...game.anonymous! }
     delete next.anonymous.ambush
@@ -108,6 +110,7 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
       progress.eliteWins = 0
       progress.lastClearWeek = isoWeek(battle.startedDay && battle.startedDay > day ? battle.startedDay : day)
     } else progress.eliteWins = won ? progress.eliteWins + 1 : 0
+    if (isLeagueRun(opponent.mode) && !progress.eliteWins) delete progress.roster
     game.league = progress
   }
   for (const participant of battle.ally.members) {
@@ -132,8 +135,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   if (battle.opponent.mode === 'hall' && battle.hall) {
     if (!finished) return { state: { ...game, battle }, events }
-    const { stones, ...attempt } = battle.hall
-    const result = { ...attempt, won: battle.phase === 'won' }
+    const { account, owner, version, attempt } = battle.hall
+    const result = { account, owner, version, attempt, won: battle.phase === 'won' }
     return { state: { ...game, battle, hall: { ...game.hall, pending: [...game.hall?.pending ?? [], result] } }, events }
   }
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
@@ -158,7 +161,7 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     if (battle.opponent.mode === 'champion' && battle.phase === 'won' && (championAccount || state.hall?.candidate)) {
       state.hall = { ...state.hall }
       if (championAccount) state.hall.candidate = { account: championAccount, clears: state.league!.clears,
-        keyStone: !!state.keyStone, party: winningParty(state, battle) }
+        keyStone: !!state.keyStone, party: winningParty(state, game.league?.roster ?? battle.ally.members.map(p=>p.uid!)) }
       else delete state.hall.candidate
     }
     events.splice(events.length - 1, 0, ...payouts)

@@ -15,7 +15,7 @@ import { achievementById } from './achievements.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
-import { gymIds, leagueRunIds, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
+import { gymIds, isLeagueRun, leagueRunIds, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
 import { allLegendsDefeated, finalLegendId, validLegendTrio } from './battle/legends.ts'
 import { ANONYMOUS, AMBUSH_TIERS, AMBUSH_TOLL_CAP, encryptedMembers, validAmbushTier } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
@@ -351,9 +351,12 @@ function validBaseline(value: unknown, hasWallet: boolean) {
 
 const difficulties = ['easy', 'normal', 'hard']
 
-function validLeague(value: unknown): value is LeagueProgress {
+function validLeague(value: unknown, party: unknown): value is LeagueProgress {
   if (!record(value) || !integer(value.badges, 0, gymIds.length) || !integer(value.eliteWins, 0, 4) ||
       !integer(value.clears) || (value.badges < 8 && (value.eliteWins > 0 || value.clears > 0))) return false
+  if ('roster' in value && (value.badges !== 8 || !Array.isArray(value.roster) || value.roster.length < 3 ||
+      value.roster.length > 6 || new Set(value.roster).size !== value.roster.length || !Array.isArray(party) ||
+      !value.roster.every(uid => typeof uid === 'string' && party.includes(uid)))) return false
   if (!value.clears) return !Object.hasOwn(value, 'lastClearWeek')
   return validIsoWeek(value.lastClearWeek)
 }
@@ -551,7 +554,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (!integer(credit.tokens, 0, TOKENS_PER_GAUGE - 1)) return 'battleGaugeCredit.tokens'
   }
   if (Object.hasOwn(state, 'trainerDay') && !validTrainerDay(daily)) return 'trainerDay'
-  if (Object.hasOwn(state, 'league') && !validLeague(league)) return 'league'
+  if (Object.hasOwn(state, 'league') && !validLeague(league, state.party)) return 'league'
   if ('hall' in state) {
     const h = state.hall
     if (!hasOnly(h, ['candidate','pending','seen'])) return 'hall'
@@ -572,10 +575,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
   if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'
   const hall = battle.opponent.mode === 'hall'
+  const hallState = record(battle.hall) ? battle.hall : null
   if (hall) {
-    if (!record(battle.hall)) return 'battle.hall'
-    const stones = battle.hall.stones
-    if (!validHallAttempt(battle.hall) || battle.hall.owner !== battle.opponent.id ||
+    if (!hallState) return 'battle.hall'
+    const stones = hallState.stones
+    if (!validHallAttempt(hallState) || hallState.owner !== battle.opponent.id ||
         !Array.isArray(stones) || stones.length !== 3 || !record(battle.foe) || !Array.isArray(battle.foe.members) ||
         battle.foe.members.length !== 3 || !battle.foe.members.every((p,i) => record(p) && speciesId(p.speciesId) &&
           (p.form === undefined || validForm(p)) && validBoundStones(p.speciesId, stones[i], p.form))) return 'battle.hall'
@@ -594,7 +598,14 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
-  if (hall && (foe.members.filter(p => p.mega).length > 1 || [...foe.members,...ally.members].some(p => p.level !== 50))) return 'battle.hall'
+  if (hallState) {
+    if (foe.members.filter(p => p.mega).length > 1) return 'battle.hall'
+    if ('registeredLevels' in hallState) {
+      const levels = hallState.registeredLevels
+      if (!Array.isArray(levels) || levels.length !== foe.members.length ||
+          foe.members.some((p,i) => p.level !== levels[i])) return 'battle.hall'
+    } else if ([...foe.members,...ally.members].some(p => p.level !== 50)) return 'battle.hall'
+  }
   const transformed = ally.members.filter(member => member.mega)
   if (transformed.length > 1 || transformed.some(member => {
     const owner = (box as GameState['box'])[member.uid!]
@@ -660,6 +671,8 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (battle.phase === 'lost') return !allyAlive ? null : 'battle.phase'
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined,
     legend: state.legend as LegendProgress | undefined }
+  const roster = progress.league?.roster
+  if (roster && isLeagueRun(battle.opponent.mode) && ally.members.some(p => !roster.includes(p.uid!))) return 'battle.ally.members'
   // A KO after midnight rolls the daily counter forward while this invitation is still in play.
   if (battle.opponent.mode === 'trainer' && battle.phase === 'turn' && progress.trainerDay?.kos &&
       progress.trainerDay.date > battle.startedDay && !Object.keys(progress.trainerDay.results).length &&

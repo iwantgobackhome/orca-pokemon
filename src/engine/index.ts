@@ -19,6 +19,7 @@ import { recordWork } from './work-activity.ts'
 import type { BattleEvent } from './battle/types.ts'
 import { creditBattleGauge } from './battle/gauge.ts'
 import { beginChallenge, dismissBattle, playBattleAction } from './battle/challenge.ts'
+import { isLeagueRun, leaguePartyLock } from './battle/opponents.ts'
 import { ambushChance, AMBUSH_TIERS, AMBUSH_TOLL_RATE, ransomHostage, tollLine } from './battle/anonymous.ts'
 import { coordinatesApply, fleeChance } from './odds.ts'
 import { createAmbush, replaceRansomedMember } from './battle/opponents.ts'
@@ -209,6 +210,10 @@ function onDone(state: GameState, id: string, outcome: string, now: number, toda
 }
 
 function setBuddy(state: GameState, uid: string, now: number) {
+  if (state.league?.roster && !state.party.includes(uid)) {
+    state.lastResult = { kind: 'invalid', message: leaguePartyLock }
+    return
+  }
   if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted || isTraining(state, uid)) {
     state.lastResult = { kind: 'invalid', message: '동행할 포켓몬을 보관함에서 골라 주세요.' }
     return
@@ -223,6 +228,10 @@ function setBuddy(state: GameState, uid: string, now: number) {
 }
 
 function setParty(state: GameState, uids: string[], now: number) {
+  if (state.league?.roster) {
+    state.lastResult = { kind: 'invalid', message: leaguePartyLock }
+    return
+  }
   if (!Array.isArray(uids) || !uids.length || uids.length > 6 || new Set(uids).size !== uids.length ||
       !uids.every(uid => typeof uid === 'string' && Object.hasOwn(state.box, uid) && !isTraining(state, uid))) {
     state.lastResult = { kind: 'invalid', message: '보관함의 포켓몬을 1~6마리 골라 주세요.' }
@@ -341,6 +350,14 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         replaceRansomedMember(state.anonymous.ambush, event.uid, catalog)
       break
     case 'battle.start': state = beginChallenge(state, event.opponentId, catalog, now, event.seed, event.uids); break
+    case 'league.forfeit':
+      if (state.league?.roster || state.league?.eliteWins) {
+        state.league.eliteWins = 0
+        delete state.league.roster
+        if (state.battle && isLeagueRun(state.battle.opponent.mode)) delete state.battle
+        state.lastResult = { kind: 'league.forfeit', message: '리그 도전을 마쳤어요. 파티를 다시 편성할 수 있어요.' }
+      }
+      break
     case 'battle.act': {
       const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now, event.championAccount)
       state = result.state
