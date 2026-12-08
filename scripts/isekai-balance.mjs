@@ -1,7 +1,7 @@
 // Node 24. --samples=N selects journeys per cohort/profile; --levels also
 // prints level strata for regular departures on the normal coding profile.
 import assert from 'node:assert/strict'
-import megas from '../data/megas.json' with { type: 'json' }
+import { trainingStones } from '../src/engine/isekai/rewards.ts'
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
 import { autoEvolve } from '../src/engine/evolution.ts'
 import { addPokemon, createGame } from '../src/engine/progression.ts'
@@ -18,9 +18,7 @@ const profiles = {
   heavy: { tools: 150, tokens: 3_000_000, done: 10 },
 }
 const levels = [1,10,30,50,75,100]
-const targets = new Set(megas.map(form => form.speciesId))
-const eligible = id => targets.has(id) || catalog[id-1].evolvesTo.some(e => eligible(e.to))
-const species = catalog.filter(p => eligible(p.id))
+const species = catalog.filter(p => trainingStones(p.id).length)
 const levelOneChance = p => clearChance({ speciesId: p.id, level: 1 }, 'volcano', 0)
 const weakest = species.reduce((a,b) => levelOneChance(a) <= levelOneChance(b) ? a : b)
 const scenarios = { first: '첫 파견', regular: '기존 수련 이력', weakest: '최약 상성 화산' }
@@ -74,7 +72,8 @@ function expedition(scenario, sample, profile) {
     }
     const record = member.footprints.at(-1)
     if (attempts === 1) { firstCalls = calls; firstWon = record.outcome === 'clear' }
-    if (state.isekai.pendingChoice) trainingEvent(state, { type:'isekai.choose', uid, stone:'x' }, record.endedAt, draw)
+    const choice = state.isekai.pendingChoice
+    if (choice) trainingEvent(state, { type:'isekai.choose', uid, stone:choice.options[0] }, record.endedAt, draw)
   }
   return { mapId, level, firstWon, firstDays: firstCalls / profile.tools, stoneDay: Math.ceil(calls / profile.tools) }
 }

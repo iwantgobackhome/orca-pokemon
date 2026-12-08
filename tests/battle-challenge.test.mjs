@@ -192,7 +192,11 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       assert.deepEqual([events[0].side,events[0].incoming.name],['foe',form.name])
       assert.deepEqual(fighter.stats,statsFor(form,100,fighter.ivs))
       assert.deepEqual(fighter.types,form.types)
-      assert.equal(fighter.ability,form.ability ?? undefined)
+      assert.equal(events[0].incoming.ability,form.ability ?? undefined)
+      if (form.ability === 'trace') {
+        assert.equal(fighter.traced,true)
+        assert.equal(fighter.ability,first.state.ally.members[first.state.ally.active].ability)
+      } else assert.equal(fighter.ability,form.ability ?? undefined)
       const evolved = {...start,battle:first.state,battleGauge:first.state.ally.gauge}
       assert.equal(diagnoseGame(evolved),null,opponent.id)
       const desk = deskBattleFeed(dex)
@@ -206,7 +210,9 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       const back = turn(away.state,slot)
       assert.equal(back.state.foe.members[slot].mega,'mega')
       assert.ok(!back.events.some(e=>e.kind==='mega'))
-      assert.equal(lastTurn(evolved,false,date).state.battle.foe.members[slot].mega,undefined)
+      const reverted = lastTurn(evolved,false,date).state.battle.foe.members[slot]
+      assert.equal(reverted.mega,undefined)
+      assert.equal(reverted.traced,undefined)
       const invalid = structuredClone(evolved)
       invalid.battle.opponent.signatureMega=25
       assert.equal(validateGame(invalid),false)

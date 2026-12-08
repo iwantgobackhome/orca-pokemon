@@ -23,11 +23,12 @@
 
 | 항목 | 규칙 |
 |---|---|
-| 메가 대상 | 6세대 메가 46종 48폼만. Z-A 추가분과 원시회귀는 범위 밖 |
+| 메가 대상 | XY·ORAS와 레전즈 Z-A·메가차원의 폭주를 포함한 87종 97폼 |
 | 메가스톤 | 개체 귀속(가방 아이템 아님). 교환하면 개체와 함께 넘어감 |
 | 획득 조건 | 아무 맵이나 최심부 도달. 그 개체의 진화 계통에 메가 폼이 있을 때만 스톤 지급 |
 | 진화 전 개체 | 스톤은 바로 귀속되고, 메가진화는 메가 폼이 있는 종으로 진화한 뒤에만 가능 |
-| 리자몽·뮤츠 | 최심부 도달 때 X/Y 중 하나를 고른다. 같은 개체가 다시 최심부에 도달하면 나머지도 해금. 배틀 전에 어느 쪽을 쓸지 고른다 |
+| 스톤이 두 개인 계통 | 리자몽·라이츄·뮤츠는 X/Y, 앱솔·한카리아스·루카리오는 일반/Z 중 하나를 고른다. 다음 최심부에서 나머지 스톤을 얻고 배틀에서 모습을 선택한다 |
+| 개체의 폼 | 영원의꽃 플라엣테만 수련 스톤을 받고 플라제스로 진화하지 않는다. 냐오닉스·마기아나·싸리용은 개체 폼을 따른다. 폼 기록이 없으면 수컷·일반색·젖힌모습을 쓴다 |
 | 메가스톤이 없는 계통 | 최심부 보상은 경험치·코인·발자취 기록만 |
 | 키스톤 | 트레이너 단위. 첫 메가스톤을 얻을 때 1회 해금 |
 | 배틀 메가진화 | 키스톤과 귀속 스톤이 있는 개체만. 배틀당 파티 전체에서 1회. 배틀이 끝나면 원래 폼 |
@@ -98,17 +99,17 @@
 - **관전 화면**: 타일맵 캔버스, 카메라가 포켓몬을 따라감, 처음 들어간 방은 안개가 걷힘, 적·아이템·포털 표시, 상단에 현재 층 경로, 하단 진행 로그. 회로 무늬 타일, 층 이동 글리치, 픽셀 조립 등장 연출. 포켓몬 이동 애니메이션은 `pets/<id>.codex-pet/spritesheet.webp`를 재사용한다.
 - **발자취**: 개체 상세의 "발자취 보기". 타임랩스 → 하이라이트 → 요약 서사 → 통계 카드.
 - **메가 표시**: 목록·상세에서 이름 옆에 공식 메가진화 심볼 아이콘. 수련 중 개체에는 발자국 아이콘.
-- **안내 팝업**: 처음 수련 화면에 들어오면 4장짜리 안내(이미지 포함). 이후 `?` 버튼으로 다시 보기. 첫 메가스톤, 첫 실패, 리자몽·뮤츠의 첫 X/Y 선택 때 한 번씩 뜨는 팝업.
+- **안내 팝업**: 처음 수련 화면에 들어오면 4장짜리 안내(이미지 포함). 이후 `?` 버튼으로 다시 보기. 첫 메가스톤, 첫 실패, 두 스톤 중 첫 선택 때 한 번씩 뜨는 팝업.
 
 ## 7. 공통 계약 (Phase 0에서 추가, 이후 변경은 코디네이터 승인)
 
 `src/engine/types.ts`
 
 ```ts
-export type MegaStone = 'mega' | 'x' | 'y'
+export type MegaStone = 'mega' | 'x' | 'y' | 'z'
 // Pokemon
 megaStones?: MegaStone[]          // 귀속된 스톤. 없으면 메가 불가
-pendingMegaClears?: 1 | 2         // X/Y 계통의 미수령 횟수. 선택 시 삭제하며 그전까지 개체 교환 보류
+pendingMegaClears?: 1 | 2         // 두 스톤 계통의 미수령 횟수. 선택 시 삭제하며 그전까지 개체 교환 보류
 footprints?: Footprint[]          // 발자취. 최근 10회만 보관
 // GameState
 keyStone?: { unlockedAt: number }
@@ -137,7 +138,7 @@ export type IsekaiState = {
   runs: IsekaiRun[]               // 최대 2
   attempts: Record<string, number> // `${uid}:${mapId}` → 실패 횟수
   guideSeen?: string[]            // 본 안내 팝업 id
-  pendingChoice?: { uid: string; options: MegaStone[] }  // 리자몽·뮤츠 X/Y 선택 대기
+  pendingChoice?: { uid: string; options: MegaStone[] }  // X/Y 또는 일반/Z 선택 대기
 }
 export type Moment = { turn: number; floor: number; kind: 'enter' | 'battle' | 'treasure' | 'crisis' | 'boss' | 'clear' | 'faint' | 'recall'; speciesId?: number; text: string }
 export type Footprint = {
@@ -162,7 +163,7 @@ export type Frame = {
 
 출발 때 `launch`를 한 번 기록하고 발자취에도 복사한다. 수련 중에 얻은 경험치나 이후 진화가 과거 전투를 바꾸지 않는다. 초기 계약으로 저장된 기록에 `launch`가 없으면 이상해씨 레벨 10, 개체값 각 15, 재도전 0회로 재생한다. 집중 입력의 `amount`는 실제 충전량(0 초과, 100 이하)이며 생략하면 100이다.
 
-X/Y 보상은 개체별로 미수령 횟수를 저장한다. 두 슬롯이 함께 완료되거나 발자취가 최근 10회에서 밀려나도 선택권을 유지한다. `isekai.pendingChoice`는 지금 선택할 개체와 스톤 목록이다.
+두 스톤 중 고르는 보상은 개체별로 미수령 횟수를 저장한다. 두 슬롯이 함께 완료되거나 발자취가 최근 10회에서 밀려나도 선택권을 유지한다. `isekai.pendingChoice`는 지금 선택할 개체와 스톤 목록이다.
 
 수련 이벤트는 `isekai.send { uid }`, `isekai.recall { uid }`, `isekai.choose { uid, stone }`, `isekai.guideSeen { id }`이다. 이전 클라이언트가 전송한 `mapId`는 무시하고 그 밖의 추가 필드는 거부한다. 순수 함수 `nextDestination(state, uid, now): IsekaiMapId`가 배정하며, 패널은 출발이 성공한 뒤 `run.mapId`를 읽는다.
 

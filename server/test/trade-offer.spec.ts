@@ -5,6 +5,7 @@ import { offer, team } from './fixtures'
 it('accepts bound stones from the whole evolution line and preserves the offered order', () => {
   for (const [speciesId, megaStones] of [
     [4, ['y', 'x']], [6, ['x']], [150, ['y']], [384, ['mega']], [900, ['mega']], [25, []],
+    [26, ['x','y']], [443, ['z','mega']], [359, ['z']], [447, ['mega','z']],
   ] as const) {
     expect(parseOffer({ ...offer, speciesId, megaStones }).megaStones).toEqual(megaStones)
   }

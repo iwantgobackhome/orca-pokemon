@@ -28,7 +28,7 @@ type Matchup = AttackHint & { defenseType?: string; resonant?: boolean }
 export function combatTypes(team: Team, slot = team.active): CombatTypes {
   const fighter = team.members[slot]
   return { types: fighter.types, hp:fighter.hp, maxHp:fighter.maxHp, status:fighter.status, flashFire:fighter.flashFire,
-    proteanType:fighter.proteanType, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega) }
+    proteanType:fighter.proteanType, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega, fighter.form) }
 }
 
 export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string, category?: Battler['category']): Matchup {
@@ -51,7 +51,7 @@ export function attackOptions(team: Team, target: Team, ultimate = false) {
   const types = typePoolFor(team) ?? team.members[team.active].types
   const defender = combatTypes(target)
   const actor = team.members[team.active]
-  const ability = actor.ability ?? speciesAbility(actor.speciesId, actor.mega)
+  const ability = actor.ability ?? speciesAbility(actor.speciesId, actor.mega, actor.form)
   return extraMoveTypes(types,ability).map(moveType => attackMatchup(moveType, defender, ultimate, ability, actor.category))
 }
 

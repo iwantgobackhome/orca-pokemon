@@ -3,17 +3,11 @@ import { changeSpecies, speciesIndex, tradeEvolution } from './evolution.ts'
 import { legacyNextLevelExp, migrateExp, nextLevelExp, rescaleExp } from './growth.ts'
 import { validId } from './progression.ts'
 import { isTraining } from './isekai/lock.ts'
-import { APPLIED_TRADE_LIMIT, type GameState, type MegaStone, type Pokemon, type Species, type TradeSnapshot } from './types.ts'
-import { battleDex } from './battle/stats.ts'
-import forms from '../../data/megas.json' with { type: 'json' }
+import { APPLIED_TRADE_LIMIT, type GameState, type Pokemon, type Species, type TradeSnapshot } from './types.ts'
+import { validBoundStones } from './battle/mega.ts'
 import { pokemonFieldIssue } from './validate.ts'
 
-// Stones may arrive on a pre-evolution or on a sibling branch of the same family.
-export function validTradeStones(speciesId: number, value: unknown): value is MegaStone[] {
-  if (!Array.isArray(value) || value.length > 2 || new Set(value).size !== value.length) return false
-  const families = speciesIndex(battleDex).familyById, family = families.get(speciesId)
-  return [...value].every(stone => forms.some(form => form.stone === stone && families.get(form.speciesId) === family))
-}
+export const validTradeStones = validBoundStones
 
 /** partner.trainer sent the snapshot. partner.speciesId is the Pokémon exchanged for it. */
 export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, partner: { trainer: string; speciesId: number },
@@ -24,7 +18,7 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
   const { byId } = speciesIndex(catalog)
   const source = byId.get(snapshot?.speciesId)
   if (!source || !byId.has(partner?.speciesId) || !snapshot.ivs) return null
-  if ('megaStones' in snapshot && !validTradeStones(source.id, snapshot.megaStones)) return null
+  if ('megaStones' in snapshot && !validTradeStones(source.id, snapshot.megaStones, snapshot.form)) return null
 
   const uid = 'p-' + game.nextId
   const { speciesId, level, exp, caughtAt, ivs, ball, shiny, form } = snapshot

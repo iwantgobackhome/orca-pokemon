@@ -32,7 +32,7 @@ export function trainingEvent(state: GameState, event: TrainingEvent, now: numbe
   if (event.type === 'isekai.choose') {
     refreshChoice(state)
     if (!chooseStone(state, event.uid, event.stone, now)) invalid(state, '선택을 기다리는 메가스톤을 확인해 주세요.')
-    else state.lastResult = { kind: 'isekai.stone', message: '메가스톤 ' + event.stone.toUpperCase() + '를 얻었어요.' }
+    else state.lastResult = { kind: 'isekai.stone', message: '메가스톤' + (event.stone === 'mega' ? '' : ' ' + event.stone.toUpperCase()) + ' 획득!' }
     return
   }
   const { uid } = event

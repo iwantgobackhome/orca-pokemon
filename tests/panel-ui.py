@@ -1372,6 +1372,25 @@ def check_mega_battle(page, base):
             expect(reserve).to_be_visible()
             assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/normal/6-x-still.webp')")
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
+    for species, stone, name, number in ((359, "z", "메가앱솔Z", 10307), (149, "mega", "메가망나뇽", 10281)):
+        page.set_viewport_size({"width": 390, "height": 820})
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(base + f"?scene=battle-mega&id={species}")
+        page.locator('.tabs [data-nav="battle"]').click()
+        choices = board.get_by_role("group", name="이번 턴 메가진화")
+        expect(choices.get_by_title("메가진화 가능")).to_have_count(2 if species == 359 else 1)
+        selected = choices.get_by_role("button", name=name + " 선택")
+        selected.click()
+        if species == 359:
+            expect(choices.get_by_role("button", name="메가앱솔 선택")).to_be_visible()
+            screenshot(page, "mega-absol-z-choice")
+        board.locator('[data-move]').first.click()
+        expect(board.locator(".fighter-plate.ally strong")).to_contain_text(name)
+        page.wait_for_function("(n) => document.querySelector('.fighter-art.ally img').currentSrc.endsWith('/'+n+'-still.webp')", arg=number)
+        if species == 149:
+            expect(choices).to_have_count(0)
+            expect(board.locator('[data-action="battle-guard"]')).to_be_enabled()
+            screenshot(page, "mega-dragonite")
 
 
 def check_legend_mega(page, base):

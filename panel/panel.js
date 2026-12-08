@@ -1708,19 +1708,21 @@ function trainingView() {
 }
 
 const trainingRewardLabels={
-  mega:'최심부 보상 · 메가스톤', choice:'최심부 보상 · 메가스톤 X/Y 선택',
-  x:'최심부 보상 · 메가스톤 X', y:'최심부 보상 · 메가스톤 Y',
+  mega:'최심부 보상 · 메가스톤',
+  x:'최심부 보상 · 메가스톤 X', y:'최심부 보상 · 메가스톤 Y', z:'최심부 보상 · 메가스톤 Z',
   held:'메가스톤 보유', none:'메가스톤 없음 · 경험치와 발자취만',
 };
 const trainingRewardShortLabels={
-  mega:'메가스톤', choice:'메가스톤 X/Y', x:'메가스톤 X', y:'메가스톤 Y',
+  mega:'메가스톤', x:'메가스톤 X', y:'메가스톤 Y', z:'메가스톤 Z',
   held:'메가스톤 보유', none:'경험치·발자취',
 };
 const trainingCoinHint='최심부에 도착하면 모든 포켓몬이 포켓머니를 받아요.';
 function trainingRewardHint(p,compact=false) {
   const reward=p.trainingStoneReward;
-  const label=compact ? trainingRewardShortLabels[reward] : trainingRewardLabels[reward];
-  const title=compact ? ' title="'+escapeHtml(trainingRewardLabels[reward])+'"' : '';
+  const choices=(p.trainingStoneOptions ?? []).map(stone=>stone==='mega' ? '일반' : stone.toUpperCase()).join('/');
+  const full=reward==='choice' ? '최심부 보상 · 메가스톤 '+choices+' 선택' : trainingRewardLabels[reward];
+  const label=compact ? (reward==='choice' ? '메가스톤 '+choices : trainingRewardShortLabels[reward]) : full;
+  const title=compact ? ' title="'+escapeHtml(full)+'"' : '';
   return '<span class="training-reward"'+title+'>'+(reward==='none' ? '' : megaMark)+'<span>'+label+'</span></span>';
 }
 function renderTrainingPickerResults(offset=0) {
@@ -1972,8 +1974,8 @@ function stoneChoice() {
   if (!choice) return;
   const first=!game.state.training.guideSeen.includes('first-choice');
   showModal('메가스톤 고르기','<p>'+escapeHtml(trainingName(game.state.box[choice.uid]))+'에게 줄 스톤을 골라 주세요.</p>'+
-    (first ? '<p class="minor">X와 Y는 서로 다른 메가진화 모습이에요. 다음에 최심부에 도달하면 남은 스톤도 얻어요.</p>' : '')+
-    '<div class="actions">'+choice.options.map(stone=>btn('메가스톤 '+stone.toUpperCase(),'training-choose',attr('uid',choice.uid)+attr('stone',stone),'primary')).join('')+'</div>',
+    (first ? '<p class="minor">두 스톤으로 서로 다른 메가진화 모습을 고를 수 있어요. 다음에 최심부에 도달하면 남은 스톤도 얻어요.</p>' : '')+
+    '<div class="actions">'+choice.options.map(stone=>btn(trainingRewardShortLabels[stone],'training-choose',attr('uid',choice.uid)+attr('stone',stone),'primary')).join('')+'</div>',
     {kind:'training-choice',uid:choice.uid,guide:'first-choice'});
 }
 function checkPopups() {

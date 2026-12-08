@@ -39,8 +39,8 @@ function publicEffects(member: Battler) {
   return {attackStage, defenseStage, spAttackStage, spDefenseStage, speedStage, status, flashFire, absorbUsed}
 }
 function visibleFighter(team: Team, slot: number, catalog: Species[], arena: Arena): Fighter {
-  const { speciesId, mega, battleForm, level, hp, maxHp } = team.members[slot]
-  const species = battleSpecies(speciesIndex(catalog).byId.get(speciesId)!, mega)
+  const { speciesId, mega, form, battleForm, level, hp, maxHp } = team.members[slot]
+  const species = battleSpecies(speciesIndex(catalog).byId.get(speciesId)!, mega, form)
   const current = formSpecies(species, battleForm)
   const category = attackCategory(current)
   return { ...combatTypes(team, slot), ...publicEffects(team.members[slot]), arena, species, battleForm, ivs:neutralIvs, level, hp, maxHp,
@@ -49,7 +49,7 @@ function visibleFighter(team: Team, slot: number, catalog: Species[], arena: Are
 
 function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Species[]): Fighter {
   const team = battle[side], member = team.members[slot]
-  const species = battleSpecies(speciesIndex(catalog).byId.get(member.speciesId)!, member.mega)
+  const species = battleSpecies(speciesIndex(catalog).byId.get(member.speciesId)!, member.mega, member.form)
   const ivs = member.ivs ?? (side === 'foe' && battle.opponent.mode !== 'friend' ? opponentIvs(battle.opponent, slot) : neutralIvs)
   const current = formSpecies(species, member.battleForm)
   return { ...combatTypes(team, slot), species, ivs, battleForm:member.battleForm, level: member.level, hp: member.hp, maxHp: member.maxHp,

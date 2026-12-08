@@ -3,31 +3,33 @@ import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, MegaStone, Pokemon } from '../types.ts'
 import type { Footprint, IsekaiRun, Moment } from './contract.ts'
 import { catalog, floorPath, maps } from './maps.ts'
+import { megaById, megaForm } from '../battle/mega.ts'
 
-// XY/ORAS form rows 10033–10090 in data/source/pokemon.csv (46 distinct species).
-const megaSpecies = new Set([3,6,9,15,18,65,80,94,115,127,130,142,150,181,208,212,214,229,248,
-  254,257,260,282,302,303,306,308,310,319,323,334,354,359,362,373,376,380,381,384,428,445,448,460,475,531,719])
 // Walk toward reachable evolutions. A Slowpoke can still become a Slowbro,
 // whereas an already evolved Slowking cannot collect that branch's stone.
 const parents = new Map<number, number>()
 for (const p of catalog) for (const edge of p.evolvesTo ?? []) parents.set(edge.to, p.id)
-const eligible = new Set(megaSpecies)
-for (const id of eligible) {
-  const parent = parents.get(id)
-  if (parent !== undefined) eligible.add(parent)
+const reachable = new Map<number, MegaStone[]>()
+for (const form of megaById.values()) {
+  // Flabébé evolves into an ordinary Floette. Eternal Flower must be encountered directly.
+  if (form.speciesId === 670) continue
+  for (let id: number | undefined = form.speciesId; id !== undefined; id = parents.get(id)) {
+    const stones = reachable.get(id) ?? []
+    if (!stones.includes(form.stone)) stones.push(form.stone)
+    reachable.set(id, stones)
+  }
 }
 
-function xyLine(member: Pokemon) {
-  return [4,5,6,150].includes(member.speciesId)
+export function trainingStones(speciesId: number, form?: unknown): MegaStone[] {
+  if (speciesId === 670) return megaForm(speciesId, 'mega', form) ? ['mega'] : []
+  return reachable.get(speciesId) ?? []
 }
 
 export function trainingStoneReward(member: Pokemon): MegaStone | 'choice' | 'held' | 'none' {
-  if (!eligible.has(member.speciesId)) return 'none'
-  const stones = member.megaStones
-  if (!xyLine(member)) return stones?.includes('mega') ? 'held' : 'mega'
-  if (!stones?.length) return 'choice'
-  if (stones.includes('x')) return stones.includes('y') ? 'held' : 'y'
-  return stones.includes('y') ? 'x' : 'none'
+  const eligible = trainingStones(member.speciesId, member.form)
+  if (!eligible.length) return 'none'
+  const missing = eligible.filter(stone => !member.megaStones?.includes(stone))
+  return missing.length > 1 ? 'choice' : missing[0] ?? 'held'
 }
 
 function grant(state: GameState, member: Pokemon, footprint: Footprint | undefined, stone: MegaStone, now: number) {
@@ -42,18 +44,20 @@ function grant(state: GameState, member: Pokemon, footprint: Footprint | undefin
 export function refreshChoice(state: GameState) {
   if (!state.isekai || state.isekai.pendingChoice) return
   const member = Object.values(state.box).find(p => p.pendingMegaClears)
-  if (member) state.isekai.pendingChoice = { uid: member.uid, options: ['x','y'] }
+  if (member) state.isekai.pendingChoice = { uid: member.uid, options: [...trainingStones(member.speciesId, member.form)] }
 }
 
 export function chooseStone(state: GameState, uid: string, stone: MegaStone, now: number) {
   const pending = state.isekai?.pendingChoice, member = state.box[uid]
-  if (!member || !pending || pending.uid !== uid || !pending.options.includes(stone) || !xyLine(member)) return false
+  if (!member || !pending || pending.uid !== uid || !pending.options.includes(stone)) return false
+  const choices = trainingStones(member.speciesId, member.form)
+  if (choices.length !== 2 || !choices.includes(stone)) return false
   const history = member.footprints?.filter(f => f.outcome === 'clear' && !f.stone) ?? []
   const claims = member.pendingMegaClears ?? 1
   // Footprints are chronological; a missing first record has aged out.
   const first = history.length >= claims ? history[0] : undefined
   grant(state, member, first, stone, now)
-  if (claims === 2) grant(state, member, history[first ? 1 : 0], stone === 'x' ? 'y' : 'x', now)
+  if (claims === 2) grant(state, member, history[first ? 1 : 0], choices.find(option => option !== stone)!, now)
   delete member.pendingMegaClears
   delete state.isekai!.pendingChoice
   refreshChoice(state)

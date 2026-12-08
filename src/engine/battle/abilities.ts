@@ -8,15 +8,19 @@ const species: Record<number, { battle: string | null }> = catalog.species
 const names: Record<string, string> = catalog.names
 // Signed battles can still contain the ability selected under the original support list.
 const legacyKeys = new Set('levitate water-absorb storm-drain volt-absorb lightning-rod flash-fire sap-sipper earth-eater blaze torrent overgrow swarm thick-fat heatproof solid-rock filter multiscale shadow-shield sturdy dry-skin adaptability tinted-lens huge-power pure-power scrappy sniper intimidate regenerator speed-boost moxie stance-change shields-down zen-mode schooling disguise ice-face zero-to-hero forecast tera-shift'.split(' '))
-export function legacyAbility(id: number) {
+export function legacyAbility(id: number, mega?: Battler['mega'], form?: unknown) {
+  if (mega) {
+    const key = megaForm(id, mega, form)?.ability
+    return key && legacyKeys.has(key) ? key : undefined
+  }
   return (catalog.species as Record<number, {slots: {key: string; hidden: boolean}[]}>)[id]?.slots
     .filter(slot => legacyKeys.has(slot.key)).sort((a,b) => Number(a.hidden) - Number(b.hidden))[0]?.key
 }
-export const speciesAbility = (id: number, mega?: Battler['mega']) =>
-  (mega ? megaForm(id, mega)?.ability : species[id]?.battle) ?? undefined
+export const speciesAbility = (id: number, mega?: Battler['mega'], form?: unknown) =>
+  (mega ? megaForm(id, mega, form)?.ability : species[id]?.battle) ?? undefined
 export const abilityName = (key?: string) => key ? names[key] : undefined
 export function resolveAbility(fighter: Battler) {
-  const ability = speciesAbility(fighter.speciesId, fighter.mega)
+  const ability = speciesAbility(fighter.speciesId, fighter.mega, fighter.form)
   if (ability) fighter.ability = ability
   else delete fighter.ability
   delete fighter.traced

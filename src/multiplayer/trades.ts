@@ -21,13 +21,13 @@ export function tradeOffer(game: GameState, uid: string): Offer {
   if (!sendTradedPokemon(game, uid)) throw unavailable()
   const p = game.box[uid]
   const exp = game.expVersion === 2 ? rescaleExp(p.exp, nextLevelExp(p.level, p.speciesId), legacyNextLevelExp(p.level)) : p.exp
-  if ('megaStones' in p && !validTradeStones(p.speciesId, p.megaStones)) throw unavailable()
+  if ('megaStones' in p && !validTradeStones(p.speciesId, p.megaStones, p.form)) throw unavailable()
   return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }),
     ...(p.megaStones?.length && { megaStones: [...p.megaStones] }) }
 }
 
 export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]): string {
-  if ('megaStones' in offer && !validTradeStones(offer.speciesId, offer.megaStones)) throw unavailable()
+  if ('megaStones' in offer && !validTradeStones(offer.speciesId, offer.megaStones, offer.form)) throw unavailable()
   // Levels and friendship can grow while the Room is open. Match the stable
   // identity, including capture time, before removing anything on a claimed PC.
   function matches(p: Pokemon) {

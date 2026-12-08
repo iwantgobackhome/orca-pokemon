@@ -50,6 +50,16 @@ test('bound stones travel with the confirmed offer through trade evolution and l
   const dual = player(4)
   dual.box[dual.party[1]].megaStones=['y','x']
   assert.deepEqual(tradeOffer(dual,dual.party[1]).megaStones,['y','x'])
+  for (const [id, stones, form] of [[359,['z','mega']], [26,['x','y']], [978,['mega'],'늘어진모습'], [670,['mega'],'영원의꽃']]) {
+    const source = player(id), member = source.box[source.party[1]]
+    member.megaStones = stones
+    if (form) member.form = form
+    const offered = tradeOffer(source,member.uid)
+    const received = receiveTradedPokemon(right,offered,partner,'new-mega',now,dex)
+    assert.deepEqual(received.box['p-'+right.nextId].megaStones,stones)
+    assert.equal(received.box['p-'+right.nextId].form,form)
+    assert.equal(validateGame(received),true)
+  }
 })
 
 test('Lv.1 Kadabra evolves once on receipt, gets a local UID, and registers both shiny dex entries', () => {

@@ -30,7 +30,7 @@ export function offer(value: unknown): Offer {
   const snapshot: Offer = { ...base, ...(sourceUid && { sourceUid }), exp: value.exp,
     ...(value.ball !== undefined && { ball: value.ball as Ball }), caughtAt: value.caughtAt }
   if ('megaStones' in value) {
-    requireValue(validTradeStones(base.speciesId, value.megaStones), 'invalid_offer')
+    requireValue(validTradeStones(base.speciesId, value.megaStones, base.form), 'invalid_offer')
     snapshot.megaStones = [...value.megaStones]
   }
   return snapshot
