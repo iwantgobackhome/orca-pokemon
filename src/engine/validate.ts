@@ -24,7 +24,7 @@ import { oldHpMultiplier } from './battle/stats.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
-import { speciesAbility } from './battle/abilities.ts'
+import { canTrace, legacyAbility, speciesAbility, stageKeys } from './battle/abilities.ts'
 import { battleSpecies, megaForm } from './battle/mega.ts'
 import { formData, formSpecies } from './battle/forms.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
@@ -441,8 +441,12 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (form && side === 'foe' && (!record(battle.opponent) || battle.opponent.mode !== 'legend' ||
         battle.opponent.signatureMega !== member.speciesId || form.stone !== 'mega')) return p + '.mega'
     const expectedAbility = speciesAbility(member.speciesId, form?.stone)
-    if ((form || 'ability' in member) && member.ability !== expectedAbility) return p + '.ability'
-    for (const key of ['attackStage','speedStage']) {
+    if ('traced' in member && (member.traced !== true || expectedAbility !== 'trace' || typeof member.ability !== 'string' || !canTrace(member.ability))) return p + '.traced'
+    if (!member.traced && (form || 'ability' in member) && member.ability !== expectedAbility &&
+        (form || member.ability !== legacyAbility(member.speciesId))) return p + '.ability'
+    if ('proteanType' in member && (member.ability !== 'protean' || !Array.isArray(member.types) || !member.types.includes(member.proteanType))) return p + '.proteanType'
+    if ('status' in member && !['burn','poison','paralysis'].includes(String(member.status))) return p + '.status'
+    for (const key of stageKeys) {
       if (key in member && !integer(member[key], -6, 6)) return p + '.' + key
     }
     for (const key of ['flashFire','absorbUsed']) {
@@ -546,6 +550,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   const battle = state.battle
   if (!record(battle)) return 'battle'
   if ('weather' in battle && !isWeather(battle.weather)) return 'battle.weather'
+  for (const key of ['snowTurns','electricTurns']) if (key in battle && !integer(battle[key],1,5)) return 'battle.' + key
   if (!shortText(battle.id) || !/^battle-[1-9]\d*$/.test(battle.id) || !integer(Number(battle.id.slice(7)), 1, nextId - 1)) return 'battle.id'
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
   if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'
@@ -619,8 +624,9 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     } else if ('coin' in r || 'stolen' in r || 'rescued' in r) return 'battle.reward'
   }
   if (anonymous && (battle.phase === 'lost' || battle.phase === 'won') && !battle.reward) return 'battle.reward'
-  if (battle.phase === 'won') return allyAlive && !foeAlive ? null : 'battle.phase'
-  if (battle.phase === 'lost') return !allyAlive && foeAlive ? null : 'battle.phase'
+  // Contact recoil and Innards Out can exhaust both teams on the finishing strike.
+  if (battle.phase === 'won') return !foeAlive ? null : 'battle.phase'
+  if (battle.phase === 'lost') return !allyAlive ? null : 'battle.phase'
   const progress = { trainerDay: daily as TrainerDay | undefined, league: league as LeagueProgress | undefined,
     legend: state.legend as LegendProgress | undefined }
   // A KO after midnight rolls the daily counter forward while this invitation is still in play.

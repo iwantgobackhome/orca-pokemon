@@ -1,4 +1,4 @@
-import { effectivenessFor, speciesAbility } from './abilities.ts'
+import { attackType, effectivenessFor, extraMoveTypes, speciesAbility, ultimateWeight, type Arena } from './abilities.ts'
 import { RESONANCE_MULTIPLIER } from './rules.ts'
 import type { AttackHint, BattleState, Battler, Side, Team } from './types.ts'
 
@@ -22,20 +22,23 @@ export function initializeTypePools(team: Team) {
   }
 }
 
-export type CombatTypes = Pick<Battler, 'types' | 'typePool' | 'ability'>
+export type CombatTypes = Pick<Battler, 'types' | 'typePool' | 'ability' | 'category' | 'proteanType' | 'status' | 'flashFire'> & Partial<Pick<Battler,'hp'|'maxHp'>>
 type Matchup = AttackHint & { defenseType?: string; resonant?: boolean }
 
 export function combatTypes(team: Team, slot = team.active): CombatTypes {
   const fighter = team.members[slot]
-  return { types: fighter.types, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega) }
+  return { types: fighter.types, hp:fighter.hp, maxHp:fighter.maxHp, status:fighter.status, flashFire:fighter.flashFire,
+    proteanType:fighter.proteanType, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega) }
 }
 
-export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string): Matchup {
+export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string, category?: Battler['category']): Matchup {
   const pool = target.typePool
-  if (!pool) return { moveType, effectiveness: effectivenessFor(moveType, target.types, ultimate, ability, target.ability) }
+  const actual = attackType(moveType,ability)
+  const factorFor = (types: string[]) => effectivenessFor(actual, types, ultimate, ability, target.ability, category && category === 'physical')
+  if (!pool) return { moveType, effectiveness: factorFor(target.proteanType ? [target.proteanType] : target.types) }
   let effectiveness = Infinity, defenseType = pool[0]
   for (const type of pool) {
-    const factor = effectivenessFor(moveType, [type], ultimate, ability, target.ability)
+    const factor = factorFor([type])
     if (factor < effectiveness) {
       effectiveness = factor
       defenseType = type
@@ -48,25 +51,27 @@ export function attackOptions(team: Team, target: Team, ultimate = false) {
   const types = typePoolFor(team) ?? team.members[team.active].types
   const defender = combatTypes(target)
   const actor = team.members[team.active]
-  return types.map(moveType => attackMatchup(moveType, defender, ultimate, actor.ability ?? speciesAbility(actor.speciesId, actor.mega)))
+  const ability = actor.ability ?? speciesAbility(actor.speciesId, actor.mega)
+  return extraMoveTypes(types,ability).map(moveType => attackMatchup(moveType, defender, ultimate, ability, actor.category))
 }
 
 // Judgment chooses again at execution, including after a priority switch.
 export function resolveAttack(actor: CombatTypes, target: CombatTypes, requestedType: string) {
-  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, false, actor.ability))) :
-    attackMatchup(requestedType, target, false, actor.ability)
+  return actor.typePool ? bestAttack(actor.typePool.map(type => attackMatchup(type, target, false, actor.ability,actor.category))) :
+    attackMatchup(requestedType, target, false, actor.ability,actor.category)
 }
 
 export function resonanceType(battle: BattleState, side: Side) {
   return side === 'ally' && battle.opponent.mode !== 'friend' ? battle.toolType : null
 }
 
-export function resolveUltimate(actor: CombatTypes, target: CombatTypes, toolType: string | null = null) {
-  const options = (actor.typePool ?? actor.types).map(type => attackMatchup(type, target, true, actor.ability))
-  const score = (option: Matchup) => option.effectiveness * (option.moveType === toolType ? RESONANCE_MULTIPLIER : 1)
+export function resolveUltimate(actor: CombatTypes, target: CombatTypes, toolType: string | null = null, arena: Arena = {}) {
+  const options = extraMoveTypes(actor.typePool ?? actor.types,actor.ability).map(type => attackMatchup(type, target, true, actor.ability,actor.category))
+  const score = (option: Matchup) => ultimateWeight(actor,target,option.moveType,actor.category === 'physical',option.effectiveness,arena) *
+    (attackType(option.moveType,actor.ability) === toolType ? RESONANCE_MULTIPLIER : 1)
   // Judgment keeps its existing type selection and only checks resonance after shifting.
   const chosen = actor.typePool ? bestAttack(options) : options.reduce((best, option) => score(option) > score(best) ? option : best)
-  return { ...chosen, resonant: chosen.moveType === toolType }
+  return { ...chosen, resonant: attackType(chosen.moveType,actor.ability) === toolType }
 }
 
 // Pools start with normal. Strict comparisons preserve that priority and teammate order on ties.

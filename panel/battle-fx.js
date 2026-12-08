@@ -313,8 +313,8 @@ async function playEvent(s,e,fighters,remaining,after) {
     s.arena.querySelector('.fighter-plate.'+side).outerHTML=fighterPlate(fighter,remaining[side],side);
     return formEffect(s,side,fighter);
   }
-  if (kind==='ability') {
-    if (e.heal>0) {
+  if (kind==='ability' || kind==='status') {
+    if (e.hp!=null || e.heal>0) {
       const fighter=fighters[side];
       fighter.hp=e.hp ?? Math.min(fighter.maxHp,fighter.hp+e.heal);
       updateHp(s,fighter,side);
