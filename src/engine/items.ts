@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import type { GameEvent, GameState, Pokemon, Species, StatSpread } from './types.ts'
 import { addExp, MAX_LEVEL, nextLevelExp } from './progression.ts'
 import { consumableCatalog, isConsumable } from './shop.ts'
@@ -41,7 +42,7 @@ export function useItem(state: GameState, event: Extract<GameEvent, { type: 'ite
   if (isTraining(state, uid)) return reject('수련에서 돌아오면 아이템을 사용할 수 있어요.')
   if (!state.consumables || !Number.isSafeInteger(expectedCount) || expectedCount < 1 || state.consumables[item] !== expectedCount)
     return reject('아이템 수량을 확인하고 다시 선택해 주세요.')
-  const name = speciesIndex(catalog).byId.get(member.speciesId)!.name
+  const name = formOf(speciesIndex(catalog).byId.get(member.speciesId)!, member.form).name
   let effect: string
   if (item === 'rareCandy') {
     if (stat !== undefined) return reject('이상한사탕은 능력치를 선택하지 않고 사용해요.')

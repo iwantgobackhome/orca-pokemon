@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import { ballNames } from './shop.ts'
 import { speciesIndex } from './evolution.ts'
 import type { GameResult, GameState, Species } from './types.ts'
@@ -21,7 +22,8 @@ export function tierUp(previous: GameState, state: GameState, catalog: Species[]
   if (before.encrypted || after.encrypted || after.friendship <= before.friendship) return
   const tier = friendshipTier(after.friendship)
   if (before.friendship >= tier.min) return
-  const name = speciesIndex(catalog).byId.get(after.speciesId)?.name ?? '동행 포켓몬'
+  const row = speciesIndex(catalog).byId.get(after.speciesId)
+  const name = row ? formOf(row, after.form).name : '동행 포켓몬'
   return { kind: 'friendship', message: name + ' · 친밀도가 ‘' + tier.name + '’ 단계에 올랐어요!' }
 }
 

@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import { speciesIndex } from './evolution.ts'
 import { toolGroups, toolGroup } from './tools.ts'
 import { localDay } from './shop.ts'
@@ -74,7 +75,7 @@ export function trackWeekly(previous: GameState, state: GameState, event: GameEv
     if (wild.shiny) week.shinies++
     const species = speciesIndex(catalog).byId.get(wild.speciesId)
     if (species) {
-      for (const type of species.types) week.topTypes[type] = (week.topTypes[type] ?? 0) + 1
+      for (const type of formOf(species, wild.form).types) week.topTypes[type] = (week.topTypes[type] ?? 0) + 1
       const shiny = wild.shiny ?? false
       const score = bestCatchScore(species, shiny, wild.captureRate)
       if (!week.bestCatch || score > week.bestCatch.score) week.bestCatch = { speciesId: species.id, shiny, score }

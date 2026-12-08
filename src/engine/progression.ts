@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import type { GameState, Pokemon, Species } from './types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { toolBaseline } from './tools.ts'
@@ -70,7 +71,7 @@ export function useCandy(state: GameState, uid: string, expectedCount: number, c
   const member = state.box[uid]
   state.candies[candy.familyId]--
   addExp(member, candy.expGain)
-  const name = speciesIndex(catalog).byId.get(member.speciesId)!.name
+  const name = formOf(speciesIndex(catalog).byId.get(member.speciesId)!, member.form).name
   state.lastResult = { kind: 'candy', message: name + '에게 사탕 1개를 주었어요. 경험치 +' + candy.expGain }
 }
 
@@ -187,7 +188,8 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
     const shiny = rng() < SHINY_ODDS
     addPokemon(state, egg.speciesId, 1, now, egg.form, shiny, rng)
     recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
-    const name = speciesIndex(catalog).byId.get(egg.speciesId)?.name ?? '포켓몬'
+    const row = speciesIndex(catalog).byId.get(egg.speciesId)
+    const name = row ? formOf(row, egg.form).name : '포켓몬'
     hatched.push(shiny ? '✦ ' + name : name)
   }
   if (hatched.length) {

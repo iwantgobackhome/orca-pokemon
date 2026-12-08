@@ -57,7 +57,7 @@ export function trainingEvent(state: GameState, event: TrainingEvent, now: numbe
   const attempt = training.attempts[uid + ':' + mapId] ?? 0, member = state.box[uid]
   const rested = !state.workActivity || now - state.workActivity.lastAt >= WORK_GAP
   training.runs.push({ uid, mapId, seed: Math.floor(rng() * 0x100000000) >>> 0, attempt, startedAt: now,
-    launch: { level: member.level, speciesId: member.speciesId, ivs: [...(member.ivs ?? legacyIvs(member))], attempt },
+    launch: { level: member.level, speciesId: member.speciesId, ...(member.form && { form: member.form }), ivs: [...(member.ivs ?? legacyIvs(member))], attempt },
     turns: 0, budget: 0, focus: 0, inputs: [], resting: rested })
   state.party = state.party.filter(id => id !== uid)
   state.lastResult = { kind: 'isekai.send', message: maps[mapId].name + '에서 수련을 시작했어요.' }

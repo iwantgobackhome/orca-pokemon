@@ -1,3 +1,4 @@
+import { formOf } from '../regional.ts'
 import { autoEvolve, speciesIndex } from '../evolution.ts'
 import { migrateExp, nextLevelExp } from '../growth.ts'
 import { finalConsonant } from '../journal.ts'
@@ -39,15 +40,17 @@ export function beginChallenge(game: GameState, opponentId: string, catalog: Spe
 
 function evolveBattler(game: GameState, battle: BattleState, fighter: Battler, catalog: Species[], now: number, events?: BattleEvent[]) {
   const member = game.box[fighter.uid!]
-  autoEvolve(game, member, catalog, now, target => {
+  autoEvolve(game, member, catalog, now, base => {
+    const target = formOf(base, member.form)
     const from = fighter.name
     if (fighter.legacyHpLevel !== undefined) fighter.legacyHpSpeciesId ??= fighter.speciesId
-    syncBattleStats(fighter, target, member.level)
+    if (member.form) fighter.form = member.form
+    else delete fighter.form
+    delete fighter.battleForm
+    syncBattleStats(fighter, base, member.level)
     Object.assign(fighter, { speciesId: target.id, name: target.name, types: [...target.types], category: attackCategory(target) })
     resolveAbility(fighter)
     if (fighter.ability !== 'flash-fire') delete fighter.flashFire
-    if (member.form) fighter.form = member.form
-    else delete fighter.form
     initializeTypePools(battle.ally)
     if (events) {
       const incoming = { ...displayFighter(battle.ally, false, catalog, battle.ally.members.indexOf(fighter)),
@@ -144,7 +147,7 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (faint >= 0) {
     // A voluntary switch resolves before the KO and may change the victim's level.
     const foe = battle.foe.members.find((member, i) => !member.hp && previous.foe.members[i].hp > 0)!
-    const { baseExp } = speciesIndex(catalog).byId.get(foe.speciesId)!
+    const { baseExp } = formOf(speciesIndex(catalog).byId.get(foe.speciesId)!, foe.form)
     const divisor = dailyKoDivisor(state, localDay(now))
     const lead = battle.ally.members[battle.ally.active]
     const finisherSurvived = !events.some(event => event.kind === 'faint' && event.side === 'ally')

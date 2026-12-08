@@ -100,7 +100,7 @@ export type ToolGroup = 'shell' | 'write' | 'read' | 'web' | 'agent' | 'other'
 export type ToolBaseline = Record<ToolGroup, number>
 export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 'evolved',
   'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted', 'achievement', 'achievement.claim'] as const
-export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string; claimCount?: number }
+export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; form?: string; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string; claimCount?: number }
 export type GameState = {
   version: 1
   guides?: { seen: GuideId[] }

@@ -1,3 +1,4 @@
+import { formOf, regionalForm } from '../regional.ts'
 import { speciesIndex } from '../evolution.ts'
 import { AMBUSH_TIERS, ANONYMOUS, subject } from './anonymous.ts'
 import { typeNames } from '../environment.ts'
@@ -32,14 +33,15 @@ function makeTeam(party: TeamMember[], catalog: Species[], gauge: number, levelR
   if (party.length < 1 || party.length > 3) throw new RangeError('배틀 팀은 1~3마리로 구성해 주세요.')
   const members = party.map((member, slot) => {
     const { speciesId, friendship = 0, shiny, form, uid, ivs } = member
-    const species = speciesIndex(catalog).byId.get(speciesId)
-    if (!species || !Number.isInteger(member.level) || member.level < 1 || member.level > 100 ||
+    const base = speciesIndex(catalog).byId.get(speciesId)
+    if (!base || !Number.isInteger(member.level) || member.level < 1 || member.level > 100 ||
         !Number.isInteger(friendship) || friendship < 0 || friendship > 255 ||
         (ivs !== undefined && !validIvs(ivs))) throw new RangeError('배틀 팀 정보를 확인해 주세요.')
+    const species = formOf(base, form)
     const level = levelRule === 'fifty' ? 50 : member.level
     const spread = [...getIvs(member, slot)] as StatSpread
     const stats = statsFor(species, level, spread)
-    const ability = speciesAbility(speciesId)
+    const ability = species.ability
     return { speciesId, level, friendship, name: species.name, types: [...species.types], ivs: spread, ...(ability && { ability }),
       stats, category: attackCategory(species), hp: stats[0], maxHp: stats[0],
       ...(uid !== undefined && { uid }), ...(shiny !== undefined && { shiny }), ...(form && { form }) }
@@ -85,8 +87,10 @@ export function displayFighter(team: Team, hostage: boolean, catalog?: Species[]
   const { speciesId, name, level, hp, maxHp, types, shiny, form, mega, activeType = 'normal' } = team.members[slot]
   const pool = typePoolFor(team, slot)
   const ability = team.members[slot].ability ?? speciesAbility(speciesId, mega, form)
-  const displayName = mega || !catalog ? name : speciesIndex(catalog).byId.get(speciesId)?.name ?? name
-  return { speciesId, name: displayName, level, hp, maxHp,
+  const species = catalog ? speciesIndex(catalog).byId.get(speciesId) : battleDex[speciesId - 1]
+  const artId = species && regionalForm(species, form)?.artId
+  const displayName = mega || !species ? name : formOf(species, form).name
+  return { speciesId, name: displayName, level, hp, maxHp, ...(artId && { artId }),
     types: pool ? [activeType] : team.members[slot].proteanType ? [team.members[slot].proteanType!] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
     ...(form && { form }), ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }),
     ...(team.members[slot].battleForm && {battleForm:team.members[slot].battleForm}),
@@ -135,7 +139,7 @@ export function changeForm(battle: BattleState, side: Side, trigger: FormTrigger
   const team = battle[side], fighter = current(team)
   const id = nextForm(fighter, trigger, arenaOf(battle).weather, !!team.switchedOutOn?.[team.active])
   if (id === fighter.battleForm) return
-  setForm(fighter, battleDex[fighter.speciesId - 1], id)
+  setForm(fighter, formOf(battleDex[fighter.speciesId - 1], fighter.form), id)
   initializeTypePools(team)
   events?.push({kind:'form', side, incoming:displayFighter(team, side === 'foe' && !!fighter.uid && battle.opponent.mode === 'anonymous'),
     line:formLine(fighter, trigger === 'broken')})

@@ -1,3 +1,4 @@
+import { formOf, regionalForm } from '../regional.ts'
 import data from '../../../data/megas.json' with { type: 'json' }
 import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
 import { speciesIndex } from '../evolution.ts'
@@ -16,7 +17,7 @@ for (const form of forms) {
 
 export function megaForm(speciesId: number, stone: unknown, individual?: unknown) {
   const variants = bySpecies.get(speciesId)
-  if (!variants) return undefined
+  if (!variants || regionalForm(battleDex[speciesId - 1], individual)) return undefined
   // Legacy individuals have the first catalog appearance. An unmarked Floette is an ordinary flower.
   const appearance = individual ?? (speciesId === 670 ? undefined : variants[0].form)
   return variants.find(form => form.stone === stone && (!form.form || form.form === appearance))
@@ -24,7 +25,7 @@ export function megaForm(speciesId: number, stone: unknown, individual?: unknown
 
 export function battleSpecies(base: Species, stone: unknown, individual?: unknown): Species {
   const form = stone ? megaForm(base.id, stone, individual) : undefined
-  return form ? { ...base, name: form.name, types: form.types, stats: form.stats } : base
+  return form ? { ...base, name: form.name, types: form.types, stats: form.stats } : individual ? formOf(base, individual) : base
 }
 
 // Combat and AI previews preserve the same HP fraction and legacy HP offset.

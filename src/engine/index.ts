@@ -1,3 +1,5 @@
+import { formOf, regionalForm } from './regional.ts'
+import { registerForm } from './dex.ts'
 import type { GameEvent, GameResult, GameState, Species } from './types.ts'
 import { canEncounter, captureChance, COOLDOWN_MS, drawWildPokemon, partyReferenceLevel, ENCOUNTER_CHANCE,
   encounterHasThrown, ENCOUNTER_MS, FEATURED_CAPTURE_RATE, MAX_TOKEN_ROLLS, pickForm, SHINY_ODDS, TOKENS_PER_ROLL, validThrowTiming } from './odds.ts'
@@ -68,14 +70,15 @@ function rollEncounter(state: GameState, catalog: Species[], now: number, rng: (
       const progress = state.anonymous
       if (progress?.coordinates && coordinatesApply(state, catalog, active)) progress.coordinates--
       const { species, level } = wild
-      const form = pickForm(species, rng)
+      const form = regionalForm(species, wild.form) ?? pickForm(species, rng)
       const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
       const { weather, timeOfDay } = encounterEnvironment(state, now)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, level, expiresAt: now + ENCOUNTER_MS,
         captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
+      registerForm(state, species.id, form?.name, 'seen')
       state.cooldownUntil = now + COOLDOWN_MS
-      state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + species.name }
+      state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + formOf(species, form?.name).name }
       const streakReady = (state.successStreak ?? 0) >= SHINY_STREAK
       if (rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
       recordJournal(state, now, 'encounter', state.encounter)
@@ -149,7 +152,8 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
   const chance = captureChance(wild.captureRate, event.ball, timing, wild.hasThrown, wild.level, partyReferenceLevel(state))
   const roll = { chance, timing, ball: event.ball }
   const { byId, familyById } = speciesIndex(catalog)
-  const name = byId.get(wild.speciesId)?.name ?? '포켓몬'
+  const row = byId.get(wild.speciesId)
+  const name = row ? formOf(row, wild.form).name : '포켓몬'
   inventory[event.ball]--
   Object.assign(state.items, inventory)
   wild.throws = throwCount(state) + 1
@@ -417,7 +421,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     case 'evolve':
       if (state.battle && ['intro', 'turn'].includes(state.battle.phase) && state.battle.ally.members.some(p => p.uid === event.uid)) {
         state.lastResult = { kind: 'invalid', message: '출전 멤버의 진화 경로는 배틀이 끝나면 선택할 수 있어요.' }
-      } else evolve(state, event.uid, event.to, catalog, now)
+      } else evolve(state, event.uid, event.to, catalog, now, event.toForm)
       break
     case 'tick': trainingSignal(state, 'tick', now); break
   }

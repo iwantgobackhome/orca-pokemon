@@ -1,3 +1,4 @@
+import { formOf } from '../regional.ts'
 import dex from '../../../data/pokedex.json' with { type: 'json' }
 import { randomStream, seedFor } from '../battle/random.ts'
 import { typeEffectiveness } from '../battle/rules.ts'
@@ -36,7 +37,7 @@ export function nextDestination(state: GameState, uid: string, now: number): Ise
   // destination on recall even after the pool or the trainee's types change.
   if (last?.outcome === 'recall' && localDay(last.startedAt) === day) return last.mapId
   const first = !state.isekai?.runs.length && !Object.values(state.box).some(p => p.footprints?.length)
-  const types = speciesById.get(member.speciesId)!.types
+  const types = formOf(speciesById.get(member.speciesId)!, member.form).types
   const choices = Object.values(maps).filter(map => !first || map.difficulty === 'beginner')
     .map(map => ({ id: map.id, weight: 1 + map.types.filter(t => types.includes(t)).length }))
   const draw = randomStream(seedFor(JSON.stringify([uid, day]))).next()
@@ -67,8 +68,8 @@ export function encounterFor(mapId: IsekaiMapId, floor: number, draw: () => numb
   return { species, level }
 }
 
-export function clearChance(pokemon: Pick<Pokemon, 'level' | 'speciesId'>, mapId: IsekaiMapId, attempt: number) {
-  const map = maps[mapId], species = speciesById.get(pokemon.speciesId)!
+export function clearChance(pokemon: Pick<Pokemon, 'level' | 'speciesId' | 'form'>, mapId: IsekaiMapId, attempt: number) {
+  const map = maps[mapId], species = formOf(speciesById.get(pokemon.speciesId)!, pokemon.form)
   const offense = map.types.reduce((sum, t) => sum + Math.max(...species.types.map(a => typeEffectiveness(a, [t]))), 0) / map.types.length
   const defense = map.types.reduce((sum, t) => sum + typeEffectiveness(t, species.types), 0) / map.types.length
   const level = .035 * Math.tanh((pokemon.level - map.entryLevel) / 22)
