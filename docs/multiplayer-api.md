@@ -31,7 +31,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `multiplayer.rooms` | Empty | `{battle: string[], trade: string[]}` with cached Room IDs. |
 | `battle.invite` | `{to, levelRule?}` | Sends a battle invite. The signed save remembers `free` or `fifty` for the next invite. |
 | `battle.answer`, `trade.answer` | `{roomId, accept}` | Accepts or declines the invitation. Acceptance opens the Room. |
-| `battle.team` | `{roomId, uids}` | Three distinct owned Pokémon IDs. The worker projects the signed save into a protocol 2 team frame with a required boolean `keyStone` and each member’s optional `megaStones`. The opponent sees the roster with its unspent stones omitted. |
+| `battle.team` | `{roomId, uids}` | Three distinct owned Pokémon IDs. The worker projects the signed save into a protocol 3 team frame with a required boolean `keyStone` and each member’s optional `megaStones`. The opponent sees the roster with its unspent stones omitted. |
 | `battle.move` | `{roomId, seq, move}` | Uses the displayed sequence. Attack, guard and ultimate may include `mega` (`mega`, `x`, `y`, or `z`). Switch takes only a slot. The Room validates choices against the registered team and applies both evolutions before move order. |
 | `battle.replace` | `{roomId, slot}` | Chooses a zero-based replacement slot. |
 | `battle.auto` | `{roomId, enabled}` | Toggles automatic decisions for this trainer. |
@@ -45,7 +45,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `trade.claim` | `{confirm: true}` | After explicit user confirmation, transfers outstanding claims to this active device and starts recovery. |
 | `records.get` | `{friendUid}` | Win/loss/draw totals and the latest ten matches. A match with an evolution includes `megas: [{side, fighter}]` in the caller’s perspective. The fighter contains the species, appearance, stone, artwork ID when needed, types and ability. Older records can omit this field. |
 
-Protocol 2 is required on both Lobby and Room sockets. An older hello receives `protocol_mismatch` and closes with code 1008. A turn with a Mega choice carries the usual `battle.move` sequence. Both recipients receive a separate `mega` event for each evolution, with a perspective-relative side and the new fighter in `incoming`. A reconnect receives the current forms and the remaining options. The Room never attaches a Mega choice to an automatic or timed-out move.
+Protocol 3 carries regional form names in team and trade snapshots so both peers resolve the same stats, abilities and evolutions. Protocol 3 is required on both Lobby and Room sockets. An older hello receives `protocol_mismatch` and closes with code 1008. A turn with a Mega choice carries the usual `battle.move` sequence. Both recipients receive a separate `mega` event for each evolution, with a perspective-relative side and the new fighter in `incoming`. A reconnect receives the current forms and the remaining options. The Room never attaches a Mega choice to an automatic or timed-out move.
 
 Before confirmation a trade frame lists all eligible species IDs in `evolutionOptions`. A fork has `evolvesTo: null` until commit. The committed frame and local save choose the same sorted target using the trade ID, including Huntail or Gorebyss for Clamperl.
 

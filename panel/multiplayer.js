@@ -354,7 +354,9 @@ function peerStats(stats) {
 }
 function publicPartyArt(p) {
   // A peer's shiny appearance is public even when the viewer hasn't discovered it.
-  return '<picture>'+(p.shiny ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '')+art(p.speciesId)+'</picture>';
+  const key=p.artId ? 'forms/'+Number(p.artId) : Number(p.speciesId);
+  const shiny=p.shiny ? '<source srcset="../sprites/dex-shiny/'+key+'.png">'+(p.artId ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '') : '';
+  return '<picture>'+shiny+art(p.speciesId,'',false,p.artId)+'</picture>';
 }
 function peerParty(party) {
   if (!party) return unpublished;
@@ -613,7 +615,7 @@ function friendBattleLinks() {
 }
 
 function memberLabel(p) {
-  return shinyName(mpSpecies(p.speciesId),p.shiny)+' · Lv.'+p.level;
+  return shinyName(p.appearance?.name ?? p.name ?? mpSpecies(p.speciesId),p.shiny)+' · Lv.'+p.level;
 }
 function tradeRestriction(p) {
   const {party,buddy}=game.state;
@@ -636,8 +638,8 @@ function offerAppraisal(ivs) {
 function offerCard(side,f) {
   const p=f.offers[side], confirmed=f.confirmed[side];
   const label=side==='ally' ? '내 포켓몬' : '친구의 포켓몬';
-  return `<div class="mp-offer"><small>${label}</small><div class="mp-specimen">${p ? art(p.speciesId,'',p.shiny) : ballIcon('ball')}</div>
-    <strong>${p ? escapeHtml(shinyName(mpSpecies(p.speciesId),p.shiny)) : '제안 대기 중'}</strong>
+  return `<div class="mp-offer"><small>${label}</small><div class="mp-specimen">${p ? publicPartyArt(p) : ballIcon('ball')}</div>
+    <strong>${p ? escapeHtml(shinyName(p.name ?? mpSpecies(p.speciesId),p.shiny)) : '제안 대기 중'}</strong>
     <small>${p ? escapeHtml(['Lv.'+p.level,p.form,ballNames[p.ball]].filter(Boolean).join(' · ')) : ''}</small>
     <div>${p ? offerAppraisal(p.ivs) : ''}</div><div>${p ? '<span class="badge"'+attr('confirmed',confirmed)+'>'+(confirmed ? '확정 완료' : '확정 전')+'</span>' : ''}</div></div>`;
 }
@@ -658,10 +660,11 @@ function tradeView() {
   if (f.status==='cancelled') return '<div class="card stack"><h3>교환이 취소됐어요</h3>'+back+'</div>'+recovery;
   if (f.status==='committed') {
     const p=f.received, target=f.evolvesTo || p?.speciesId;
+    const result=f.resultMember ?? (p && {...p,speciesId:target});
     return '<div class="card mp-trade-result"><h3>'+(f.applied ? '교환을 마쳤어요!' : '교환이 확정됐어요')+'</h3>'+
-      (p ? art(target,'',p.shiny)+'<strong>'+escapeHtml(shinyName(mpSpecies(target),p.shiny))+'</strong><p>'+
+      (p ? publicPartyArt(result)+'<strong>'+escapeHtml(shinyName(result.name ?? mpSpecies(target),p.shiny))+'</strong><p>'+
         trainerTitle(mp.peers.get(f.peer?.uid)?.title,mp.peers.get(f.peer?.uid)?.titleTier)+' '+escapeHtml(p.origin.trainer)+' 님에게 받았어요.</p>' : '')+
-      (f.evolvesTo ? '<p>'+escapeHtml(mpSpecies(p.speciesId))+' → '+escapeHtml(mpSpecies(target))+' · 교환 진화</p>' : '')+
+      (f.evolvesTo ? '<p>'+escapeHtml(p.name ?? mpSpecies(p.speciesId))+' → '+escapeHtml(result?.name ?? mpSpecies(target))+' · 교환 진화</p>' : '')+
       '<p class="minor">'+(f.applied ? '보관함에서 만날 수 있어요.' : '이 기기에 저장하고 있어요.')+'</p>'+back+'</div>'+(!f.applied ? recovery : '');
   }
   const opts=Object.values(game.state.box).map(p=>{

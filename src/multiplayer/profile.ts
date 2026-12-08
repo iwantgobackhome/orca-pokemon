@@ -1,3 +1,5 @@
+import { battleDex } from '../engine/battle/stats.ts'
+import { validAppearance } from '../engine/regional.ts'
 import type { GameState } from '../engine/types.ts'
 import { achievements } from '../engine/achievements.ts'
 import { object } from '../save/format.ts'
@@ -39,6 +41,6 @@ export function validParty(value: unknown): value is ProfileSummary['party'] {
   return Array.isArray(value) && value.length <= 6 && value.every(p => object(p) &&
     Object.keys(p).every(k => ['speciesId', 'level', 'shiny', 'form', 'buddy', 'megaCapable'].includes(k)) &&
     integer(p.speciesId, 1, 1025) && integer(p.level, 1, 100) &&
-    (!('form' in p) || (p.speciesId === 774 && (p.form === '유성의 모습' || p.form === '코어의 모습'))) &&
+    (!('form' in p) || validAppearance(battleDex[Number(p.speciesId) - 1], p.form)) &&
     ['shiny', 'buddy', 'megaCapable'].every(k => !(k in p) || typeof p[k] === 'boolean'))
 }

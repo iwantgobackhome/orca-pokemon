@@ -12,7 +12,7 @@ The daily 15:00 UTC Cron Trigger publishes up to five challengers in one documen
 
 | Transport | Operation |
 | --- | --- |
-| WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 2, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Repeat hello with the assigned epoch on refresh and automatic reconnect. A stale epoch cannot take the Lobby back. |
+| WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 3, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Repeat hello with the assigned epoch on refresh and automatic reconnect. A stale epoch cannot take the Lobby back. |
 | WebSocket `/room/{roomId}` | Open after `invite.status === "accepted"`. Send the same hello, optionally including the epoch received from the Lobby. On join the Room checks the Lobby epoch. Later frames and token refreshes use the authenticated socket. On takeover the Lobby notifies registered Rooms to close the old sockets. |
 | `GET /trades/pending` | Supply `Authorization: Bearer <idToken>` and `X-Device-Id` for the active device. The response is `{trades: [...]}` with recipient-oriented committed snapshots. |
 | `POST /trades/claim` | Same headers and JSON body `{"confirm":true}`. Transfers outstanding claims to this active device and returns its pending trades. |

@@ -12,6 +12,13 @@ it('accepts bound stones from the whole evolution line and preserves the offered
   expect(parseOffer(offer)).not.toHaveProperty('megaStones')
 })
 
+it('binds regional forms to the species in trade and battle snapshots', () => {
+  const form = '가라르의 모습'
+  expect(parseOffer({ ...offer, speciesId:52, form }).form).toBe(form)
+  expect(parseTeam([{ ...team[0], speciesId:52, form }, ...team.slice(1)])[0].form).toBe(form)
+  expect(() => parseOffer({ ...offer, speciesId:1, form })).toThrow('invalid_snapshot')
+})
+
 it('rejects malformed stones, duplicate keys and stones from a different family', () => {
   for (const megaStones of [null, undefined, 'x', {}, [0], ['X'], ['mega'], ['x', 'x'], ['mega', 'x'],
     ['x', 'y', 'mega'], Array(1)]) {

@@ -1,3 +1,5 @@
+import { evolutionRules } from '../engine/evolution.ts'
+import { formOf } from '../engine/regional.ts'
 import type { createMultiplayer, TrainerLook, TrainerLines } from '../multiplayer/index.ts'
 import { validLook, validLines } from '../multiplayer/appearance.ts'
 import { relayBaseUrl } from '../multiplayer/config.ts'
@@ -25,7 +27,11 @@ type Hooks = { desk?: Pick<ReturnType<typeof deskBattleFeed>, 'friendBattle' | '
   replaced?(): void; canPlay?(): boolean; refreshAccount?(): Promise<unknown>; accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
 type Problem = { code: string; roomId: string | null }
 const offline = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
-const publicHall = (entry: HallEntry) => ({...entry, party:entry.party.map(p=>({...p,name:battleDex[p.speciesId-1].name}))})
+function publicMember<T extends {speciesId:number; form?:string}>(member: T) {
+  const appearance = formOf(battleDex[member.speciesId - 1], member.form)
+  return { ...member, name:appearance.name, ...(appearance.artId !== member.speciesId && {artId:appearance.artId}) }
+}
+const publicHall = (entry: HallEntry) => ({...entry, party:entry.party.map(publicMember)})
 
 function request<P, F extends (input: unknown) => P, R>(parse: F & ((input: unknown) => P), run: (params: P) => R) {
   return { parse, run, handle: async (input: unknown) => (await run(parse(input))) ?? null }
@@ -359,7 +365,10 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'profile.get': request((input): { uid: string } | null | undefined => {
       const { uid } = fields(input ?? {}, ['uid'])
       return uid === undefined ? undefined : { uid: identifier(uid) }
-    }, p => p ? client.getProfile(p.uid) : ownProfile()),
+    }, async p => {
+      const profile = await (p ? client.getProfile(p.uid) : ownProfile())
+      return profile?.party ? { ...profile, party:profile.party.map(publicMember) } : profile
+    }),
     'profile.create': request(key('name'), async name => {
       await client.createProfile(name)
       if (!replaced && !relay?.online && (options.baseUrl ?? relayBaseUrl)) start(true)
@@ -433,7 +442,16 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       current.room(p.roomId, { type: 'trade.confirm', revision: p.revision })
     }),
     'trade.cancel': request(roomId, id => active().room(id, { type: 'trade.cancel' })),
-    'trade.current': request(roomId, id => trades.get(id) ?? null),
+    'trade.current': request(roomId, id => {
+      const trade = trades.get(id)
+      if (!trade) return null
+      const { ally, foe } = trade.offers
+      const received=trade.received && publicMember(trade.received)
+      const target=trade.evolvesTo && received && publicMember({speciesId:trade.evolvesTo, shiny:received.shiny,
+        form:evolutionRules(battleDex[received.speciesId - 1],received.form).find(rule=>rule.trade && rule.to===trade.evolvesTo)?.toForm})
+      return { ...trade, received, resultMember:target || received,
+        offers:{ally:ally && publicMember(ally), foe:foe && publicMember(foe)} }
+    }),
     'trade.pending': request(empty, () => recover()),
     'trade.claim': request(input => {
       if (fields(input, ['confirm']).confirm !== true) invalidRequest()

@@ -1,3 +1,4 @@
+import { validAppearance } from '../../src/engine/regional'
 import type { Ball, StatSpread } from '../../src/engine/types'
 import { isMegaStone } from '../../src/engine/types'
 import { validBoundStones } from '../../src/engine/battle/mega'
@@ -13,7 +14,7 @@ function member(value: unknown, trade: boolean): Member {
   requireValue(integer(speciesId, 1) && integer(level, 1, 100) && integer(friendship, 0, 255) &&
     Array.isArray(ivs) && ivs.length === 6 && ivs.every(iv => integer(iv, 0, 31)), 'invalid_snapshot')
   const species = speciesById.get(speciesId)
-  requireValue(species && (form === undefined || typeof form === 'string' && species.forms?.some(f => f.name === form)) &&
+  requireValue(species && (form === undefined || validAppearance(species, form)) &&
     (shiny === undefined || typeof shiny === 'boolean'), 'invalid_snapshot')
   const snapshot: Member = { speciesId, level, friendship, ivs: ivs as StatSpread, ...(typeof form === 'string' && { form }),
     ...(shiny !== undefined && { shiny }) }
