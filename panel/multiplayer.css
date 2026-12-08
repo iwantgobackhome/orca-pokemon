@@ -1,8 +1,19 @@
 .trainer-links {flex-wrap:wrap}
-.hall-tabs {display:flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;padding:3px 2px}
+.hall-tabs {
+  display:flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;
+  padding:3px 8px;scroll-padding-inline:8px;
+  background:
+    linear-gradient(to right,var(--surface) 60%,transparent) left center / 16px 100% local no-repeat,
+    linear-gradient(to left,var(--surface) 60%,transparent) right center / 16px 100% local no-repeat,
+    linear-gradient(to right,var(--line),transparent) left center / 8px 80% no-repeat,
+    linear-gradient(to left,var(--line),transparent) right center / 8px 80% no-repeat;
+}
 .hall-tabs button {flex:1 0 auto;min-width:56px;white-space:nowrap;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--secondary);padding:7px 10px}
-.hall-tabs button[aria-selected="true"] {color:var(--field-ink);border-bottom-color:currentColor;font-weight:700}
+.hall-tabs button:hover:enabled {background:transparent;border-bottom-color:transparent;color:var(--ink)}
+.hall-tabs button[aria-selected="true"],.hall-tabs button[aria-selected="true"]:hover {color:var(--field-ink);border-bottom-color:currentColor;font-weight:700}
+.hall-tabs button:focus-visible {outline:2px dashed var(--field-ink);outline-offset:-5px}
 .hall-results {display:grid;gap:8px;min-width:0}
+.hall-empty {display:grid;place-items:center;min-height:5rem;margin-block-start:8px;text-align:center;font-size:var(--fs-body);color:var(--ink)}
 .hall-badges {display:flex;gap:6px;flex-wrap:wrap}
 .hall-badges span {padding:2px 7px;border-radius:12px;background:var(--field-wash);color:var(--field-ink);font-size:var(--fs-sm)}
 .hall-rank {color:var(--field-ink)}

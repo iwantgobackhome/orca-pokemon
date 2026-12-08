@@ -440,7 +440,7 @@ function hallView() {
     '<section class="hall-results" id="hall-results" role="tabpanel" aria-labelledby="hall-tab-'+tab+'" aria-busy="'+!!data?.loading+'">'+
     (data?.rows ?? []).map((e,i)=>hallCard(e,false,tab,i+1)).join('')+
     (data?.error ? '<p role="status">'+escapeHtml(data.error)+'</p>' :
-      data?.loaded && !data.rows.length ? '<p class="minor">'+hallEmpty[tab]+'</p>' : '')+
+      data?.loaded && !data.rows.length ? '<p class="card hall-empty" role="status">'+hallEmpty[tab]+'</p>' : '')+
     (data?.more ? mpButton(data.loading ? '불러오는 중…' : '더 보기','hall-more','','',data.loading) : '')+'</section>';
 }
 async function loadHall(reset=false,more=false) {
@@ -486,7 +486,7 @@ document.addEventListener('keydown',event=>{
   const tabs=[...tab.parentNode.children], i=tabs.indexOf(tab);
   const next=event.key==='Home' ? tabs[0] : event.key==='End' ? tabs.at(-1) :
     tabs[(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
-  next.focus(); next.click();
+  next.focus({preventScroll:true}); next.click();
 });
 function openMpRoom(kind,id) {
   if (kind==='battle') {

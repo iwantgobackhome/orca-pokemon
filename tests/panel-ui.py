@@ -4652,6 +4652,8 @@ def check_hall_discovery(page, base):
                 assert tabs.locator('[tabindex="0"]').count()==1
                 return tab
             expect(cards.first).to_contain_text("솔바람")
+            card_shape="e=>[getComputedStyle(e).padding,getComputedStyle(e).borderRadius]"
+            entry_shape=cards.first.evaluate(card_shape)
             shot("friends")
             select("오늘의 도전자")
             expect(cards).to_have_count(3)
@@ -4683,13 +4685,46 @@ def check_hall_discovery(page, base):
             expect(last).to_have_attribute("aria-selected","true")
             assert page.locator("#mp-menu button").evaluate_all("buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+1)")
             assert tabs.evaluate("e=>e.scrollWidth>e.clientWidth && e.scrollLeft>0")
+            def inset(tab):
+                return tab.evaluate("""b=>{
+                    const list=b.parentElement.getBoundingClientRect(), box=b.getBoundingClientRect();
+                    return Math.min(box.left-list.left,list.right-box.right);
+                }""")
+            assert inset(last)>=7
+            # The pointer stays over another tab when keyboard navigation scrolls the strip.
+            hover=tabs.get_by_role("tab",name="오늘의 도전자")
+            x,y=hover.evaluate("""b=>{
+                const box=b.getBoundingClientRect(), strip=b.parentElement.getBoundingClientRect();
+                return [(Math.max(box.left,strip.left)+Math.min(box.right,strip.right))/2,box.top+box.height/2];
+            }""")
+            page.mouse.move(x,y)
+            assert hover.evaluate("b=>b.matches(':hover')")
+            styles=tabs.get_by_role("tab").evaluate_all("""buttons=>buttons.map(b=>{
+                const css=getComputedStyle(b);
+                return {selected:b.getAttribute('aria-selected')==='true',fill:css.backgroundColor,line:css.borderBottomColor};
+            })""")
+            clear="rgba(0, 0, 0, 0)"
+            assert all(s["fill"]==clear and (s["line"]!=clear)==s["selected"] for s in styles), styles
+            assert last.evaluate("""b=>{
+                const css=getComputedStyle(b);
+                return b.matches(':focus-visible') && css.outlineStyle!=='none' &&
+                    parseFloat(css.outlineWidth)>0 && parseFloat(css.outlineOffset)+parseFloat(css.outlineWidth)<=0;
+            }""")
             shot("narrow")
             last.press("ArrowRight")
             expect(tabs.get_by_role("tab",name="친구",exact=True)).to_be_focused()
-            visit("list",390)
-            select("랭킹")
-            expect(results).to_contain_text("방어 5회 이상인 파티가 아직 없어요.")
-            shot("empty-ranking")
+            assert inset(tabs.get_by_role("tab",name="친구",exact=True))>=7
+            visit("empty",390)
+            for tab,message in [("친구","아직 등록된 친구 파티가 없어요."),("오늘의 도전자","오늘은 도전할 파티가 아직 없어요."),
+                                ("최근","최근 등록된 우승 파티가 없어요."),("랭킹","방어 5회 이상인 파티가 아직 없어요.")]:
+                select(tab)
+                empty=results.get_by_role("status")
+                expect(empty).to_have_text(message)
+                assert empty.evaluate(card_shape)==entry_shape
+                expect(empty).to_have_css("text-align","center")
+                expect(empty).to_have_css("font-size",page.locator("body").evaluate("e=>getComputedStyle(e).fontSize"))
+                if tab=="랭킹":
+                    shot("empty-ranking")
     finally:
         page.remove_listener("request",observe)
     print("PASS: Hall discovery tabs, cache and refresh, paged rankings and keyboard horizontal scrolling at 300px in both themes.")

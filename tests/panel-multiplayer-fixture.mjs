@@ -42,7 +42,7 @@ export function multiplayerFixture(model,catalog) {
     ...(i===0 && {megaStones:['x'],shiny:true})}))
   const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
   let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []
-  const entries=[entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
+  const entries=scene==='mp-hall-empty' ? [] : [entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
   if (scene==='mp-hall-discovery') {
     entries[1]={...entries[1],wins:12,losses:3}
     for (const [i,name] of ['하늘','가람','노을','가을','은솔','여름','푸름','겨울','파도'].entries())
