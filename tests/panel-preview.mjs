@@ -499,6 +499,7 @@ async function fixture(scene,params=new URLSearchParams()) {
       state.keyStone={unlockedAt:now}
     }
     if (scene==='mp-hall-champion') {
+      for (const id of [58,147]) addPokemon(state,id,80,now)
       state.league={badges:8,eliteWins:4,clears:0}
       state.party=state.party.filter(id=>!state.box[id].encrypted)
       for (const id of state.party) state.box[id].level=100

@@ -334,6 +334,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog, state), opponent: battle.opponent, active: battle.ally.active,
+      ...(battle.opponent.mode === 'hall' && { defenders: battle.foe.members.map(({speciesId,name,level,shiny,form}) =>
+        ({speciesId,name,level,shiny,form})) }),
       members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, form, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level

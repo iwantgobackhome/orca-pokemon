@@ -32,6 +32,16 @@ const party=[6,3,9].map<HallMember>(speciesId=>({speciesId,level:85,ivs:[31,24,1
   ...(speciesId===6 && {megaStones:['x','y']})}))
 const registration={party,keyStone:true,clears:2}
 describe('Hall of Fame relay',()=>{
+  it('stores complete three-to-six member rosters and refuses incomplete or oversized snapshots',async()=>{
+    const db=store(), six=[...party,...party]
+    for (const size of [3,4,5,6]) {
+      const roster=six.slice(0,size), actor=player('size'+size)
+      await writeHall(db,'register',actor,{...registration,party:roster})
+      expect(JSON.parse(String((await db.get('hallOfFame/'+actor.uid))?.data.snapshot)).party).toEqual(roster)
+    }
+    for (const roster of [party.slice(0,2),[...six,party[0]]])
+      await expect(writeHall(db,'register',alice,{...registration,party:roster})).rejects.toThrow('invalid_snapshot')
+  })
   it('draws from low, middle and high registered levels when all teams have the same species',async()=>{
     const db=store(), time=Date.UTC(2026,10,30,15)
     const levels=[100,10,50,10,50,100,50,100,10]

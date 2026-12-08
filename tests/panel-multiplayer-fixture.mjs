@@ -38,7 +38,8 @@ export function multiplayerFixture(model,catalog) {
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
   const eligible=(scene==='mp-mega' ? state.party : Object.keys(state.box)).filter(id=>!state.box[id].encrypted).slice(0,3)
   const since=now()-40000
-  const hallParty=[6,131,25].map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
+  const species=scene==='mp-hall-arena' || scene==='mp-hall-list' ? [6,131,25,448,149,94] : [6,131,25]
+  const hallParty=species.map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
     ...(i===0 && {megaStones:['x'],shiny:true})}))
   const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
   let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []

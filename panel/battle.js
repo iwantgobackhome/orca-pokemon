@@ -222,7 +222,8 @@ function teamPicker(row) {
 function teamOpponentPreview(row) {
   if (row.mode==='hall') {
     return '<section class="hall-team-preview" aria-label="전당 수비 파티">'+
-      trainerQuote({...row,className:'전당 트레이너',trainerTitle:row.title},row.lines.greeting)+peerParty(row.party)+'</section>'+
+      trainerQuote({...row,className:'전당 트레이너',trainerTitle:row.title},row.lines.greeting)+peerParty(row.party)+
+      '<p class="battle-help">수비 출전 명단은 배틀을 시작하면 공개돼요.</p></section>'+
       '<p class="battle-stakes"><strong>각 파티에 처음 이기면 120P</strong><span>패배해도 코인은 줄지 않아요.</span></p>';
   }
   const levels=row.mode==='trainer' ? selectedTeam.map(uid=>Math.max(1,Math.min(100,game.state.box[uid].level+row.levelOffset))).sort((a,b)=>a-b) : row.levels;
@@ -360,6 +361,7 @@ function activeBattle(b,friend) {
   const units=['foe','ally'].map(side=>`<div class="perch ${side}"></div><div class="fighter-art ${side}"${b[side].activeType ? attr('type',b[side].activeType) : ''}${b[side].hp ? '' : ' style="opacity:0"'}>${battleSprite(b[side],side)}</div>
     ${fighterPlate(side==='ally' ? {...b.ally,...b.members[b.active]} : b.foe,b[side+'Remaining'],side)}`).join('');
   return `<div class="battle-heading"><h2>${escapeHtml(b.title)}</h2><span title="${escapeHtml(b.opponent.name)}">${jobIcon(b.opponent.className)} ${b.tierLabel ? escapeHtml(b.tierLabel)+' ' : ''}${escapeHtml(b.opponent.name)}${trainerTitle(b.opponent.trainerTitle,b.opponent.titleTier)}</span></div>
+    ${b.defenders ? '<section class="hall-picked"><strong>수비 출전 명단</strong>'+peerParty(b.defenders)+'</section>' : ''}
     <div class="battle-field"><div class="battle-arena wild"${scene.attrs}>${scene.landscape}${units}<div class="fx-layer" aria-hidden="true"></div></div>
     <div class="battle-caption"><span aria-hidden="true">▸</span><span class="caption-text" aria-hidden="true">${escapeHtml(b.lastLine)}</span><span class="sr-only" role="status">${escapeHtml(b.lastLine)}</span></div></div>
     <div class="battle-controls">${battleControls(b,friend,locked)}</div>

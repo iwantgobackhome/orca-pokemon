@@ -961,6 +961,27 @@ test('KOs past midnight use the new local day while finishing the previous train
   assert.ok(listChallenges(win,dex,nextDay).find(row=>row.id===trainer('normal',tomorrow)).available)
 })
 
+test('winning the championship snapshots all six registered members after battle settlement', () => {
+  const g=player(90)
+  addPokemon(g,150,75,at)
+  addPokemon(g,25,45,at)
+  const lead=g.box[g.party[1]]
+  lead.exp=nextLevelExp(lead.level,lead.speciesId)-1
+  g.league={badges:8,eliteWins:4,clears:0,roster:[...g.party]}
+  const started=beginChallenge(g,leagueRunIds[4],dex,at,7,g.party.slice(1,4))
+  const win=lastTurn(started,true,at,(s,move,t)=>playBattleAction(s,s.battle.id,s.battle.seq,move,dex,t,'champ')).state
+  const actual=win.hall.candidate.party
+  assert.ok(win.box[lead.uid].level>lead.level)
+  assert.deepEqual(actual.map(p=>[p.speciesId,p.level,p.friendship]),g.party.map(uid=>{
+    const p=win.box[uid]
+    return [p.speciesId,p.level,p.friendship]
+  }))
+  const level=actual[0].level
+  win.box[g.buddy].level=100
+  assert.equal(actual[0].level,level)
+  assert.equal(win.league.roster,undefined)
+})
+
 test('gym order and repeats, five-fight progression saved between opponents, champion loss resets the run', () => {
   const roster = leagueOpponents()
   assert.deepEqual(roster.map(o => Math.max(...o.party.map(m => m.level))), [15,22,29,36,43,50,57,64,70,72,74,76,80])

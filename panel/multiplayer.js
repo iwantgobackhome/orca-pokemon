@@ -352,12 +352,14 @@ function peerStats(stats) {
   return '<div class="mp-profile-badges"><strong>체육관 배지 <b>'+stats.badges+'/8</b></strong><div aria-hidden="true">'+slots+'</div></div>'+
     '<dl class="mp-profile-stats">'+tiles.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>';
 }
+function publicPartyArt(p) {
+  // A peer's shiny appearance is public even when the viewer hasn't discovered it.
+  return '<picture>'+(p.shiny ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '')+art(p.speciesId)+'</picture>';
+}
 function peerParty(party) {
   if (!party) return unpublished;
   if (!party.length) return '<p class="minor">공개된 파티원이 없어요.</p>';
-  // Public shiny artwork is visible even when the viewer has no entry in their own shiny dex.
-  return '<ol class="mp-profile-party">'+party.map(p=>'<li><picture>'+
-    (p.shiny ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '')+art(p.speciesId)+'</picture>'+
+  return '<ol class="mp-profile-party">'+party.map(p=>'<li>'+publicPartyArt(p)+
     '<strong>'+escapeHtml(p.name ?? mpSpecies(p.speciesId))+'</strong><small>Lv.'+p.level+'</small>'+
     (p.form ? '<small>'+escapeHtml(p.form)+'</small>' : '')+
     '<div class="mp-party-marks">'+(p.buddy ? '<span>동행</span>' : '')+(p.shiny ? '<span>✦ 이로치</span>' : '')+
@@ -476,7 +478,8 @@ function hallSpotlight(entry) {
 function hallPodium(rows) {
   const label=rows.map((e,i)=>(i+1)+'위 '+e.name).join(', ');
   return '<button type="button" class="hall-podium" data-action="mp-hall-open" data-tab="ranking"'+mpHint('전당 랭킹 전체 보기 · '+label)+'>'+
-    rows.map((e,i)=>'<span class="hall-place"><strong>'+escapeHtml(e.name)+'</strong><b>'+(i+1)+'위</b></span>').join('')+'</button>';
+    rows.map((e,i)=>'<span class="hall-place"><strong>'+escapeHtml(e.name)+'</strong><span class="hall-podium-party" aria-hidden="true">'+
+      e.party.map(publicPartyArt).join('')+'</span><b>'+(i+1)+'위</b></span>').join('')+'</button>';
 }
 function renderArenaHall() {
   const arena=$('arena-hall');

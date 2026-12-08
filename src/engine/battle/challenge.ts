@@ -161,7 +161,7 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     if (battle.opponent.mode === 'champion' && battle.phase === 'won' && (championAccount || state.hall?.candidate)) {
       state.hall = { ...state.hall }
       if (championAccount) state.hall.candidate = { account: championAccount, clears: state.league!.clears,
-        keyStone: !!state.keyStone, party: winningParty(state, battle) }
+        keyStone: !!state.keyStone, party: winningParty(state, game.league?.roster ?? battle.ally.members.map(p=>p.uid!)) }
       else delete state.hall.candidate
     }
     events.splice(events.length - 1, 0, ...payouts)

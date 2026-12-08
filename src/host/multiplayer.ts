@@ -282,8 +282,8 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'hall.entry': request(key('uid'), async uid => { const entry = await client.hallEntry(uid); return entry && publicHall(entry) }),
     'hall.today': request(empty, async () => {
       const [rows,g]=await Promise.all([client.hallToday(),game.open()])
-      const party=battleParty(g).slice(0,3).map(uid=>g.box[uid])
-      const own=party.length===3 ? hallStrength(party,!!g.keyStone) : 0
+      const party=battleParty(g).map(uid=>g.box[uid])
+      const own=party.length>=3 ? hallStrength(party,!!g.keyStone) : 0
       return rows.map(e=>({...publicHall(e),similar:own>0 && Math.abs(hallStrength(e.party,e.keyStone)-own)<=own*.10}))
     }),
     'hall.ranking': request(input=>{

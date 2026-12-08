@@ -21,6 +21,12 @@ test('discovery scores use each member’s level and only the largest eligible M
   assert.ok(gain>0)
   assert.equal(hallStrength(stones,false),base)
   assert.equal(hallStrength(stones,true),base+gain)
+  const six=[...stones,...team.map(p=>({...p,level:100}))]
+  for (const key of [false,true]) {
+    const trios=six.flatMap((a,i)=>six.slice(i+1).flatMap((b,j)=>six.slice(i+j+2).map(c=>[a,b,c])))
+    assert.equal(hallStrength(six,key),Math.max(...trios.map(trio=>hallStrength(trio,key))))
+    assert.equal(hallStrength([...six].reverse(),key),hallStrength(six,key))
+  }
   assert.equal(hallRankScore(4,0),-1)
   assert.ok(hallRankScore(8,2)>hallRankScore(4,1))
   assert.equal(hallDay(Date.UTC(2026,11,8,14,59,59)),'2026-12-08')
@@ -53,6 +59,26 @@ test('Hall accepts three eligible party UIDs in the chosen order and defaults on
   delete game.box[c].encrypted
   game.isekai={runs:[{uid:c}]}
   assert.throws(()=>run([a,b,c]),/출전 가능한 파티원 3마리/)
+})
+
+test('six-member defenses pick three independent of the selected challengers and retain their own stones and levels',()=>{
+  const g=player()
+  for (const id of [58,147,25]) addPokemon(g,id,40,now)
+  const roster=[...party,...[448,149,25].map((speciesId,i)=>({...party[2],speciesId,level:84+i,...(i===0 && {megaStones:['z']})}))]
+  const play=(uids,seed)=>startHall(g,{...entry,party:roster},attempt,battleDex,now,seed,uids).battle
+  for (const seed of [0,1,7,12345678]) {
+    const battle=play(g.party.slice(0,3),seed)
+    assert.deepEqual(battle.foe,play(g.party.slice(3).reverse(),seed).foe)
+    assert.deepEqual(battle.foe,play(g.party.slice(0,3),seed).foe)
+    const selected=battle.foe.members.map(p=>roster.find(r=>r.speciesId===p.speciesId))
+    assert.equal(new Set(selected).size,3)
+    assert.deepEqual(battle.hall.registeredLevels,selected.map(p=>p.level))
+    assert.deepEqual(battle.hall.stones,selected.map(p=>p.megaStones ?? []))
+  }
+  const peers=Array.from({length:6},(_,i)=>({...party[0],level:50+i}))
+  const orders=Array.from({length:12},(_,seed)=>startHall(g,{...entry,party:peers},attempt,battleDex,now,seed)
+    .battle.hall.registeredLevels.join(','))
+  assert.ok(new Set(orders).size>1)
 })
 
 function matchup(ally, defenders, stones, signatureMega) {
@@ -185,7 +211,9 @@ test('Hall uses the challenger’s current levels and the champion’s registere
   const turn=transition(game,{type:'battle.act',id:game.battle.id,seq:0,action:{type:'guard'}},battleDex,now,()=>.5)
   assert.equal(turn.battle.seq,1)
   assert.equal(validateGame(turn),true,diagnoseGame(turn))
-  for (const [side,expected] of [['ally',before.party.map(uid=>before.box[uid])],['foe',entry.party]]) {
+  const defenders=game.battle.foe.members.map(p=>entry.party.find(m=>m.speciesId===p.speciesId))
+  assert.deepEqual(new Set(defenders),new Set(entry.party))
+  for (const [side,expected] of [['ally',before.party.map(uid=>before.box[uid])],['foe',defenders]]) {
     assert.deepEqual(game.battle[side].members.map(p=>p.level),expected.map(p=>p.level))
     for (const [i,p] of game.battle[side].members.entries()) {
       const ivs=allyIvs(expected[i])
@@ -222,7 +250,7 @@ test('signed Hall saves check each registered level and resume older Lv.50 match
   assert.equal(diagnoseGame(game),'game.battle.hall')
   const ally=before.party.map(uid=>before.box[uid])
   const legacy=startBattle({id,ally,opponent:{...opponent,party},seed:3,levelRule:'fifty'},battleDex)
-  game.battle={...legacy,startedDay,hall}
+  game.battle={...legacy,startedDay,hall:{...hall,stones:party.map(p=>p.megaStones ?? [])}}
   assert.equal(diagnoseGame(game),null)
   const resumed=playBattleAction(game,id,0,{type:'guard'},battleDex,now).state
   assert.equal(diagnoseGame(resumed),null)

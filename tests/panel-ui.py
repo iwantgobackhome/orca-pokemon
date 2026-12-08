@@ -4589,6 +4589,7 @@ def check_hall(page, base):
         visit("champion")
         page.get_by_role("button", name="전당 등록", exact=True).click()
         party = page.locator('#detail .mp-profile-party')
+        expect(party.locator("li")).to_have_count(6)
         gap = party.evaluate("el => el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom")
         assert gap >= 8, f"Hall registration copy is only {gap}px below the party"
         shot("registration", "#detail")
@@ -4611,7 +4612,8 @@ def check_hall(page, base):
         cards=page.locator("#mp-content .hall-card")
         expect(cards).to_have_count(2)
         expect(cards.first).to_contain_text("솔바람")
-        expect(cards.first.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
+        levels = ["Lv.72", "Lv.69", "Lv.66", "Lv.63", "Lv.60", "Lv.57"]
+        expect(cards.first.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(levels)
         expect(page.locator("#mp-content")).to_contain_text("내 포켓몬은 현재 레벨로 출전해요.")
         shot("list", "#mp-content")
         state = game_snapshot(page)["state"]
@@ -4620,7 +4622,7 @@ def check_hall(page, base):
         expect(board.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
         expect(board.locator(".hall-team-preview")).to_contain_text("솔바람")
         expect(board.locator(".hall-team-preview")).to_contain_text("그린 빌더")
-        expect(board.locator(".hall-team-preview .mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
+        expect(board.locator(".hall-team-preview .mp-profile-party small").filter(has_text="Lv.")).to_have_text(levels)
         expect(board.locator(".battle-stakes")).to_contain_text("각 파티에 처음 이기면 120P")
         assert game_snapshot(page)["battle"] is None
         chosen=board.locator('.team-choice[aria-pressed="true"]')
@@ -4637,7 +4639,11 @@ def check_hall(page, base):
             expect(choice).to_contain_text(f'Lv. {state["box"][uid]["level"]}')
         shot("picker", "#battle")
         start.press("Enter")
-        expect(page.locator("#battle .fighter-plate.foe")).to_contain_text("Lv.72")
+        expect(board.locator(".hall-picked li")).to_have_count(3)
+        revealed = game_snapshot(page)["battle"]["defenders"]
+        expect(board.locator(".hall-picked li strong")).to_have_text([p["name"] for p in revealed])
+        expect(page.locator("#battle .fighter-plate.foe")).to_contain_text(f'Lv.{revealed[0]["level"]}')
+        assert all("Lv."+str(p["level"]) in levels for p in revealed)
         expect(page.locator("#battle .fighter-plate.ally")).to_contain_text(f'Lv.{state["box"][order[0]]["level"]}')
         assert [p["uid"] for p in game_snapshot(page)["battle"]["members"]]==order
         page.locator('[data-action="battle-guard"]').first.click()
@@ -4717,12 +4723,13 @@ def check_arena_hall(page, base):
             expect(spotlight).to_contain_text("관동 박사")
             expect(spotlight).to_contain_text("방어 12승 3패")
             expect(spotlight.locator(".trainer-portrait img")).to_be_visible()
-            expect(spotlight.locator(".mp-profile-party img")).to_have_count(3)
-            expect(spotlight.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
+            expect(spotlight.locator(".mp-profile-party img")).to_have_count(6)
+            expect(spotlight.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66", "Lv.63", "Lv.60", "Lv.57"])
             expect(hall.locator(".hall-own")).to_contain_text("방어 4승 3패")
             podium = hall.get_by_role("button", name=re.compile("전당 랭킹 전체 보기"))
             places = podium.locator(".hall-place")
             expect(places).to_have_count(3)
+            expect(places.first.locator(".hall-podium-party img")).to_have_count(6)
             first, second, third = places.locator("b").evaluate_all("es=>es.map(e=>[e.offsetLeft,e.offsetHeight])")
             assert second[0] < first[0] < third[0] and first[1] > second[1] > third[1]
             shot(f"signed-in-{theme}-{width}")

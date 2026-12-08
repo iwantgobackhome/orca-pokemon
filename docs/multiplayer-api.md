@@ -13,10 +13,10 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
 | `hall.entry`, `hall.recent` | `{uid}` / Optional `{uid, registeredAt}` cursor and optional `limit` (1–8) | Public entry or null / up to eight registrations in descending registration order. |
-| `hall.today` | Empty | Today's published entries in selection order. Each includes a `similar` flag calculated from the viewer's first three eligible party members. |
+| `hall.today` | Empty | Today's published entries in selection order. The `similar` flag compares the strongest trio in each roster, using eligible members on the viewer's side and allowing one Mega boost per trio. |
 | `hall.ranking` | Empty or `{rankScore, wins, registeredAt, uid}` | Up to eight entries with at least five defenses. Pass the last entry's four ordering fields for the next page. |
-| `hall.register` | `{clears}` | Registers the verified account's saved champion party for that clear. |
-| `hall.challenge` | `{uid, version, uids?}` | Starts a local battle with three distinct eligible party UIDs in selection order, lead first. Omitting `uids` selects the first three eligible members. The challenger uses current levels and the defender uses the levels recorded at its league victory. |
+| `hall.register` | `{clears}` | Registers the verified account's 3–6 league members as recorded after the champion battle. Existing three-member entries remain eligible. |
+| `hall.challenge` | `{uid, version, uids?}` | Starts a local battle with three distinct eligible party UIDs in selection order, lead first. Omitting `uids` selects the first three eligible members. The seeded defense picks its three from the registration using the challenger's full eligible party. The battle snapshot exposes the chosen `defenders` in lead order. The challenger uses current levels and the defender uses registered levels. |
 | `hall.notices`, `hall.seen` | Empty / `{seq}` | Up to 20 unread defense results in sequence / acknowledges through that sequence. |
 | `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
