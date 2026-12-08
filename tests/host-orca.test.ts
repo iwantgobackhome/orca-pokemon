@@ -174,6 +174,45 @@ test('worker logs the failing field and preserves a signed save after a repeated
   assert.equal(host.data().storage['pokemon.save.v1'], signed)
 })
 
+test('worker holds a special encounter through its timers and accepts manual throws', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now:incidentTime})
+  t.mock.method(Math,'random',()=>.999)
+  const pc=device(fakeGoogle()), catalog=await readCatalog()
+  t.after(()=>pc.save.dispose())
+  const player=transition(createGame(incidentTime),{type:'starter',speciesId:4},catalog,incidentTime,()=>.5)
+  const game=transition(player,{type:'tool',name:'read'},catalog,incidentTime,()=>0)
+  const wild=game.encounter!
+  Object.assign(wild,{speciesId:150,captureRate:3,level:70})
+  game.dex[150]='seen'
+  game.settings={autoCatch:{...defaultAutoCatch,enabled:true}}
+  game.items={ball:2,greatBall:1,ultraBall:1,quickBall:1,masterBall:1}
+  await pc.save.seed(game)
+  const host=mockHost({storage:Object.fromEntries(pc.host.data),secrets:Object.fromEntries(pc.host.secret),
+    results:{'agent.listSessions':{sessions:[],truncated:false}}})
+  const worker=await mountWorker(main,{host})
+  t.after(()=>worker.deactivate())
+  const read=()=>worker.request('game.get')
+  t.mock.timers.tick(10000)
+  const held=await read()
+  assert.equal(held.state.autoCatchStatus,'held')
+  assert.equal(held.state.encounter.throws,0)
+  assert.deepEqual(held.state.items,game.items)
+  assert.equal(held.lastThrow,null)
+  const hand=(ball:string, expectedThrows:number)=>worker.request('game.action',
+    {type:'throw',encounterId:wild.id,ball,expectedThrows,timing:1.5})
+  const missed=await hand('ball',0)
+  assert.equal(missed.state.autoCatchStatus,'manual')
+  assert.equal(missed.lastThrow.timing,1.5)
+  assert.equal(missed.state.items.ball,1)
+  t.mock.timers.tick(10000)
+  assert.deepEqual((await read()).state.items,missed.state.items)
+  const caught=await hand('masterBall',1)
+  assert.equal(caught.lastThrow.source,'panel')
+  assert.equal(caught.lastThrow.result,'caught')
+  assert.equal(caught.state.items.masterBall,0)
+  assert.equal(caught.state.autoCatchStatus,'waiting')
+})
+
 test('worker throws without panel reads, pauses at empty stock, resumes after purchase and restores its limit on restart', async t => {
   const now = new Date(2026, 10, 28, 12).getTime(), catalog = await readCatalog()
   t.mock.timers.enable({apis:['Date','setTimeout','setInterval'], now})

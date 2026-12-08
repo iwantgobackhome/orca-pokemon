@@ -185,6 +185,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.cooldownUntil=now+120000
   }
   if (scene==='season-wild') state=meet(state,activeEvent(now)?.featured[0] ?? 774,now,'read',false,5)
+  if (scene==='special-encounter') {
+    state=meet(state,150,now)
+    state.items.masterBall=1
+  }
   if (scene==='wild-level') {
     state.box[state.buddy].level=70
     state=meet(state,6,now,'read',false,38)

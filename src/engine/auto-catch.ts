@@ -34,10 +34,12 @@ export function autoCatchPlan(state: GameState, catalog: Species[], now: number)
   if (!wild || wild.expiresAt <= now) {
     return { status: stock.length || inventory.quickBall > 0 ? 'waiting' : 'empty' } as const
   }
+  if (speciesIndex(catalog).byId.get(wild.speciesId)?.special) {
+    return { status: wild.manual ? 'manual' : 'held' } as const
+  }
   const attempts = throwCount(state)
   const level = wild.level ?? 1, reference = partyReferenceLevel(state)
   const rare = state.dex[wild.speciesId] !== 'caught' || wild.shiny || level > reference ||
-    speciesIndex(catalog).byId.get(wild.speciesId)?.special ||
     activeEvent(wild.expiresAt - ENCOUNTER_MS)?.featured.includes(wild.speciesId)
   if (rare && attempts === 0 && inventory.quickBall > 0) stock.unshift('quickBall')
   if (!stock.length) return { status: 'empty' } as const

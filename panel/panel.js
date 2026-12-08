@@ -443,7 +443,9 @@ function catchView() {
       companion+'</button><div id="companion-line" popover>'+reactionSlot('party-reaction')+'</div>' : companion)+'</div>' : '')+'</div>'+
     '<div class="field-caption wild-caption"><span class="number">야생 포켓몬 · Lv. '+num(encounter.level ?? 1)+(encounter.form ? ' · '+escapeHtml(encounter.form) : '')+
     '</span><h2 class="hero-title">'+escapeHtml(shinyName(wild.name,encounter.shiny))+'</h2>'+tagList(wild.types)+'</div></div>'+
-    '<div class="card stack catch-card"><div class="row-between"><h3>볼 선택</h3>'+nav('상점','shop')+'</div><div class="ball-options">'+options+'</div>' +
+    '<div class="card stack catch-card"><div class="row-between"><h3>볼 선택</h3>'+nav('상점','shop')+'</div>'+
+    (state.autoCatchStatus==='held' ? '<p class="minor">이번 만남은 자동 포획을 쉬어요. 링이 작을 때 던지면 최대 1.5배 보너스를 받아요. 마스터볼이 있다면 확실히 잡을 수 있어요.</p>' : '')+
+    '<div class="ball-options">'+options+'</div>' +
     '<div class="selection"><strong id="throw-ball-label">'+(ball ? ballNames[ball] : state.items.masterBall ? '마스터볼을 선택하세요' : '보유한 볼 없음')+'</strong>'+
     (ball ? '<span>포획률 <b id="live-chance"></b></span>' : '')+'</div>'+
     '<button type="button" class="primary catch-button" data-action="throw" aria-label="볼 던지기" aria-describedby="throw-ball-label live-chance"' +
@@ -542,7 +544,7 @@ function homeView() {
     $('auto-rare').checked=settings?.preferRare ?? true;
     $('auto-limit').value=String(settings?.maxThrows ?? 5);
   }
-  const status={ready:'자동 포획 중',waiting:'조우 대기 중',manual:'이번 조우는 수동 포획',limit:'최대 투구 수 도달',empty:'볼 부족'};
+  const status={ready:'자동 포획 중',waiting:'조우 대기 중',held:'특별 무리 · 직접 던져주세요',manual:'이번 조우는 수동 포획',limit:'최대 투구 수 도달',empty:'볼 부족'};
   const label=status[state.autoCatchStatus] ?? '';
   if ($('auto-status').textContent!==label) $('auto-status').textContent=label;
   replace('auto-empty',state.autoCatchStatus==='empty' ? '<div class="auto-stock" role="status">지금 자동으로 쓸 수 있는 볼이 없어요.'+(active ? '' : nav('상점','shop'))+'</div>' : '');
@@ -2096,7 +2098,8 @@ function renderPage() {
   link.hidden=page==='home' || !encountered;
   link.classList.toggle('shiny-link',!!wild?.shiny);
   if (encountered) {
-    const label='야생 '+shinyName(encountered.name,wild?.shiny)+' 발견 · 포획하러 가기 ›';
+    const name=shinyName(encountered.name,wild?.shiny);
+    const label=game.state.autoCatchStatus==='held' ? '특별 무리 '+name+' · 자동 포획 일시정지 · 직접 던지기 ›' : '야생 '+name+' 발견 · 포획하러 가기 ›';
     if (link.textContent!==label) link.textContent=label;
   }
   if (link.hidden || !wild?.shiny) link.querySelector('.shiny-fx')?.remove();
@@ -2769,7 +2772,7 @@ document.addEventListener('click',event => {
     case 'ball':
       if (!pendingAction && state?.items[button.dataset.ball]>0) {
         ball=button.dataset.ball; lastPointerThrow=-Infinity;
-        if (state.settings?.autoCatch?.enabled && state.autoCatchStatus!=='manual')
+        if (state.settings?.autoCatch?.enabled && state.autoCatchStatus!=='manual' && state.autoCatchStatus!=='held')
           void act({type:'catch.manual',encounterId:state.encounter.id});
         else renderPage();
       }
