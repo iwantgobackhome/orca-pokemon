@@ -10,6 +10,22 @@ import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startLink,localSeconds,spriteSource,packedSprite } from './link.mjs'
 import { SerialPortMock } from 'serialport'
+import megas from '../../data/megas.json' with {type:'json'}
+
+test('Hall uses the registered portrait and a named introduction, and Mega Dragonite packs distinct front and back art',async()=>{
+  const trainer=trainerSnapshot({id:'hall-owner',mode:'hall',name:'보리',className:'전당 트레이너',
+    look:{job:'qa',variant:2},lines:{greeting:'안녕',victory:'승리',defeat:'패배'}},'intro')
+  assert.equal(trainer.challengeLine,'전당 트레이너 보리가 승부를 걸어왔다!')
+  assert.deepEqual(trainerFrames(trainer),trainerFrames({id:'qa',variant:2,pose:'idle'}))
+  const form=megas.find(p=>p.speciesId===149).pokemonId-8500
+  const views=await Promise.all([7,2].map(async role=>{
+    const mega=await packedSprite(spriteKey({speciesId:form},role),0)
+    const base=await packedSprite(spriteKey({speciesId:149},role),0)
+    assert.notDeepEqual(mega.subarray(2),base.subarray(2))
+    return mega.subarray(2)
+  }))
+  assert.notDeepEqual(views[0],views[1])
+})
 
 test('a missing Mega view sends the base pixels and shiny palette under the requested ART key',async()=>{
   for(const role of [2,7]){

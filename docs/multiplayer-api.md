@@ -12,7 +12,9 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.refresh` | Empty | Refreshes the verification claim after the user follows the email link. Returns the UID. |
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
-| `hall.entry`, `hall.recent` | `{uid}` / Empty or `{uid, registeredAt}` | Public entry or null / next eight registrations in descending registration order. |
+| `hall.entry`, `hall.recent` | `{uid}` / Optional `{uid, registeredAt}` cursor and optional `limit` (1–8) | Public entry or null / up to eight registrations in descending registration order. |
+| `hall.today` | Empty | Today's published entries in selection order. Each includes a `similar` flag calculated from the viewer's first three eligible party members. |
+| `hall.ranking` | Empty or `{rankScore, wins, registeredAt, uid}` | Up to eight entries with at least five defenses. Pass the last entry's four ordering fields for the next page. |
 | `hall.register` | `{clears}` | Registers the verified account's saved champion party for that clear. |
 | `hall.challenge` | `{uid, version}` | Starts a local Lv.50 battle against the selected entry with the first three eligible party members. |
 | `hall.notices`, `hall.seen` | Empty / `{seq}` | Up to 20 unread defense results in sequence / acknowledges through that sequence. |
@@ -61,4 +63,4 @@ A verified account with a trainer profile connects after save startup. On Lobby 
 
 The signed write removes the outgoing Pokémon, inserts the received Pokémon, applies any evolution, and records the trade ID. The worker attempts the priority cloud upload before sending `trade.applied`. A connection loss between those operations is recoverable through the same path. The signed local trade remains durable if the cloud is offline. After correcting a save conflict or an unavailable outgoing Pokémon, call `trade.pending` to retry.
 
-The plugin, relay, and Firebase CLI use `orca-pokemon-e2277`. From `firebase/`, `firebase deploy --only firestore:rules` selects the checked-in [Firestore rules](../firebase/firestore.rules). After relay deployment, set its HTTPS origin in [config.ts](../src/multiplayer/config.ts). The [relay contract](../server/README.md) describes the socket and HTTP messages.
+The plugin, relay, and Firebase CLI use `orca-pokemon-e2277`. From `firebase/`, `firebase deploy --only firestore:rules,firestore:indexes` deploys the rules and ranking index. The relay publishes daily challengers at 15:00 UTC. See the [relay contract](../server/README.md) and [deployment notes](multiplayer.md#전당-저장-및-배포).

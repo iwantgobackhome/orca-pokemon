@@ -4,7 +4,7 @@
 
 - **출시 완료** · 플러그인 0.5.0, 포케데스크 펌웨어 0.9.0 (2026-12-01). 실제 계정과 PC 두 대에서 배틀·교환·활성 PC 전환·장비 중계를 확인했다.
 - 범위(v1): 이메일 가입, 친구 코드·친구 목록, 친구와 실시간 3:3 배틀, 1:1 교환
-- 제외(v1): 무작위 매칭, 랭킹, 관전, 여러 마리 동시 교환
+- 친구 대전 v1에서 제외한 기능은 무작위 매칭, 실시간 대전 랭킹, 관전, 여러 마리 동시 교환이다.
 
 ## 구성
 
@@ -21,6 +21,17 @@
 
 ## 명예의 전당
 
+| 탐색 탭 | 표시 순서 | 밝은 테마 | 어두운 테마 |
+| --- | --- | --- | --- |
+| 친구 | 친구의 등록 파티를 먼저 보여 주고 최근 등록 파티를 이어서 표시한다. | [친구](media/preview/hall-discovery/friends-light.png) | [친구](media/preview/hall-discovery/friends-dark.png) |
+| 오늘의 도전자 | 최근 90일에 등록한 파티 중 전력이 다른 최대 5팀을 한국 시각 자정에 고른다. | [오늘의 도전자](media/preview/hall-discovery/today-light.png) | [오늘의 도전자](media/preview/hall-discovery/today-dark.png) |
+| 랭킹 | 방어 5회 이상인 파티를 보정 점수순으로 표시한다. 동점은 승수가 많은 팀, 등록 시각이 이른 팀순이다. | [랭킹](media/preview/hall-discovery/ranking-light.png) | [랭킹](media/preview/hall-discovery/ranking-dark.png) |
+| 최근 | 등록 시각이 가장 늦은 파티부터 표시한다. | [최근](media/preview/hall-discovery/recent-light.png) | [최근](media/preview/hall-discovery/recent-dark.png) |
+| 빈 랭킹 | 방어 5회 기준을 충족한 파티가 없을 때의 안내다. | [빈 랭킹](media/preview/hall-discovery/empty-ranking-light.png) | [빈 랭킹](media/preview/hall-discovery/empty-ranking-dark.png) |
+| 300px 패널 | 가로로 이동해 마지막 탭을 선택한 상태다. | [좁은 화면](media/preview/hall-discovery/narrow-light.png) | [좁은 화면](media/preview/hall-discovery/narrow-dark.png) |
+
+전력은 Lv.50으로 겨룰 세 포켓몬의 종족값 합계에, 키스톤과 개체에 묶인 스톤으로 가능한 가장 큰 메가진화 상승분 한 번을 더한 값이다. 내 출전 파티와 차이가 10% 이내이면 **비슷한 전력**으로 표시한다. 순위 점수는 `(방어 승수 + 2) / (방어 횟수 + 4)`를 백만 배 한 뒤 반올림한다. 카드의 승률은 실제 승수로 계산한다. 목록은 한 번에 최대 8개씩 읽으며 탭을 다시 열면 같은 패널 세션의 목록과 페이지를 복원한다. **새로고침**은 현재 탭만 다시 읽는다. 좁은 패널에서는 탭을 가로로 밀거나 좌우 방향키·Home·End 키로 이동한다.
+
 이메일 인증 계정으로 챔피언에게 이기면 승리 당시 출전한 세 마리의 종·폼·이로치·레벨·개체치·친밀도·메가스톤과 키스톤 보유 여부를 서명된 저장에 보관한다. 우승 결과 또는 배틀 화면의 리그에서 파티를 확인하고 등록한다. 이전 버전의 저장은 다음 챔피언 승리부터 등록할 수 있다.
 
 **멀티플레이 → 명예의 전당**은 친구 등록을 먼저 표시한 뒤 최근 등록부터 8개씩 읽는다. 친구 프로필과 내 프로필에도 등록한 파티와 누적 방어 전적이 나타난다. 도전하면 양쪽의 개체치를 유지한 채 Lv.50으로 능력치를 계산한다. 수비는 전문가 AI가 맡고 메가진화는 각 팀에 한 번 허용된다. 수비 AI는 현재 상성과 이미 출전한 상대를 보고, 등록한 스톤 중 어느 멤버의 어떤 폼을 쓸지 고른다. 상대가 접속하지 않아도 대전할 수 있다.
@@ -34,11 +45,15 @@
 | Lv.50 전당 도전 | [배틀 진행](media/preview/hall-battle-light.png) | [배틀 진행](media/preview/hall-battle-dark.png) |
 | 새 도전자와 승패 | [방어 기록](media/preview/hall-defense-light.png) | [방어 기록](media/preview/hall-defense-dark.png) |
 
+PokeDesk에는 등록자의 초상과 이름이 나온다. 친구 대전에서 두 트레이너가 함께 메가진화하면 각자 섬광과 해당 폼이 표시된다. [전당 상대 소개](media/preview/hall-discovery/desk-hall-header.png) · [아군 메가망나뇽](media/preview/hall-discovery/desk-friend-ally-mega-flash.png) · [상대 메가리자몽X](media/preview/hall-discovery/desk-friend-foe-mega-flash.png)
+
 ### 전당 저장 및 배포
 
 `POST /hall/register`는 토큰에서 소유자를 확인하고 저장된 트레이너 프로필을 읽는다. 파티와 메가스톤은 공유 엔진 검증을 거치며, 우승 횟수가 이전보다 클 때만 등록 버전을 올린다. 리그 클리어와 대전 승패는 로컬 게임에서 판정한다. `POST /hall/result`는 도전자의 인증 ID로 영수증을 만든다. `hallOfFame/{uid}`의 누적 전적과 `results/{version}_{challengerUid}`의 첫 결과를 하나의 조건부 커밋에 쓴다. 재전송 시 같은 첫 승리 영수증을 돌려주므로 상금은 한 번 지급된다. 이전 버전에서 끝난 결과도 해당 버전으로 기록된다.
 
-배포 시 Firebase 프로젝트 전용 서비스 계정에 Cloud Datastore User 권한을 부여하고, JSON 키를 `server/`에서 `npx wrangler secret put HALL_SERVICE_ACCOUNT`로 등록한다. 프로젝트 ID는 `FIREBASE_PROJECT_ID`와 일치해야 한다. Worker와 `firebase/firestore.rules`를 함께 배포한다. 인증된 사용자는 전당 목록을, 소유자는 자신의 방어 영수증을 읽을 수 있다. 전당의 모든 클라이언트 직접 쓰기는 차단한다. 목록과 새 방어 기록 조회는 기본 단일 필드 인덱스를 사용한다.
+릴레이는 기존 Worker 시크릿 `HALL_SERVICE_ACCOUNT`로 전당 기록을 쓴다. 서비스 계정의 프로젝트는 `FIREBASE_PROJECT_ID`와 일치해야 하며 Cloud Datastore User 권한이 필요하다. `firebase/`에서 `npx firebase deploy --only firestore:rules,firestore:indexes --project <프로젝트 ID>`로 규칙과 랭킹 복합 인덱스를 배포하고 인덱스가 준비된 것을 확인한다. 이어서 `server/`에서 `npx wrangler deploy`로 릴레이와 Cron Trigger를 함께 반영한다. [Firestore 인덱스](https://firebase.google.com/docs/firestore/query-data/index-overview) · [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+Cron은 UTC 15:00(한국 시각 자정)에 최근 등록 최대 64팀을 전력순으로 세 그룹으로 나누고 날짜별로 뽑아 `hallMeta/today` 문서 하나에 저장한다. 후보가 5팀 미만이면 가능한 팀을 모두 표시한다. 클라이언트는 이 문서 한 건을 읽는다. 같은 날의 재실행은 기존 선택을 유지한다. 기존 등록 기록의 순위 필드는 최초 전환 기간에 하루 최대 64건씩 채우며, 새 등록과 새 방어 결과는 릴레이가 전적과 점수를 함께 갱신한다. 이메일 인증 사용자는 전당과 오늘의 추천을, 등록자는 자신의 방어 영수증을 읽을 수 있다. 추천·순위·영수증 쓰기는 릴레이에서만 가능하다.
 
 ## 실시간 친구 대전의 판정
 

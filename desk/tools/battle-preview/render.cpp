@@ -71,14 +71,14 @@ bool hasLabel(lv_obj_t *o,const char *s){
   for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)if(hasLabel(lv_obj_get_child(o,i),s))return true;
   return false;
 }
-bool showsSprite(lv_obj_t *o,const Sprite *sprite){
+bool showsSprite(lv_obj_t *o,const Sprite *sprite,int minWhite=0){
   if(!sprite || lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN))return false;
   if(lv_obj_check_type(o,&lv_image_class)){
     const void *src=lv_image_get_src(o);
-    for(int i=0;i<sprite->frames;i++)if(src==&sprite->images[i])return true;
+    for(int i=0;i<sprite->frames;i++)if(src==&sprite->images[i] && lv_obj_get_style_image_recolor_opa(o,0)>=minWhite)return true;
   }
   for(uint32_t i=0;i<lv_obj_get_child_count(o);i++)
-    if(showsSprite(lv_obj_get_child(o,i),sprite))return true;
+    if(showsSprite(lv_obj_get_child(o,i),sprite,minWhite))return true;
   return false;
 }
 int main(int argc,char**argv){
@@ -113,7 +113,9 @@ int main(int argc,char**argv){
     assert(showsSprite(lv_screen_active(),findSprite(mega,0)));
     uiSleep();
   }
-  for(std::string name:{"charizard-x","charizard-y","lucario"}){
+  uiState(view("hall-intro"));advance(1000);scene("battle");
+  assert(hasLabel(lv_screen_active(),"전당 트레이너 보리가 승부를 걸어왔다!"));shot("hall-header");uiSleep();
+  for(std::string name:{"charizard-x","charizard-y","lucario","friend-dragonite"}){
     auto before=view(name+"-intro"),after=view(name+"-turn");
     uiState(before);advance(2700);scene("battle");
     auto battle=after["battle"];
@@ -125,11 +127,18 @@ int main(int argc,char**argv){
     shot(name+"-frame-"+std::to_string(frames++));
     uiState(after);
     const int duration=stats()["turnMs"].as<int>();assert(duration>=2000);
-    bool captions[2]={};
+    bool captions[2]={}, flashed[2]={}, rendered[2]={};
     for(int at=100;at<=duration+200;at+=100){
       advance(100);
       if(stats()["missing"].as<int>())continue;
       shot(name+"-frame-"+std::to_string(frames++));
+      for(int side=0;side<2;side++){
+        auto fighter=battle[side?"ally":"foe"];
+        const bool flash=showsSprite(lv_screen_active(),findSprite(fighter["art"],0),50);
+        if(name=="friend-dragonite" && flash && !flashed[side])shot(side?"friend-ally-mega-flash":"friend-foe-mega-flash");
+        flashed[side]|=flash;
+        rendered[side]|=showsSprite(lv_screen_active(),findSprite(fighter["art"],0));
+      }
       for(JsonObjectConst event:battle["turn"]["events"].as<JsonArrayConst>()){
         if(event["kind"]!="form" || !hasLabel(lv_screen_active(),event["line"]|""))continue;
         bool ally=event["side"]=="ally";
@@ -138,6 +147,7 @@ int main(int argc,char**argv){
       }
     }
     assert(captions[0] && captions[1]);
+    if(name=="friend-dragonite")assert(flashed[0] && flashed[1] && rendered[0] && rendered[1]);
     std::ofstream(dir+"/"+name+"-frames.txt")<<frames;
     uiSleep();
   }

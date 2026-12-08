@@ -8,6 +8,8 @@ Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22.
 
 The verified `POST /hall/register` and `POST /hall/result` routes write Hall of Fame entries and per-challenger receipts to Firestore. Configure the project-specific service account in the Worker secret `HALL_SERVICE_ACCOUNT`, grant it Cloud Datastore User, and deploy the Firestore rules with the relay. The client reads the public directory and private defense notices directly. See the [deployment and receipt details](../docs/multiplayer.md#전당-저장-및-배포).
 
+The daily 15:00 UTC Cron Trigger publishes up to five challengers in one document at `hallMeta/today`. Deploy the composite ranking index in `firebase/firestore.indexes.json` before enabling ranking queries. The scheduled job also fills aggregate fields on up to 64 legacy registrations per day until migration completes.
+
 | Transport | Operation |
 | --- | --- |
 | WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 2, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Repeat hello with the assigned epoch on refresh and automatic reconnect. A stale epoch cannot take the Lobby back. |

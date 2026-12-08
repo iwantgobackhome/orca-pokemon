@@ -5,11 +5,15 @@ import { protocol, RelayError, requireValue, roomId, uid } from './protocol'
 import { failure, stub, type Env } from './socket'
 import { firestoreHall } from './hall-store'
 import { writeHall } from './hall'
+import { publishHallDaily } from './hall-daily'
 export { Lobby, Room }
 
 export function createWorker(verify: Verify = firebase.verify,
     hall = { profile: firebase.directory.profile, store: firestoreHall }): ExportedHandler<Env> {
-  return { async fetch(request, env) {
+  return { async scheduled(event,env) {
+    const db=await hall.store(env.FIREBASE_PROJECT_ID,env.HALL_SERVICE_ACCOUNT)
+    await publishHallDaily(db,event.scheduledTime)
+  }, async fetch(request, env) {
     try {
       const { pathname } = new URL(request.url)
       if (request.method === 'GET' && pathname === '/health') return Response.json({ ok: true, protocol })

@@ -1,4 +1,11 @@
 .trainer-links {flex-wrap:wrap}
+.hall-tabs {display:flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;padding:3px 2px}
+.hall-tabs button {flex:1 0 auto;min-width:56px;white-space:nowrap;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--secondary);padding:7px 10px}
+.hall-tabs button[aria-selected="true"] {color:var(--field-ink);border-bottom-color:currentColor;font-weight:700}
+.hall-results {display:grid;gap:8px;min-width:0}
+.hall-badges {display:flex;gap:6px;flex-wrap:wrap}
+.hall-badges span {padding:2px 7px;border-radius:12px;background:var(--field-wash);color:var(--field-ink);font-size:var(--fs-sm)}
+.hall-rank {color:var(--field-ink)}
 #multiplayer {display:grid;gap:10px;min-width:0}
 #mp-menu:empty,#mp-content:empty {display:none}
 #multiplayer .section-head,.mp-invite .section-head,.mp-rooms .section-head {margin:0}
@@ -44,6 +51,7 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
 .mp-account-actions button {font-size:var(--fs-sm);padding-inline:6px}
 .mp-menu {margin:0;flex-wrap:nowrap}
 .mp-menu button {flex:1;min-width:0;min-height:32px;padding:4px 6px;font-size:var(--fs-sm)}
+@media (max-width:350px) {.mp-menu button {flex:1 0 auto;padding-inline:3px}}
 .mp-trainer {display:inline-flex;align-items:center;vertical-align:middle;gap:8px;min-width:0;max-width:100%}
 .mp-trainer .trainer-portrait,.mp-account-bar>.trainer-portrait {width:35px;height:38px;border-radius:var(--r-md);background:var(--field-wash)}
 .mp-trainer .trainer-portrait img,.mp-account-bar>.trainer-portrait img {width:36px;height:54px}

@@ -1,9 +1,12 @@
-import { hallUid, validHallParty } from '../../src/engine/battle/hall'
+import { hallRankScore, hallUid, validHallParty } from '../../src/engine/battle/hall'
 import { integer, object, requireValue, roomId, RelayError } from './protocol'
 import type { HallStore } from './hall-store'
 import type { Appearance } from './trainer'
 
 type Profile = Appearance & { uid:string; name:string; championWins?:number }
+export function defenseRecord(wins: number, losses: number) {
+  return {wins,losses,defenses:wins+losses,rankScore:hallRankScore(wins,losses)}
+}
 export async function writeHall(db: HallStore, action: 'register'|'result', actor: Profile, input: unknown, now = Date.now()) {
   requireValue(object(input) && hallUid(actor.uid),'invalid_hall')
   const register = action === 'register'
@@ -21,8 +24,8 @@ export async function writeHall(db: HallStore, action: 'register'|'result', acto
       const clears = Number(input.clears), priorClears = Number(previous?.data.clears ?? 0)
       requireValue(clears >= priorClears,'outdated_entry')
       if (clears === priorClears) return {version}
-      const data = { version:version+1, registeredAt:now, clears, wins:Number(previous?.data.wins ?? 0),
-        losses:Number(previous?.data.losses ?? 0), snapshot:JSON.stringify({ ...actor, keyStone:input.keyStone, party:input.party }) }
+      const data = { version:version+1, registeredAt:now, clears, ...defenseRecord(Number(previous?.data.wins ?? 0),
+        Number(previous?.data.losses ?? 0)), snapshot:JSON.stringify({ ...actor, keyStone:input.keyStone, party:input.party }) }
       if (await db.commit([{path,data,revision:previous?.revision}])) return { version:version+1 }
     } else {
       requireValue(previous && Number(input.version) <= version,'outdated_entry')
@@ -36,7 +39,7 @@ export async function writeHall(db: HallStore, action: 'register'|'result', acto
         const wins = Number(previous.data.wins) + (input.won ? 0 : 1), losses = Number(previous.data.losses) + (input.won ? 1 : 0)
         const prizeAttempt = input.won ? attempt : ''
         const data = {name:actor.name, challenger:actor.uid, version:Number(input.version), defended:!input.won, seq:wins+losses, prizeAttempt}
-        if (await db.commit([{path,data:{...previous.data,wins,losses},revision:previous.revision},
+        if (await db.commit([{path,data:{...previous.data,...defenseRecord(wins,losses)},revision:previous.revision},
           {path:receiptPath,data}])) return {prizeAttempt:prizeAttempt || null}
       }
     }

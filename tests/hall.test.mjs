@@ -6,11 +6,24 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { playBattleAction } from '../src/engine/battle/challenge.ts'
 import { aiTier, opponentMega } from '../src/engine/battle/ai.ts'
 import { applyTurn, startBattle } from '../src/engine/battle/combat.ts'
-import { acknowledgeHall, HALL_PRIZE, startHall, validHallParty } from '../src/engine/battle/hall.ts'
+import { acknowledgeHall, hallDay, hallRankScore, hallStrength, HALL_PRIZE, startHall, validHallParty } from '../src/engine/battle/hall.ts'
 import { battleDex } from '../src/engine/battle/stats.ts'
 import { statsFor } from '../src/engine/stats.ts'
 
 const now = new Date(2026,11,8,12).getTime()
+test('discovery scores use the Lv.50 party and only its largest available Mega gain, and reset at midnight in Korea',()=>{
+  const team=[6,448,149].map(speciesId=>({speciesId}))
+  const stones=[{...team[0],megaStones:['x','y']},{...team[1],megaStones:['z']},{...team[2],megaStones:['mega']}]
+  const base=hallStrength(team,false)
+  const gain=Math.max(...stones.map((p,i)=>hallStrength([p],true)-hallStrength([team[i]],false)))
+  assert.ok(gain>0)
+  assert.equal(hallStrength(stones,false),base)
+  assert.equal(hallStrength(stones,true),base+gain)
+  assert.equal(hallRankScore(4,0),-1)
+  assert.ok(hallRankScore(8,2)>hallRankScore(4,1))
+  assert.equal(hallDay(Date.UTC(2026,11,8,14,59,59)),'2026-12-08')
+  assert.equal(hallDay(Date.UTC(2026,11,8,15)),'2026-12-09')
+})
 const party = [6,9,3].map((speciesId,i) => ({speciesId,level:80+i,ivs:[30,31,22,0,12,3],friendship:80,
   ...(i===0 && {shiny:true,megaStones:['x','y']}), ...(i===1 && {megaStones:['mega']})}))
 const entry = { uid:'defender',party,version:1,clears:3,keyStone:true,look:{job:'ios',variant:1},

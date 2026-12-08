@@ -6,6 +6,7 @@ import { createMockUserToken } from '@firebase/util'
 import { firestore as saveStore, RemoteChanged } from '../src/save/firestore.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createMultiplayer } from '../src/multiplayer/index.ts'
+import { hallDay, hallRankScore } from '../src/engine/battle/hall.ts'
 import {
   collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
@@ -36,6 +37,10 @@ test('Hall entries are public to verified players, receipts belong to defenders,
   for (const db of [dbFor('alice'),dbFor('bob')]) {
     await assertSucceeds(getDoc(doc(db,main)))
     await assertSucceeds(getDocs(collection(db,'hallOfFame')))
+    await assertSucceeds(getDoc(doc(db,'hallMeta/today')))
+    await assertFails(getDocs(collection(db,'hallMeta')))
+    await assertFails(setDoc(doc(db,'hallMeta/today'),{day:'2026-12-02',entries:'[]'}))
+    await assertFails(updateDoc(doc(db,main),{rankScore:999999,defenses:99}))
     for (const path of [main,receipt,main+'/results/1_other','hallOfFame/other']) {
       await assertFails(setDoc(doc(db,path),{wins:10}))
       await assertFails(deleteDoc(doc(db,path)))
@@ -46,6 +51,7 @@ test('Hall entries are public to verified players, receipts belong to defenders,
   await assertFails(getDocs(collection(dbFor('bob'),main+'/results')))
   for (const db of [dbFor('alice',false),env.unauthenticatedContext().firestore()]) {
     await assertFails(getDoc(doc(db,main)))
+    await assertFails(getDoc(doc(db,'hallMeta/today')))
     await assertFails(getDoc(doc(db,receipt)))
   }
 })
@@ -310,8 +316,11 @@ test('Hall public pages survive timestamp ties; defense notices resume at the si
     const db=ctx.firestore(), batch=writeBatch(db)
     for(let i=0;i<10;i++){
       const uid='trainer-'+i
-      batch.set(doc(db,'hallOfFame',uid),{registeredAt:10,version:1,clears:1,wins:2,losses:1,
-        snapshot:JSON.stringify({uid,name:'전당 '+i,look,lines,keyStone:false,party})})
+      const wins=i===9?1:5,losses=i===9?0:2
+      const data={registeredAt:10,version:1,clears:1,wins,losses,defenses:wins+losses,rankScore:hallRankScore(wins,losses),
+        snapshot:JSON.stringify({uid,name:'전당 '+i,look,lines,keyStone:false,party})}
+      batch.set(doc(db,'hallOfFame',uid),data)
+      if (i===2) batch.set(doc(db,'hallMeta/today'),{day:hallDay(Date.now()),entries:JSON.stringify([{uid,data}])})
     }
     for(let i=1;i<=3;i++) batch.set(doc(db,'hallOfFame/trainer-0/results/1_c'+i),{name:'도전자 '+i,defended:i!==2,seq:i})
     await batch.commit()
@@ -321,6 +330,11 @@ test('Hall public pages survive timestamp ties; defense notices resume at the si
   assert.equal(first.length,8)
   assert.equal(second.length,2)
   assert.equal(new Set([...first,...second].map(e=>e.uid)).size,10)
+  const ranked=await trainer.hallRanking(), last=ranked.at(-1)
+  assert.deepEqual(ranked.map(e=>e.uid),Array.from({length:8},(_,i)=>'trainer-'+i))
+  assert.equal(last.rankScore,hallRankScore(last.wins,last.losses))
+  assert.deepEqual((await trainer.hallRanking(last)).map(e=>e.uid),['trainer-8'])
+  assert.deepEqual((await trainer.hallToday()).map(e=>e.uid),['trainer-2'])
   assert.deepEqual((await trainer.hallEntry('trainer-9')).party,party)
   assert.equal(await trainer.hallEntry('absent'),null)
   assert.deepEqual(await trainer.hallNotices('trainer-0',1),[

@@ -8,7 +8,7 @@ import { badResponse, MultiplayerError } from './rest.ts'
 import type { Rest } from './rest.ts'
 import { titleTier, type TitleTier } from '../engine/achievements.ts'
 import { validParty, validStats, type ProfileSummary } from './profile.ts'
-import { hallUid, validHallParty, type HallEntry } from '../engine/battle/hall.ts'
+import { hallDay, hallPageSize, hallUid, validHallParty, type HallEntry } from '../engine/battle/hall.ts'
 
 export interface TrainerProfile extends Partial<ProfileSummary> {
   uid: string
@@ -117,10 +117,13 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
   }
   type Db = ReturnType<typeof database>
   function hallEntry(doc: unknown): HallEntry {
-    const { snapshot, version, registeredAt, wins, losses, clears } = fields(doc)
-    if (typeof snapshot !== 'string' || !object(doc) || typeof doc.name !== 'string') return badResponse()
+    if (!object(doc) || typeof doc.name !== 'string') return badResponse()
+    return hallData(doc.name.split('/').pop(),fields(doc))
+  }
+  function hallData(uid: unknown, {snapshot, version, registeredAt, wins, losses, clears}: Record<string,unknown>): HallEntry {
+    if (typeof snapshot !== 'string') return badResponse()
     const p = JSON.parse(snapshot)
-    if (!object(p) || !hallUid(p.uid) || p.uid !== doc.name.split('/').pop() || !validHallParty(p.party) || !validLook(p.look) ||
+    if (!object(p) || !hallUid(p.uid) || p.uid !== uid || !validHallParty(p.party) || !validLook(p.look) ||
         !validLines(p.lines) || typeof p.name !== 'string' || typeof p.keyStone !== 'boolean' ||
         (p.title !== undefined && typeof p.title !== 'string') || ![version,registeredAt,wins,losses,clears].every(Number.isSafeInteger)) return badResponse()
     return { uid:p.uid, party:p.party, name:p.name, keyStone:p.keyStone, look:p.look, lines:p.lines, ...(p.title && {title:p.title}),
@@ -191,9 +194,31 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
       const doc = await database(await getSession()).find('hallOfFame/' + userId(uid))
       return doc ? hallEntry(doc) : null
     },
-    async hallRecent(after?: { registeredAt:number; uid:string }) {
+    async hallToday() {
+      const doc=await database(await getSession()).find('hallMeta/today')
+      if (!doc) return []
+      const {day,entries}=fields(doc)
+      if (day!==hallDay(Date.now())) return []
+      const rows=typeof entries==='string' && JSON.parse(entries)
+      if (!Array.isArray(rows) || rows.length>5) return badResponse()
+      return rows.map(row=>hallData(row.uid,row.data))
+    },
+    async hallRanking(after?: {rankScore:number; wins:number; registeredAt:number; uid:string}) {
+      const q=await database(await getSession()).query({from:[{collectionId:'hallOfFame'}],limit:hallPageSize,
+        where:{fieldFilter:{field:{fieldPath:'rankScore'},op:'GREATER_THAN_OR_EQUAL',value:{integerValue:'0'}}},
+        orderBy:['rankScore','wins','registeredAt','__name__'].map((fieldPath,i)=>({field:{fieldPath},direction:i<2?'DESCENDING':'ASCENDING'})),
+        ...(after && {startAt:{before:false,values:[...[after.rankScore,after.wins,after.registeredAt].map(n=>({integerValue:String(n)})),
+          {referenceValue:root+'/hallOfFame/'+userId(after.uid)}]}})})
+      if (!Array.isArray(q)) return badResponse()
+      return q.filter(r=>r.document).map(r=>{
+        const rankScore=fields(r.document).rankScore
+        if (typeof rankScore!=='number' || !Number.isSafeInteger(rankScore) || rankScore<0 || rankScore>1000000) return badResponse()
+        return {...hallEntry(r.document),rankScore}
+      })
+    },
+    async hallRecent(after?: { registeredAt:number; uid:string },limit=hallPageSize) {
       const db = database(await getSession())
-      const rows = await db.query({ from:[{collectionId:'hallOfFame'}], limit:8,
+      const rows = await db.query({ from:[{collectionId:'hallOfFame'}], limit,
         orderBy:['registeredAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'DESCENDING'})),
         ...(after && {startAt:{before:false,values:[{integerValue:String(after.registeredAt)},
           {referenceValue:root+'/hallOfFame/'+userId(after.uid)}]}}) })

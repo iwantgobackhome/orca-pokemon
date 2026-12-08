@@ -4620,6 +4620,79 @@ def check_hall(page, base):
         expect(page.locator(".hall-notice")).to_have_count(0)
     print("PASS: Hall registration, friends-first discovery, local battle and defense receipts in both themes.")
 
+def check_hall_discovery(page, base):
+    calls=[]
+    def observe(req):
+        if req.method=="POST" and "/fixture/" in req.url:
+            calls.append(req.post_data_json["name"])
+    page.on("request",observe)
+    try:
+        for theme in ("light","dark"):
+            def visit(scene,width):
+                page.set_viewport_size({"width":width,"height":780})
+                page.emulate_media(reduced_motion="reduce" if theme=="light" else "no-preference")
+                page.goto(base+"?scene=mp-hall-"+scene)
+                page.evaluate("d=>document.documentElement.classList.toggle('dark',d)",theme=="dark")
+                page.locator('[data-section="hall"]').click()
+            def shot(name):
+                check_width(page)
+                if SHOTS:
+                    folder=SHOTS/"hall-discovery"
+                    folder.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=folder/f"{name}-{theme}.png",animations="disabled")
+            visit("discovery",390)
+            tabs=page.get_by_role("tablist",name="전당 탐색")
+            results=page.get_by_role("tabpanel")
+            cards=results.locator(".hall-card")
+            def select(name):
+                tab=tabs.get_by_role("tab",name=name,exact=True)
+                tab.click()
+                expect(tab).to_have_attribute("aria-selected","true")
+                expect(results).to_have_attribute("aria-busy","false")
+                assert tabs.locator('[tabindex="0"]').count()==1
+                return tab
+            expect(cards.first).to_contain_text("솔바람")
+            shot("friends")
+            select("오늘의 도전자")
+            expect(cards).to_have_count(3)
+            expect(cards.first).to_contain_text("비슷한 전력")
+            expect(results.get_by_text("비슷한 전력",exact=True)).to_have_count(1)
+            shot("today")
+            select("랭킹")
+            expect(cards).to_have_count(8)
+            expect(cards.first).to_contain_text("1위")
+            expect(cards.first).to_contain_text("승률 80%")
+            shot("ranking")
+            results.get_by_role("button",name="더 보기").click()
+            expect(cards).to_have_count(10)
+            expect(cards.last).to_contain_text("10위")
+            select("최근")
+            expect(cards).to_have_count(8)
+            shot("recent")
+            count=calls.count("hall.today")
+            select("오늘의 도전자")
+            assert calls.count("hall.today")==count
+            page.get_by_role("button",name="새로고침",exact=True).click()
+            expect(cards).to_have_count(3)
+            assert calls.count("hall.today")==count+1
+            page.set_viewport_size({"width":300,"height":760})
+            selected=select("친구")
+            selected.press("End")
+            last=tabs.get_by_role("tab",name="최근",exact=True)
+            expect(last).to_be_focused()
+            expect(last).to_have_attribute("aria-selected","true")
+            assert page.locator("#mp-menu button").evaluate_all("buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+1)")
+            assert tabs.evaluate("e=>e.scrollWidth>e.clientWidth && e.scrollLeft>0")
+            shot("narrow")
+            last.press("ArrowRight")
+            expect(tabs.get_by_role("tab",name="친구",exact=True)).to_be_focused()
+            visit("list",390)
+            select("랭킹")
+            expect(results).to_contain_text("방어 5회 이상인 파티가 아직 없어요.")
+            shot("empty-ranking")
+    finally:
+        page.remove_listener("request",observe)
+    print("PASS: Hall discovery tabs, cache and refresh, paged rankings and keyboard horizontal scrolling at 300px in both themes.")
 
 def check_multiplayer(page, base):
     scenarios = 0
@@ -5215,6 +5288,7 @@ if __name__ == "__main__":
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_friend_megas(multiplayer, url)
                 check_hall(multiplayer, url)
+                check_hall_discovery(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)
                 multiplayer.close()
