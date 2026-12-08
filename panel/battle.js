@@ -287,11 +287,14 @@ function battleControls(b,friend,locked) {
   const manual=locked || b.auto || !!friend?.waiting;
   const chosen=b.ally.bestAttack;
   const form=selectedMega(b);
-  const moves=(chosen ? [chosen.moveType] : form?.types ?? b.ally.types).map(type=>{
+  const hints=form?.moveHints ?? b.moveHints;
+  const moves=(chosen ? [chosen.moveType] : hints ? Object.keys(hints) : form?.types ?? b.ally.types).map(type=>{
     const factor=chosen?.effectiveness ?? (form?.moveHints ?? b.moveHints)?.[type] ?? 1;
     const hint=matchupHint(factor);
-    return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',type)}${attr('move',type)}${disabled(manual)}>
-      ${mark(type)}<span>${chosen ? '심판의 기술' : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}<span class="sr-only">효과 </span>${hint}</small></span>
+    const ability=form ? form.ability : b.ally.ability;
+    const actual=type==='normal' && ability==='dragonize' ? 'dragon' : type==='normal' && ability==='mega-sol' ? 'fire' : type;
+    return `<button class="typed-move" type="button" data-action="battle-attack"${attr('type',actual)}${attr('move',type)}${disabled(manual)}>
+      ${mark(actual)}<span>${chosen ? '심판의 기술' : actual!==type ? (ability==='mega-sol' ? '웨더볼' : '노말 → 드래곤') : typeNames[type]+' 기술'}<small>${chosen ? typeNames[type]+' · ' : ''}<span class="sr-only">효과 </span>${hint}</small></span>
       ${chosen ? poolIcons(b.ally.typePool,type) : ''}</button>`;
   }).join('');
   const guards=b.guardsLeft ?? 0, guardNote=guards ? '이번 배틀에 방어 '+guards+'회 남음' : '이번 배틀의 방어 2회를 모두 사용했어요.';

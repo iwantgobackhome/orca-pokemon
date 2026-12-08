@@ -762,6 +762,18 @@ def check_ability_cards(page, base):
         summary=log.locator("summary").bounding_box()
         assert settings["x"]+settings["width"] <= summary["x"] and settings["y"]==summary["y"]
         screenshot(page,"battle-ability-"+theme)
+    page.goto(base+"?scene=battle-ability&expanded=1")
+    page.locator('.tabs [data-nav="battle"]').click()
+    expect(plates.last.locator(".fighter-name strong")).to_have_attribute("title",re.compile("특성"))
+    board.locator('[data-action="battle-attack"]').first.click()
+    activation=log.locator("li").filter(has_text="테크니션!")
+    expect(activation).to_have_count(1)
+    if not log.get_attribute("open") == "":
+        log.locator("summary").click()
+    expect(activation).to_be_visible()
+    activation.scroll_into_view_if_needed()
+    check_width(page)
+    screenshot(page,"battle-expanded-ability")
     page.emulate_media(reduced_motion="no-preference")
 
 

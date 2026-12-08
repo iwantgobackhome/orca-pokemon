@@ -9,6 +9,7 @@ import { addPokemon } from '../src/engine/progression.ts'
 import { statsFor } from '../src/engine/stats.ts'
 import { beginChallenge, gymIds, playBattleAction, startBattle, toBattleView } from '../src/engine/battle/index.ts'
 import { syncBattleLevel } from '../src/engine/battle/experience.ts'
+import { applyTurn } from '../src/engine/battle/combat.ts'
 import { playerAction, battleMove } from '../src/host/requests.ts'
 import { device } from './save-fixtures.mjs'
 import { deskBattleFeed } from '../src/host/desk.ts'
@@ -105,12 +106,34 @@ test('Z stones and individual appearances select the same form in combat, art an
     const g = battle(id,[stone],appearance), form = forms.find(f=>f.pokemonId===number)
     assert.deepEqual(view(g).megaOptions.map(f=>f.name), [form.name])
     const result = act(g,playerAction({type:'battle.act',id:g.battle.id,seq:g.battle.seq,action:{type:'guard',mega:stone}}).action)
+    assert.equal(result.events.find(e => e.kind === 'mega').incoming.ability, form.ability ?? undefined)
     assert.equal(view(result.state).ally.name,form.name)
     assert.equal(view(result.state).ally.megaArtId,number)
     assert.equal(diagnoseGame(result.state),null,form.name)
   }
   assert.equal(view(battle(670,['mega'])).megaOptions,undefined)
   assert.equal(view(battle(670,['mega'],'빨간 꽃')).megaOptions,undefined)
+})
+
+test('Mega Scovillain burns its attacker, including after resuming a legacy battle without a Mega ability', () => {
+  const g = battle(952,['mega']), previous = g.battle
+  const opponent = {...previous.opponent,party:[143,143,143].map(speciesId => ({speciesId,level:50}))}
+  g.battle = {...startBattle({id:previous.id,ally:previous.ally.members,opponent,seed:14},dex),startedDay:previous.startedDay}
+  const {state,events} = act(g,{type:'guard',mega:'mega'})
+  assert.equal(events.find(e => e.kind === 'mega').incoming.ability,'spicy-spray')
+  assert.equal(state.battle.foe.members[0].status,undefined)
+  const legacy = structuredClone(state)
+  delete legacy.battle.ally.members[0].ability
+  assert.equal(diagnoseGame(legacy),null)
+  for (const saved of [state,legacy]) {
+    const hit = applyTurn(saved.battle,{ally:{type:'attack',moveType:'grass'},foe:{type:'attack',moveType:'normal'}},dex)
+    assert.equal(hit.state.ally.members[0].ability,'spicy-spray')
+    assert.equal(hit.state.foe.members[0].status,'burn')
+    assert.ok(hit.events.some(e => e.side === 'ally' && e.kind === 'ability' && e.ability === 'spicy-spray'))
+    assert.equal(diagnoseGame({...saved,battle:hit.state,battleGauge:hit.state.ally.gauge}),null)
+  }
+  legacy.battle.ally.members[0].ability = 'flash-fire'
+  assert.match(diagnoseGame(legacy),/\.ability$/)
 })
 
 test('key, active species, held stone, battle mode and manual action gate both offer and execution', () => {
@@ -142,7 +165,7 @@ test('key, active species, held stone, battle mode and manual action gate both o
 
 test('form, current HP, new stats, attack category and ability take effect before the selected move', async () => {
   for (const [id, stone, move, ability, category] of [
-    [6,'x','dragon',undefined,'physical'], [6,'y','flying',undefined,'special'], [3,'mega','grass','thick-fat','special'],
+    [6,'x','dragon','tough-claws','physical'], [6,'y','flying',undefined,'special'], [3,'mega','grass','thick-fat','special'],
     [310,'mega','electric','intimidate','special'],
   ]) {
     const g = battle(id,[stone])
@@ -195,7 +218,7 @@ test('switching, leveling and resuming preserve the form through this battle onl
   assert.equal(act(g,{type:'guard',mega:'mega'}).state,g)
   g = act(g,{type:'switch',slot:0}).state
   assert.equal(view(g).ally.mega,'x')
-  assert.equal(view(g).ally.ability,undefined)
+  assert.equal(view(g).ally.ability,'tough-claws')
   assert.equal(diagnoseGame(g),null)
   const saved = structuredClone(g)
   delete saved.keyStone

@@ -346,7 +346,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn'})
   }
   if (scene==='battle-ability') {
-    const ally=[38,154,91].map(id=>addPokemon(state,id,50,now,undefined,false,()=>.5))
+    const ally=[params.has('expanded') ? 52 : 38,154,91].map(id=>addPokemon(state,id,50,now,undefined,false,()=>.5))
     const opponent={...leagueOpponents()[0],party:[37,154,91].map(speciesId=>({speciesId,level:50}))}
     state.battleGauge=0
     state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:4},catalog)

@@ -192,7 +192,11 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       assert.deepEqual([events[0].side,events[0].incoming.name],['foe',form.name])
       assert.deepEqual(fighter.stats,statsFor(form,100,fighter.ivs))
       assert.deepEqual(fighter.types,form.types)
-      assert.equal(fighter.ability,form.ability ?? undefined)
+      assert.equal(events[0].incoming.ability,form.ability ?? undefined)
+      if (form.ability === 'trace') {
+        assert.equal(fighter.traced,true)
+        assert.equal(fighter.ability,first.state.ally.members[first.state.ally.active].ability)
+      } else assert.equal(fighter.ability,form.ability ?? undefined)
       const evolved = {...start,battle:first.state,battleGauge:first.state.ally.gauge}
       assert.equal(diagnoseGame(evolved),null,opponent.id)
       const desk = deskBattleFeed(dex)
@@ -206,7 +210,9 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       const back = turn(away.state,slot)
       assert.equal(back.state.foe.members[slot].mega,'mega')
       assert.ok(!back.events.some(e=>e.kind==='mega'))
-      assert.equal(lastTurn(evolved,false,date).state.battle.foe.members[slot].mega,undefined)
+      const reverted = lastTurn(evolved,false,date).state.battle.foe.members[slot]
+      assert.equal(reverted.mega,undefined)
+      assert.equal(reverted.traced,undefined)
       const invalid = structuredClone(evolved)
       invalid.battle.opponent.signatureMega=25
       assert.equal(validateGame(invalid),false)
@@ -937,6 +943,24 @@ test('legacy signed saves recover only active or damaged slots; invalid strategy
   }
   resumed.battle.turns = resumed.battle.seq + 1
   assert.equal(validateGame(resumed),false)
+})
+
+test('signed ongoing battles retain their former selected ability and public status across reloads', async () => {
+  const env = fakeGoogle(), pc = legacyDevice(env)
+  const original = await pc.save.load()
+  const game = structuredClone(original)
+  const lead = addPokemon(game,25,30,at,undefined,false,()=>.5)
+  const allies = [lead.uid,...Object.keys(game.box).filter(uid=>uid!==lead.uid).slice(0,2)]
+  const started = beginChallenge(game,trainer('easy'),dex,at,343,allies)
+  const fighter = started.battle.ally.members[0]
+  assert.equal(fighter.ability,'static')
+  fighter.ability='lightning-rod'
+  fighter.status='burn'
+  fighter.spAttackStage=2
+  await pc.save.write(started,original)
+  const restored=await device(env,pc.host).save.load()
+  assert.deepEqual(restored,started)
+  assert.deepEqual(act(restored,{type:'auto'}),act(started,{type:'auto'}))
 })
 
 test('old and active signed saves round-trip, resume exact outcomes and reject inconsistent battle payloads', async () => {

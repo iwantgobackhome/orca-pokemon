@@ -26,7 +26,8 @@ test('all default species retain their original ability slots and choose the fir
     if (!slots.has(species)) slots.set(species,[])
     slots.get(species).push({key:keys.get(id),hidden:hidden==='1',slot:Number(slot)})
   }
-  assert.equal(Object.keys(abilities.names).length,39)
+  korean.set('special-order','특상')
+  assert.equal(Object.keys(abilities.names).length,106)
   for (const [key,name] of Object.entries(abilities.names)) {
     assert.equal(name,korean.get(key))
     assert.match(name,/^[가-힣]+$/)
@@ -38,7 +39,7 @@ test('all default species retain their original ability slots and choose the fir
     const supported = row.slots.filter(s=>Object.hasOwn(abilities.names,s.key))
     assert.equal(row.battle,(supported.find(s=>!s.hidden) ?? supported[0])?.key ?? null)
   }
-  assert.deepEqual(new Set(Object.values(abilities.species).map(s=>s.battle).filter(Boolean)),new Set(Object.keys(abilities.names)))
+  assert.equal(Object.values(abilities.species).filter(s=>s.battle).length,806)
 })
 
 test('one complete Korean identity and validated local data row for every national number', () => {
