@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { PNG } from 'pngjs'
 import { frame, decoder, screenshot, T } from './protocol.mjs'
 import { mockGame,scenarios } from './mock.mjs'
@@ -40,6 +41,24 @@ test('a missing Mega view sends the base pixels and shiny palette under the requ
     assert.equal(fallback.readUInt16LE(),key)
     assert.deepEqual(fallback.subarray(2),original.subarray(2))
     assert.notDeepEqual(fallback,await packedSprite(key,0))
+  }
+})
+
+test('regional fighter keys follow the available desk artwork for each direction and palette',async()=>{
+  let atlas={}
+  try { atlas=JSON.parse(await readFile(new URL('../../data/regional-art.json',import.meta.url),'utf8')) }
+  catch (error) { if (error.code!=='ENOENT') throw error }
+  const snap=mockGame('battle-won').snapshot(0)
+  for (const [id,speciesId] of [[10103,37],[10178,555],[10253,194]]) {
+    for (const shiny of [false,true]) {
+      for (const side of ['ally','foe']) Object.assign(snap.battle[side],{speciesId,battleForm:id,shiny})
+      const battle=projection()(snap).battle
+      for (const [side,role,face] of [['ally',7,shiny?'shinyBack':'back'],['foe',2,shiny?'shiny':'battle']]) {
+        const hasAtlas=atlas[id]?.desk?.[face]
+        assert.equal(battle[side].art,spriteKey({speciesId:hasAtlas?id-8500:speciesId,shiny},role))
+        if (hasAtlas) assert.equal(battle[side].baseArt,spriteKey({speciesId,shiny},role))
+      }
+    }
   }
 })
 

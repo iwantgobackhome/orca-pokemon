@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { frame,decoder,T } from './protocol.mjs'
-import { balls,projection,battleAllyRole,megaSpecies } from './view.mjs'
+import { balls,projection,battleAllyRole,formBaseSpecies } from './view.mjs'
 import { mockGame,scenarios } from './mock.mjs'
 import { isMaintained } from './maintenance.mjs'
 
@@ -27,13 +27,13 @@ export async function spriteSource(key,row) {
   }
   return readFile(path.join(root,'pets',species+'.codex-pet','spritesheet.webp'))
 }
-// A partial bundle can answer a Mega ART request with base pixels. Convert
+// A partial bundle can answer a form ART request with base pixels. Convert
 // using the source key so its shiny palette and rear-strip rules still apply.
 export async function packedSprite(key,row,signal,source=spriteSource) {
   let sourceKey=key, bytes
   try { bytes=await source(key,row) }
   catch(e) {
-    const base=megaSpecies.get((key&2047)+8500)
+    const base=formBaseSpecies.get((key&2047)+8500)
     if(e.code!=='ENOENT' || !base)throw e
     sourceKey=(key&~2047)|base
     bytes=await source(sourceKey,row)
