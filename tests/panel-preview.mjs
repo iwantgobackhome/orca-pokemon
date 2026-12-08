@@ -168,7 +168,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     const speciesId=scene==='wartortle' ? 7 : scene==='battle-fire' ? 4 : 1
     state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
-    for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
+    for (const id of [scene==='battle-fire' ? 309 : 25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
     state.party = state.party.slice(0,2)
     state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3,masterBall:0}
     state.counters.tools=527

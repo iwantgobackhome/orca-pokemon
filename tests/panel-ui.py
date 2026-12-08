@@ -1244,7 +1244,7 @@ def check_battle_presentation(page, base):
     expect(board.locator(".caption-text")).to_have_text(gain["levelLine"])
     frame("battle-exp")
     stages=[e for e in turn["battleEvents"] if e["kind"]=="evolve"]
-    assert [e["incoming"]["speciesId"] for e in stages]==[5,26]
+    assert [e["incoming"]["speciesId"] for e in stages]==[5,310]
     for stage in stages:
         p=stage["incoming"]
         slot=next(i for i,m in enumerate(turn["battle"]["members"]) if m["uid"]==stage["uid"])
@@ -1290,7 +1290,7 @@ def check_battle_presentation(page, base):
         if any(e["kind"]=="evolve" for e in turn["battleEvents"]):
             break
         until('.battle-moves button:enabled')
-    until('.switch-team [data-evolving] [data-sprite="26"]')
+    until('.switch-team [data-evolving] [data-sprite="310"]')
     expect(board.locator(".switch-team button")).to_have_count(2)
     expect(board.locator(".fighter-plate.ally .fighter-name strong")).to_have_text("리자드")
     assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length")==0
