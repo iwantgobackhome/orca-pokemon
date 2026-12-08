@@ -3,9 +3,12 @@ import { Lobby } from './lobby'
 import { Room } from './room'
 import { protocol, RelayError, requireValue, roomId, uid } from './protocol'
 import { failure, stub, type Env } from './socket'
+import { firestoreHall } from './hall-store'
+import { writeHall } from './hall'
 export { Lobby, Room }
 
-export function createWorker(verify: Verify = firebase.verify): ExportedHandler<Env> {
+export function createWorker(verify: Verify = firebase.verify,
+    hall = { profile: firebase.directory.profile, store: firestoreHall }): ExportedHandler<Env> {
   return { async fetch(request, env) {
     try {
       const { pathname } = new URL(request.url)
@@ -18,13 +21,22 @@ export function createWorker(verify: Verify = firebase.verify): ExportedHandler<
         return stub(route[1] === 'room' ? env.ROOM : env.LOBBY, id!).fetch(request)
       }
       let path: string
-      if (request.method === 'GET' && pathname === '/trades/pending') path = 'pending'
+      if (request.method === 'POST' && (pathname === '/hall/register' || pathname === '/hall/result')) path = pathname.slice(6)
+      else if (request.method === 'GET' && pathname === '/trades/pending') path = 'pending'
       else if (request.method === 'POST' && pathname === '/trades/claim') path = 'claim'
       else if (request.method === 'GET' && route?.[1] === 'records' && uid(id)) path = 'records'
       else return new Response(null, { status: 404 })
       const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.get('Authorization') ?? '')
       requireValue(bearer, 'unauthorized')
       const who = await verify(bearer[1], env.FIREBASE_PROJECT_ID)
+      if (path === 'register' || path === 'result') {
+        requireValue(Number(request.headers.get('Content-Length')) <= 8192, 'message_too_large')
+        const body = await request.text()
+        requireValue(body.length <= 8192, 'message_too_large')
+        const profile = await hall.profile(env.FIREBASE_PROJECT_ID,who.uid,bearer[1],path === 'register')
+        const db = await hall.store(env.FIREBASE_PROJECT_ID,env.HALL_SERVICE_ACCOUNT)
+        return Response.json(await writeHall(db,path,profile,JSON.parse(body)),{headers:{'Cache-Control':'no-store'}})
+      }
       const deviceId = request.headers.get('X-Device-Id')
       if (path !== 'records') requireValue(uid(deviceId), 'invalid_device')
       let confirm = false

@@ -1,15 +1,9 @@
 import { randomInt } from 'node:crypto'
-import art from '../../data/trainer-art.json' with { type: 'json' }
 import trainers from '../../data/trainers.json' with { type: 'json' }
-import type { Dialogue } from '../engine/battle/types.ts'
+import { validLook, type TrainerLines } from './look.ts'
+export { validLook, type TrainerLook, type TrainerLines } from './look.ts'
 import { object } from '../save/format.ts'
 
-export type TrainerLook = { job: keyof typeof art.jobs, variant: 0 | 1 | 2 }
-export type TrainerLines = Dialogue
-export function validLook(look: unknown): look is TrainerLook {
-  return object(look) && typeof look.job === 'string' && Object.hasOwn(art.jobs, look.job) &&
-    (look.variant === 0 || look.variant === 1 || look.variant === 2)
-}
 export function validLines(lines: unknown): lines is TrainerLines {
   if (!object(lines)) return false
   return [lines.greeting, lines.victory, lines.defeat].every(s => typeof s === 'string' && [...s].length >= 1 && [...s].length <= 30)

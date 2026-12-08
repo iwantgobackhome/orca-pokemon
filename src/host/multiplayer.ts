@@ -14,13 +14,17 @@ import { selectedTitle, titleTier } from '../engine/achievements.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { profileSummary } from '../multiplayer/profile.ts'
 import type { GameState } from '../engine/types.ts'
+import { acknowledgeHall } from '../engine/battle/hall.ts'
+import type { HallEntry } from '../engine/battle/hall.ts'
+import { battleDex } from '../engine/battle/stats.ts'
 
 type Client = ReturnType<typeof createMultiplayer>
-type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule'>
+type Game = Pick<ReturnType<typeof gameSession>, 'open' | 'applyTrade' | 'rememberRule' | 'multiplayerWrite' | 'startHall'>
 type Hooks = { desk?: Pick<ReturnType<typeof deskBattleFeed>, 'friendBattle' | 'clearFriends'>;
   replaced?(): void; canPlay?(): boolean; refreshAccount?(): Promise<unknown>; accountChanged(): Promise<unknown>; prioritySave(): Promise<unknown>; changed(): void }
 type Problem = { code: string; roomId: string | null }
 const offline = () => new MultiplayerError('RELAY_OFFLINE', '멀티플레이 연결을 확인해 주세요.')
+const publicHall = (entry: HallEntry) => ({...entry, party:entry.party.map(p=>({...p,name:battleDex[p.speciesId-1].name}))})
 
 function request<P, F extends (input: unknown) => P, R>(parse: F & ((input: unknown) => P), run: (params: P) => R) {
   return { parse, run, handle: async (input: unknown) => (await run(parse(input))) ?? null }
@@ -74,6 +78,23 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const applying = new Map<string, Promise<void>>()
   let accounts = Promise.resolve()
   let profileWrites = Promise.resolve()
+  let flushingHall = false
+  async function flushHall() {
+    const current = relay, account = client.provider.uid()
+    if (flushingHall || !current?.online || !account || !canPublish(account)) return
+    flushingHall = true
+    try {
+      while (!current.signal.aborted && canPublish(account)) {
+        const result = (await game.open()).hall?.pending?.find(p => p.account === account)
+        if (!result) break
+        const receipt = await current.hallResult(result)
+        if (!receipt || (receipt.prizeAttempt !== null && typeof receipt.prizeAttempt !== 'string')) throw offline()
+        await game.multiplayerWrite(account,current.signal,g => acknowledgeHall(g,result,receipt.prizeAttempt,Date.now()))
+        await hooks.prioritySave()
+      }
+    } catch { /* The signed outbox retries on session readiness, publication, and the minute tick. */ }
+    finally { flushingHall = false }
+  }
   let observed: { uid: string; title?: string; summary: ReturnType<typeof profileSummary> } | undefined
   const canPublish = (uid: string | null) => !!uid && !closed && uid === client.provider.uid() && hooks.canPlay?.() !== false
   function ownProfile(background = false) {
@@ -145,6 +166,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     if (signal.aborted) return
     switch (msg.type) {
       case 'session.ready':
+        void flushHall()
         void recover().catch(error => { if (!signal.aborted) problem(error) })
         break
       case 'session.replaced':
@@ -253,6 +275,49 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const roomId = key('roomId')
   const answerRequest = request(answer, data => active().lobby({ type: 'invite.answer', ...data }))
   const handlers = {
+    'hall.entry': request(key('uid'), async uid => { const entry = await client.hallEntry(uid); return entry && publicHall(entry) }),
+    'hall.recent': request(input => {
+      if (input == null) return undefined
+      const p = fields(input,['uid','registeredAt'])
+      return { uid:identifier(p.uid), registeredAt:boundedInt(p.registeredAt,0,Number.MAX_SAFE_INTEGER) }
+    }, async after => (await client.hallRecent(after)).map(publicHall)),
+    'hall.register': request(input => ({clears:boundedInt(fields(input,['clears']).clears,1,Number.MAX_SAFE_INTEGER)}), async ({clears}) => {
+      const current = active(), account = client.provider.uid()!, candidate = (await game.open()).hall?.candidate
+      if (!candidate || candidate.account !== account || candidate.clears !== clears)
+        throw new MultiplayerError('HALL_CHANGED','최근 챔피언 우승 파티를 다시 확인해 주세요.')
+      await ownProfile()
+      current.signal.throwIfAborted()
+      const {version} = await current.hallRegister(candidate)
+      if (!Number.isSafeInteger(version) || version < 1) throw offline()
+      await game.multiplayerWrite(account,current.signal,g => {
+        if (g.hall?.candidate?.account !== account || g.hall.candidate.clears !== clears) return g
+        const {candidate: registered,...hall} = g.hall
+        return {...g,hall}
+      })
+      await hooks.prioritySave()
+    }),
+    'hall.challenge': request(input => {
+      const p = fields(input,['uid','version'])
+      return {uid:identifier(p.uid), version:boundedInt(p.version,1,Number.MAX_SAFE_INTEGER)}
+    }, async ({uid,version}) => {
+      const current = active(), account = client.provider.uid()!, entry = await client.hallEntry(uid)
+      if (uid === account || !entry || entry.version !== version)
+        throw new MultiplayerError('HALL_CHANGED','전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.')
+      const state = await game.open()
+      if (state.battle && ['intro','turn'].includes(state.battle.phase)) throw new MultiplayerError('IN_BATTLE','진행 중인 배틀을 먼저 마쳐 주세요.')
+      await game.startHall(entry,account,current.signal)
+    }),
+    'hall.notices': request(empty, async () => {
+      const account = client.provider.uid()
+      if (!account) return []
+      const seen = (await game.open()).hall?.seen
+      return client.hallNotices(account,seen?.account === account ? seen.seq : 0)
+    }),
+    'hall.seen': request(input => ({seq:boundedInt(fields(input,['seq']).seq,1,Number.MAX_SAFE_INTEGER)}), async ({seq}) => {
+      const current = active(), account = client.provider.uid()!
+      await game.multiplayerWrite(account,current.signal,g => ({...g,hall:{...g.hall,seen:{account,
+        seq:Math.max(g.hall?.seen?.account === account ? g.hall.seen.seq : 0,seq)}}}))
+    }),
     'account.status': request(empty, async () => {
       const uid = client.provider.uid()
       const verified = !!uid && tokenClaims((await client.getSession()).idToken)?.email_verified === true
@@ -358,7 +423,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     }, () => recover(true)),
     'records.get': request(key('friendUid'), uid => active().records(uid)),
   }
-  return { handlers, start, syncProfile, problem,
+  return { handlers, start, syncProfile, flushHall, problem,
     suspend() {
       observed = undefined
       const wasReplaced = replaced

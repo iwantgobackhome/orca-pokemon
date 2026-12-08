@@ -4461,6 +4461,55 @@ def check_friend_profiles(page, base):
     print("PASS: Friend and request profiles, keyboard focus, six public party slots, fallback, records and invites at 320/360/520px in both themes.")
 
 
+def check_hall(page, base):
+    for theme, width in (("light", 390), ("dark", 320)):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.emulate_media(reduced_motion="reduce")
+        def visit(scene):
+            page.goto(base + "?scene=mp-hall-" + scene)
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+        def shot(name, selector):
+            target = page.locator(selector)
+            expect(target).to_be_visible()
+            check_width(page)
+            if SHOTS:
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                target.screenshot(path=SHOTS / f"hall-{name}-{theme}.png", animations="disabled")
+        visit("champion")
+        page.get_by_role("button", name="전당 등록", exact=True).click()
+        party = page.locator('#detail .mp-profile-party')
+        gap = party.evaluate("el => el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom")
+        assert gap >= 8, f"Hall registration copy is only {gap}px below the party"
+        shot("registration", "#detail")
+        page.get_by_role("button", name="전당 등록하기").click()
+        expect(page.locator("#detail")).not_to_be_visible()
+        page.evaluate("navigate('multiplayer')")
+        page.locator('[data-section="profile"]').click()
+        expect(page.locator(".hall-card")).to_contain_text("방어 0승 0패")
+        visit("list")
+        page.locator('[data-action="mp-peer"][data-uid="trainer-sol"]').first.click()
+        expect(page.locator("#detail .hall-card")).to_contain_text("방어 3승 1패")
+        page.locator("#detail").get_by_role("button", name="닫기", exact=True).click()
+        page.locator('[data-section="hall"]').click()
+        cards=page.locator("#mp-content .hall-card")
+        expect(cards).to_have_count(2)
+        expect(cards.first).to_contain_text("솔바람")
+        shot("list", "#mp-content")
+        cards.first.get_by_role("button", name="도전하기").click()
+        expect(page.locator("#battle")).to_be_visible()
+        page.locator('[data-action="battle-guard"]').first.click()
+        expect(page.locator('#battle [data-action="battle-guard"]')).to_contain_text("1회 남음")
+        assert game_snapshot(page)["battle"]["phase"] == "turn"
+        expect(page.locator("#battle")).to_contain_text("Lv.50")
+        shot("battle", "#battle")
+        visit("notice")
+        expect(page.locator(".hall-notice")).to_contain_text("새 도전 2건 · 1승 1패")
+        shot("defense", ".hall-notice")
+        page.locator(".hall-notice button").click()
+        expect(page.locator(".hall-notice")).to_have_count(0)
+    print("PASS: Hall registration, friends-first discovery, local battle and defense receipts in both themes.")
+
+
 def check_multiplayer(page, base):
     scenarios = 0
     for theme, width in (("light", 320), ("dark", 320), ("dark", 360)):
@@ -5053,6 +5102,7 @@ if __name__ == "__main__":
                 origin.close()
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_hall(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)
                 multiplayer.close()

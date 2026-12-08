@@ -6,6 +6,8 @@ Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22.
 
 ## Client contract
 
+The verified `POST /hall/register` and `POST /hall/result` routes write Hall of Fame entries and per-challenger receipts to Firestore. Configure the project-specific service account in the Worker secret `HALL_SERVICE_ACCOUNT`, grant it Cloud Datastore User, and deploy the Firestore rules with the relay. The client reads the public directory and private defense notices directly. See the [deployment and receipt details](../docs/multiplayer.md#전당-저장-및-배포).
+
 | Transport | Operation |
 | --- | --- |
 | WebSocket `/lobby/{uid}` | Open first. Send `hello {token, protocol: 1, deviceId}` and wait for `session.ready {deviceId, sessionEpoch}`. Repeat hello with the assigned epoch on refresh and automatic reconnect. A stale epoch cannot take the Lobby back. |

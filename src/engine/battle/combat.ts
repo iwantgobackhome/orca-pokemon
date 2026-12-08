@@ -13,7 +13,7 @@ import { abilityHeal, abilityHit, abilityName, afterIntimidate, arenaOf, attackT
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
-import { availableMegas, battleSpecies, megaArtId } from './mega.ts'
+import { availableMegas, battleSpecies, megaArtId, megaForm } from './mega.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Stages, Status, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: ToolGroup[], toolBaseline?: ToolBaseline): string | null {
@@ -54,7 +54,7 @@ export type BattleSetup = { id: string; ally: TeamMember[]; opponent: Opponent; 
 
 export function startBattle(setup: BattleSetup, catalog: Species[]): BattleState {
   const { party, ...opponent } = setup.opponent
-  const friend = opponent.mode === 'friend'
+  const friend = opponent.mode === 'friend' || opponent.mode === 'hall'
   const gauge = friend ? 0 : setup.gauge ?? 0
   if (!Number.isInteger(gauge) || gauge < 0 || gauge > 100) throw new RangeError('필살기 게이지를 확인해 주세요.')
   const state: BattleState = { id: setup.id, opponent: structuredClone(opponent), ally: makeTeam(setup.ally, catalog, gauge, setup.levelRule, allyIvs),
@@ -233,7 +233,7 @@ function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, 
   events.push({ kind: 'switch', side, line: incoming.name + suffix, incoming })
   changeForm(battle, side, 'entry', events)
   onArrival(battle, side, events)
-  if (side === 'foe') evolveLegend(battle, events)
+  if (side === 'foe') evolveOpponent(battle, events)
 }
 
 function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]) {
@@ -421,9 +421,12 @@ function evolveMega(battle: BattleState, side: Side, stone: MegaStone, events: B
   onArrival(battle, side, events)
 }
 
-function evolveLegend(battle: BattleState, events: BattleEvent[]) {
-  if (battle.opponent.mode === 'legend' && battle.opponent.signatureMega === current(battle.foe).speciesId &&
-      !battle.foe.members.some(member => member.mega)) evolveMega(battle,'foe','mega',events,battleDex)
+function evolveOpponent(battle: BattleState, events: BattleEvent[]) {
+  if (battle.foe.members.some(member => member.mega)) return
+  const defender = current(battle.foe)
+  const stone = battle.opponent.mode === 'hall' ? battle.hall?.stones[battle.foe.active].find(s => megaForm(defender.speciesId, s, defender.form)) :
+    battle.opponent.mode === 'legend' && battle.opponent.signatureMega === defender.speciesId ? 'mega' : undefined
+  if (stone) evolveMega(battle,'foe',stone,events,battleDex)
 }
 
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
@@ -482,7 +485,7 @@ function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState[
     }
   }
   if (state.phase === 'intro') for (const side of ['ally','foe'] as const) entryAbility(state, side, events, true)
-  evolveLegend(state, events)
+  evolveOpponent(state, events)
   return { previous, state, events, rng: randomStream(state.rng) }
 }
 

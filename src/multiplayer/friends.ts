@@ -8,6 +8,7 @@ import { badResponse, MultiplayerError } from './rest.ts'
 import type { Rest } from './rest.ts'
 import { titleTier, type TitleTier } from '../engine/achievements.ts'
 import { validParty, validStats, type ProfileSummary } from './profile.ts'
+import { hallUid, validHallParty, type HallEntry } from '../engine/battle/hall.ts'
 
 export interface TrainerProfile extends Partial<ProfileSummary> {
   uid: string
@@ -115,6 +116,16 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     }
   }
   type Db = ReturnType<typeof database>
+  function hallEntry(doc: unknown): HallEntry {
+    const { snapshot, version, registeredAt, wins, losses, clears } = fields(doc)
+    if (typeof snapshot !== 'string' || !object(doc) || typeof doc.name !== 'string') return badResponse()
+    const p = JSON.parse(snapshot)
+    if (!object(p) || !hallUid(p.uid) || p.uid !== doc.name.split('/').pop() || !validHallParty(p.party) || !validLook(p.look) ||
+        !validLines(p.lines) || typeof p.name !== 'string' || typeof p.keyStone !== 'boolean' ||
+        (p.title !== undefined && typeof p.title !== 'string') || ![version,registeredAt,wins,losses,clears].every(Number.isSafeInteger)) return badResponse()
+    return { uid:p.uid, party:p.party, name:p.name, keyStone:p.keyStone, look:p.look, lines:p.lines, ...(p.title && {title:p.title}),
+      version:Number(version), registeredAt:Number(registeredAt), wins:Number(wins), losses:Number(losses), clears:Number(clears) }
+  }
   async function getProfile(db: Db, uid: string): Promise<TrainerProfile | null> {
     const doc = await db.find('trainers/' + userId(uid))
     if (doc === null) return null
@@ -176,6 +187,34 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
   }
   return {
     updatePublicProfile,
+    async hallEntry(uid: string) {
+      const doc = await database(await getSession()).find('hallOfFame/' + userId(uid))
+      return doc ? hallEntry(doc) : null
+    },
+    async hallRecent(after?: { registeredAt:number; uid:string }) {
+      const db = database(await getSession())
+      const rows = await db.query({ from:[{collectionId:'hallOfFame'}], limit:8,
+        orderBy:['registeredAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'DESCENDING'})),
+        ...(after && {startAt:{before:false,values:[{integerValue:String(after.registeredAt)},
+          {referenceValue:root+'/hallOfFame/'+userId(after.uid)}]}}) })
+      if (!Array.isArray(rows)) return badResponse()
+      return rows.filter(r => r.document).map(r => hallEntry(r.document))
+    },
+    async hallNotices(account:string, since:number) {
+      const auth = await getSession()
+      if (auth.uid !== account) return []
+      const headers = { Authorization:'Bearer '+auth.idToken,'Content-Type':'application/json' }
+      const rows = await request(url+'/hallOfFame/'+encodeURIComponent(account)+':runQuery',{method:'POST',headers,
+        body:JSON.stringify({structuredQuery:{from:[{collectionId:'results'}],limit:20,
+          where:{fieldFilter:{field:{fieldPath:'seq'},op:'GREATER_THAN',value:{integerValue:String(since)}}},
+          orderBy:[{field:{fieldPath:'seq'},direction:'ASCENDING'}]}})})
+      if (!Array.isArray(rows)) return badResponse()
+      return rows.filter(r=>r.document).map(row=>{
+        const {name,defended,seq} = fields(row.document)
+        if (typeof name !== 'string' || typeof defended !== 'boolean' || typeof seq !== 'number') return badResponse()
+        return {name,defended,seq}
+      })
+    },
     updateTitle: (uid: string, title: string | undefined) => updatePublicProfile(uid, { title: title ?? null }),
     async lookupFriendCode(input: string) {
       return lookup(database(await getSession()), normalizeCode(input))

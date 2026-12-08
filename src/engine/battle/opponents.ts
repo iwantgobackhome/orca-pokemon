@@ -16,6 +16,7 @@ import type { Ambush, Difficulty, LeagueProgress, Opponent } from './types.ts'
 const difficulties = ['easy', 'normal', 'hard'] as const
 export const TRAINER_OFFSET = { easy: -3, normal: 0, hard: 2 } as const
 export const TRAINER_PRIZE = { easy: 50, normal: 100, hard: 160 } as const
+export const HALL_PRIZE = 120
 const TRAINER_LOSS_CAP = { easy: 30, normal: 60, hard: 100 } as const
 const leagueRoster = league as Opponent[]
 export const gymIds = Object.freeze(leagueRoster.filter(row => row.mode === 'gym').map(row => row.id))
@@ -24,6 +25,7 @@ const minLevels = new Map(trainerSpecies.minLevel.flatMap(({ level, speciesIds }
 const pools = new WeakMap<Species[], Map<number, Species[]>>()
 
 export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
+  if (opponent.mode === 'hall') return HALL_PRIZE
   if (opponent.mode === 'friend') return 0
   if (opponent.mode === 'anonymous') return AMBUSH_TIERS[opponent.tier ?? 'high'].prize
   if (opponent.mode === 'legend') return 300
@@ -33,6 +35,7 @@ export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
 }
 
 export function lossCapFor(opponent: Omit<Opponent, 'party'>) {
+  if (opponent.mode === 'hall') return 0
   if (opponent.mode === 'friend') return 0
   if (opponent.mode === 'anonymous') return ANONYMOUS.lossCap
   if (opponent.mode === 'legend') return 300
@@ -170,7 +173,7 @@ export function legendOpponents(day: string, signatures = true): Opponent[] {
 export type Challenge = Opponent & { available: boolean; reason: string; silhouette?: boolean; defeated?: boolean }
 
 export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'legend'>, opponent: Omit<Opponent, 'party'>, day: string): string {
-  if (opponent.mode === 'anonymous' || opponent.mode === 'friend') return ''
+  if (opponent.mode === 'anonymous' || opponent.mode === 'friend' || opponent.mode === 'hall') return ''
   if (opponent.mode === 'trainer') {
     const record = game.trainerDay
     if (record && record.date > day) return '현지 날짜를 확인해 주세요.'

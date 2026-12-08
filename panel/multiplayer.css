@@ -121,3 +121,12 @@ form.mp-form,.mp-lines,div.mp-form {gap:12px}
   .mp-row-actions .mp-records-icon {font-size:var(--fs-sm)}
   .mp-records-icon:before {display:none}
 }
+.hall-card header,.hall-card footer {display:flex;align-items:center;gap:.75rem}
+.hall-card header h3,.hall-card header small {margin:0}
+.hall-card footer {justify-content:space-between;flex-wrap:wrap}
+.hall-card footer small,.hall-card header small {display:block;color:var(--muted)}
+.hall-card .mp-profile-party {margin-block:.75rem}
+#detail[data-view="mp-hall-register"] .mp-profile-party + p {margin-block:12px}
+.hall-notice ul {padding-inline-start:1.3rem;margin-block:.4rem 0;max-height:8rem;overflow:auto}
+.mp-banner.hall-notice {display:block}
+.hall-notice .section-head {margin-bottom:.4rem}

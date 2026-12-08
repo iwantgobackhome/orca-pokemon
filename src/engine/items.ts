@@ -12,7 +12,7 @@ const statNames = ['HP', '공격', '방어', '특공', '특방', '스피드']
 function applyCaps(state: GameState, member: Pokemon, ivs: StatSpread, catalog: Species[]) {
   member.ivs = ivs
   const battle = state.battle
-  if (!battle || !['intro', 'turn'].includes(battle.phase)) return
+  if (!battle || battle.opponent.mode === 'hall' || !['intro', 'turn'].includes(battle.phase)) return
   const fighter = battle.ally.members.find(p => p.uid === member.uid)
   if (!fighter) return
   const { byId } = speciesIndex(catalog)

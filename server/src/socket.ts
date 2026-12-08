@@ -1,7 +1,7 @@
 import { firebase, type Identity } from './firebase'
 import { maxBytes, parseFrame, protocol, RelayError, requireValue, uid, type Wire } from './protocol'
 
-export type Env = { LOBBY: DurableObjectNamespace; ROOM: DurableObjectNamespace; FIREBASE_PROJECT_ID: string }
+export type Env = { LOBBY: DurableObjectNamespace; ROOM: DurableObjectNamespace; FIREBASE_PROJECT_ID: string; HALL_SERVICE_ACCOUNT?: string }
 export type Session = { deviceId: string; sessionEpoch: number }
 export type Attachment = { target: string; uid?: string; expires?: number; arrivals: number[]; session?: Session; tokenKey?: ArrayBuffer }
 export function stub(ns: DurableObjectNamespace, name: string) { return ns.get(ns.idFromName(name)) }

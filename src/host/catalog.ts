@@ -336,13 +336,15 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, form, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }), ...(battleForm && { battleForm }), exp: member?.exp ?? 0,
-          nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }
+        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }), ...(battleForm && { battleForm }),
+          ...(battle.opponent.mode !== 'hall' && { exp: member?.exp ?? 0,
+            nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }) }
       }),
       log: battle.log ?? [battle.lastLine], reward,
       ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(state,battle,catalog).map(e=>e.line) }),
     }) : null,
     battleBoard: buddy ? jsonValue({
+      hallCandidate: state.hall?.candidate ?? null,
       league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
       gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
       opponents: state.battle && !(ambush && ['won','lost'].includes(state.battle.phase)) ? [] : listChallenges(state, catalog, now).map(row => ({

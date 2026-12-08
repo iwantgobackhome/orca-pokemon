@@ -1,6 +1,7 @@
 import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
 import type { Footprint, IsekaiState } from './isekai/contract.ts'
 import type { GuideId } from './guides.ts'
+import type { HallProgress } from './battle/hall.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
 export type Consumable = 'rareCandy' | 'silverCap'
@@ -114,6 +115,7 @@ export type GameState = {
   legend?: LegendProgress
   anonymous?: { ambush?: Ambush; wins: number; losses: number; coordinates?: number }
   multiplayer?: { appliedTrades: string[]; levelRule: 'free' | 'fifty' }
+  hall?: HallProgress
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
@@ -163,7 +165,7 @@ export type GameEvent =
   | { type: 'achievement.claimAll' }
   | { type: 'starter'; speciesId: number }
   | { type: 'battle.start'; opponentId: string; seed: number; uids?: string[] }
-  | { type: 'battle.act'; id: string; seq: number; action: BattleAction }
+  | { type: 'battle.act'; id: string; seq: number; action: BattleAction; championAccount?: string }
   | { type: 'battle.dismiss'; id: string }
   | { type: 'anonymous.ransom'; uid: string; expectedPurchaseSeq: number }
   | { type: 'tool'; name: string }

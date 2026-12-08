@@ -38,6 +38,12 @@ export function multiplayerFixture(model,catalog) {
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
   const eligible=Object.keys(state.box).filter(id=>!state.box[id].encrypted).slice(0,3)
   const since=now()-40000
+  const hallParty=[6,131,25].map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
+    ...(i===0 && {megaStones:['x'],shiny:true})}))
+  const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
+  let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []
+  const entries=[entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
+  const presentation=e=>({...e,party:e.party.map(p=>({...p,name:catalog[p.speciesId-1].name}))})
   const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ivs:[31,30,29,24,22,19],ball:'greatBall',caughtAt:since}
   function invite(kind,incoming=true) {
     return {type:'invite',kind,roomId,from:incoming ? peer : uid,to:incoming ? uid : peer,fromName:incoming ? opponent.name : profile.name,
@@ -105,6 +111,23 @@ export function multiplayerFixture(model,catalog) {
   }
   return async function run(name,input) {
     switch (name) {
+      case 'hall.entry': return scene.startsWith('mp-hall') ? entries.filter(e=>e.uid===input.uid).map(presentation)[0] ?? null : null
+      case 'hall.recent': return entries.slice().reverse().map(presentation)
+      case 'hall.notices': return notices
+      case 'hall.seen': notices=notices.filter(n=>n.seq>input.seq); return null
+      case 'hall.challenge':
+        assert.equal(input.version,entry.version)
+        await model.session.startHall(entries.find(e=>e.uid===input.uid),uid,new AbortController().signal)
+        return null
+      case 'hall.register':
+        await model.session.multiplayerWrite(uid,new AbortController().signal,g=>{
+          assert.equal(g.hall.candidate.clears,input.clears)
+          const { candidate,...hall }=g.hall
+          entries.push({...profile,party:candidate.party,keyStone:candidate.keyStone,clears:candidate.clears,
+            version:1,wins:0,losses:0,registeredAt:now()})
+          return {...g,hall}
+        })
+        return null
       case 'account.status': return account
       case 'account.signUp': case 'account.signIn':
         assert.ok(input.email.includes('@'))
