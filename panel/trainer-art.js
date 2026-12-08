@@ -90,7 +90,7 @@ globalThis.trainerArtUrl = (() => {
   for (const [name, id] of jobs) if (!roster.has(id)) roster.set(id, name)
   globalThis.trainerJobs = roster
   return function trainerArtUrl(opponent, pose = 'idle') {
-    if (opponent?.mode === 'friend') {
+    if (opponent?.mode === 'friend' || opponent?.mode === 'hall') {
       const { job, variant } = opponent.look ?? {}
       if (!roster.has(job) || ![0, 1, 2].includes(variant)) return ''
       return '../sprites/trainers/jobs/' + job + '/v' + variant + '-' + (pose === 'throw' ? 'throw' : 'idle') + '.png'

@@ -26,6 +26,29 @@ const aliceCode = 'ABCD-EFGH', bobCode = 'K7QM-2XPA'
 const look = { job: 'frontend', variant: 1 }
 const lines = { greeting: '안녕!', victory: '이겼다!', defeat: '다음에 만나!' }
 const dbFor = (uid, verified = true) => env.authenticatedContext(uid, { email_verified: verified }).firestore()
+test('Hall entries are public to verified players, receipts belong to defenders, and all client writes are denied', async () => {
+  const main='hallOfFame/alice', receipt=main+'/results/1_bob'
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore()
+    await setDoc(doc(db,main),{wins:1,losses:0,version:1})
+    await setDoc(doc(db,receipt),{challenger:'bob',defended:true,seq:1})
+  })
+  for (const db of [dbFor('alice'),dbFor('bob')]) {
+    await assertSucceeds(getDoc(doc(db,main)))
+    await assertSucceeds(getDocs(collection(db,'hallOfFame')))
+    for (const path of [main,receipt,main+'/results/1_other','hallOfFame/other']) {
+      await assertFails(setDoc(doc(db,path),{wins:10}))
+      await assertFails(deleteDoc(doc(db,path)))
+    }
+  }
+  await assertSucceeds(getDoc(doc(dbFor('alice'),receipt)))
+  await assertFails(getDoc(doc(dbFor('bob'),receipt)))
+  await assertFails(getDocs(collection(dbFor('bob'),main+'/results')))
+  for (const db of [dbFor('alice',false),env.unauthenticatedContext().firestore()]) {
+    await assertFails(getDoc(doc(db,main)))
+    await assertFails(getDoc(doc(db,receipt)))
+  }
+})
 function register(db, uid, code, name = '트레이너', extra = {}) {
   const batch = writeBatch(db)
   batch.set(doc(db, 'friendCodes', code), { uid })
@@ -280,6 +303,29 @@ async function clientFor(uid) {
   await client.signIn(uid + '@example.test', 'local-password')
   return client
 }
+
+test('Hall public pages survive timestamp ties; defense notices resume at the signed cursor',async()=>{
+  const party=[1,4,7].map(speciesId=>({speciesId,level:50,friendship:70,ivs:[1,2,3,4,5,6]}))
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore(), batch=writeBatch(db)
+    for(let i=0;i<10;i++){
+      const uid='trainer-'+i
+      batch.set(doc(db,'hallOfFame',uid),{registeredAt:10,version:1,clears:1,wins:2,losses:1,
+        snapshot:JSON.stringify({uid,name:'전당 '+i,look,lines,keyStone:false,party})})
+    }
+    for(let i=1;i<=3;i++) batch.set(doc(db,'hallOfFame/trainer-0/results/1_c'+i),{name:'도전자 '+i,defended:i!==2,seq:i})
+    await batch.commit()
+  })
+  const trainer=await clientFor('trainer-0')
+  const first=await trainer.hallRecent(), second=await trainer.hallRecent(first.at(-1))
+  assert.equal(first.length,8)
+  assert.equal(second.length,2)
+  assert.equal(new Set([...first,...second].map(e=>e.uid)).size,10)
+  assert.deepEqual((await trainer.hallEntry('trainer-9')).party,party)
+  assert.equal(await trainer.hallEntry('absent'),null)
+  assert.deepEqual(await trainer.hallNotices('trainer-0',1),[
+    {name:'도전자 2',defended:false,seq:2},{name:'도전자 3',defended:true,seq:3}])
+})
 
 test('production REST requests register profiles, deliver an inbox request, and list the accepted friendship on each side', async () => {
   const alice = await clientFor('rest-alice'), bob = await clientFor('rest-bob')

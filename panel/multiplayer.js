@@ -9,7 +9,8 @@ const mpUnknown='알 수 없는 트레이너';
 function multiplayerState() {
   return {account:null, profile:undefined, friends:[], incoming:[], online:[], invites:[], battles:new Map(), trades:new Map(),
     section:'friends', battleId:null, tradeId:null, waitingRoom:null, picks:[], peers:new Map(), loadingPeers:new Set(), directoryError:'', statusError:'', lastProblem:'',
-    dismissed:new Set(), busy:false, editing:null};
+    hallRows:[], hallCursor:null, hallMore:true, hallLoading:false, hallError:'', hallFriends:0,
+    hallNotices:[], hallNoticeRead:false, dismissed:new Set(), busy:false, editing:null};
 }
 let mp=multiplayerState(), mpRefreshJob=null, mpRefreshAgain=false, mpDirectoryDue=false;
 const mpHere=()=>!$('multiplayer').hidden;
@@ -121,6 +122,13 @@ async function readMultiplayer(readDirectory) {
     if (battlePlayback?.friend) stopBattlePlayback();
     return;
   }
+  if (!mp.hallNoticeRead && !mpUnavailable()) {
+    const state=mp;
+    state.hallNoticeRead=true;
+    void request('hall.notices').then(rows=>{
+      if (mp===state) { state.hallNotices=rows; renderInvites(); }
+    }).catch(()=>{state.hallNoticeRead=false;});
+  }
   const [invites,rooms,online]=await Promise.all([request('multiplayer.invites'),request('multiplayer.rooms'),request('friends.presence')]);
   mp.invites=invites; mp.online=online;
   for (const i of invites) if (i.fromName && !mp.peers.has(i.from)) rememberPeer(mp,i.from,i.fromName);
@@ -177,6 +185,7 @@ function loadFriendDirectory(state,withFriends=true) {
       const [friends,incoming]=profile && withFriends ? await Promise.all([request('friends.list'),request('friends.incoming')]) : [state.friends,state.incoming];
       if (state.directoryJob===load) {
         Object.assign(state,{profile,friends,incoming,directoryError:''});
+        if (withFriends && profile) state.friendsLoaded=true;
         for (const f of friends) rememberPeer(state,f.uid,f.name,f.look,f.title ?? null,f.titleTier);
         for (const r of incoming) rememberPeer(state,r.from,r.name,r.look,r.title ?? null,r.titleTier);
       }
@@ -205,6 +214,12 @@ function renderInvites() {
       <div class="row-between">${who}${battle ? badge('3 대 3 · '+mpRules[i.rules.levelRule]) : ''}</div>
       ${incoming ? '<div class="mp-actions">'+mpButton('수락','answer',attrs+attr('accept','yes'),'primary')+mpButton('거절','answer',attrs)+'</div>' : '<p class="minor">수락 대기 중</p>'}</article>`;
   });
+  if (mp.account?.verified && !mpUnavailable() && mp.hallNotices.length) {
+    const rows=mp.hallNotices, wins=rows.filter(r=>r.defended).length;
+    cards.push('<article class="mp-banner hall-notice"><div class="section-head"><h3>전당 방어 기록</h3>'+
+      mpButton('확인','hall-seen',attr('seq',rows.at(-1).seq))+'</div><strong>새 도전 '+rows.length+'건 · '+wins+'승 '+(rows.length-wins)+'패</strong>'+
+      '<ul>'+rows.map(r=>'<li>'+escapeHtml(r.name)+' · 방어 '+(r.defended ? '승리' : '패배')+'</li>').join('')+'</ul></article>');
+  }
   replace('mp-invites',cards.join(''));
 }
 function accountView() {
@@ -229,7 +244,7 @@ function renderMultiplayer() {
   const codeInput=$('mp-add')?.elements.code;
   const codeFocus=codeInput && document.activeElement===codeInput;
   replace('mp-account',accountView());
-  const a=mp.account, sections=mp.profile ? [['friends','친구'],['profile','내 프로필'],['trade','교환']] : [];
+  const a=mp.account, sections=mp.profile ? [['friends','친구'],['hall','명예의 전당'],['profile','내 프로필'],['trade','교환']] : [];
   replace('mp-menu',a?.verified && sections.length && !mpUnavailable() ? '<div class="trainer-links mp-menu" role="group" aria-label="멀티플레이 메뉴">'+sections.map(([key,name])=>
     mpButton(name,'section',attr('section',key)+' aria-pressed="'+(mp.section===key)+'"')).join('')+'</div>' : '');
   const offlineBanner='<p class="mp-banner mp-warning" role="status">'+mpOffline+'</p>';
@@ -241,7 +256,7 @@ function renderMultiplayer() {
       else if (!a.replaced && sync?.status!=='displaced') content+='<div class="mp-banner mp-warning">이어갈 기록을 확인해 주세요.'+nav(sync?.conflict ? '저장본 선택' : '저장 상태','sync')+'</div>';
     } else if (mp.profile===null) content+='<form class="card stack mp-form" id="mp-register"><h3>트레이너 등록</h3><label>트레이너 이름<input name="name" required placeholder="2~12자" autocomplete="nickname"></label><button class="primary">등록하기</button></form>';
     else if (mp.profile===undefined) content+=mp.directoryError ? '' : '<p class="minor">프로필을 불러오는 중…</p>';
-    else content+=mp.section==='profile' ? profileView() : mp.section==='trade' ? tradeView() : friendsView();
+    else content+=mp.section==='hall' ? hallView() : mp.section==='profile' ? profileView() : mp.section==='trade' ? tradeView() : friendsView();
   }
   replace('mp-content',content);
   const newCode=$('mp-add')?.elements.code;
@@ -265,7 +280,8 @@ function profileView() {
     <div class="mp-code-line row-between"><div><small>친구 코드</small><strong class="mp-code">${escapeHtml(p.friendCode)}</strong></div>${mpButton('복사','copy')}</div>
     <div class="mp-profile-fields"><label>트레이너 이름<input name="name" value="${escapeHtml(draft.name ?? p.name)}" required autocomplete="nickname"></label><label>직업<span class="mp-select"><select name="job">
     ${[...trainerJobs].map(([id,name])=>'<option value="'+id+'"'+(id===draft.look.job ? ' selected' : '')+'>'+escapeHtml(name)+'</option>').join('')}</select></span></label></div>
-    <div class="mp-looks" role="group" aria-label="의상">${looks}</div><div class="mp-divider mp-lines">${lines}</div><button class="primary">프로필 저장</button></form>`;
+    <div class="mp-looks" role="group" aria-label="의상">${looks}</div><div class="mp-divider mp-lines">${lines}</div><button class="primary">프로필 저장</button></form>`+
+    (mp.ownHall ? hallCard(mp.ownHall,true) : '');
 }
 function snapshotDraft() {
   const form=$('mp-profile');
@@ -326,7 +342,7 @@ function peerParty(party) {
   // Public shiny artwork is visible even when the viewer has no entry in their own shiny dex.
   return '<ol class="mp-profile-party">'+party.map(p=>'<li><picture>'+
     (p.shiny ? '<source srcset="../sprites/dex-shiny/'+Number(p.speciesId)+'.png">' : '')+art(p.speciesId)+'</picture>'+
-    '<strong>'+escapeHtml(mpSpecies(p.speciesId))+'</strong><small>Lv.'+p.level+'</small>'+
+    '<strong>'+escapeHtml(p.name ?? mpSpecies(p.speciesId))+'</strong><small>Lv.'+p.level+'</small>'+
     (p.form ? '<small>'+escapeHtml(p.form)+'</small>' : '')+
     '<div class="mp-party-marks">'+(p.buddy ? '<span>동행</span>' : '')+(p.shiny ? '<span>✦ 이로치</span>' : '')+
     (p.megaCapable ? '<span>메가 가능</span>' : '')+'</div></li>').join('')+'</ol>';
@@ -341,7 +357,7 @@ function renderPeerProfile(info) {
   replaceDialogContent('<header class="mp-profile-head">'+peerLabel(uid,mpName(uid),presence)+since+'</header>'+
     (friend ? '<div class="mp-actions">'+friendActions(uid)+'</div>' : '')+
     '<section><h3>트레이너 기록</h3>'+peerStats(profile?.stats)+'</section>'+
-    '<section><h3>현재 파티</h3>'+peerParty(profile?.party)+'</section>'+
+    '<section><h3>현재 파티</h3>'+peerParty(profile?.party)+'</section>'+(info.hall ? hallCard(info.hall,true) : '')+
     '<section><h3>나와의 전적</h3>'+records+'</section>',true);
 }
 async function openPeerProfile(uid) {
@@ -372,7 +388,62 @@ async function openPeerProfile(uid) {
     catch (error) { info.recordMessage=mpProblem(error); }
     renderPeerProfile(info);
   }
-  await Promise.all([readProfile(),readRecords()]);
+  await Promise.all([readProfile(),readRecords(),request('hall.entry',{uid}).then(entry=>{
+    if (modal===info) { info.hall=entry; renderPeerProfile(info); }
+  }).catch(()=>{})]);
+}
+function hallRegisterButton() {
+  const candidate=game?.battleBoard?.hallCandidate;
+  return candidate && mp.account?.verified && candidate.account===mp.account.uid ?
+    mpButton('전당 등록','hall-confirm','','primary',mpUnavailable()) : '';
+}
+function hallCard(entry,profile=false) {
+  const own=entry.uid===mp.account.uid;
+  const friend=mp.friends.some(f=>f.uid===entry.uid);
+  return '<article class="card hall-card"><header>'+portrait({mode:'friend',look:entry.look})+
+    '<div><small>'+(profile ? '명예의 전당' : own ? '내 등록 파티' : friend ? '친구' : '전당 트레이너')+'</small>'+
+    '<h3>'+escapeHtml(entry.name)+'</h3>'+trainerTitle(entry.title)+'</div></header>'+peerParty(entry.party)+
+    '<footer><div><strong>방어 '+entry.wins+'승 '+entry.losses+'패</strong><small>리그 '+entry.clears+'회 우승 · 등록 '+entry.version+'회</small></div>'+
+    (own ? '' : mpButton('도전하기','hall-challenge',attr('uid',entry.uid)+attr('version',entry.version),'primary'))+'</footer></article>';
+}
+function hallView() {
+  return '<section class="card"><div class="section-head"><h3>명예의 전당</h3>'+mpButton('새로고침','hall-refresh','','text-button')+
+    '</div><p>등록된 우승 파티와 Lv.50으로 겨뤄요. 각 파티에 처음 이기면 120P를 받아요.</p>'+hallRegisterButton()+'</section>'+
+    mp.hallRows.map(e=>hallCard(e)).join('')+(mp.hallError ? '<p role="status">'+escapeHtml(mp.hallError)+'</p>' : '')+
+    (!mp.hallRows.length && !mp.hallLoading && !mp.hallMore ? '<p class="minor">아직 등록된 우승 파티가 없어요.</p>' : '')+
+    (mp.hallMore ? mpButton(mp.hallLoading ? '불러오는 중…' : '더 보기','hall-more','','',mp.hallLoading) : '');
+}
+async function loadHall(reset=false) {
+  const state=mp;
+  if (state.hallLoading) return;
+  if (reset) Object.assign(state,{hallRows:[],hallCursor:null,hallFriends:0,hallMore:true});
+  state.hallLoading=true; state.hallError=''; renderMultiplayer();
+  try {
+    await state.directoryJob;
+    if (!state.friendsLoaded) {
+      loadFriendDirectory(state,true);
+      await state.directoryJob;
+      if (!state.friendsLoaded) throw new Error(state.directoryError || '친구 목록을 불러오지 못했어요.');
+    }
+    const friends=state.friends;
+    let added=0;
+    const append=rows=>{
+      for (const row of rows) if (row && !state.hallRows.some(e=>e.uid===row.uid)) { state.hallRows.push(row); added++; }
+    };
+    while (state.hallFriends<friends.length && added<8) {
+      const group=friends.slice(state.hallFriends,state.hallFriends+8);
+      append(await Promise.all(group.map(f=>request('hall.entry',{uid:f.uid}))));
+      state.hallFriends+=group.length;
+    }
+    if (state.hallFriends>=friends.length && added<8) {
+      const rows=await request('hall.recent',state.hallCursor ?? undefined);
+      append(rows);
+      const last=rows.at(-1);
+      if (last) state.hallCursor={uid:last.uid,registeredAt:last.registeredAt};
+      state.hallMore=rows.length===8;
+    }
+  } catch(error) {state.hallError=mpProblem(error);}
+  finally {state.hallLoading=false; if (mp===state && mpHere()) renderMultiplayer();}
 }
 function openMpRoom(kind,id) {
   if (kind==='battle') {
@@ -597,7 +668,17 @@ async function handleMultiplayer(button) {
   const {action,uid,room:roomId,kind,from,accept,section,variant,revision}=button.dataset;
   if (mp.busy) return;
   if (action==='mp-friends') { mp.section='friends'; navigate('multiplayer'); if (mpIsOffline()) showNotice(mpOffline); return; }
-  if (action==='mp-section') { mp.section=section; renderMultiplayer(); if (section==='trade') await refreshMultiplayer(); return; }
+  if (action==='mp-section') {
+    mp.section=section; renderMultiplayer();
+    if (section==='hall') await loadHall(true);
+    if (section==='profile') {
+      const state=mp;
+      try { state.ownHall=await request('hall.entry',{uid:state.account.uid}); } catch { state.ownHall=null; }
+      if (mp===state) renderMultiplayer();
+    }
+    if (section==='trade') await refreshMultiplayer();
+    return;
+  }
   if (action==='mp-refresh') { await refreshMultiplayer(true); return; }
   if (action==='mp-signout') { await mpCommand('account.signOut',undefined,{account:true}); return; }
   if (action==='mp-battle-back') {
@@ -610,6 +691,27 @@ async function handleMultiplayer(button) {
   if (action==='mp-verified') { await mpCommand('account.refresh',undefined,{directory:true,account:true}); return; }
   if (mpUnavailable()) { showNotice('저장 상태에서 이 PC의 진행을 확인해 주세요.'); return; }
   switch (action) {
+    case 'mp-hall-more': case 'mp-hall-refresh': await loadHall(action==='mp-hall-refresh'); break;
+    case 'mp-hall-confirm': {
+      const c=game.battleBoard?.hallCandidate;
+      if (!c || c.account!==mp.account.uid) break;
+      showModal('우승 파티 전당 등록',peerParty(c.party)+'<p>다른 트레이너가 이 파티에 도전할 수 있어요. 다음 우승 때 파티를 바꿀 수 있어요.</p>'+
+        mpButton('전당 등록하기','hall-register',attr('clears',c.clears),'primary'),{kind:'mp-hall-register'});
+      break;
+    }
+    case 'mp-hall-register':
+      if (await mpCommand('hall.register',{clears:Number(button.dataset.clears)},{close:true,account:true,message:'우승 파티를 전당에 등록했어요.'}) && mpHere()) await loadHall(true);
+      break;
+    case 'mp-hall-challenge':
+      if (await mpCommand('hall.challenge',{uid,version:Number(button.dataset.version)},{close:true,account:true})) {
+        mp.battleId=null; navigate('battle');
+      }
+      break;
+    case 'mp-hall-seen':
+      if (await mpCommand('hall.seen',{seq:Number(button.dataset.seq)})) {
+        mp.hallNotices=[]; mp.hallNoticeRead=false; renderInvites(); await refreshMultiplayer();
+      }
+      break;
     case 'mp-connect': await mpCommand('multiplayer.connect'); break;
     case 'mp-peer': await openPeerProfile(uid); break;
     case 'mp-copy': await copyFriendCode(); break;

@@ -1,6 +1,8 @@
 import type { MegaStone, StatSpread, Weather } from '../types.ts'
 
-export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend'
+import type { HallAttempt } from './hall.ts'
+import type { TrainerLook } from '../../multiplayer/look.ts'
+export type BattleMode = 'trainer' | 'gym' | 'elite' | 'champion' | 'legend' | 'anonymous' | 'friend' | 'hall'
 export type BattlePhase = 'intro' | 'turn' | 'won' | 'lost'
 export const BATTLE_LOG_LIMIT = 48
 export const GUARDS_PER_BATTLE = 2
@@ -24,6 +26,7 @@ export type Opponent = {
   tier?: AmbushTier
   badge?: string
   signatureMega?: number
+  look?: { job: TrainerLook['job']; variant: number }
 }
 
 export type Fighter = {
@@ -51,6 +54,7 @@ export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
   seen?: number[]; switchedOutOn?: number[]; heldTurns?: number; publicCharge?: number }
 export type BattleState = {
+  hall?: HallAttempt & { stones: MegaStone[][] }
   id: string
   startedDay?: string
   weather?: Weather

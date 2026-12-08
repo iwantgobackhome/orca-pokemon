@@ -21,7 +21,7 @@ export function creditBattleGauge(game: GameState, work: GaugeWork, now: number)
   const battleGauge = value + added
   const battleGaugeCredit = { date, earned: earned + added, tokens: partial % TOKENS_PER_GAUGE }
   const battle = game.battle
-  if (battle && battle.opponent.mode !== 'friend' && (battle.phase === 'intro' || battle.phase === 'turn')) {
+  if (battle && !['friend','hall'].includes(battle.opponent.mode) && (battle.phase === 'intro' || battle.phase === 'turn')) {
     const toolType = work.type === 'tool' ? dominantToolType(game.recentTools, toolBaseline(game)) : battle.toolType
     if (battle.ally.gauge !== battleGauge || toolType !== battle.toolType) {
       return { ...game, battleGauge, battleGaugeCredit, battle: { ...battle, toolType, seq: battle.seq + 1,

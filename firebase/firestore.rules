@@ -131,6 +131,13 @@ service cloud.firestore {
       allow create: if verified() && request.resource.data.keys().hasOnly(['since'])
         && request.resource.data.since == request.time && accepting();
     }
+    // The verified relay validates snapshots and atomically records each first challenge.
+    match /hallOfFame/{uid} {
+      allow read: if verified();
+      match /results/{receipt} {
+        allow read: if owner(uid);
+      }
+    }
     function digest(hash) {
       return hash is string && hash.matches('^[0-9a-f]{64}$');
     }

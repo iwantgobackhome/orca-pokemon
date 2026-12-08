@@ -342,7 +342,7 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
       break
     case 'battle.start': state = beginChallenge(state, event.opponentId, catalog, now, event.seed, event.uids); break
     case 'battle.act': {
-      const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now)
+      const result = playBattleAction(state, event.id, event.seq, event.action, catalog, now, event.championAccount)
       state = result.state
       events = result.events
       if (result.reward) {
@@ -422,7 +422,8 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
     const lead = battle.ally.members[battle.ally.active], previousLevel = lead.level
     for (const fighter of battle.ally.members) {
       candidates.delete(fighter.uid!)
-      syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
+      if (battle.opponent.mode !== 'hall')
+        syncBattleLevel(fighter, state.box[fighter.uid!], speciesIndex(catalog).byId.get(fighter.speciesId)!)
     }
     const cappedLead = event.type === 'item.use' && event.item !== 'rareCandy' && event.uid === lead.uid && actionResult?.kind === 'item.use'
     if ((lead.level !== previousLevel || cappedLead) && previous.battle) {

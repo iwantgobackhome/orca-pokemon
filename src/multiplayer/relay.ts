@@ -1,6 +1,7 @@
 import { tokenClaims } from './token.ts'
 import type { createMultiplayer } from './index.ts'
 import { relayBaseUrl } from './config.ts'
+import type { HallCandidate, HallResult } from '../engine/battle/hall.ts'
 import { MultiplayerError, badResponse } from './rest.ts'
 import { maxBytes, protocol, type Hello, type LobbyCommand, type Records, type RelayMessage, type RoomCommand, type TradeState } from './protocol.ts'
 
@@ -132,13 +133,13 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
     if (!channel?.ready || channel.ws?.readyState !== 1) throw disconnected()
     channel.ws.send(JSON.stringify(message))
   }
-  async function http<T>(path: string, claim = false): Promise<T> {
+  async function http<T>(path: string, payload?: object): Promise<T> {
     const [token, deviceId] = await Promise.all([client.provider.idToken(), client.deviceId()])
     signal.throwIfAborted()
     const res = await (options.fetch ?? fetch)(new URL(path, base).href, {
-      method: claim ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      method: payload ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       headers: { Authorization: 'Bearer ' + token, 'X-Device-Id': deviceId, 'Content-Type': 'application/json' },
-      ...(claim && { body: JSON.stringify({ confirm: true }) }),
+      ...(payload && { body: JSON.stringify(payload) }),
     })
     const body = await res.json()
     signal.throwIfAborted()
@@ -154,8 +155,10 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
     lobby: (message: LobbyCommand) => send(null, message),
     room: (id: string, message: RoomCommand) => send(id, message),
     records: (friend: string) => http<Records>('/records/' + encodeURIComponent(friend)),
+    hallRegister: ({party,clears,keyStone}: HallCandidate) => http<{version:number}>('/hall/register',{party,clears,keyStone}),
+    hallResult: ({owner,version,attempt,won}: HallResult) => http<{prizeAttempt:string|null}>('/hall/result',{owner,version,attempt,won}),
     async pending(claim = false) {
-      const { trades } = await http<{ trades: TradeState[] }>(claim ? '/trades/claim' : '/trades/pending', claim)
+      const { trades } = await http<{ trades: TradeState[] }>(claim ? '/trades/claim' : '/trades/pending', claim ? {confirm:true} : undefined)
       if (!Array.isArray(trades)) badResponse()
       for (const trade of trades) {
         if (trade.type !== 'trade.state' || trade.status !== 'committed' || typeof trade.roomId !== 'string') badResponse()
