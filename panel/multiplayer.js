@@ -615,6 +615,7 @@ function memberLabel(p) {
 function tradeRestriction(p) {
   const {party,buddy}=game.state;
   const reasons=[];
+  if (game.battleBoard?.league.roster?.includes(p.uid)) reasons.push('리그 도전 중');
   if (p.encrypted) reasons.push('암호화됨');
   if (buddy===p.uid) reasons.push('동행 중');
   if (party.length===1 && party[0]===p.uid) reasons.push('마지막 파티원');

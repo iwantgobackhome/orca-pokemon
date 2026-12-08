@@ -86,7 +86,7 @@ export function addPokemon(state: GameState, speciesId: number, level: number, n
   state.box[uid] = { uid, speciesId, level, exp: 0, friendship: 70, caughtAt: now, partyExpRemainder: 0,
     ivs: rollIvs(speciesId, rng), ...(form ? { form } : {}), ...(shiny !== undefined && { shiny }) }
   registerCaught(state, state.box[uid])
-  if (state.party.length < 6) state.party.push(uid)
+  if (!state.league?.roster && state.party.length < 6) state.party.push(uid)
   if (!state.buddy) {
     state.buddy = uid
     state.buddySince = now

@@ -96,6 +96,7 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
       return { type, id }
     }
     case 'achievement.claimAll':
+    case 'league.forfeit':
       fields(input, ['type'])
       return { type }
     case 'battle.start': {

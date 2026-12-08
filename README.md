@@ -75,6 +75,8 @@ PC의 현지 날짜에 맞춰 탐험 배경, 동행 대사, 조우 가중치, �
 
 ## 배틀
 
+첫 사천왕전을 시작하면 당시 파티 3~6마리가 리그 명단에 등록됩니다. 매 경기 이 중 세 마리와 선두를 고릅니다. 패배하거나 챔피언을 이기거나 배틀 아레나에서 **리그 포기**를 선택하면 명단이 풀립니다. 예전 저장본에 연승 기록만 있다면 다음 사천왕전이나 챔피언전을 시작할 때 명단을 정합니다.
+
 배틀 필드 왼쪽 아래에는 내 포켓몬의 뒷모습이, 오른쪽 위에는 상대의 정면이 보입니다. 이로치는 전용 색상의 그림을 사용합니다. 동작 줄이기를 켜면 정지 그림으로 표시됩니다.
 
 **배틀** 탭에서 상대와 출전할 파티원 세 마리를 고르세요. “관장 샘주가 승부를 걸어왔다!”라는 도전과 함께 트레이너가 등장합니다. 트레이너가 볼을 던지고 양쪽 포켓몬이 차례로 나오면 첫 턴이 시작됩니다.
@@ -247,6 +249,8 @@ Orca에서 도구를 쓰면 포켓몬이 길을 찾거나 야생 포켓몬과 �
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/training-party-mega-dark.png"><img src="docs/media/preview/training-party-mega-light.png" alt="파티의 리자몽 이름 옆에 표시된 메가진화 심볼" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/battle-mega-choice-dark.png"><img src="docs/media/preview/battle-mega-choice-light.png" alt="리자몽의 메가진화 X·Y 버튼 중 X를 선택해 드래곤 기술이 열린 화면" width="260"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/preview/battle-mega-evolved-dark.png"><img src="docs/media/preview/battle-mega-evolved-light.png" alt="불꽃·드래곤 타입인 메가리자몽X가 잠만보와 싸우는 모습" width="260"></picture> |
 
 ## 파티와 도감
+
+리그 도전 중에는 파티 편성과 순서가 고정됩니다. 새로 잡거나 부화한 포켓몬은 보관함으로 가고, 리그 멤버는 교환하거나 수련에 보낼 수 없습니다. 아이템 사용과 진화는 계속할 수 있습니다.
 
 **파티**에는 여섯 마리까지 데려갑니다. 패널을 넓히거나 좁히면 파티 카드가 너비에 맞춰 줄을 다시 채웁니다. 보관함도 열 수를 바꿔 한 페이지에 세 줄씩 표시합니다. 이름·타입·세대·이로치·최소 개체치 별로 좁히고, 잡은 시각·레벨·도감 번호·이름·개체치 평가·종족치 합계로 정렬할 수 있습니다.
 

@@ -287,6 +287,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.party=Object.keys(state.box)
     for (const uid of state.party) state.box[uid].ivs=[16,16,16,16,16,16]
     state.league={badges:2,eliteWins:0,clears:0}
+    if (params.has('league')) {
+      for (const id of [58,147]) addPokemon(state,id,50,now)
+      state.league={badges:8,eliteWins:2,clears:0,roster:[...state.party]}
+    }
     if (scene==='battle-legend' && params.get('cleared')==='1') {
       state.league={badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
       state.legend={week:'2026-W01',beaten:['legend-hopper'],defeated:['legend-torvalds','legend-hopper']}

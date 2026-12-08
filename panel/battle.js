@@ -140,6 +140,18 @@ function legendCard(row) {
     ${row.defeated ? '<span class="card-status">격파</span>' : ''}<span class="prize"><b>${row.silhouette ? '잠김' : row.prize+'<small>P</small>'}</b>
     ${mark(row.theme)}</span>`, 'legend-card'+(row.silhouette ? ' silhouette' : ''),label);
 }
+function leagueRosterCard(league) {
+  if (!league.roster) return '';
+  const sprites=league.roster.map(uid=>{
+    const p=game.state.box[uid], name=p.encrypted?.name ?? shinyName(sName(p.speciesId),p.shiny);
+    return '<li aria-label="'+escapeHtml(name)+'" title="'+escapeHtml(name)+'">'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny))+'</li>';
+  }).join('');
+  const short=league.roster.filter(eligibleTeamMember).length<3;
+  return '<div class="league-run-card"><strong>리그 도전 중 · '+league.eliteWins+'/5 연승</strong>'+
+    '<ul aria-label="리그 명단">'+sprites+'</ul>'+
+    (short ? '<p>출전 가능한 멤버가 3마리 미만이에요. 리그를 포기해 주세요.</p>' : '')+
+    btn('리그 포기','battle-league-forfeit')+'</div>';
+}
 function battleList(board) {
   const {opponents,league,results}=board;
   const finalBoss=opponents.find(row=>row.finalBoss);
@@ -164,7 +176,7 @@ function battleList(board) {
     ${next ? opponentButton(next,`<span class="portrait-window">${portrait(next)}</span><span class="trainer-card-copy"><small>다음 · ${escapeHtml(next.title)}</small><strong>관장 ${escapeHtml(next.name)}</strong></span>
       <span class="prize"><b>${next.prize}<small>P</small></b>${mark(next.theme)}</span>`,'next-gym',
       '다음 '+next.title+' · 관장 '+next.name+' · '+typeNames[next.theme]+' 타입 · Lv. '+next.level+' · 상금 '+next.prize+'P · '+lossNotice(next)) : ''}</section>
-    <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
+    <section class="battle-block" id="league-run">${titleRow('사천왕과 챔피언',league.roster ? '' : countTag(league.eliteWins+' / 5 연승'))}${leagueRosterCard(league)}
     <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>
     <section class="battle-block" id="arena-hall" aria-label="명예의 전당"></section>
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
@@ -180,17 +192,21 @@ function eligibleTeamMember(uid) {
   const member=game.state.box[uid];
   return !!member && !member.encrypted && !game.state.training?.runs.some(run=>run.uid===uid);
 }
+function teamPool(row) {
+  return (row.mode==='elite' || row.mode==='champion' ? game.battleBoard.league.roster : null) ?? game.state.party;
+}
 function chooseBattleTeam(row) {
   if (!row) return;
   teamOpponent=row;
-  selectedTeam=game.state.party.filter(eligibleTeamMember).slice(0,3);
+  selectedTeam=teamPool(row).filter(eligibleTeamMember).slice(0,3);
   logExpanded=false;
   navigate('battle');
   $('battle').focus({preventScroll:true});
 }
 function teamPicker(row) {
-  selectedTeam=selectedTeam.filter(uid=>game.state.party.includes(uid) && eligibleTeamMember(uid));
-  const choices=game.state.party.map(uid=>{
+  const pool=teamPool(row);
+  selectedTeam=selectedTeam.filter(uid=>pool.includes(uid) && eligibleTeamMember(uid));
+  const choices=pool.map(uid=>{
     const p=game.state.box[uid], order=selectedTeam.indexOf(uid);
     if(p.encrypted)return '<button class="team-choice" type="button" disabled>'+encryptedArt(p)+'<span>'+escapeHtml(p.encrypted.name)+'<small>Lv.?? · 암호화됨</small></span></button>';
     const eligible=eligibleTeamMember(uid);
@@ -199,6 +215,7 @@ function teamPicker(row) {
       <span><strong>${escapeHtml(sName(p.speciesId))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${!eligible ? '수련 중' : order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
   return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+teamOpponentPreview(row)+
+    ((row.mode==='elite' || row.mode==='champion') && !game.battleBoard.league.roster ? '<p class="battle-help">이번 경기를 시작하면 현재 파티가 리그 5연전 명단으로 고정돼요.</p>' : '')+
     '<p class="battle-help">파티에서 3마리를 고르세요. 먼저 고른 포켓몬이 선두에 서요.</p><div class="team-grid">'+choices+
     '</div><div class="battle-footer">'+btn('목록으로','battle-back','','',pendingAction)+btn('배틀 시작','battle-start','','primary',!row.available || selectedTeam.length!==3 || pendingAction)+'</div>';
 }
@@ -381,7 +398,7 @@ function renderBattle() {
   }
   if (b && !['won','lost'].includes(b.phase)) teamOpponent=null;
   replace('battle',teamOpponent ? teamPicker(teamOpponent) : b ? (['won','lost'].includes(b.phase) ? battleResult(b) : activeBattle(b))+
-    (replay ? '' : ambushCard()+hostageCards()+friendBattleLinks()) : battleList(board));
+    (replay ? '' : leagueRosterCard(board.league)+ambushCard()+hostageCards()+friendBattleLinks()) : battleList(board));
   if (teamOpponent?.mode==='hall' && mp.busy) multiplayerBusyControls();
   if (!teamOpponent && !b) renderArenaHall();
   const log=$('battle').querySelector('.battle-log');
@@ -412,6 +429,11 @@ function handleBattleButton(button) {
   if (pendingAction || battlePlayback || !game?.battleBoard || button.disabled) return;
   const {action,id,uid,move,slot}=button.dataset;
   switch (action) {
+    case 'battle-league-forfeit':
+      confirmModal('리그 도전을 포기할까요?','현재 연승 기록이 초기화되고 파티를 다시 편성할 수 있어요.','battle-league-forfeit-confirm','','리그 포기',{kind:'league-forfeit'}); break;
+    case 'battle-league-forfeit-confirm':
+      if (modal?.kind==='league-forfeit') void act({type:'league.forfeit'});
+      break;
     case 'battle-choose': chooseBattleTeam(game.battleBoard.opponents.find(row=>row.id===id && row.available)); break;
     case 'battle-ransom': void act({type:'anonymous.ransom',uid,expectedPurchaseSeq:game.shop.purchaseSeq}); break;
     case 'battle-back':

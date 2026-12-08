@@ -43,6 +43,7 @@ export function trainingEvent(state: GameState, event: TrainingEvent, now: numbe
     return invalid(state, '수련을 보낼 개체를 확인해 주세요.')
   }
   const battle = state.battle
+  if (state.league?.roster?.includes(uid)) return invalid(state, '리그 명단에 있는 포켓몬은 리그가 끝나면 수련을 떠날 수 있어요.')
   const fighting = battle && (battle.phase === 'intro' || battle.phase === 'turn') &&
     [battle.ally, battle.foe].some(team => team.members.some(p => p.uid === uid))
   if (!Object.hasOwn(state.box, uid) || state.box[uid].encrypted || state.buddy === uid ||

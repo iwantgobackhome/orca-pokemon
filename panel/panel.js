@@ -290,7 +290,7 @@ function friendshipHearts(member) {
 function memberCard(uid, boxed = false) {
   const {state,evolutionOptions} = game;
   const member = state.box[uid];
-  const sortable=!boxed && state.party.length>1;
+  const sortable=!boxed && state.party.length>1 && !game.battleBoard?.league.roster;
   const sortKeys=sortable ? ' aria-describedby="party-sort-hint" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"' : '';
   const grip=sortable ? '<span class="party-grip" aria-hidden="true"></span>' : '';
   if (member.encrypted) return '<button type="button" class="member encrypted-member" data-action="member"'+attr('uid',uid)+sortKeys+'>'+grip+
@@ -1101,6 +1101,7 @@ let partyDrag=null, partyMove=null, suppressPartyClick=null;
 const partyKeys='키보드에서는 Alt와 왼쪽 또는 오른쪽 방향키를 함께 누르세요.';
 
 function partySortLock() {
+  if (game.battleBoard?.league.roster) return '리그 도전 중에는 파티를 바꿀 수 없어요. 리그를 포기하면 다시 바꿀 수 있어요.';
   if (pendingAction) return '진행 중인 작업을 마치면 순서를 바꿀 수 있어요.';
   if (sync?.progressPaused) return '진행을 재개하면 순서를 바꿀 수 있어요.';
   if (game.state.training?.runs.some(run=>game.state.party.includes(run.uid))) return '수련 중인 포켓몬은 파티에 편성할 수 없어요.';
@@ -1223,6 +1224,7 @@ function renderPartyRoster() {
   const uids=pendingAction && partyMove ? partyMove.uids : state.party;
   replace('party-roster',titleRow('파티','<div class="actions">'+countTag(state.party.length+' / 6')+
     '<button type="button" class="guide-help" data-action="guide-open" data-id="party" aria-label="파티 안내">?</button></div>')+
+    (game.battleBoard?.league.roster ? '<div class="league-party-banner"><strong>리그 도전 중 · 파티 잠김</strong>'+nav('배틀 아레나','battle')+'</div>' : '')+
     (uids.length>1 ? '<p id="party-sort-hint"></p>' : '')+
     (uids.length ? '<div class="party-grid">'+uids.map(uid=>memberCard(uid)).join('')+'</div>' : '<p class="minor">첫 파트너를 고르면 이곳에서 만날 수 있어요.</p>'));
   const lock=partySortLock();
@@ -1541,9 +1543,10 @@ function memberDialog(uid) {
   const data=attr('uid',uid);
   const removeHint=buddy && state.party.length>1 ? ' title="동행을 보관함으로 보내면 다음 파티원이 동행해요."' : '';
   const training=member.trainingRestriction==='수련 중';
-  const actionButtons = training ? '<span class="minor">수련에서 돌아오면 파티에 넣을 수 있어요.</span>' : (buddy ? '' : btn('동행으로 선택','buddy',data)) +
-    (inside ? btn('보관함으로 보내기','remove',data+removeHint,'',state.party.length===1) : btn('파티에 넣기','add',data,'',full));
-  const hint = !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' : '';
+  const leagueLocked=!!game.battleBoard?.league.roster;
+  const actionButtons = training ? '<span class="minor">수련에서 돌아오면 파티에 넣을 수 있어요.</span>' : (buddy ? '' : btn('동행으로 선택','buddy',data,'',leagueLocked && !inside)) +
+    (inside ? btn('보관함으로 보내기','remove',data+removeHint,'',leagueLocked || state.party.length===1) : btn('파티에 넣기','add',data,'',leagueLocked || full));
+  const hint = leagueLocked ? partySortLock() : !inside && full ? '파티가 가득 찼어요. 파티원을 먼저 보관함으로 보내세요. 동행을 바꾸면 기존 동행이 보관함으로 이동해요.' : '';
   const evolutions = toIds.length ? '<h3>진화할 포켓몬 선택</h3><div class="actions">'+
     toIds.map(id=>btn(sName(id)+' 진화 보기','evolve-preview',data+attr('id',id))).join('')+'</div>' :
     (eligible.length && species.has(member.speciesId) ? '<p class="subline">다음 성장 때 자동으로 진화해요.</p>' : '');

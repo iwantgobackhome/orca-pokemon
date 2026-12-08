@@ -184,19 +184,27 @@ export function battleParty(game: GameState): string[] {
   return game.party.filter(uid => !game.box[uid].encrypted && !isTraining(game, uid))
 }
 
+export const leaguePartyLock = '리그 도전 중에는 파티를 바꿀 수 없어요. 리그를 포기하면 다시 바꿀 수 있어요.'
+export const isLeagueRun = (mode: Opponent['mode']) => mode === 'elite' || mode === 'champion'
+
 export function listChallenges(game: GameState, catalog: Species[], now: number, uids?: string[]): Challenge[] {
   const day = localDay(now)
   const eligible = battleParty(game)
-  uids ??= eligible.slice(0, 3)
-  const chosen = uids.filter(uid => eligible.includes(uid)).map(uid => game.box[uid])
-  const partyReady = chosen.length === 3 && uids.length === 3 && new Set(uids).size === 3
+  const selected = uids ?? eligible.slice(0, 3)
+  const chosen = selected.filter(uid => eligible.includes(uid)).map(uid => game.box[uid])
+  const partyReady = chosen.length === 3 && selected.length === 3 && new Set(selected).size === 3
   const active = game.battle?.phase === 'intro' || game.battle?.phase === 'turn'
   const partyReason = active ? '진행 중인 배틀을 먼저 마쳐 주세요.' : partyReady ? '' : '출전 가능한 파티원 3마리를 골라 주세요.'
   const trainers = generateTrainers(day, chosen.map(member => member.level), catalog)
   const ambush = game.anonymous?.ambush
   const invitations = ambush && now < ambush.expiresAt ? [anonymousOpponent(ambush)] : []
   const regular = [...invitations, ...trainers, ...leagueOpponents(game.league?.clears)].map(row => {
-    const reason = partyReason || lockReason(game, row, day)
+    let reason = partyReason || lockReason(game, row, day)
+    const roster = game.league?.roster
+    if (roster && isLeagueRun(row.mode)) {
+      if (eligible.filter(uid => roster.includes(uid)).length < 3) reason = '출전 가능한 리그 멤버가 3마리 미만이에요. 리그를 포기해 주세요.'
+      else if (uids?.some(uid => !roster.includes(uid))) reason = '리그 명단에서 출전할 3마리를 골라 주세요.'
+    }
     return { ...row, available: !reason, reason }
   })
   return [...regular, ...[...legendOpponents(day), finalLegend()].map(row => {

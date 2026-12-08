@@ -103,5 +103,5 @@ export type BattleEvent = {
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }
-export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string }
+export type LeagueProgress = { badges: number; eliteWins: number; clears: number; lastClearWeek?: string; roster?: string[] }
 export type LegendProgress = { week: string; beaten: string[]; defeated: string[]; finalDefeated?: true }

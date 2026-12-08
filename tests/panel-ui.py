@@ -4651,6 +4651,41 @@ def check_hall(page, base):
         expect(page.locator(".hall-notice")).to_have_count(0)
     print("PASS: Hall registration, friends-first discovery, local battle and defense receipts in both themes.")
 
+def check_league_roster(page, base):
+    def shot(locator, name):
+        check_width(page)
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            locator.screenshot(path=SHOTS / (name + ".png"), animations="disabled")
+    for width, theme in [(390, "light"), (320, "dark")]:
+        page.set_viewport_size({"width": width, "height": 800})
+        page.goto(base + "?scene=battle&league=1")
+        page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+        page.locator('.tabs [data-nav="battle"]').click()
+        run = page.locator("#league-run")
+        expect(run).to_contain_text("리그 도전 중 · 2/5 연승")
+        expect(run.locator(".league-run-card li")).to_have_count(len(game_snapshot(page)["state"]["party"]))
+        shot(run, f"league-arena-{theme}-{width}")
+        page.locator('.tabs [data-nav="party"]').click()
+        banner = page.locator(".league-party-banner")
+        expect(banner).to_contain_text("리그 도전 중 · 파티 잠김")
+        shot(page.locator("#party-roster"), f"league-party-{theme}-{width}")
+        page.locator("#party-roster .member").first.click()
+        expect(page.get_by_role("button", name="보관함으로 보내기")).to_be_disabled()
+        page.keyboard.press("Escape")
+        banner.get_by_role("button").click()
+        run.get_by_role("button", name="리그 포기").click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_contain_text("현재 연승 기록이 초기화")
+        shot(dialog, f"league-forfeit-{theme}-{width}")
+        dialog.get_by_role("button", name="취소").click()
+        expect(run).to_contain_text("2/5 연승")
+        run.get_by_role("button", name="리그 포기").click()
+        dialog.get_by_role("button", name="리그 포기").click()
+        expect(run.locator(".league-run-card")).to_have_count(0)
+        expect(run).to_contain_text("0 / 5 연승")
+
+
 def check_arena_hall(page, base):
     hall = page.get_by_role("region", name="명예의 전당")
     battle_tab = page.locator('.tabs [data-nav="battle"]')
@@ -5495,6 +5530,7 @@ if __name__ == "__main__":
                 check_friend_megas(multiplayer, url)
                 check_hall(multiplayer, url)
                 check_arena_hall(multiplayer, url)
+                check_league_roster(multiplayer, url)
                 check_hall_discovery(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)

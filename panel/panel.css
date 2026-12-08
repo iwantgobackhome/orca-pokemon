@@ -1065,3 +1065,8 @@ html.dark {
   --growth-track:#3a4657; --exp-fill:#79c4ff; --friendship-fill:#ff98bc;
 }
 @media(max-width:410px) {.trainer-links button {min-height:30px;padding:3px}}
+.league-run-card,.league-party-banner {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px;margin-block:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.league-run-card>strong,.league-run-card>p {flex-basis:100%;margin:0}
+.league-run-card ul {display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin:0;padding:0;list-style:none;flex:1}
+.league-run-card li,.league-run-card li img {width:28px;height:28px;object-fit:contain}
+.league-party-banner {justify-content:space-between}

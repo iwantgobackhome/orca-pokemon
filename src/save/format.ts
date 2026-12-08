@@ -30,7 +30,24 @@ export class SaveError extends Error {}
 function migrateSavedGame(value: GameState): GameState
 function migrateSavedGame(value: unknown): unknown
 function migrateSavedGame(value: unknown): unknown {
-  const game = migrateLegacyHostages(value)
+  let game = migrateLegacyHostages(value)
+  if (object(game) && object(game.league) && object(game.box) && game.league.badges === 8) {
+    const { roster, ...league } = game.league
+    const box = game.box
+    if (Array.isArray(roster) && roster.length >= 3 && roster.length <= 6 && new Set(roster).size === roster.length &&
+        roster.every(uid => typeof uid === 'string' && /^p-\d+$/.test(uid)) && roster.some(uid => !Object.hasOwn(box, uid))) {
+      const repaired: Record<string,unknown> = { ...game, league: { ...league, eliteWins: 0 } }
+      const missing = roster.filter(uid => !Object.hasOwn(box, uid))
+      if (Array.isArray(game.party)) {
+        const party = game.party.filter(uid => !missing.includes(uid))
+        repaired.party = party
+        if (missing.includes(game.buddy)) repaired.buddy = party[0]
+      }
+      if (object(game.battle) && object(game.battle.opponent) && ['elite','champion'].includes(String(game.battle.opponent.mode)))
+        delete repaired.battle
+      game = repaired
+    }
+  }
   if (!object(game) || !object(game.consumables)) return game
   // A signed shop-preview save can contain a retired inventory entry.
   const { goldCap, ...consumables } = game.consumables
