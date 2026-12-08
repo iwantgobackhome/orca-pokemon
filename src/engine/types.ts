@@ -26,8 +26,15 @@ export type Species = {
   mythical?: boolean
   forms?: { name: string; captureRate: number }[]
   baseStage?: boolean
-  evolvesTo?: { to: number; level: number; friendship: number; trade?: true; tradeWith?: number; originalItem?: string }[]
+  regionalForms?: RegionalForm[]
+  evolvesTo?: EvolutionRule[]
 }
+
+export type Region = 'alola' | 'galar' | 'hisui' | 'paldea'
+export type RegionalForm = { name: string; region: Region; artId: number; types: string[]; stats: StatSpread;
+  captureRate: number; abilities: string[]; baseExp: number }
+export type EvolutionRule = { to: number; level: number; friendship: number; trade?: true; tradeWith?: number;
+  originalItem?: string; fromForm?: string; toForm?: string }
 
 export type Pokemon = {
   uid: string
@@ -119,6 +126,7 @@ export type GameState = {
   research?: { date: string; tasks: ResearchTask[]; bonusClaimed: boolean }
   candies?: Record<string, number>
   dex: Record<string, 'seen' | 'caught'>
+  dexForms?: Record<string, Record<string, 'seen' | 'caught'>>
   shinyDex?: Record<string, 'seen' | 'caught'>
   encounter: Encounter | null
   counters: { tools: number; successes: number; failures: number }
@@ -183,7 +191,7 @@ export type GameEvent =
   | { type: 'party'; uids: string[] }
   | { type: 'candy'; uid: string; expectedCount: number }
   | { type: 'item.use'; item: Consumable; uid: string; stat?: number; expectedCount: number }
-  | { type: 'evolve'; uid: string; to: number }
+  | { type: 'evolve'; uid: string; to: number; toForm?: string }
   | { type: 'tick' }
   | { type: 'weather'; kind: Weather; at: number }
   | ({ type: 'weather.set' } & WeatherSettings)

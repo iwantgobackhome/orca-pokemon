@@ -95,7 +95,7 @@ test('all species-level evolution edges match pinned canonical parents, includin
   const fields = lines.shift().split(',')
   const canonical = lines.map(line => line.split(',')).filter(row => row[fields.indexOf('evolves_from_species_id')])
     .map(row => [Number(row[fields.indexOf('evolves_from_species_id')]), Number(row[fields.indexOf('id')])])
-  const actual = catalog.flatMap(s => s.evolvesTo.map(rule => [s.id, rule.to]))
+  const actual = catalog.flatMap(s => [...new Set(s.evolvesTo.map(rule => rule.to))].map(to => [s.id, to]))
   assert.equal(actual.length, 484)
   assert.deepEqual(actual.sort(), canonical.sort())
   assert.equal(at(133).evolvesTo.length, 8)
@@ -128,11 +128,11 @@ test('trade evolution flags and required partners match every trade method in th
     targets.set(Number(row[header.indexOf('evolved_species_id')]), partner ? Number(partner) : undefined)
   }
   const tradeEdges = catalog.flatMap(s => s.evolvesTo.filter(rule => rule.trade))
-  assert.equal(tradeEdges.length, 26)
+  assert.equal(tradeEdges.length, 27)
   assert.deepEqual(new Set(tradeEdges.map(rule => rule.to)), new Set(targets.keys()))
   for (const { evolvesTo } of catalog) {
     for (const rule of evolvesTo) {
-      assert.equal(rule.trade, targets.has(rule.to) ? true : undefined)
+      assert.equal(rule.trade, targets.has(rule.to) && !(rule.to === 199 && rule.toForm) ? true : undefined)
       assert.equal(rule.tradeWith, targets.get(rule.to))
     }
   }

@@ -5,6 +5,7 @@ from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 LABELS = {
+    "darmanitan-galar-zen": "달마모드",
     "castform-sunny": "태양의 모습", "castform-rainy": "빗방울의 모습", "castform-snowy": "설운의 모습",
     "darmanitan-zen": "달마모드", "aegislash-blade": "블레이드폼", "wishiwashi-school": "군집의 모습",
     "minior-red": "코어의 모습", "mimikyu-busted": "들킨 모습", "eiscue-noice": "나이스페이스",
