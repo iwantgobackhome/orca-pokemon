@@ -86,6 +86,21 @@
 
 마기라스와 요가램의 이로치는 Showdown에서 가져온다. 메타그로스는 Showdown의 일반·이로치 후면 PNG가 동일해 이로치 정면의 배색을 후면에 옮긴다. 새 49폼 중 SpriteCollab에서 일반 10폼·이로치 7폼을, Showdown에서 우츠보트·망나뇽의 두 색을 가져왔다. 나머지 일반 37폼·이로치 40폼은 해당 메가폼의 Z-A 배틀 그림으로 데스크 시트를 생성한다. `python scripts/build-desk-megas.py`로 재생성하고, `--verify`로 설치된 WebP 388개의 해시를 확인한다. [Showdown 5세대 그림과 리비전](https://github.com/smogon/sprites/tree/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5)
 
+## 리전폼 그림
+
+알로라 18개, 가라르 20개, 히스이 16개, 팔데아 4개의 리전폼은 `source/pokemon.csv`의 포켓몬 ID를 파일 이름으로 사용한다. `regional-art.json`의 키가 이 ID이며 `speciesId`는 기본 종의 도감 번호다. `panel`에는 일반·이로치 도감과 전투 앞·뒷모습의 경로가 있다. 전투 파일과 같은 폴더에 `-still.webp`를 붙인 정지 그림도 있다. [폼과 파일 경로](regional-art.json) · [작가·출처와 이용 조건](companion-credits/README.md#리전폼-그림)
+
+포케데스크는 `desk.battle`과 `desk.back`에 일반 동행 시트와 배틀 뒷모습, `desk.shiny`와 `desk.shinyBack`에 이로치 경로를 기록한다. 값이 `null`이면 해당 색상의 기본 종 그림을 쓴다. 가라르 나옹(10161)과 달막화(10176)는 이로치만, 가라르 불비달마 달마모드(10178)와 메더(10180)는 두 색상 모두 이 규칙을 사용한다. [원본별 SHA-256과 누락 기록](regional-art-sources.json)
+
+Pillow 12.3.0에서 아래 명령을 실행한다. 첫 빌드 후에는 `--offline`으로 캐시에서 재생성할 수 있다. 마지막 명령은 패널과 포케데스크의 지역별 미리보기를 `.orca/evidence/regional-art/`에 저장한다.
+
+```sh
+python scripts/build-regional-forms.py
+python scripts/build-battle-sizes.py
+python scripts/build-regional-forms.py --verify
+python scripts/preview-regional-art.py
+```
+
 ## 조우와 포획
 
 - 야생 조우와 알 부화의 기본 이로치(✦) 확률은 **1/512(약 0.195%)**다. 작업을 5회 이상 연속 성공하면 다음 야생 조우 한 번은 **1/256(약 0.391%)**이며 그때 연속 기록을 0으로 돌린다. 작업 실패·취소도 연속 기록을 0으로 돌린다. 쉬는 동안에는 기록이 유지된다. 포획 재시도와 진화는 색을 유지하고 부화·진화한 이로치도 도감에 기록한다.

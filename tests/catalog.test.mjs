@@ -66,7 +66,7 @@ test('one complete Korean identity and validated local data row for every nation
 
 test('all 1,025 unpadded PNG files decode to complete indexed pixel rows', async () => {
   const dir = new URL('../sprites/dex/', import.meta.url)
-  const names = await readdir(dir)
+  const names = (await readdir(dir, {withFileTypes:true})).filter(entry => entry.isFile()).map(entry => entry.name)
   assert.deepEqual(new Set(names), new Set(catalog.map(s => s.id + '.png')))
   for (const name of names) {
     const b = await readFile(new URL(name, dir))

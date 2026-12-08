@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageOps, ImageSequence
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,14 +97,17 @@ def encode(poses, starts, elapsed, bounds, side, limit, quality):
 
 def render_back(data, side=128, frame_limit=16, quality=61):
     """Sample the real rear cycle at source timestamps, retaining its full duration."""
-    durations = []
-    offset = 12
-    while offset + 8 <= len(data):
-        tag, size = struct.unpack_from("<4sI", data, offset)
-        if tag == b"ANMF":
-            durations.append(int.from_bytes(data[offset + 20:offset + 23], "little"))
-        offset += 8 + size + size % 2
-    with Image.open(io.BytesIO(data), formats=("WEBP",)) as source:
+    with Image.open(io.BytesIO(data), formats=("WEBP", "GIF")) as source:
+        if source.format == "GIF":
+            durations = [frame.info["duration"] for frame in ImageSequence.Iterator(source)]
+        else:
+            durations = []
+            offset = 12
+            while offset + 8 <= len(data):
+                tag, size = struct.unpack_from("<4sI", data, offset)
+                if tag == b"ANMF":
+                    durations.append(int.from_bytes(data[offset + 20:offset + 23], "little"))
+                offset += 8 + size + size % 2
         count = source.n_frames
         if count > 1 and (len(durations) != count or min(durations) <= 0):
             raise ValueError("Invalid back animation timing")
