@@ -279,7 +279,7 @@ function buddyArt(id, thumbnail = false, shiny = false) {
   if (p?.encrypted) return '<span id="'+(thumbnail?'buddy-idle-art':'buddy-art')+'">'+encryptedArt(p,true)+'</span>';
   const slot=thumbnail ? 'buddy-idle-art' : 'buddy-art';
   const label=shinyName(p ? memberName(p) : sName(id),shiny)+(thumbnail ? '의 대기 모습' : '의 전투 모습');
-  return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id,'',shiny,p?.appearance?.artId)+'</span>';
+  return '<span id="'+slot+'" role="img" aria-label="'+escapeHtml(label)+'">'+art(id,shiny ? 'shiny-fallback' : '',false,p?.appearance?.artId)+'</span>';
 }
 
 function friendshipHearts(member) {
@@ -509,7 +509,7 @@ async function showBuddyBattle(buddy) {
     try { frame=buddy.still??=battleFrame(image); }
     catch {
       if (slot.firstElementChild===image) {
-        slot.innerHTML=art(buddy.id,buddy.shiny ? 'shiny-fallback' : '');
+        slot.innerHTML=art(buddy.id,buddy.shiny ? 'shiny-fallback' : '',false,buddy.artId);
       }
       return;
     }
