@@ -28,7 +28,7 @@ export function koExp(baseExp: number, foeLevel: number, ownLevel: number, finis
 export const MAX_KO_EXP = koExp(Math.max(...dex.map(row => row.baseExp)), MAX_LEVEL, 1, true)
 
 export function syncBattleStats(fighter: Battler, species: Species, level: number) {
-  const stats = statsFor(formSpecies(battleSpecies(species, fighter.mega), fighter.battleForm), level, fighter.ivs!)
+  const stats = statsFor(formSpecies(battleSpecies(species, fighter.mega, fighter.form), fighter.battleForm), level, fighter.ivs!)
   const gained = stats[0] - fighter.stats![0]
   if (fighter.hp > 0) fighter.hp = Math.max(1, fighter.hp + gained)
   fighter.maxHp += gained

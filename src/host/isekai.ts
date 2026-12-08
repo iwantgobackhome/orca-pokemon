@@ -23,7 +23,7 @@ export function trainingSnapshot(game: GameState) {
     const candidates = holders.filter(p => p.footprints?.some(f => f.stone && f.endedAt <= unlockedAt))
     const recipient = candidates.find(p => p.footprints?.some(f => f.stone && f.endedAt === unlockedAt)) ??
       (candidates.length === 1 ? candidates[0] : holders.length === 1 ? holders[0] : undefined)
-    if (recipient?.megaStones?.some(stone => megaForm(recipient.speciesId, stone))) firstStoneReady = true
+    if (recipient?.megaStones?.some(stone => megaForm(recipient.speciesId, stone, recipient.form))) firstStoneReady = true
     else if (recipient && speciesById.get(recipient.speciesId)?.evolvesTo?.length) firstStoneReady = false
   }
   return {

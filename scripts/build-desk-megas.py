@@ -1,4 +1,4 @@
-"""Build or verify the 48 Gen VI Mega forms streamed to PokeDesk (Pillow 12.3)."""
+"""Build or verify Mega forms streamed to PokeDesk (Pillow 12.3)."""
 import argparse
 import importlib
 import json
@@ -19,6 +19,10 @@ ROOT = buddy.ROOT
 INDEX = ROOT / "data/desk-mega-sources.json"
 OUTPUT = ROOT / "pets/battle-forms"
 TRACKER = art.PMD.rsplit("/", 1)[0] + "/tracker.json"
+SMOGON = "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5"
+# These are the complete front/back Gen 5 sets for new Megas in this revision.
+SHOWDOWN_ZA = {10279: "svictreebel-omega", 10281: "sdragonite-omega"}
+PMD_GROUP = {10318: "Original_Mega", 10323: "Droopy_Mega", 10324: "Stretchy_Mega", 10326: "Female_Mega"}
 
 
 def shiny_back(strip, normal_front, shiny_front):
@@ -43,13 +47,16 @@ def main():
     mode.add_argument("--update-index", action="store_true", help="Discover sources and record input/output hashes")
     mode.add_argument("--verify", action="store_true", help="Check all installed views offline")
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--za", action="store_true", help="Only rebuild the Legends Z-A and DLC entries")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get("LOCALAPPDATA") or Path.home())/"orca-pokemon/art-cache")
     args = parser.parse_args()
     forms = json.loads((ROOT / "data/megas.json").read_bytes())
-    recorded = {} if args.update_index else json.loads(INDEX.read_bytes())["forms"]
+    recorded = json.loads(INDEX.read_bytes())["forms"] if INDEX.exists() else {}
     if not args.update_index and set(recorded) != {str(f["pokemonId"]) for f in forms}:
         raise ValueError("Mega source index does not match the battle catalog")
+    if args.za:
+        forms = [f for f in forms if f["pokemonId"] >= 10278]
 
     def read(url):
         path = art.cache_path(url, args.cache)
@@ -67,8 +74,8 @@ def main():
         expected = recorded.get(number, {})
         if not args.verify:
             entry = tracker[species]
-            name = {"mega": "Mega", "x": "Mega_X", "y": "Mega_Y"}[form["stone"]]
-            group, normal = next((k, v) for k, v in entry["subgroups"].items() if v["name"] == name)
+            name = PMD_GROUP.get(form["pokemonId"], {"mega": "Mega", "x": "Mega_X", "y": "Mega_Y", "z": "Mega_Z"}[form["stone"]])
+            group, normal = next(((k, v) for k, v in entry["subgroups"].items() if v["name"] == name), (None, {}))
             slug = entry["name"].lower() + "-" + name.lower().replace("_", "")
         def save(filename, image, variant):
             output = BytesIO()
@@ -90,7 +97,7 @@ def main():
                     if rear.digest((OUTPUT / filename).read_bytes()) != expected[variant]["outputs"][filename]:
                         raise ValueError(f"Mismatched desk art: {filename}")
                 continue
-            subgroup = normal["subgroups"].get("0001", {}) if shiny else normal
+            subgroup = normal.get("subgroups", {}).get("0001", {}) if shiny else normal
             if subgroup.get("sprite_complete", 0) > 0:
                 url = f"{art.PMD}/{species}/{group}" + ("/0001" if shiny else "")
                 @cache
@@ -103,6 +110,25 @@ def main():
                     raise ValueError(f"Missing directional idle: {url}")
                 row = {"source": "SpriteCollab", "url": url,
                        "credits": pmd_file("credits.txt").decode("utf-8-sig").splitlines()}
+            elif form["pokemonId"] >= 10278:
+                # When the pixel artists have no directional set, downsample the
+                # actual packaged Z-A battle views with the ordinary desk encoders.
+                pixel_slug = SHOWDOWN_ZA.get(form["pokemonId"])
+                inputs, images = {}, []
+                for facing in ("front", "back"):
+                    back = facing == "back"
+                    if pixel_slug:
+                        url = f"{SMOGON}/{pixel_slug}" + ("-b" if back else "") + ("-s" if shiny else "") + ".png"
+                        data = read(url)
+                    else:
+                        path = Path("sprites/mega") / ("back" if back else "") / variant / (number + ".webp")
+                        url = path.as_posix()
+                        data = (ROOT / path).read_bytes()
+                    inputs[facing] = {"url": url, "sha256": rear.digest(data)}
+                    images.append(rear.loop_strip(data, not pixel_slug) if back else
+                                  buddy.render_loop(data, pixel_art=bool(pixel_slug), allow_still=True))
+                atlas, strip = images
+                row = {"source": "Showdown" if pixel_slug else "PokéAPI Z-A", "inputs": inputs}
             else:
                 inputs, images = {}, []
                 for facing in ("front", "back"):
@@ -139,7 +165,7 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = dict(pool.map(build, forms))
     if args.update_index:
-        index = {"tracker": TRACKER, "forms": results}
+        index = {"tracker": TRACKER, "forms": {**recorded, **results} if args.za else results}
         INDEX.write_bytes((json.dumps(index, indent=2, ensure_ascii=False) + "\n").encode())
 
 

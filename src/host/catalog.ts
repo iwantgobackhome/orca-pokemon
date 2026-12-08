@@ -13,8 +13,8 @@ import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encrypt
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { formData } from '../engine/battle/forms.ts'
-import { megaForm } from '../engine/battle/mega.ts'
-import { trainingStoneReward } from '../engine/isekai/rewards.ts'
+import { megaArtId, megaById, megaForm } from '../engine/battle/mega.ts'
+import { trainingStoneReward, trainingStones } from '../engine/isekai/rewards.ts'
 import type { formArtQuery } from './requests.ts'
 import { journalText } from '../engine/journal.ts'
 import { achievementView, selectedTitle, titleTier } from '../engine/achievements.ts'
@@ -154,14 +154,15 @@ export async function buddyBattle(game: GameState, id: number) {
 export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
   const back = q.facing === 'back'
   let path
-  if (typeof q.form === 'number') {
+  const mega = typeof q.form === 'number' ? megaById.get(q.form) : megaForm(q.id, q.form)
+  if (mega && mega.speciesId === q.id) {
+    const key = mega.pokemonId >= 10278 ? mega.pokemonId : q.id + '-' + mega.stone
+    path = 'mega/' + (back ? 'back/' : '') + (q.shiny ? 'shiny/' : 'normal/') + key
+  } else if (typeof q.form === 'number') {
     if (!formData(q.id, q.form)) return {url:null}
     const dir = 'battle' + (back ? '-back' : '') + (q.shiny ? '-shiny' : '')
     path = dir + '/forms/' + q.form
-  } else {
-    if (!megaForm(q.id, q.form)) return {url:null}
-    path = 'mega/' + (back ? 'back/' : '') + (q.shiny ? 'shiny/' : 'normal/') + q.id + '-' + q.form
-  }
+  } else return {url:null}
   try {
     const bytes = await readFile(new URL(`sprites/${path}${q.still ? '-still' : ''}.webp`, root))
     return {url:'data:image/webp;base64,' + bytes.toString('base64')}
@@ -267,6 +268,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     const restriction = trainingRestriction(state, p.uid)
     return [p.uid, {
       trainingStoneReward: trainingStoneReward(p),
+      ...(trainingStones(p.speciesId, p.form).length === 2 && { trainingStoneOptions: trainingStones(p.speciesId, p.form) }),
       ...(restriction && { trainingRestriction: restriction }),
       ...(p.megaStones?.length && { megaStones: [...p.megaStones] }),
       uid: p.uid, speciesId: p.speciesId, level: p.level, exp: p.exp, friendship: p.friendship,
@@ -331,10 +333,10 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     // Orca rejects undefined-valued properties in worker replies; battle rows carry optional fields.
     battle: battle ? jsonValue({
       ...toBattleView(battle, catalog, state), opponent: battle.opponent, active: battle.ally.active,
-      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, battleForm, level }) => {
+      members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, form, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega }), ...(battleForm && { battleForm }),
+        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }), ...(battleForm && { battleForm }),
           ...(battle.opponent.mode !== 'hall' && { exp: member?.exp ?? 0,
             nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }) }
       }),

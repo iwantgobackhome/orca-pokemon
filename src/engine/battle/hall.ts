@@ -1,7 +1,7 @@
 import type { GameState, Pokemon, Species, StatSpread } from '../types.ts'
 import type { BattleState, Dialogue } from './types.ts'
 import { validIvs } from '../stats.ts'
-import { validTradeStones } from '../trade.ts'
+import { validBoundStones } from './mega.ts'
 import { allyIvs, battleDex } from './stats.ts'
 import { battleParty, HALL_PRIZE } from './opponents.ts'
 import { startBattle } from './combat.ts'
@@ -30,7 +30,7 @@ export function validHallParty(v: unknown): v is HallMember[] {
     return species?.id === p.speciesId && Number.isInteger(p.level) && p.level >= 1 && p.level <= 100 &&
       Number.isInteger(p.friendship) && p.friendship >= 0 && p.friendship <= 255 && validIvs(p.ivs) &&
       (!('shiny' in p) || typeof p.shiny === 'boolean') && (!('form' in p) || species.forms?.some(f => f.name === p.form)) &&
-      (!('megaStones' in p) || validTradeStones(species.id, p.megaStones))
+      (!('megaStones' in p) || validBoundStones(species.id, p.megaStones, p.form))
   })
 }
 export function validHallAttempt(v: unknown): v is HallAttempt {

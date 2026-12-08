@@ -20,12 +20,60 @@ function player() {
   for (const id of [150,384]) addPokemon(game,id,98,now,undefined,false,()=>.9)
   return game
 }
-test('Hall snapshot accepts trade-family stones and rejects fabricated stats, species, forms and extra fields',()=>{
+test('Hall snapshot accepts family-bound stones and rejects fabricated stats, species, forms and extra fields',()=>{
   assert.equal(validHallParty(party),true)
   for (const change of [{megaStones:['x','x']},{megaStones:['foreign']},{speciesId:10000},{level:101},
     {ivs:[0,0,0,0,0,32]},{form:'가짜'},{moves:['fake']},{friendship:256},{uid:'p-1'}])
     assert.equal(validHallParty([{...party[0],...change},...party.slice(1)]),false)
   assert.equal(validHallParty(party.slice(1)),false)
+})
+test('Hall defenders use the registered Z stone or individual Mega appearance in combat, artwork and resumed saves',()=>{
+  for (const [speciesId,stone,form,art] of [
+    [448,'z',undefined,10310], [670,'mega','영원의꽃',10296],
+    [678,'mega','암컷',10326], [978,'mega','뻗은모습',10324],
+  ]) {
+    const lead = {...party[0],speciesId,megaStones:[stone],...(form && {form})}
+    const game = startHall(player(),{...entry,party:[lead,lead,lead]},attempt,battleDex,now,3)
+    const {state,events} = playBattleAction(game,game.battle.id,0,{type:'guard'},battleDex,now)
+    const incoming = events.find(e=>e.kind==='mega' && e.side==='foe')?.incoming
+    assert.equal(incoming?.megaArtId,art)
+    assert.equal(incoming.mega,stone)
+    assert.equal(diagnoseGame(structuredClone(state)),null)
+    const invalidForm = structuredClone(state)
+    invalidForm.battle.foe.members[0].form = '가짜'
+    assert.equal(diagnoseGame(invalidForm),'game.battle.hall')
+    if (speciesId===678) {
+      assert.ok(events.some(e=>e.side==='foe' && e.ability==='trace'))
+      assert.equal(state.battle.foe.members[0].traced,true)
+    }
+    const unbound = structuredClone(state)
+    unbound.battle.hall.stones[0] = []
+    assert.match(diagnoseGame(unbound),/\.mega$/)
+    if (speciesId===670) {
+      for (const ordinary of [undefined,'빨간 꽃']) {
+        const floette = {...lead}
+        if (ordinary) floette.form = ordinary
+        else delete floette.form
+        assert.equal(validHallParty([floette,...party.slice(1)]),false)
+      }
+    }
+  }
+})
+test('Hall expert turns preserve Protean typing and inflicted status when play resumes',()=>{
+  for (const [speciesId, action, field] of [
+    [658,{type:'guard'},'proteanType'], [952,{type:'attack',moveType:'water'},'status'],
+  ]) {
+    const defenders = party.map(p=>({...p,speciesId,megaStones:['mega']}))
+    const game = startHall(player(),{...entry,party:defenders},attempt,battleDex,now,14)
+    const {state} = playBattleAction(game,game.battle.id,0,action,battleDex,now)
+    const fighter = field==='status' ? state.battle.ally.members[0] : state.battle.foe.members[0]
+    if (field==='status') assert.equal(fighter.status,'burn')
+    else assert.ok(['water','dark'].includes(fighter.proteanType))
+    assert.equal(diagnoseGame(state),null)
+    const resumed = playBattleAction(structuredClone(state),state.battle.id,state.battle.seq,{type:'auto'},battleDex,now)
+    assert.equal(resumed.state.battle.seq,state.battle.seq+1)
+    assert.equal(diagnoseGame(resumed.state),null)
+  }
 })
 test('Hall normalizes both teams using their own IVs, allows one defending Mega, and preserves the signed battle and solo progress',()=>{
   const before=player()

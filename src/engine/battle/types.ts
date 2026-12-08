@@ -32,7 +32,7 @@ export type Opponent = {
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
   typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
-  ability?: string; abilityName?: string; battleForm?: number; mega?: MegaStone
+  ability?: string; abilityName?: string; battleForm?: number; mega?: MegaStone; megaArtId?: number
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {
@@ -41,14 +41,16 @@ export type BattleView = {
   ally: Fighter & { bestAttack?: AttackHint }; foe: Fighter & { bestAttack?: AttackHint }
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   ultimateHint?: AttackHint & { resonant: boolean }
-  megaOptions?: { stone: MegaStone; name: string; types: string[]; moveHints: Record<string, number>; ultimateHint: AttackHint & { resonant: boolean } }[]
+  megaOptions?: { stone: MegaStone; name: string; types: string[]; ability?: string; moveHints: Record<string, number>; ultimateHint: AttackHint & { resonant: boolean } }[]
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
   replacementChoices?: (Fighter & { slot: number })[]
   openingForms?: Partial<Record<Side, string>>
   weather?: Weather
 }
-export type Battler = Fighter & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
-  attackStage?: number; speedStage?: number; flashFire?: boolean; absorbUsed?: boolean
+export type Status = 'burn' | 'poison' | 'paralysis'
+export type Stages = 'attackStage' | 'defenseStage' | 'spAttackStage' | 'spDefenseStage' | 'speedStage'
+export type Battler = Fighter & Partial<Record<Stages, number>> & { uid?: string; friendship: number; ivs?: StatSpread; stats?: StatSpread; category?: 'physical' | 'special'
+  flashFire?: boolean; absorbUsed?: boolean; traced?: boolean; proteanType?: string; status?: Status
   multiplier?: number; legacyHpLevel?: number; legacyHpSpeciesId?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
@@ -58,6 +60,8 @@ export type BattleState = {
   id: string
   startedDay?: string
   weather?: Weather
+  snowTurns?: number
+  electricTurns?: number
   opponent: Omit<Opponent, 'party'>
   ally: Team
   foe: Team
@@ -92,6 +96,7 @@ export type BattleEvent = {
   { kind: 'form'; incoming: Fighter } |
   { kind: 'guard'; heal: number; hp: number } |
   { kind: 'ability'; ability: string; heal?: number; hp?: number } |
+  { kind: 'status'; hp?: number } |
   { kind: 'attack' | 'ultimate' | 'switch' | 'endure' | 'faint' | 'won' | 'lost' | 'hesitate' | 'coin' | 'stolen' | 'rescued' | 'coordinates' })
 export type GaugeCredit = { date: string; earned: number; tokens: number }
 export type TrainerDay = { date: string; results: Partial<Record<Difficulty, 'lost' | 'won' | 'exhausted'>>; kos?: number }

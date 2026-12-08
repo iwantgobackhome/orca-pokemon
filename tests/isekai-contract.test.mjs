@@ -96,7 +96,7 @@ test('invalid training fields report the affected save path', () => {
   rejects(f + 'outcome', ['lost'])
   rejects(f + 'floor', [0])
   rejects(f + 'turns', [-1])
-  rejects(f + 'stone', [undefined, 'z'])
+  rejects(f + 'stone', [undefined, 'Z', 'w'])
   rejects(f + 'inputs', [[{ turn: 0, kind: 'clear' }], [null]])
   rejects(f + 'moments', [undefined, Array(31).fill(archive().moments[0])])
   rejects(f + 'moments.0.kind', ['success'])

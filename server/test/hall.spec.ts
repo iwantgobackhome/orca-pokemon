@@ -50,6 +50,20 @@ describe('Hall of Fame relay',()=>{
     await expect(writeHall(db,'register',{...alice,championWins:3},{...registration,clears:3})).resolves.toEqual({version:2})
     await expect(writeHall(db,'register',alice,registration)).rejects.toThrow('outdated_entry')
   })
+  it('stores Z stones and individual Mega forms and rejects an ordinary Floette with a stone',async()=>{
+    const db=store()
+    const expandedParty=[
+      {...party[0],speciesId:448,megaStones:['z']},
+      {...party[1],speciesId:670,form:'영원의꽃',megaStones:['mega']},
+      {...party[2],speciesId:978,form:'뻗은모습',megaStones:['mega']},
+    ]
+    await expect(writeHall(db,'register',alice,{...registration,party:expandedParty})).resolves.toEqual({version:1})
+    const saved=await db.get('hallOfFame/alice')
+    expect(JSON.parse(String(saved?.data.snapshot)).party).toEqual(expandedParty)
+    await expect(writeHall(db,'register',bob,{...registration,party:[
+      expandedParty[0],{...expandedParty[1],form:'빨간 꽃'},expandedParty[2],
+    ]})).rejects.toThrow('invalid_snapshot')
+  })
   it('atomically counts only the first challenge, keeps first-win ownership across retries and accepts queued old-version results',async()=>{
     const db=store(), id=crypto.randomUUID()
     await writeHall(db,'register',alice,registration)

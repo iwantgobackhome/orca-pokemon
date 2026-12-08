@@ -12,6 +12,14 @@ blaze torrent overgrow swarm thick-fat heatproof solid-rock filter multiscale sh
 sturdy dry-skin adaptability tinted-lens huge-power pure-power scrappy sniper
 intimidate regenerator speed-boost moxie
 stance-change shields-down zen-mode schooling disguise ice-face zero-to-hero forecast tera-shift
+innards-out mega-sol dragonize snow-warning mold-breaker piercing-drill shell-armor eelevate
+bulletproof protean fire-mane fairy-aura contrary tough-claws berserk defiant electric-surge
+sharpness aura-guard unseen-fist trace iron-fist spicy-spray thermal-exchange water-compaction special-order
+chlorophyll swift-swim slush-rush technician static flame-body poison-point guts clear-body inner-focus
+own-tempo oblivious hyper-cutter weak-armor natural-cure shed-skin limber leaf-guard battle-armor
+hydration ice-body rain-dish beast-boost super-luck water-veil competitive rattled justified fluffy
+simple synchronize quick-feet immunity poison-heal marvel-scale flare-boost toxic-boost rough-skin
+iron-barbs magic-guard white-smoke
 """.split())
 
 
@@ -24,6 +32,9 @@ defaults = {r["id"]: int(r["species_id"]) for r in rows("pokemon") if r["is_defa
 keys = {r["id"]: r["identifier"] for r in rows("abilities")}
 names = {keys[r["ability_id"]]: r["name"] for r in rows("ability_names")
          if r["local_language_id"] == "3" and keys[r["ability_id"]] in supported}
+# Champions Regulation M-D postdates the pinned CSVs. Mega Tatsugiri's three forms:
+# https://pokemonkorea.co.kr/pokedex/view/1240 and /1241, /1242.
+names.setdefault("special-order", "특상")
 slots = defaultdict(list)
 for row in rows("pokemon_abilities"):
     species = defaults.get(row["pokemon_id"])

@@ -1,5 +1,7 @@
 import data from '../../../data/megas.json' with { type: 'json' }
 import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
+import { speciesIndex } from '../evolution.ts'
+import { battleDex } from './stats.ts'
 import type { BattleState } from './types.ts'
 
 type MegaForm = (typeof data)[number] & { stone: MegaStone; stats: StatSpread }
@@ -11,12 +13,16 @@ for (const form of forms) {
   else bySpecies.set(form.speciesId, [form])
 }
 
-export function megaForm(speciesId: number, stone: unknown) {
-  return bySpecies.get(speciesId)?.find(form => form.stone === stone)
+export function megaForm(speciesId: number, stone: unknown, individual?: unknown) {
+  const variants = bySpecies.get(speciesId)
+  if (!variants) return undefined
+  // Legacy individuals have the first catalog appearance. An unmarked Floette is an ordinary flower.
+  const appearance = individual ?? (speciesId === 670 ? undefined : variants[0].form)
+  return variants.find(form => form.stone === stone && (!form.form || form.form === appearance))
 }
 
-export function battleSpecies(base: Species, stone: unknown): Species {
-  const form = stone ? megaForm(base.id, stone) : undefined
+export function battleSpecies(base: Species, stone: unknown, individual?: unknown): Species {
+  const form = stone ? megaForm(base.id, stone, individual) : undefined
   return form ? { ...base, name: form.name, types: form.types, stats: form.stats } : base
 }
 
@@ -27,5 +33,31 @@ export function availableMegas(battle: BattleState, box?: GameState['box'], keyS
   const owner = active.uid ? box?.[active.uid] : undefined
   const stones = owner?.megaStones
   if (!active.hp || owner?.speciesId !== active.speciesId || !stones) return []
-  return (bySpecies.get(active.speciesId) ?? []).filter(form => stones.includes(form.stone))
+  return (bySpecies.get(active.speciesId) ?? []).filter(form =>
+    stones.includes(form.stone) && megaForm(active.speciesId, form.stone, owner.form) === form)
+}
+
+export const megaById = new Map(forms.map(form => [form.pokemonId, form]))
+
+// A pre-evolution can carry stones onto a sibling branch (e.g. Scyther to Kleavor).
+const familyById = speciesIndex(battleDex).familyById
+const familyStones = new Map<number, Set<MegaStone>>()
+for (const form of forms) {
+  const family = familyById.get(form.speciesId)!
+  const stones = familyStones.get(family) ?? new Set<MegaStone>()
+  stones.add(form.stone)
+  familyStones.set(family, stones)
+}
+
+export function validBoundStones(id: number, value: unknown, appearance?: unknown): value is MegaStone[] {
+  if (!Array.isArray(value) || value.length > 2 || new Set(value).size !== value.length) return false
+  const family = familyById.get(id)
+  if (family === undefined) return false
+  if (family === 669 && value.length && !megaForm(id, 'mega', appearance)) return false
+  return [...value].every(stone => familyStones.get(family)?.has(stone))
+}
+
+export function megaArtId(id: number, stone: unknown, appearance?: string) {
+  const number = megaForm(id, stone, appearance)?.pokemonId
+  return number && number >= 10278 ? number : undefined
 }

@@ -1446,6 +1446,1691 @@
           "10075-shiny-back.webp": "5d1dc71cb4bc3661f2b244e777f51c49446a3971f3340ba78c0a83ecbe1dc0cd"
         }
       }
+    },
+    "10304": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10304.webp",
+            "sha256": "b40a84bd5eb6567323429e44e12821c279c338da2633b9451cc8a33cab861aed"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10304.webp",
+            "sha256": "a05b067edd729f6b64a72e8ac94c9c804a37e718f02ad80ffdc8d55c5ccfccf8"
+          }
+        },
+        "outputs": {
+          "10304.webp": "6a800731c54702daa9e303200099e63216767a3485cfdb0cdbe0a7502d419bee",
+          "10304-back.webp": "d8f27f3ace3c659f3e1ad949810a3b56f042f961c649f6a0bb4bc3a52aceba12"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10304.webp",
+            "sha256": "5d91ca7605899709ccccd627eb85ca8be266fe4e6aec6106909cac1bf40221b7"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10304.webp",
+            "sha256": "edacb20d8f3291126e9485ffcf88e2fd4dc30b2b030273762083c3bd3d2f018f"
+          }
+        },
+        "outputs": {
+          "10304-shiny.webp": "14cffaec494262a1ae1e8b68e47a2f8268d902a8be7955e18c44f8326f24e12b",
+          "10304-shiny-back.webp": "f5eaabd6f4e156cd878d06c9457526efbfc4fe841fd249f2b066f82caf48cd90"
+        }
+      }
+    },
+    "10305": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10305.webp",
+            "sha256": "7525448c05057f0e7461cfe2a6175be35ea9e500fff7d4e5b62fee0f95917a88"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10305.webp",
+            "sha256": "c65c82df54f926b869d9f3406f1e76f298c878a9de0f27e3ae1b09b1e0a71640"
+          }
+        },
+        "outputs": {
+          "10305.webp": "913641a0152b0139cc7ea32b7274a19ed7e682ad4ffdb6dc5a5efa1128b3592c",
+          "10305-back.webp": "8c0fbfa0b41e499587041f109e6207c12a5fcb26db1f84a9e5b85fc74e31befd"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10305.webp",
+            "sha256": "9b09f1a96d2d8185b8ca3c4b8255d682594788d276db8d9f776a2f132f66d475"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10305.webp",
+            "sha256": "ae2599e9abb74bd36ba92b0dce9e08af178ba1b2ae9414b6125dbb0f43895f6b"
+          }
+        },
+        "outputs": {
+          "10305-shiny.webp": "6741f9a6fd9298a76f3643cbebf96c8383c4b1979a06dbc1b664cf18a61cdf85",
+          "10305-shiny-back.webp": "0d65083910153ea94e3119b68c990e726718cd9c4a2c7c0f930d23733f841604"
+        }
+      }
+    },
+    "10278": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10278.webp",
+            "sha256": "f08394fbeb675706a6e84686636d8d4d44b4b634eded37bec7f846702f2e7473"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10278.webp",
+            "sha256": "b80615a13220c829c764275a96bc340754876f48e2a3a9da131dbb720db5d999"
+          }
+        },
+        "outputs": {
+          "10278.webp": "b10f9d616611fec9dd78abc42528d6c87a32b80f659c642f74a472d7113352fd",
+          "10278-back.webp": "74607c624d4869c0d11bceda77a8b19fc755de998b54748f41a4283befb68bc2"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10278.webp",
+            "sha256": "0e68abf2d63d82b300100776d1dd5e2e61506fefbdda08bfa9d36608e963a7c2"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10278.webp",
+            "sha256": "b2fb98cb947172678a64eae0c9e063a9817e12afb675c455cf067045c0c6356c"
+          }
+        },
+        "outputs": {
+          "10278-shiny.webp": "a2589c0fc7a0516a5abc721b1d1f421be085ae84ea95a394ddb439bf825429fa",
+          "10278-shiny-back.webp": "4655b58b448036d9a0f13b2c1e531705e64dbbbb464b0d3de93505c507961593"
+        }
+      }
+    },
+    "10279": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/svictreebel-omega.png",
+            "sha256": "16719cae9a5292946e8bb5ba2b37baded0aa819289eebc85a28f70535fe5df59"
+          },
+          "back": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/svictreebel-omega-b.png",
+            "sha256": "56b9630b4ebc2d4da39db4d6fee93511d42a26c8d79236f58946cc2cd4d90056"
+          }
+        },
+        "outputs": {
+          "10279.webp": "5ec500a53a51d46ebc8dfa7e40cdfc1673d3a3f46c9cbb53c5feaa4b83ba669f",
+          "10279-back.webp": "197b0c4c91dff89a1f8b0a05f8cdcf61d34ed7078e5f402cc04851508feb745d"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/svictreebel-omega-s.png",
+            "sha256": "9d260981a78f762c011a40390a20c1edad7a1c4c40b84e5a680e94720cbabcbb"
+          },
+          "back": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/svictreebel-omega-b-s.png",
+            "sha256": "0916f58340fd854745dd4a53e93a4a5e0be88ea07acd3d7527b5e7b296996020"
+          }
+        },
+        "outputs": {
+          "10279-shiny.webp": "37505a24041e3b70f7a5cd82361f5900511507d4cadf99156cb856f12017ddbc",
+          "10279-shiny-back.webp": "a225771546bec37e0b612c23c53635a0408c9855d7836e2782cf1822d81e2737"
+        }
+      }
+    },
+    "10280": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10280.webp",
+            "sha256": "4e8be730b7d6039153e8c6cd08c750d919e93604d43c09024be3d915350d1a4a"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10280.webp",
+            "sha256": "cdeb5533866629ee79ac12eacf0a410148b124a17728bac6e3dca170ac528d51"
+          }
+        },
+        "outputs": {
+          "10280.webp": "d0118a61f64242efd54fac3f30b473ced6f460dc7b1cde14954af055d194df50",
+          "10280-back.webp": "fafe97ff750088dc1a08604a3aa5803e7dc033837187d8b39d71b0244a8a46be"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10280.webp",
+            "sha256": "b76dc0cd8191c4f0ac63ddf1547df69f67dcaa25a534344302c87282b88f47f2"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10280.webp",
+            "sha256": "712926d48370724e973f05633f27c4ef90fe7f987ffd4719b5d65791f3a05fdd"
+          }
+        },
+        "outputs": {
+          "10280-shiny.webp": "ef0510a657f3da6109324e62407cd57f137a0c008afc3116a2294707eafeb223",
+          "10280-shiny-back.webp": "1ca30f50915d47ec71328ccff4872e36f6ced52b05079348b7b53720317a9ead"
+        }
+      }
+    },
+    "10281": {
+      "normal": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/sdragonite-omega.png",
+            "sha256": "10aadd59e095642f2812ef150a8087865d93248ec5e5562c8476efc8d113137f"
+          },
+          "back": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/sdragonite-omega-b.png",
+            "sha256": "ce79ca4b79d45e7faa5bc6b82a77d2acadefaeae3550875be7a2530bc4667102"
+          }
+        },
+        "outputs": {
+          "10281.webp": "1a948c3ec856befefa64a230500295176674cdf5368f1007807ea077044f12a6",
+          "10281-back.webp": "3540b40586e647863c92e299dc98c1f7cc69d7f2e247e1bc39d0e24f436f4c95"
+        }
+      },
+      "shiny": {
+        "source": "Showdown",
+        "inputs": {
+          "front": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/sdragonite-omega-s.png",
+            "sha256": "ebb8baf2413e47ee747108c14789964f556c0740545d0af0cd6938994038b90a"
+          },
+          "back": {
+            "url": "https://raw.githubusercontent.com/smogon/sprites/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5/sdragonite-omega-b-s.png",
+            "sha256": "72ac56f689066eca9eab0088942a7e4a9881e072d59f7479a6d9e00d3ae19057"
+          }
+        },
+        "outputs": {
+          "10281-shiny.webp": "0683ca63c29ec4acb4f5991f70b87dc4e797041ce33733dfce237878e26bf4ed",
+          "10281-shiny-back.webp": "eead82066a85af4a5d0fd6affacb4be29b6bbe7cc9846cb4db85e5428bf96b93"
+        }
+      }
+    },
+    "10282": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10282.webp",
+            "sha256": "49ffc834b406d62ad0ccb766ba4c4941e43268c20ec8782c7bb3475927989e31"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10282.webp",
+            "sha256": "71bc243b8cb3849fb30de1c7958f26a67ceaa1891f7313210f975ca5904acf30"
+          }
+        },
+        "outputs": {
+          "10282.webp": "6d7bdb2a9994da8620bf766c8735f756839853e8b3e03be300f970151bd95c3e",
+          "10282-back.webp": "49bbbfc2fbc6a0588c72e9b91b3be8aac7633591657a8b5b18105987c6808f0d"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10282.webp",
+            "sha256": "fba0adb77b384b270d6837eeafb4e38a93238402e5c1b023295bb04987d88bfa"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10282.webp",
+            "sha256": "7069eadbd0934ef4799715cc290718d2f86c270d9d120eb6f402a1885de1187a"
+          }
+        },
+        "outputs": {
+          "10282-shiny.webp": "253ac7a4e1ce2e07c1584a4489b468f13400c04ddf2b986373b2a48c94b6e841",
+          "10282-shiny-back.webp": "5ff95ffe6451933a7da1f759936f298c083619f611dc5898609d8c807bf9c6de"
+        }
+      }
+    },
+    "10283": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10283.webp",
+            "sha256": "82942f63ab962ffc82865c228cc261bbf3ac022e0acf01f654a950f1f94ef5c0"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10283.webp",
+            "sha256": "c44ac3153fd3a11e2425dcceeb2fb3a4cfa41e62d02f3bf5d2eb799ce7ae4cc4"
+          }
+        },
+        "outputs": {
+          "10283.webp": "8872da11c6d31617ed96f46bd2e902aa3b39a8426a9f9c4ebe8f71447871d0e7",
+          "10283-back.webp": "b8888506f97f1e67f33b430529696d27137724bb3c18241479ccaf829830a811"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10283.webp",
+            "sha256": "ff5a9906ba019ba7730506240be0819e74f089788edc42e3388db8fd1ad1bb3c"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10283.webp",
+            "sha256": "9bcd27337021225c88a15be42aaa447375ebb027a2a3e2f17ea6ef20b1e86af1"
+          }
+        },
+        "outputs": {
+          "10283-shiny.webp": "fc75a5066b72ea5be3a2cd936b6fb8d4f805bcb7f786dc0fdda97a60eb51cb08",
+          "10283-shiny-back.webp": "d58e19316cd48e259dc85b6ca67c84a5572e0981afb31a83e249f2d26a521193"
+        }
+      }
+    },
+    "10284": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0227/0001",
+        "credits": [
+          "2026-04-08 05:16:00.317858\t<@!225949425292410880>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-06-05 19:55:19.402648\t<@!225949425292410880>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10284.webp": "c5e062707d4cce6d041179013d514a21fc240e36eb4d5bb76c55e2ca77b85b51",
+          "10284-back.webp": "8aaf9d4e8899f7beade9ae5a56c1225bcefea9e831e6eb390ceb25c109cce49e"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10284.webp",
+            "sha256": "64a47d64acc1fa32011d3bcbce32fbb13d77b07b661c5e9e488dea3709548a05"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10284.webp",
+            "sha256": "d8add834c1a02eccbf6b5379bba0802fcd5ab523f47a6330321b9117b972a329"
+          }
+        },
+        "outputs": {
+          "10284-shiny.webp": "1e09dfc51741d4441af127e64f59c303ef8eebddf5a9484ee39212e48ee98930",
+          "10284-shiny-back.webp": "a90e595df909db80979d9662d8e96ea9a9653c6be4036e6a85d53e6ac3999c51"
+        }
+      }
+    },
+    "10306": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10306.webp",
+            "sha256": "4336e288fe5ae9fbab97d123cb0b70b9387c6aae347d1e94f4ab087db978e870"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10306.webp",
+            "sha256": "2b688e489fbfbddf6862d42b57119029678c855f3e2c83afa3e4414d9437ec24"
+          }
+        },
+        "outputs": {
+          "10306.webp": "cf16909f8bfe65a464249d914858a76a1d0543ccb51173c46189025f219c382c",
+          "10306-back.webp": "4e3a388dc7cab83cb7812785c79a68c2e697fb041f81201a7db79bbeff52af6f"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10306.webp",
+            "sha256": "be3f579bdb4d26db800aa3e913e9f9a3ab555b8192964a4f6cb85944f80b81ac"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10306.webp",
+            "sha256": "98e6ff1e62c9e635806102dc63eb56ad712de9df36276ca897503332910093de"
+          }
+        },
+        "outputs": {
+          "10306-shiny.webp": "9f2f6714e8014c95447911c89c80932154ce1940c3ed10dfa05b17bfb930f992",
+          "10306-shiny-back.webp": "825a23bedb5fb1ceba841a8980c8a231abb827a5fbbfe45bcbb2fa8219123234"
+        }
+      }
+    },
+    "10307": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10307.webp",
+            "sha256": "ad18e1f03b60d16dd37d30bfad12284be04cf2ffc6444dee8decca92ec97c0b8"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10307.webp",
+            "sha256": "923e0db3b1aafc85820130fce60cde4af37c331e0879217efdd4a2ddb1de882b"
+          }
+        },
+        "outputs": {
+          "10307.webp": "100dab74aeb938e8888ed0ff32f61eefeb3143d3424a18935da2d0daf707bb1a",
+          "10307-back.webp": "55edb1c31f55ecec784c4955d4dfc01bae9cb61b8e4e990e37d68e724eb81441"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10307.webp",
+            "sha256": "3fd3afe938892ab95da8388bb1143ef675cdc22330ab9c7612cd01ae076acfa8"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10307.webp",
+            "sha256": "77c12d5b175fb17d497170c7e4f09097c2614982c0acad3106032030e4312f9e"
+          }
+        },
+        "outputs": {
+          "10307-shiny.webp": "b67024ad9b1efbb7f2f6f96057010d1ef570dd1953f19e4dfb45fd94c6b13d3c",
+          "10307-shiny-back.webp": "d697cb19e848b227cec29f123a287c8aef3abf187333ddecfee56b12919fc356"
+        }
+      }
+    },
+    "10308": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10308.webp",
+            "sha256": "72636196f1d32697a7688af1d6d2e6a0ad0d7ed40159964c733b29fdf6d2c7ff"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10308.webp",
+            "sha256": "dd63e73d917227c8dd738e37eced8539aae8ba524038eebda2cd92b4ffd4215c"
+          }
+        },
+        "outputs": {
+          "10308.webp": "7ad3798157ebebf80aa5f3be5f602b79c5c54fb9d785cd738dae09d5cda1cb53",
+          "10308-back.webp": "842d615984c2dc08edec3e0f17c7727d2979a4ee6acf1b05dda644e703d366c4"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10308.webp",
+            "sha256": "bc171a3de40e625bc2c7f579331753f36484ac7a0e3955b56a508e76978b7c92"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10308.webp",
+            "sha256": "276e571895473f0e262f8aced82bb84a08aa6f984ab0c9238c608a3843afc87a"
+          }
+        },
+        "outputs": {
+          "10308-shiny.webp": "0c270cbb39d0103d71a2c0817897f825fdd7f665243ee0722853c74679928a48",
+          "10308-shiny-back.webp": "af2025b898cd3fe0512fbaa068cfa96cb46ca22a6458faa3366d41877bc8656b"
+        }
+      }
+    },
+    "10309": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10309.webp",
+            "sha256": "2915e30cb50f61d3997e88dd0423ecf25f2175b12094db292f6fd9b94f9bc843"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10309.webp",
+            "sha256": "aa4511e974de99abd962e1fff8f0bc78bc0b0c6bbb55aa5b8ad705ed05b4586e"
+          }
+        },
+        "outputs": {
+          "10309.webp": "d4b22f04bba8df2167566aac4b9130ba3048ff5f0a0038d215501ccd9782051d",
+          "10309-back.webp": "e588bf31a94426ce16117f1ba02d905060e8b9ea7495af8f9febace5e641106c"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10309.webp",
+            "sha256": "4f624ca8e14fb9ac23c77b7d14f380d67b0891c438fa7df92e0a0ff6243f5b02"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10309.webp",
+            "sha256": "d3835efcde6bfacde3ea886612d038999c61ef954f7eea2e9a5e6afdf516e7b5"
+          }
+        },
+        "outputs": {
+          "10309-shiny.webp": "0a63584a5b224b503f0e973773605db1feb3e289ce74e3e4bce47bbebd9d37d1",
+          "10309-shiny-back.webp": "66bedc3ba9c0c9334898160dc5da6146502f1f9530e4cf5b260ee17bd820709e"
+        }
+      }
+    },
+    "10310": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10310.webp",
+            "sha256": "89763bd11660b2d54428ae5f356d8c18679d0b6a814f535c96dd9a01fa36815d"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10310.webp",
+            "sha256": "39d44e12f2a483bb82a1240376968162629f60445924008cbe9393c7d9b7a713"
+          }
+        },
+        "outputs": {
+          "10310.webp": "6fa7788b9058e66f3b79e57145dfd570857e5103aaa67346d925f06f1a2b4c56",
+          "10310-back.webp": "411a1a93509c6f4b47283dec8cfdb01b1b368da9d8b6ea0ee633878620a8e8ba"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10310.webp",
+            "sha256": "1aea2c773653b98093ff1c8d7b5658ecc31cd64fbb06b4d46740fdfbfe336a1b"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10310.webp",
+            "sha256": "f780be463f79e9a3d86aa0620d91dd57ad7872cc1dc15befaad754c94a603eb8"
+          }
+        },
+        "outputs": {
+          "10310-shiny.webp": "365ae95f0b6da6ce1be277161ee1029b25ebec3dcd345162b7190c8c54d41bce",
+          "10310-shiny-back.webp": "c5e52ba17b0d4571146d30502e8f782c224869dfff76124b85c6c27ae86df230"
+        }
+      }
+    },
+    "10285": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10285.webp",
+            "sha256": "9221d538398c3879763dc8ccbc47dd3c3f898dbd226241826e76684d310049d9"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10285.webp",
+            "sha256": "f79294a3abf9764e6d237b43fe4bc2b38f58b45e59b167a694fb08e226be0fd2"
+          }
+        },
+        "outputs": {
+          "10285.webp": "44b1615aab5645bae736d637cd319a8121f9cf4c4e95ce2cc8f481e0deea43fa",
+          "10285-back.webp": "7e2f6534c3f2774b4ad0a9259472e0f00e237e87b0ee12230cc0ff66c20a2290"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10285.webp",
+            "sha256": "4f69853c50639e03c074215aeae49f1357aeead205b157f6f0f5707eb26042ce"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10285.webp",
+            "sha256": "9b8eae6bb8db2ae56a778c341fdcde9af1b164bd50d4ec9a1c164ff69030cc7b"
+          }
+        },
+        "outputs": {
+          "10285-shiny.webp": "f4141946a23113cb101f70265ed025f6c642769f3f01674f5929be6bcfe3919f",
+          "10285-shiny-back.webp": "3582e431e6e59f6177579ab75b0bcdf63b56aa0ec3a60d3e49e6f78989b7af0f"
+        }
+      }
+    },
+    "10311": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10311.webp",
+            "sha256": "2097aedd79c2eef5cec813bcf3eaae3e44fb564229585bcf79c2c8f506515492"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10311.webp",
+            "sha256": "2efd6cd4d269ea33be7c053530998736c4918b37fb4e3203f0892912be0daf27"
+          }
+        },
+        "outputs": {
+          "10311.webp": "ec3f4acec8f310e1e3a281ee883b8945a504740d3ad236b98b662f0308d6a807",
+          "10311-back.webp": "9d523e3b0c215c9e69a924009ac62fc263533f5e78e843f638f43ce50ae257c2"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10311.webp",
+            "sha256": "b924eedd46014743ca04253d069114e418f4bd03ef4ab354209b0b44e8731ff4"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10311.webp",
+            "sha256": "c3d698fbbd8afe5d8c1ce28fd16b5568610003d6327f6220cef7fe8e5d15ba48"
+          }
+        },
+        "outputs": {
+          "10311-shiny.webp": "16ca75afe66295f62a240655ae10b1402faed90a85720843d317fb97d09209da",
+          "10311-shiny-back.webp": "b126bacce6a4c8f9f54031edeabb9422e8757faba0edf96e44ad469f4320730a"
+        }
+      }
+    },
+    "10312": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0491/0002",
+        "credits": [
+          "2026-08-02 13:15:02.975208\t<@!225949425292410880>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop",
+          "2026-08-04 06:45:47.399854\t<@!225949425292410880>\tCUR\tCC_BY-NC_4\tShoot",
+          "2026-08-04 06:45:55.719069\t<@!225949425292410880>\tCUR\tCC_BY-NC_4\tShoot"
+        ],
+        "outputs": {
+          "10312.webp": "993c437c9cc5f547258c14bc97b9cfcd24d23411a1864d05df9f6123b5af337e",
+          "10312-back.webp": "fb602fd5ee3d628e77b618c89ba5de52d7e2a5adb93214ed02330d7c2747c363"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10312.webp",
+            "sha256": "76d38d571f09baf9aa6a1ea8fe46c678100232615e1ec5fbe898b4c92c7a9c4e"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10312.webp",
+            "sha256": "933ac8aa74435c0c724b8777f919dfc084b01582a51a58c4cf483d4d078a922e"
+          }
+        },
+        "outputs": {
+          "10312-shiny.webp": "230a332e18cbe798a201d554172da9a984251ef110822cf9acfc38f89c18876a",
+          "10312-shiny-back.webp": "9d836a435ab397adce188f6052d8076cdcbba54c0e817b5f8805760a26544c2e"
+        }
+      }
+    },
+    "10286": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10286.webp",
+            "sha256": "0bcddd04bd86014981f85541b280b89de6776b3866d230b6385c3bac558b9760"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10286.webp",
+            "sha256": "6f2d2fa96418de47838014586cde109e16d298094c1a3b797225e49f5d0f9712"
+          }
+        },
+        "outputs": {
+          "10286.webp": "5a13f4d191463edb276a07092cdf31fadc9455ba685cc60ebe356605230f2f2b",
+          "10286-back.webp": "27d86198c70ba3dc1526b0851c7c78d29def8f23bdc4bfd38b94ec9a42359122"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10286.webp",
+            "sha256": "b71c93c25270caa81c5d147d928f4bc1ef4874fec82ce8e8830bb5f973184eae"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10286.webp",
+            "sha256": "85817ee1990f1c3621633ee6771a97a345703f4a0b6f4700ea83cd80cb5fe8e6"
+          }
+        },
+        "outputs": {
+          "10286-shiny.webp": "36e2d8a1c6d1fd00e917e89b02f45451e37639f478fd25b79bd50b56b319778e",
+          "10286-shiny-back.webp": "9ae050289c6dc871b9519b54c8601ce45ed426a5330f0f1cdcc9d13a257b6899"
+        }
+      }
+    },
+    "10287": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0530/0001",
+        "credits": [
+          "2026-05-13 16:43:16.384094\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-13 18:31:14.149517\t<@!229131140903075840>\tCUR\tCC_BY-NC_4\tIdle,Walk,Attack,Shoot,Strike,Twirl,Swing,Rotate,Hop",
+          "2026-05-13 18:31:20.108489\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-14 00:06:16.198759\t<@!229131140903075840>\tCUR\tCC_BY-NC_4\tRotate"
+        ],
+        "outputs": {
+          "10287.webp": "b43e26c13a5e3df6d630b1cd9a8a83a5344a6dc63955dea263878ead570f5405",
+          "10287-back.webp": "3df46f54a5d49a2f43b05a7dbadce780594587609991b4aa6b623e91e97cdeee"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0530/0001/0001",
+        "credits": [
+          "2026-05-27 15:27:13.569425\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10287-shiny.webp": "c87f3abf5830f33d2f917b73104e4135c12d7cb6c9b7b0a6c27903961629ca24",
+          "10287-shiny-back.webp": "a9da6b971bbe76f270d2e6315a794278e10276f261e1b7c86f10c7897b08b6e9"
+        }
+      }
+    },
+    "10288": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10288.webp",
+            "sha256": "8b6692c1c24212d373374ad6be9270e4150b67e3ca3f2f4f7298c66db65b00f5"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10288.webp",
+            "sha256": "f85c6522cfe715243f5c2ad07dc5f997bbba4dff1fc08cd486b694553ec2e585"
+          }
+        },
+        "outputs": {
+          "10288.webp": "3b81283986a9cee8bb7bba720ec8ad43ed143437428ee54d9168661b709b7db2",
+          "10288-back.webp": "772dd7f0827fd6098d614aade640302b5174203d74e79e78ae517c4a17f089d8"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10288.webp",
+            "sha256": "8c33f65a75e391b8a1bc610d15b1c90311817af700ea9c15610195a76cd83a96"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10288.webp",
+            "sha256": "9200f34444bc4b44aa4014d215fdf84293596c6b1bc16397aff2b5e005aff8e5"
+          }
+        },
+        "outputs": {
+          "10288-shiny.webp": "ff047b5b01d1fa6899d633b28061093d68e8666ae734c5cd3e31610fa049a912",
+          "10288-shiny-back.webp": "582df44de19ac599e6994f0351e7de84faf2b189031b954e84c8c691eb9425b8"
+        }
+      }
+    },
+    "10289": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10289.webp",
+            "sha256": "e750e7cf969e436ac106e893fe06c009306a7b7f09534818f34921b903ec6bbc"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10289.webp",
+            "sha256": "5bc349b16962213d5498cfb86fbe6f1229693cdb79635de86dc7093f1703f391"
+          }
+        },
+        "outputs": {
+          "10289.webp": "d8b54404491a16e754c433c1323cdbb2a5d303c999f2ade9d5bfcb16a87ff9d3",
+          "10289-back.webp": "76590b6b8d893711be08fa867057cb3aa16d54d9ed9dd4c35b3c84c9f038dcd5"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10289.webp",
+            "sha256": "515b4ac88745ae85eafd50a110dc52ff0357a56fde2463082a1f62c5f5d408a2"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10289.webp",
+            "sha256": "0c79a09b574f83c7710edda344a379bf62ecf72646825aa2c4867533b0c40e96"
+          }
+        },
+        "outputs": {
+          "10289-shiny.webp": "019997994441562934efa716ba8b0f32d82f5fd81b41169c12d6a1263b579b5a",
+          "10289-shiny-back.webp": "31cac8b37368a4addbbd4c8c209ea63b0531fd77fcf125a7ff251e3e12ba2b5d"
+        }
+      }
+    },
+    "10290": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0604/0001",
+        "credits": [
+          "2026-07-28 00:37:20.033998\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,RearUp,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10290.webp": "aea019edb1e66e84615d26644e3688e71d5c787de61f8aa003a0fdf281dcd1ca",
+          "10290-back.webp": "6fa3efc0e1b9a99ce496efd3294aa559a269c56de7fff5ce8708c8a782572e6e"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0604/0001/0001",
+        "credits": [
+          "2026-07-29 01:35:59.519444\t<@!276369635304275968>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,RearUp,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10290-shiny.webp": "2de430f4cc5781c4220db54f0dfcf7f8215a641c7151edb4d1109602b520aff9",
+          "10290-shiny-back.webp": "6ea091ba9978557471788bb566f74b4b223fcecafab53db4794ed167eae70b0b"
+        }
+      }
+    },
+    "10291": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10291.webp",
+            "sha256": "28fa981e39fdd1df0d54bbaa43a3cddf3ea29235538a63ebbefd643862b3fdb9"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10291.webp",
+            "sha256": "51a4c2a4857692492dc0eb003659aab7adc23de229f89fe16dfdbde7a431c7c4"
+          }
+        },
+        "outputs": {
+          "10291.webp": "1bd547baf2ecf53e492394dab097409aba10ff3539fc3a4e8b56979b877ca61e",
+          "10291-back.webp": "7344046824e404601193735c4e13599f47f5d71fe8db2ee389e250923ec94ff8"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10291.webp",
+            "sha256": "c3478db05e7b09353c3124505ebb4c19f0a3bd5e9497a22a4385ea4c4f64fdee"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10291.webp",
+            "sha256": "eff839f700b80dfd9e70b4fe84382c8fa4cebcd319971aa1c40d4c99fab5c023"
+          }
+        },
+        "outputs": {
+          "10291-shiny.webp": "90e5e2f38505542809e4e97f15e011868a2213042d05a6a369ba5c52b1a4be52",
+          "10291-shiny-back.webp": "dc7cf05ccf8f893820b3897c14f7c5f84602978819d78f0ddf6a6ac4304ac985"
+        }
+      }
+    },
+    "10313": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10313.webp",
+            "sha256": "8ab84b0c52f889407fd5f0b0e5ee8fd8d9b65be7502307d7e5295e34612d4e8d"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10313.webp",
+            "sha256": "03dd423bb450bf38ab6adabcb0bd357eaa6d81471582bc86ade474a2fe4a12f2"
+          }
+        },
+        "outputs": {
+          "10313.webp": "c7d5c504afee60b5afdaf7ac930e7c25c2cc625283115c4e5c3b66fece7de222",
+          "10313-back.webp": "b07f7cbab40c8c151e15e48e734b053efea87d25cc10b4bb8dde5d8d1a88dcad"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10313.webp",
+            "sha256": "0125fd7b2d4f3d33857b950df2267c2488c10961d3776816014d11534330221e"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10313.webp",
+            "sha256": "9328c4ee51641bcaf88d8afedfa8555afc3b0b5f3ffd8a8beef50c69e24aefd6"
+          }
+        },
+        "outputs": {
+          "10313-shiny.webp": "985279a6545e912419aff615fe6c264b5ef66a4eb97823ef211d3f9264c198fd",
+          "10313-shiny-back.webp": "e5ac0fc50d0ab00a9180b41811e3afa2e9f2614deac678b7b8f39b442b71f982"
+        }
+      }
+    },
+    "10292": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10292.webp",
+            "sha256": "de2340ce8dbacfd5b9559b9b639bd5e5fca3afb6c5bb87c8e5929ddb24172439"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10292.webp",
+            "sha256": "2362eb34ba31ed736e58aac9d04ad06a0e1dfb357dfe095d8c1a451328b54512"
+          }
+        },
+        "outputs": {
+          "10292.webp": "5a85b52f06236da78e18d12f34ba3bd6cfa3162280da9a05254add506a3fcb6d",
+          "10292-back.webp": "e4bda7918e301eeb62a26f7d18b4fc467a1344f1cfa6f5c56b93997fa957be28"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10292.webp",
+            "sha256": "b99dac527dec07b9b1159f6432b41f553d7feea2400f9f293f779d47ff707654"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10292.webp",
+            "sha256": "c74e914e922742c770644783b04ce6117b5e54824b3f0fc452c2747752c01840"
+          }
+        },
+        "outputs": {
+          "10292-shiny.webp": "70b4d9d2d1c391a8ac0065692387fc2aa48d7e8a39aa2d12d739ef8d33309967",
+          "10292-shiny-back.webp": "4fa9f6b91957da92ee306cffbbbd91227a59bb51989e4108883f49d01bd68faa"
+        }
+      }
+    },
+    "10293": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10293.webp",
+            "sha256": "acc0746c3d69fe76f910a8928471e293ca960801756320b694cac71f3b0b9ca4"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10293.webp",
+            "sha256": "495c61949b2d8483105b0c9c4c05a602367c0401a5022cdf6c32d5a21344e7e1"
+          }
+        },
+        "outputs": {
+          "10293.webp": "da4307877b1dd776c02b1289e65b24766e272ca4373ff8987cf1809c9f535810",
+          "10293-back.webp": "b4ec0e858444167103094f27d2001c6a207a2fd54b725db1c6e37ed0600534fc"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10293.webp",
+            "sha256": "44bfa011f8732426b1187baf05a137de4fa18d89549ce1dd55551b09058bb417"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10293.webp",
+            "sha256": "f696c6d09827ac63522bc5ff07e7bec074bc5b4a01f80ed37f50852231925012"
+          }
+        },
+        "outputs": {
+          "10293-shiny.webp": "c03bf36c8a17214995ee6ccbe232b2978b795ea86d1edb45188babb757acaff1",
+          "10293-shiny-back.webp": "49e8db87fbe753d53b493624ce647b26088262dcd55bbb28efdfc530d9541749"
+        }
+      }
+    },
+    "10294": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10294.webp",
+            "sha256": "86de3830009b9c779622caa7c0c22c9355b13f966abb94700404337c0a474b55"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10294.webp",
+            "sha256": "ba390d29c1c3d18f167488f13b2f5d1569601229a470c851a5e9db8b181c48e7"
+          }
+        },
+        "outputs": {
+          "10294.webp": "a5eca65f2da5574f92367bf0e560de860bfca10d4e4c0b102ba54598cd4ea096",
+          "10294-back.webp": "9efaff343dc1a553e6a515e04a12b7309a1ab1f334a3505c732bac1897a4d433"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10294.webp",
+            "sha256": "a59626162b889cd7551141f8fb3058794ee8e1a7697c9b2d38e2dd5602242fa1"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10294.webp",
+            "sha256": "fdf9f0fe51fa8d5a59083f395dddae228a5605cc92b5bb80fc63875ce606b3e5"
+          }
+        },
+        "outputs": {
+          "10294-shiny.webp": "dd0703201d9346cd4493c58432e3cd3bc968a27d7fb5ca62bf708c2feda2d0c0",
+          "10294-shiny-back.webp": "ae860f581df5e3c12e7e7ee4fdf3fca0347c1a9de04ee1c54666be03f2809de9"
+        }
+      }
+    },
+    "10295": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10295.webp",
+            "sha256": "ae5d1841aa8d98f36c98a7f429aac1a2f92f39ff6c6e0b02b53d9ec8d4716f99"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10295.webp",
+            "sha256": "e4e2883fa365b48c18430308cc643ef36fbb5e3688d510883cfe1844579268a4"
+          }
+        },
+        "outputs": {
+          "10295.webp": "13fcba4e0c0f9f3a3d6a0fab53321a7f36826e7958f29a5deb9b870553ddfd79",
+          "10295-back.webp": "9566871515834efcc047941525ead888e4f12dd630a757b7e9e8466e10467d80"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10295.webp",
+            "sha256": "d48b32ecb9f495487c5401f6f87871d55583333c83378067c9138f1fd1532366"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10295.webp",
+            "sha256": "2dbe6d52518f669a1cfaee8c04ce730ea86410a30840b70cfdb8661aeb98ba37"
+          }
+        },
+        "outputs": {
+          "10295-shiny.webp": "cbe440c8c1780cbfd17cd6f740d7ba0801fc066e038224ad16c434b095c7932a",
+          "10295-shiny-back.webp": "15e1b2385aa31b8cce888680f245a39548012c26af6377d221aace19312ae163"
+        }
+      }
+    },
+    "10296": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0670/0006",
+        "credits": [
+          "2026-05-19 05:58:47.940434\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-19 07:23:05.866113\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-20 15:06:46.605313\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10296.webp": "6b4b6fc31245a4d6ca6468320710bccddaeadb9e893ef92a57859e96b25139f8",
+          "10296-back.webp": "2d9d3179812a897ca7c3bcd196ee09715f9193981586709cfd4e383d3f8d9da2"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10296.webp",
+            "sha256": "c1356bfd7d0d8be65fe8a185d0ee79749ec5e71b94d43f248cda2bfde25f400c"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10296.webp",
+            "sha256": "ca658b1212e0b9ae3b0cddef76d9e853be4785a1a0732dddb2d0cb9c5ae66e1d"
+          }
+        },
+        "outputs": {
+          "10296-shiny.webp": "3885d2d9065676b860a7b237601e8a3caedc6c7baa11aa386091dea9de75ebd8",
+          "10296-shiny-back.webp": "1fdd038da52dab1d574b2287379bbdd6ff48511a21ce6a19fa0277e4d6cfff6d"
+        }
+      }
+    },
+    "10314": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10314.webp",
+            "sha256": "a25cd6d3c1501e0732a5265e16cb033121f6435173b9517db74564bc7cff2a1b"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10314.webp",
+            "sha256": "8d77f8682c1072e54f5957b06ef842e1e5a2f6936fd503897fdd53e017b4d9ab"
+          }
+        },
+        "outputs": {
+          "10314.webp": "2b633fbb4c101c81f53f0c7277a91ec68011f28c5ae489d1547f49c52660f495",
+          "10314-back.webp": "f3a686b2d13f8d714bd6c37cb2cc37e90a76889daa3bfa39370972f1ab048762"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10314.webp",
+            "sha256": "6ce5e16ed37c16bb9b7bad5a39cb567d3ee9d5af02423230e7baff2a0fc58979"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10314.webp",
+            "sha256": "d48af4ff9de0fafba6f88a20b9fdd3a7ad0a43c9080e4a1aecb3c85e0a073112"
+          }
+        },
+        "outputs": {
+          "10314-shiny.webp": "d034af36389d03f643d82e557f19a2117beb91508cea78cd366a599ee09df40e",
+          "10314-shiny-back.webp": "71a24b9971163eea714c766435cf7fdf8bce2bbcf909b41ed89ad952e63c32c9"
+        }
+      }
+    },
+    "10326": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10326.webp",
+            "sha256": "a25cd6d3c1501e0732a5265e16cb033121f6435173b9517db74564bc7cff2a1b"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10326.webp",
+            "sha256": "8d77f8682c1072e54f5957b06ef842e1e5a2f6936fd503897fdd53e017b4d9ab"
+          }
+        },
+        "outputs": {
+          "10326.webp": "2b633fbb4c101c81f53f0c7277a91ec68011f28c5ae489d1547f49c52660f495",
+          "10326-back.webp": "f3a686b2d13f8d714bd6c37cb2cc37e90a76889daa3bfa39370972f1ab048762"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10326.webp",
+            "sha256": "6ce5e16ed37c16bb9b7bad5a39cb567d3ee9d5af02423230e7baff2a0fc58979"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10326.webp",
+            "sha256": "d48af4ff9de0fafba6f88a20b9fdd3a7ad0a43c9080e4a1aecb3c85e0a073112"
+          }
+        },
+        "outputs": {
+          "10326-shiny.webp": "d034af36389d03f643d82e557f19a2117beb91508cea78cd366a599ee09df40e",
+          "10326-shiny-back.webp": "71a24b9971163eea714c766435cf7fdf8bce2bbcf909b41ed89ad952e63c32c9"
+        }
+      }
+    },
+    "10297": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10297.webp",
+            "sha256": "94b773230da98d38581b892ec30df413bd08f57576f016e1ef59e8377cf5ed49"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10297.webp",
+            "sha256": "fc725b79516e429881c3dd76d3c4590231781b0b37ffd52c92cae4af02b89a94"
+          }
+        },
+        "outputs": {
+          "10297.webp": "b8a7a40c190d0576df336a91ddcbcc599cbe0df7d2b5d4487ada403dc276dae0",
+          "10297-back.webp": "10a1192886582e691005c799e23396d7dc71c4605847e4644f88d1e215c16160"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10297.webp",
+            "sha256": "25ea2819defb562227973b41ae8f397ded2684537214ba86c49305481c31e208"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10297.webp",
+            "sha256": "76caf10b8565df81e948b1e4e2ebdc50f5acf401f60b8c11b1113df03e96948d"
+          }
+        },
+        "outputs": {
+          "10297-shiny.webp": "1d3ab47c286f9fb84d664cc142dd5319a6501fa6c7d5ff6d08c6ef86b13c74d2",
+          "10297-shiny-back.webp": "72ac4010ce05ed3b9354eb1dc20a98357e1f2be870f03aef8af17fa07af4bba7"
+        }
+      }
+    },
+    "10298": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10298.webp",
+            "sha256": "f254639f6370de10ba41f47319631b3935a0f288bd92723e7e8993ad7f7ff689"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10298.webp",
+            "sha256": "c55f5321bc8d07615b00c8b1c99274fb431997321c1e45de68bcd2fc7a2c0f9a"
+          }
+        },
+        "outputs": {
+          "10298.webp": "bf063b84448881862cb90918782e80a645c4e74f73cfae9b259f7e4542e9384f",
+          "10298-back.webp": "b44fc0d11146dd659094846a879731a13bd886bd1c302f8c548a547e5cc66941"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10298.webp",
+            "sha256": "5819ea303fdc4fb21987660952a8031b2eabe3985555b93490289008af2c8386"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10298.webp",
+            "sha256": "5958c7c1d90d816d67c850de89c068b659f9c5ffc9c219b5828e51bf9d2ff709"
+          }
+        },
+        "outputs": {
+          "10298-shiny.webp": "9b7fd0eb74ab7f2f72d7dc4bd7df3eb8a6de05457c9f18b7ec6ca2cbe832803d",
+          "10298-shiny-back.webp": "fd8deb0446e7e90362d59b2f23fd1115016c7b72eed375e157442f56a211007f"
+        }
+      }
+    },
+    "10299": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0691/0001",
+        "credits": [
+          "2026-05-13 16:51:58.913450\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-13 18:31:26.329756\t<@!229131140903075840>\tCUR\tCC_BY-NC_4\tIdle,Walk,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-13 18:31:32.747247\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop",
+          "2026-05-14 00:06:50.809826\t<@!229131140903075840>\tCUR\tCC_BY-NC_4\tSwing",
+          "2026-05-27 20:53:06.407746\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10299.webp": "94f5a5c039f69241ba2bfc63c2ed5db10b3b2207517d45c1e1f0a759db30d21e",
+          "10299-back.webp": "a474780cbfe78297595858ec6c3c8d860c2cb320d00a0a09f152b5a04c69208b"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0691/0001/0001",
+        "credits": [
+          "2026-05-27 15:30:53.922031\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,Twirl,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10299-shiny.webp": "f315475f535e2b1618072d886c18d8348af025cb63f681bb1c039150dd9a478f",
+          "10299-shiny-back.webp": "df8434543c648db08061a184007f445484e8ff13400c1d1953f5ea416fdc13f8"
+        }
+      }
+    },
+    "10300": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10300.webp",
+            "sha256": "2bb32bb1d4b46d602e6e629bb4b7b2e2b0cee24bccd3f18e09864bb719ff1ae7"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10300.webp",
+            "sha256": "d2f2e9b14179d75dded5108ed64f7d09987b86009f98f8a6f0376472c7904f38"
+          }
+        },
+        "outputs": {
+          "10300.webp": "d1b671df02da01aa992059f7ff981b92eda6ffeab0366d25981f1d4877935a3f",
+          "10300-back.webp": "0c68c2a6d29885668c4b512c199a9445ef6ddebf77af0432acacb35965b66874"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10300.webp",
+            "sha256": "ee23415fcf39814f0c70c9a06294b8615e71bf24bca02aeee331b5374e1b89e2"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10300.webp",
+            "sha256": "df9e4fd5fe0925ea5db220f0d95ddf2feb85779198feff392a660222b519e45d"
+          }
+        },
+        "outputs": {
+          "10300-shiny.webp": "3adc0ce3377b410822ef6e4a2926b418bdf81fb3e200b6255b634f106c8e11ad",
+          "10300-shiny-back.webp": "655f7aad3023a02243ed8676de71a2d22aff7e4bb07af4c9b4cc1f4ffdae5981"
+        }
+      }
+    },
+    "10301": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0718/0005",
+        "credits": [
+          "2026-07-08 13:20:25.858731\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop",
+          "2026-08-02 14:08:29.702876\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,SpAttack,Swing,Double,Rotate,Hop",
+          "2026-08-09 22:31:20.678713\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tCharge,Shoot,SpAttack",
+          "2026-09-23 04:48:14.983131\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tHurt,Attack,Charge,Shoot,SpAttack"
+        ],
+        "outputs": {
+          "10301.webp": "1ab3a749f2cb9a53733c6eb9673db4feed8bea745cf0450ac5e6e9d48a422523",
+          "10301-back.webp": "7578adaeda0bf661cf66d542b21670bf3019ae2b9d55d5f56d7ea622a2a0d74e"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0718/0005/0001",
+        "credits": [
+          "2026-08-07 02:18:11.478897\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,Swing,Double,Rotate,Hop",
+          "2026-08-10 21:20:52.502329\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tHurt,Attack,Charge,Shoot,SpAttack,Swing,Double,Hop",
+          "2026-10-01 17:34:55.389644\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tHurt,Attack,Charge,Shoot,SpAttack"
+        ],
+        "outputs": {
+          "10301-shiny.webp": "092fe203d4f105f9f7a079e0c7bb9b997fd880b92f94ce98671f6744321a19ea",
+          "10301-shiny-back.webp": "12f0a4535cf89e90b0e71983065d32aaae7f06624312c337fa55adc4157d96b2"
+        }
+      }
+    },
+    "10315": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10315.webp",
+            "sha256": "61352fa276c7972fd2e67c8072f91fe6b12333fc90d5519443e7decb9dc90e21"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10315.webp",
+            "sha256": "acb95aa7f6478c36421ee5cb2c8a525c3605a2dc1fe0e24b106dbfa03371d57c"
+          }
+        },
+        "outputs": {
+          "10315.webp": "28074e3a3bfc5ad7e75e78ca6d7ac5f5d1986a43871114c5551491512423133a",
+          "10315-back.webp": "cf26de6f4c70ba917bbf09ae4622c2ac26de3202a9c5979796c2e6ab8a1c02f3"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10315.webp",
+            "sha256": "8e6fe9f3433ca9249869799c419fb9ed5ab4d4c693b83a1a794ded9f67b79783"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10315.webp",
+            "sha256": "64991d97920c300cbebf611f7dbd11cd9377a3a82b097e439cec1b803ad74e70"
+          }
+        },
+        "outputs": {
+          "10315-shiny.webp": "b4bd455eb7aaf67dfbb2f1851d224378454ff53bb1b761e3c6abcd6efba2f496",
+          "10315-shiny-back.webp": "2b4af345c1f3f2f875e3ea0abff453bf917ca6a032ddc578f65a187c795f29a2"
+        }
+      }
+    },
+    "10316": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10316.webp",
+            "sha256": "51b36400d393a2e43d778089f472a0689dcf48e35d93a35400997ee6d19cc455"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10316.webp",
+            "sha256": "d951d7edebc11332d0bdd80580d210b4c52ad2fb05d7408d3a1722e4070a6653"
+          }
+        },
+        "outputs": {
+          "10316.webp": "0b4c7d295ead7d70ab120b39b5a3db02ed32cb20e49a3680909615fb9fda6b33",
+          "10316-back.webp": "d8d52b13e56704a29b9ac45cabd7cc9c62c8de28f37c6241a1799d3541468b1d"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10316.webp",
+            "sha256": "1ae736ea2024583b38df1f8fa8defe4a99a0e02491cd1acddacb6df749bb4ac6"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10316.webp",
+            "sha256": "25e66f689a25b66696aba751b554bf5bb0fbf1795ef2cf98c50fce20bc61c321"
+          }
+        },
+        "outputs": {
+          "10316-shiny.webp": "3357595f06bd2e89ddd0e29a0f14a8c5fc64f3c6b6f70b2ea2154acc788a54f5",
+          "10316-shiny-back.webp": "1c119ae8b277c732fdb12d6e3acb22adfb5259673fba249be973c54bb335b91c"
+        }
+      }
+    },
+    "10302": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0780/0001",
+        "credits": [
+          "2026-06-19 06:05:54.395903\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,RearUp,Swing,Double,Rotate,Hop",
+          "2026-06-19 06:39:28.314399\t<@!229131140903075840>\tCUR\tCC_BY-NC_4\tAttack,Hop,Idle,RearUp,Rotate,Shoot,Swing,Walk,Strike",
+          "2026-06-19 07:12:33.049117\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,RearUp,Swing,Double,Rotate,Hop",
+          "2026-08-01 17:09:55.983049\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tAttack,Shoot,Hop"
+        ],
+        "outputs": {
+          "10302.webp": "4db296b28f325fdaec2dad07221bec625b124e5e92017b9800dd5e8453e15c14",
+          "10302-back.webp": "99a38b94049072a498d5dd3cb8828c15f1456b6cc2e9f0b3c1bcd76216489313"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0780/0001/0001",
+        "credits": [
+          "2026-07-31 05:22:59.951335\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,RearUp,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10302-shiny.webp": "f0d773ed323fdbb7133a8b4cba4b1502c77dd099261d5430640eecb2b9ea4648",
+          "10302-shiny-back.webp": "90a32b00fa77872ffef720e01ec7dd0c067ca17b41e3a410e16a385da21fdba9"
+        }
+      }
+    },
+    "10317": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10317.webp",
+            "sha256": "fa401f6f59959312111bea9572097d9c99733c3e17edb90ffed6031ffd7a86c2"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10317.webp",
+            "sha256": "4cc395fccfc56af7336b1c34fa80f743f5b1c718c89dcc14e38c7a65539471df"
+          }
+        },
+        "outputs": {
+          "10317.webp": "0e065a249b325015e830e93c3c9f8da96d3356ae6f174a3dbca29689cecc1cc1",
+          "10317-back.webp": "dbc67fe28420347b32cd95c6b43cdc2208c7a9328412e3ce76f1bb3921ca1a6b"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10317.webp",
+            "sha256": "315e43fdd100263f0de0ed9453126212e8e75d8ae5b284f30ac448ded9c8cdb1"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10317.webp",
+            "sha256": "b56a9ca4cc58f7d1e80d051cd2df34c55acf03063d2ee9fa7406f063a8b21ee6"
+          }
+        },
+        "outputs": {
+          "10317-shiny.webp": "7e4dda1b4ca427a9596007880173d091b887fc6d1945a9abcd5a0f63ed2bd7f5",
+          "10317-shiny-back.webp": "83e147ad6feb3c6f2eebac6b4e023171a9b59def6ea6ac6b6a90bdcad31a6fbb"
+        }
+      }
+    },
+    "10318": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10318.webp",
+            "sha256": "46f886d63dd6f45c6d4eece7c03bfecfc1c6cdf6791a7db5fd6f632212832207"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10318.webp",
+            "sha256": "3c5bc7b0ae5c39b8dc4dbc901b5455772135592badf069f612d21021f007996e"
+          }
+        },
+        "outputs": {
+          "10318.webp": "37957135789d9935c5f5fef8cae8def2437c70ed9f687fadb76aa66163560bf6",
+          "10318-back.webp": "12302b7c9992784be7e691ea64be31f2fcb0c39480f9b4d0d7ce59ffed8a7c90"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10318.webp",
+            "sha256": "7ea34334a56fc26a357a0d8cc749f24c58fb69269f197304e78a004f109c891d"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10318.webp",
+            "sha256": "e2bc509381f3fc2f1d32c61a28acdce2483dc92f9f9678d1505296d5794199ee"
+          }
+        },
+        "outputs": {
+          "10318-shiny.webp": "eef0e49f44ae310964ac4e217ab3497712fa2801c4de0ed626ea909efe46d5c4",
+          "10318-shiny-back.webp": "f8eae75e1343f4d3207e8ab3b95195a89b8c6c25923e174ce05bf60dd1a51d3e"
+        }
+      }
+    },
+    "10319": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0807/0001",
+        "credits": [
+          "2026-06-19 06:28:37.717317\t<@!608107243329814529>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop,QuickStrike,Cringe",
+          "2026-06-19 07:12:26.215046\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop,QuickStrike,Cringe",
+          "2026-07-10 18:34:39.523323\t<@!272761782269902848>\tCUR\tCC_BY-NC_4\tWalk,Attack,RearUp,Hop,QuickStrike"
+        ],
+        "outputs": {
+          "10319.webp": "e7f581647fb3612427c72c0f76490bd70cd7de003a8731390873492f440c731d",
+          "10319-back.webp": "69f3df02bbee709b42883a9fb89b9cbb4117d615e5b7cb14383112becb40bf1a"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0807/0001/0001",
+        "credits": [
+          "2026-07-31 05:23:57.953661\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop,QuickStrike,Cringe"
+        ],
+        "outputs": {
+          "10319-shiny.webp": "61d55751299a6403497a803dc95804f8ab7f8085ac6e853974000c51ee2b5e1b",
+          "10319-shiny-back.webp": "7edf535db209840491e19478267ab13dfd05fc03b874b68e6c74e15f1f9ed448"
+        }
+      }
+    },
+    "10303": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10303.webp",
+            "sha256": "045bf0180d933458d3f32f5d883edcb98f92bd89cc400b45308df379a7e4a47e"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10303.webp",
+            "sha256": "f9e0902eb4bbcba8b36be4ac492bc37afff69e0d160a29a2d1eec5ce5c510ea7"
+          }
+        },
+        "outputs": {
+          "10303.webp": "e066e42c8ee30b9838c9273db828340a54812c5ddc91c521cd20f3dce4901815",
+          "10303-back.webp": "4d42631df96217aeeb25dd26346a822a6f9c2cf371f4c31abae28a2057419a4e"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10303.webp",
+            "sha256": "8467f5bb42416e4e72648b7a232530dfab613bdea2b78546b686412988c0dcf2"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10303.webp",
+            "sha256": "d268980445362e884fea38b4cf76ffc5f51702040380d7865d2c3a38c1506468"
+          }
+        },
+        "outputs": {
+          "10303-shiny.webp": "6541ed5fbd9b4ded411e64fbebd95ad66a81d0e52de54b03b4b04f101a93e790",
+          "10303-shiny-back.webp": "3be3bfd068d6e5418230ce6c892937c42b59523b4ca0f9ed54329fe3347b2b3d"
+        }
+      }
+    },
+    "10320": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10320.webp",
+            "sha256": "737949500485824d4748a25d139f6370b2374d81e3af4a003d6f7c034a43d5b7"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10320.webp",
+            "sha256": "1f1541c43760cd2c70adcaba2e218e2de0ebe380a616a61d0ceb95e4afdac04f"
+          }
+        },
+        "outputs": {
+          "10320.webp": "597b22e10b0e5d3434d8fe3a92459ebacd42b22c1d710f5bb5770945b333f7ef",
+          "10320-back.webp": "06c5d3d2e21f953fd0c5409abe22386c58e85a854d824d0dd237b13a0b1f8fd7"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10320.webp",
+            "sha256": "04218893fa6516eafceeca70fdec7681175c01619143014f57c521a5d37d6a82"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10320.webp",
+            "sha256": "884612e881445c31cfbe2feaa7d7eb40c249985c6374d315083fb5c1241396fc"
+          }
+        },
+        "outputs": {
+          "10320-shiny.webp": "ce3e641369d9e5574654401de69a3bc13ee73577a66d4e5ab64c92d9a3d4d3f8",
+          "10320-shiny-back.webp": "57250219d6ee0f4a55ee168dd269718c577b40728925df058339f9091a11d0b9"
+        }
+      }
+    },
+    "10321": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10321.webp",
+            "sha256": "0d15c058e3ff01c6df83008641ed9385c3dbe8e67b7c300f9f491514247495f3"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10321.webp",
+            "sha256": "778b28b2a1756168e6fe3abdf046531e565070d99927854e748950a8f30e70bc"
+          }
+        },
+        "outputs": {
+          "10321.webp": "954dd77e273df856a8f894a4299a10634d72e92b94590156e4358bb4240a2175",
+          "10321-back.webp": "71b1e6a156fbf682c73833ed83429589f8238c93154adb58099524276bec02b7"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10321.webp",
+            "sha256": "790256f427657f01ac6a961dbc5e604a97d6d338bca627584fd062e69463eab8"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10321.webp",
+            "sha256": "7c2cf7cb58beba37cdb14c3bc816f9fbf5c97ea4a29ed17ffdd552ea366b681d"
+          }
+        },
+        "outputs": {
+          "10321-shiny.webp": "7e31d0d2a5a45c227b73c2033fa7325a0827949b56a8b791ccf723e1651cbaef",
+          "10321-shiny-back.webp": "857a32990381912bf8bca7187c897f6835fbd460c52a1561e6b0ad88174a507c"
+        }
+      }
+    },
+    "10322": {
+      "normal": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0978/0003",
+        "credits": [
+          "2026-08-01 04:25:06.409339\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop",
+          "2026-08-07 18:06:02.775716\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tHurt,Charge,Shoot,RearUp,Double,Hop"
+        ],
+        "outputs": {
+          "10322.webp": "e0648d040b3781200c12298b6cf7490c4d0f67bc61d4bf3f6c691335298d14d0",
+          "10322-back.webp": "15cf030fadecb0df54c3628174d31c0df509cdc743bf6ecefba7a9ff981670ff"
+        }
+      },
+      "shiny": {
+        "source": "SpriteCollab",
+        "url": "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/e99daf618e6667c80bad4f2f873ecc78b1d17459/sprite/0978/0003/0001",
+        "credits": [
+          "2026-08-03 16:05:18.705620\t<@!356635814668664832>\tCUR\tCC_BY-NC_4\tIdle,Walk,Sleep,Hurt,Attack,Charge,Shoot,Strike,SpAttack,RearUp,Swing,Double,Rotate,Hop"
+        ],
+        "outputs": {
+          "10322-shiny.webp": "d5104b7f72851bf88f4d270e099de5bc2e67445e32438b411a5bddba3ede5f3c",
+          "10322-shiny-back.webp": "490be67675f7b90dfe58a161a2780de84c326e639b3cafea601808d01b1ea274"
+        }
+      }
+    },
+    "10323": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10323.webp",
+            "sha256": "b0db13e5ca3ee47f62aaae1886ecb9ae6708a4512cbbdfe677c9016c188211e1"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10323.webp",
+            "sha256": "155b6e2049f0f1404de20f7a4c3880e65a190927785fa9a2a68b3ce7ad26e839"
+          }
+        },
+        "outputs": {
+          "10323.webp": "880c37883fa3c0f5f86b1e817197c0a4ba02a0a0ab60449d174b8f83fe444160",
+          "10323-back.webp": "a925dada7b2b25a911e7dd672e6c417ea8f01c32eb533f858ad9e9e4cdcb7882"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10323.webp",
+            "sha256": "da51054b1fc4b275462e726f787482d558d554657922ed1845c427037a295bbd"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10323.webp",
+            "sha256": "0c823ae9d45755cc9904b4c505ed00b0fe31932fc775aeff512e5a9ae9fbe36d"
+          }
+        },
+        "outputs": {
+          "10323-shiny.webp": "37fb3fe56b4be4993917d2d06dcbd980e6bcc76f3239e3a740f19bad2434300b",
+          "10323-shiny-back.webp": "434797fca11d3c6aa83699138e5774199a127fa3b25d3a81ab89407faeddae07"
+        }
+      }
+    },
+    "10324": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10324.webp",
+            "sha256": "59ee5d2f61e94e2ed9e455d18a2abe895cfa2a9bb85c1edd622751df8c2c3101"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10324.webp",
+            "sha256": "1c6f7637192dd8567ce7ea95b67760dc6dab488d58177c0240c6af5a7f819503"
+          }
+        },
+        "outputs": {
+          "10324.webp": "1346fef3f88dc7d6e22bd26ebf446652e9110601efe1757f9565f9cfb21aec26",
+          "10324-back.webp": "e4abbc30c5f5600767c6e30a25ba72664514113d7be374adb23ac76caf18be42"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10324.webp",
+            "sha256": "8642c8383ef1728364f7ef3319a44413b051dfb3138061f0072edba178a93282"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10324.webp",
+            "sha256": "4527aa678d05d9c08f13974db2bac3e19c1262055f5fa2a27acdabfb4d0b2010"
+          }
+        },
+        "outputs": {
+          "10324-shiny.webp": "fce3888f2b801cca08e0fb56f963095387c3f9513f382312e0e2c16ee33f0f8e",
+          "10324-shiny-back.webp": "71d937b6ef25aec021df5259070f6b4a084c6da04a0f731ae8a2760f352c0a6a"
+        }
+      }
+    },
+    "10325": {
+      "normal": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/normal/10325.webp",
+            "sha256": "52767957588c666dc6c75cfd7df601d4c25c525b9d0a947ae8cb51cd85a96d0d"
+          },
+          "back": {
+            "url": "sprites/mega/back/normal/10325.webp",
+            "sha256": "dc500a3c2548c10a51b3b94e743f66a21a37429c7d3cba8b1723165c69246ba9"
+          }
+        },
+        "outputs": {
+          "10325.webp": "66136c6b200329b1d43fa282bc987d9ce3cfba6d3cdcb385e53b3abb06b54c82",
+          "10325-back.webp": "5bf8d0b512a6860aff532140f0c1ca0c48080890d5417dd8f33a3d87241102d1"
+        }
+      },
+      "shiny": {
+        "source": "PokéAPI Z-A",
+        "inputs": {
+          "front": {
+            "url": "sprites/mega/shiny/10325.webp",
+            "sha256": "3a3f007956503e2f62290e4154d4536a19453b4c189afa702d09e0e5c24c8915"
+          },
+          "back": {
+            "url": "sprites/mega/back/shiny/10325.webp",
+            "sha256": "f6b50a0aac90a6b56be29d3cb90a39a9dcfd510d546ef04d92bd64975d24dc94"
+          }
+        },
+        "outputs": {
+          "10325-shiny.webp": "52f3ce2b1da022ad2091d2b0b7134cf4d54182066fd96be4e2e9b3d80a37360a",
+          "10325-shiny-back.webp": "18b0794610a6847da5a8693329c055ededcf294979392aa28c16d78380284de1"
+        }
+      }
     }
   }
 }
