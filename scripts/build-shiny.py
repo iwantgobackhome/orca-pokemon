@@ -241,7 +241,7 @@ def main():
     if args.verify and not args.ids:
         for kind, directory in OUTPUT.items():
             expected = {f"{n}.{EXT[kind]}" for n in IDS if species[str(n)][kind] is not None}
-            if {p.name for p in (args.output / directory).iterdir()} != expected:
+            if {p.name for p in (args.output / directory).iterdir() if p.is_file()} != expected:
                 raise ValueError(f"Unexpected inventory in {directory}")
 
     def process(number):
