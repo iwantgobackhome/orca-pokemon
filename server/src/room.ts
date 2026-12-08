@@ -1,6 +1,6 @@
 import { engine, type Engine } from './engine-adapter'
 import { firebase, type Identity } from './firebase'
-import { GRACE, MatchController, newMatch, result, type Match } from './match'
+import { GRACE, MatchController, megaRecord, newMatch, result, type Match } from './match'
 import { other, pair, sides, requireValue, RelayError, type Invite, type Kind, type LevelRule, type Pair, type Player, type Side, type Wire } from './protocol'
 import { SocketObject, emit, failure, internal, stub, type Env, type Session } from './socket'
 import { TradeLedger } from './trade'
@@ -59,7 +59,7 @@ export class Room extends SocketObject {
       fn(r, (s, msg) => messages.push([r.players[s].uid, r.sessions[s]!.deviceId, msg]))
       if (r.match?.end && !ended && r.match.battle) {
         for (const s of sides) this.notify(r, s, 'record', { type: 'record', friend: r.players[other(s)].uid,
-          rule: r.rule, at: r.match.end.at, result: result(r.match.end, s), reason: r.match.end.reason })
+          rule: r.rule, at: r.match.end.at, result: result(r.match.end, s), reason: r.match.end.reason, megas: megaRecord(r.match,s) })
         r.match.battle = null
         r.match.teams = pair(null, null)
         r.match.moves = pair(null, null)

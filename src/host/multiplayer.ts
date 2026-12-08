@@ -72,7 +72,8 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   let lastError: Problem | null = null
   let presence: string[] = [], pages: string[][] = []
   const invites = new Map<string, Invite>()
-  const battles = new Map<string, BattleFrame & { log?: string[] }>()
+  type TurnFrame = Extract<BattleFrame, { view: unknown }>
+  const battles = new Map<string, BattleFrame & { log?: string[]; finalTurn?: TurnFrame }>()
   const trades = new Map<string, TradeState>()
   const reserved = new Map<string, string>()
   const applying = new Map<string, Promise<void>>()
@@ -197,7 +198,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
             ? [(e.side === 'ally' ? '나' : '상대') + ' · 시간 초과']
             : typeof e.line === 'string' ? [e.line] : []) : []
           const log = [...(previous?.log ?? []), ...lines].slice(-BATTLE_LOG_LIMIT)
-          battles.set(roomId, log.length ? { ...msg, log } : msg)
+          // A KO turn and its end frame arrive together, often before the panel's next read.
+          const finalTurn = msg.type === 'battle.end' && msg.reason === 'ko' && previous?.type === 'battle.turn' ? previous : undefined
+          battles.set(roomId, { ...msg, ...(log.length && {log}), ...(finalTurn && {finalTurn}) })
           hooks.desk?.friendBattle(roomId, msg)
           if (msg.type === 'battle.end') relay?.leaveRoom(roomId)
         }
@@ -373,7 +376,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'battle.answer': answerRequest,
     'battle.team': request(roster, async p => {
       const current = active(), state = await game.open()
-      current.room(p.roomId, { type: 'team', team: p.uids.map(uid => teamMember(state, uid)) })
+      current.room(p.roomId, { type: 'team', keyStone: !!state.keyStone, team: p.uids.map(uid => teamMember(state, uid)) })
     }),
     'battle.move': request(move, ({ roomId, seq, move }) => active().room(roomId, { type: 'battle.move', seq, move })),
     'battle.replace': request(input => {

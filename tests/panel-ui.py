@@ -845,7 +845,8 @@ def check_battle_forms(browser, base):
             unit = board.locator(".fighter-art.ally")
             page.wait_for_function("()=>{const i=document.querySelector('.fighter-art.ally img');return i.complete && i.naturalWidth>0}")
             src = unit.locator("img").evaluate("e=>e.currentSrc")
-            assert f'/{form}' in src and ("-still" in src)==(reduced and form>1025), src
+            directory = "battle-back/forms" if form > 1025 else "battle-back"
+            assert src.endswith(f"/{directory}/{form}{'-still' if reduced else ''}.webp"), src
             if reduced:
                 assert not unit.evaluate("e=>e.getAnimations().length")
             else:
@@ -1109,7 +1110,7 @@ def check_battle_presentation(page, base):
     expect(board.locator(".fighter-plate.ally .hp-track")).to_have_attribute("aria-valuenow",str(turn["battle"]["ally"]["hp"]))
     page.emulate_media(reduced_motion="reduce")
     page.clock.run_for(32)
-    expect(board.locator(".fighter-art.ally img")).to_have_js_property("currentSrc",base.rsplit("/panel/",1)[0]+f'/sprites/dex/{turn["battle"]["ally"]["speciesId"]}.png')
+    expect(board.locator(".fighter-art.ally img")).to_have_js_property("currentSrc",base.rsplit("/panel/",1)[0]+f'/sprites/battle-back/{turn["battle"]["ally"]["speciesId"]}-still.webp')
     action("guard")
     expect(board).to_have_attribute("aria-busy","true")
     assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length") == 0
@@ -1367,10 +1368,10 @@ def check_mega_battle(page, base):
         reserve = board.locator('.battle-bench button',has_text='메가리자몽'+form.upper()).locator('img.art')
         if reduced:
             page.wait_for_function("i=>i.currentSrc.startsWith('data:image/webp;')",arg=reserve.element_handle())
-            assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/shiny/6-y-still.webp").read_bytes()
+            assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/back/shiny/6-y-still.webp").read_bytes()
         else:
             expect(reserve).to_be_visible()
-            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/normal/6-x-still.webp')")
+            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/back/normal/6-x-still.webp')")
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
     for species, stone, name, number in ((359, "z", "메가앱솔Z", 10307), (149, "mega", "메가망나뇽", 10281)):
         page.set_viewport_size({"width": 390, "height": 820})
@@ -3199,7 +3200,7 @@ def check_battle_backs(page, base):
     for name,scene,source in (
         ("normal","battle-ultimate","battle-back/6.webp"),
         ("shiny","battle-ultimate&shiny=1","battle-back-shiny/6.webp"),
-        ("fallback","battle-ability","battle/38.webp")
+        ("fallback","battle-ability","battle-back/38-still.webp")
     ):
         if name == "fallback":
             page.route(route,lambda request: request.abort())
@@ -3211,7 +3212,7 @@ def check_battle_backs(page, base):
           const img=document.querySelector('.fighter-art.ally img');
           return img?.currentSrc.endsWith('/sprites/'+tail) && img.complete && img.naturalWidth>0
         }""", arg=source)
-        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)" if name=="fallback" else "none")
+        expect(ally.locator("..")).to_have_css("transform","none")
         assert "/sprites/battle/" in foe.evaluate("img=>img.currentSrc")
         for width in (320,390,840):
             page.set_viewport_size({"width":width,"height":850})
@@ -3232,16 +3233,20 @@ def check_battle_backs(page, base):
             page.unroute(route)
             page.unroute("**/fixture/*",missing_back)
         page.emulate_media(reduced_motion="reduce")
-        expect(ally.locator("..")).to_have_css("transform","matrix(-1, 0, 0, 1, 0, 0)")
-        page.wait_for_function("""()=>{
+        expect(ally.locator("..")).to_have_css("transform","none")
+        page.wait_for_function("""tail=>{
           const img=document.querySelector('.fighter-art.ally img');
-          return img?.complete && img.naturalWidth>0 && (img.currentSrc.endsWith('.png') || img.currentSrc.startsWith('data:image/png;'));
-        }""")
+          return img?.complete && img.naturalWidth>0 && img.currentSrc.endsWith(tail);
+        }""",arg=source.replace("-still","").replace(".webp","-still.webp"))
         page.emulate_media(reduced_motion="no-preference")
     page.goto(base+"?scene=battle-ultimate&shiny=1&images=data")
     page.locator('.tabs [data-nav=battle]').click()
     page.wait_for_function("""()=>document.querySelector('.fighter-art.ally img')?.currentSrc.startsWith('data:image/webp;base64,')""")
     assert b64decode(ally.evaluate("img=>img.currentSrc").split(",")[1])==(ROOT/"sprites/battle-back-shiny/6.webp").read_bytes()
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("""()=>document.querySelector('.fighter-art.ally source[data-still="true"]').srcset.startsWith('data:image/webp;base64,')""")
+    assert b64decode(ally.evaluate("img=>img.currentSrc").split(",")[1])==(ROOT/"sprites/battle-back-shiny/6-still.webp").read_bytes()
+    page.emulate_media(reduced_motion="no-preference")
 
 
 def check_shiny_cues(page, base):
@@ -3731,6 +3736,7 @@ def check_sidebar_layout(page, base):
         dialog.locator("#party-edit summary").press("Enter")
         expect(dialog.get_by_role("button", name="앞으로")).to_be_disabled()
         dialog.get_by_role("button", name="뒤로").press("Enter")
+        expect(dialog).not_to_be_visible()
         expect(cards.nth(1)).to_have_attribute("data-uid", state["buddy"])
         cards.nth(1).press("Enter")
         dialog.locator("#party-edit summary").press("Enter")
@@ -4461,6 +4467,79 @@ def check_friend_profiles(page, base):
     print("PASS: Friend and request profiles, keyboard focus, six public party slots, fallback, records and invites at 320/360/520px in both themes.")
 
 
+def check_friend_megas(page, base):
+    board = page.locator("#battle")
+    field = board.locator(".battle-field")
+    def shot(locator, name):
+        if SHOTS:
+            directory = SHOTS / "friend-mega"
+            directory.mkdir(parents=True, exist_ok=True)
+            locator.screenshot(path=directory / (name + ".png"), animations="allow")
+    def artwork(side, tail):
+        page.wait_for_function("""([side,tail]) => {
+          const img=document.querySelector('#battle .fighter-art.'+side+' img');
+          return img?.currentSrc.endsWith(tail) && img.complete && img.naturalWidth>0;
+        }""", arg=[side, tail])
+    for theme in ("light", "dark"):
+        page.set_viewport_size({"width": 390 if theme=="light" else 320, "height": 840})
+        for motion in ("normal", "reduced"):
+            page.emulate_media(reduced_motion="reduce" if motion=="reduced" else "no-preference")
+            for shiny in (True, False):
+                page.goto(base+"?scene=mp-mega"+("&shiny" if shiny else ""))
+                page.evaluate("dark=>document.documentElement.classList.toggle('dark',dark)",theme=="dark")
+                choices = board.get_by_role("group",name="이번 턴 메가진화")
+                button = choices.locator('[data-stone="x"]')
+                expect(button).to_be_enabled(timeout=15000)
+                expect(choices.locator('[data-stone="y"]')).to_be_enabled()
+                poster = "-still" if motion=="reduced" else ""
+                artwork("ally",f"/battle-back{'-shiny' if shiny else ''}/6{poster}.webp")
+                shot(field,f"{'shiny' if shiny else 'regular'}-{motion}-{theme}")
+                if shiny:
+                    continue
+                button.click()
+                expect(button).to_have_attribute("aria-pressed","true")
+                expect(board.locator('[data-move="dragon"]')).to_be_enabled()
+                if motion=="reduced":
+                    shot(board,f"choices-{theme}")
+                board.locator('[data-action="battle-guard"]').click()
+                expect(board.get_by_role("button",name="메가진화 사용 완료")).to_be_disabled(timeout=15000)
+                expect(board.locator(".fighter-plate.ally strong")).to_contain_text("메가리자몽X")
+                expect(board.locator(".fighter-plate.foe strong")).to_contain_text("메가루카리오Z")
+                artwork("ally",f"/mega/back/normal/6-x{poster}.webp")
+                artwork("foe",f"/mega/normal/10310{poster}.webp")
+                check_width(page)
+                shot(board,f"mega-{motion}-{theme}")
+                if motion=="reduced":
+                    board.locator('[data-action="mp-forfeit"]').click()
+                    page.locator('[data-action="mp-end"]').click()
+                    expect(board.locator(".mp-mega-history li")).to_have_count(2)
+                    page.evaluate("navigate('multiplayer')")
+                    page.locator('[data-action="mp-records"][data-uid="trainer-sol"]').click()
+                    rows = page.locator("#detail .mp-mega-history li")
+                    expect(rows).to_have_count(2)
+                    expect(rows.first).to_contain_text("메가리자몽X")
+                    expect(rows.last).to_contain_text("메가루카리오Z")
+                    expect(rows.first).to_contain_text("특성")
+    check_friend_mega_ko(page,base)
+    print("PASS: Friend Mega choices, both evolutions, final-turn playback, history, and rear-facing artwork in both motion settings and themes.")
+
+def check_friend_mega_ko(page, base):
+    board = page.locator("#battle")
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(base+"?scene=mp-mega")
+    expect(board.locator('[data-stone="x"]')).to_be_enabled(timeout=15000)
+    page.evaluate("""()=>{
+      window.seenMegaFlash=false;
+      new MutationObserver(changes=>{
+        if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1 && (n.matches('.fx-mega') || n.querySelector('.fx-mega')))))
+          window.seenMegaFlash=true;
+      }).observe(document.getElementById('battle'),{childList:true,subtree:true});
+      return orca.plugin.request('fixture.mp',{event:'mega-ko'});
+    }""")
+    expect(board.locator(".battle-result")).to_contain_text("승리",timeout=18000)
+    assert page.evaluate("window.seenMegaFlash"), "The end frame interrupted the final Mega Evolution"
+    expect(board.locator(".mp-mega-history li")).to_have_count(2)
+
 def check_hall(page, base):
     for theme, width in (("light", 390), ("dark", 320)):
         page.set_viewport_size({"width": width, "height": 800})
@@ -5102,6 +5181,7 @@ if __name__ == "__main__":
                 origin.close()
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_friend_megas(multiplayer, url)
                 check_hall(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)

@@ -203,14 +203,18 @@ export function deskBattleFeed(catalog: Species[]) {
       }
       const { view, opponent, seq } = frame
       if (view?.mode !== 'friend' || view.id !== roomId || (prior && prior.seq > seq)) return
-      const events = frame.events.flatMap(e => {
+      const events = frame.events.flatMap<{kind:string;line:string}>(e => {
         if (e.kind === 'intro') return [] // The trainer introduction supplies its own caption.
-        if (typeof e.line === 'string') return [{ ...e, line: e.line }]
+        if (typeof e.line === 'string') {
+          if (e.kind === 'mega' || e.kind === 'form' || e.kind === 'switch') return [deskEvent(e as BattleEvent)]
+          return [{ ...e, line: e.line }]
+        }
         if (e.kind !== 'timeout') return []
         return [{ kind: e.kind, line: (e.side === 'ally' ? '나' : view.opponentName) + ' · 시간 초과' }]
       })
       const turn = events.length ? { seq, events } : prior?.seq === seq ? prior.turn : undefined
-      friend = { ...view, trainer: opponent ? trainerSnapshot(opponent, view.phase) : null,
+      friend = { ...view, ally: {...view.ally,battleForm:deskForm(view.ally)}, foe: {...view.foe,battleForm:deskForm(view.foe)},
+        trainer: opponent ? trainerSnapshot(opponent, view.phase) : null,
         ...((view.phase === 'intro' || view.phase === 'turn') && (frame.phase === 'turn' || frame.phase === 'replace') &&
           { selection: frame.phase, deadline: frame.deadline }),
         ...(turn && { turn }) }

@@ -21,6 +21,9 @@ export class Lobby extends SocketObject {
       CREATE TABLE IF NOT EXISTS totals(friend TEXT, rule TEXT, result TEXT, count INTEGER, PRIMARY KEY(friend,rule,result));
       CREATE TABLE IF NOT EXISTS recent(room TEXT PRIMARY KEY, friend TEXT, rule TEXT, result TEXT, reason TEXT, at INTEGER);
       CREATE INDEX IF NOT EXISTS recent_friend ON recent(friend,at DESC)`)
+    if (!this.sql.exec('PRAGMA table_info(recent)').toArray().some(c => c.name === 'megas')) {
+      this.sql.exec('ALTER TABLE recent ADD COLUMN megas TEXT')
+    }
   }
   private profile() {
     return this.sql.exec<Profile>('SELECT uid,name,deviceId,sessionEpoch FROM profile').toArray()[0]
@@ -166,7 +169,8 @@ export class Lobby extends SocketObject {
       if (type === 'record') {
         const { friend, rule, result, reason, at } = payload as unknown as Mark
         this.sql.exec(`INSERT INTO totals VALUES(?,?,?,1) ON CONFLICT(friend,rule,result) DO UPDATE SET count=count+1`, friend, rule, result)
-        this.sql.exec('INSERT INTO recent VALUES(?,?,?,?,?,?)', roomId, friend, rule, result, reason, at)
+        this.sql.exec('INSERT INTO recent(room,friend,rule,result,reason,at,megas) VALUES(?,?,?,?,?,?,?)',
+          roomId, friend, rule, result, reason, at, payload.megas ? JSON.stringify(payload.megas) : null)
         this.sql.exec(`DELETE FROM recent WHERE friend=? AND room NOT IN
           (SELECT room FROM recent WHERE friend=? ORDER BY at DESC,room DESC LIMIT 10)`, friend, friend)
       }
@@ -218,8 +222,9 @@ export class Lobby extends SocketObject {
         const totals = { free: { win: 0, lose: 0, draw: 0 }, fifty: { win: 0, lose: 0, draw: 0 } }
         for (const row of this.sql.exec<{ rule: keyof typeof totals; result: 'win' | 'lose' | 'draw'; count: number }>(
           'SELECT rule,result,count FROM totals WHERE friend=?', data.friend)) totals[row.rule][row.result] = row.count
-        return Response.json({ totals, recent: this.sql.exec('SELECT room,rule,result,reason,at FROM recent WHERE friend=? ORDER BY at DESC,room DESC',
-          data.friend).toArray() })
+        const recent = this.sql.exec('SELECT room,rule,result,reason,at,megas FROM recent WHERE friend=? ORDER BY at DESC,room DESC',
+          data.friend).toArray().map(({megas,...row}) => typeof megas === 'string' ? {...row,megas:JSON.parse(megas)} : row)
+        return Response.json({ totals, recent })
       } else requireValue(false, 'not_found')
       return Response.json({ ok: true })
     } catch (e) { return Response.json(failure(e), { status: 400 }) }

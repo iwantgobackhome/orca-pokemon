@@ -1,11 +1,13 @@
 import type { Ball, StatSpread } from '../../src/engine/types'
-import { maxExperience, speciesById, validTradeStones } from './engine-adapter'
+import { isMegaStone } from '../../src/engine/types'
+import { validBoundStones } from '../../src/engine/battle/mega'
+import { maxExperience, speciesById } from './engine-adapter'
 import { integer, object, RelayError, requireValue, type Member, type Move, type Offer } from './protocol'
 
 function member(value: unknown, trade: boolean): Member {
   requireValue(object(value), 'invalid_snapshot')
-  const keys = ['speciesId', 'level', 'form', 'shiny', 'ivs', 'friendship']
-  if (trade) keys.push('exp', 'caughtAt', 'ball', 'sourceUid', 'megaStones')
+  const keys = ['speciesId', 'level', 'form', 'shiny', 'ivs', 'friendship', 'megaStones']
+  if (trade) keys.push('exp', 'caughtAt', 'ball', 'sourceUid')
   requireValue(Object.keys(value).every(k => keys.includes(k)), 'invalid_snapshot')
   const { speciesId, level, friendship = trade ? 70 : undefined, ivs, form, shiny } = value
   requireValue(integer(speciesId, 1) && integer(level, 1, 100) && integer(friendship, 0, 255) &&
@@ -13,8 +15,13 @@ function member(value: unknown, trade: boolean): Member {
   const species = speciesById.get(speciesId)
   requireValue(species && (form === undefined || typeof form === 'string' && species.forms?.some(f => f.name === form)) &&
     (shiny === undefined || typeof shiny === 'boolean'), 'invalid_snapshot')
-  return { speciesId, level, friendship, ivs: ivs as StatSpread, ...(typeof form === 'string' && { form }),
+  const snapshot: Member = { speciesId, level, friendship, ivs: ivs as StatSpread, ...(typeof form === 'string' && { form }),
     ...(shiny !== undefined && { shiny }) }
+  if ('megaStones' in value) {
+    requireValue(validBoundStones(speciesId, value.megaStones, form), trade ? 'invalid_offer' : 'invalid_snapshot')
+    snapshot.megaStones = [...value.megaStones]
+  }
+  return snapshot
 }
 export function team(value: unknown): Member[] {
   requireValue(Array.isArray(value) && value.length === 3, 'invalid_team')
@@ -29,16 +36,15 @@ export function offer(value: unknown): Offer {
   requireValue(sourceUid === undefined || typeof sourceUid === 'string' && /^p-[0-9]+$/.test(sourceUid) && sourceUid.length <= 32, 'invalid_offer')
   const snapshot: Offer = { ...base, ...(sourceUid && { sourceUid }), exp: value.exp,
     ...(value.ball !== undefined && { ball: value.ball as Ball }), caughtAt: value.caughtAt }
-  if ('megaStones' in value) {
-    requireValue(validTradeStones(base.speciesId, value.megaStones, base.form), 'invalid_offer')
-    snapshot.megaStones = [...value.megaStones]
-  }
   return snapshot
 }
 export function move(value: unknown): Move {
   requireValue(object(value), 'invalid_move')
-  if (value.type === 'guard' || value.type === 'ultimate') return { type: value.type }
+  const mega = value.mega
+  requireValue(!('mega' in value) || (isMegaStone(mega) && ['attack','guard','ultimate'].includes(String(value.type))), 'invalid_move')
+  const selected = isMegaStone(mega) ? {mega} : {}
+  if (value.type === 'guard' || value.type === 'ultimate') return { type: value.type, ...selected }
   if (value.type === 'switch' && integer(value.slot, 0, 2)) return { type: 'switch', slot: value.slot }
-  if (value.type === 'attack' && typeof value.moveType === 'string') return { type: 'attack', moveType: value.moveType }
+  if (value.type === 'attack' && typeof value.moveType === 'string') return { type: 'attack', moveType: value.moveType, ...selected }
   throw new RelayError('invalid_move')
 }

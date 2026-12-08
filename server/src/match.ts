@@ -1,7 +1,8 @@
 import { hpWinner, perspective, type BattleState, type Engine, type Event } from './engine-adapter'
 import { opponent } from './trainer'
 import { other, pair, sides, type BattleFrame, type EndReason, type LevelRule, type Member, type Pair, type Player, type Side, type Wire,
-  requireValue, type Move, integer } from './protocol'
+  requireValue, type Move, type MegaRecord, integer } from './protocol'
+import { displayFighter } from '../../src/engine/battle/combat'
 import { move, team } from './validation'
 
 export const SECOND = 1000
@@ -11,6 +12,7 @@ export type End = { winner: Side | null; reason: Reason; at: number }
 export type Send = (side: Side, message: BattleFrame) => void
 export type Match = {
   teams: Pair<Member[] | null>; battle: BattleState | null; auto: Pair<boolean>; moves: Pair<Move | null>
+  keyStones?: Pair<boolean>; megas?: MegaRecord[]
   timeouts: Pair<number>; grace: Pair<number | null>; deadline: number; limit: number | null
   warned: boolean; phase: 'team' | 'turn' | 'replace' | 'end'; end: End | null
 }
@@ -20,6 +22,9 @@ export function newMatch(now: number): Match {
 }
 export function result(end: End, side: Side) {
   return end.winner === null ? 'draw' : end.winner === side ? 'win' : 'lose'
+}
+export function megaRecord(match: Match, side: Side) {
+  return match.megas?.map(m => ({ ...m, side: m.side === side ? 'ally' as const : 'foe' as const }))
 }
 export class MatchController {
   constructor(readonly m: Match, private engine: Engine, private id: string, private players: Pair<Player>,
@@ -34,7 +39,8 @@ export class MatchController {
     const m = this.m
     const trainer = opponent(this.players[other(side)])
     const reconnectDeadline = pair(m.grace[side], m.grace[other(side)])
-    if (m.end) return this.send(side, { type: 'battle.end', result: result(m.end, side), reason: m.end.reason, opponent: trainer })
+    if (m.end) return this.send(side, { type: 'battle.end', result: result(m.end, side), reason: m.end.reason, opponent: trainer,
+      ...(m.megas?.length && {megas: megaRecord(m,side)}) })
     if (!m.battle) return this.send(side, { type: 'team.state', submitted: !!m.teams[side], deadline: m.deadline, reconnectDeadline,
       opponent: trainer, levelRule: this.rule })
     const enemy = other(side)
@@ -42,9 +48,8 @@ export class MatchController {
       warnAt: m.phase === 'turn' ? m.deadline - 10 * SECOND : null, warning: m.warned,
       timeouts: pair(m.timeouts[side], m.timeouts[enemy]), auto: m.auto[side], submitted: !!m.moves[side],
       replacementSlots: this.slots(side), view: this.engine.view(m.battle, side, this.players[enemy], m.auto[side]),
-      active: m.battle[side].active, members: m.battle[side].members.map(({ speciesId, name, hp, maxHp, level, shiny }) =>
-        ({ speciesId, name, hp, maxHp, level, ...(shiny && { shiny }) })),
-      ...(type === 'battle.start' && { opponent: { ...trainer, party: m.teams[enemy] } }),
+      active: m.battle[side].active, members: m.battle[side].members.map((_,i) => displayFighter(m.battle![side],false,undefined,i)),
+      ...(type === 'battle.start' && { opponent: { ...trainer, party: m.teams[enemy]?.map(({megaStones,...member}) => member) ?? null } }),
       events: perspective(events, side, trainer) })
   }
   private broadcast(type?: 'battle.start' | 'battle.turn', events?: Event[]) {
@@ -89,6 +94,11 @@ export class MatchController {
     }
     const moves = pair(m.moves.ally ?? this.engine.autoMove(battle, 'ally'), m.moves.foe ?? this.engine.autoMove(battle, 'foe'))
     const step = this.engine.applyTurn(battle, moves)
+    for (const event of step.events) {
+      if (event.kind === 'mega' && event.side && event.incoming) {
+        (m.megas ??= []).push({side: event.side, fighter: event.incoming as MegaRecord['fighter']})
+      }
+    }
     m.battle = step.state
     m.moves = pair(null, null)
     events.push(...step.events)
@@ -134,10 +144,13 @@ export class MatchController {
     switch (msg.type) {
       case 'team': {
         requireValue(m.phase === 'team' && !m.teams[side], 'wrong_phase')
+        requireValue(typeof msg.keyStone === 'boolean', 'invalid_team')
         m.teams[side] = team(msg.team)
+        m.keyStones ??= pair(false,false)
+        m.keyStones[side] = msg.keyStone
         if (!m.teams.ally || !m.teams.foe) return this.broadcast()
         m.battle = this.engine.start(this.id, pair(m.teams.ally, m.teams.foe), this.players, this.rule,
-          crypto.getRandomValues(new Uint32Array(1))[0])
+          crypto.getRandomValues(new Uint32Array(1))[0], m.keyStones)
         m.phase = 'turn'
         m.deadline = now + TURN
         m.limit = now + MATCH
@@ -152,7 +165,7 @@ export class MatchController {
       case 'battle.move':
         requireValue(m.phase === 'turn' && msg.seq === m.battle!.seq && !m.moves[side], 'invalid_seq')
         const action = move(msg.move)
-        requireValue(this.engine.legal(m.battle!, side, action), 'illegal_move')
+        requireValue(!m.auto[side] && this.engine.legal(m.battle!, side, action), 'illegal_move')
         m.timeouts[side] = 0
         m.moves[side] = action
         if (m.moves[other(side)] || m.auto[other(side)]) this.turn(now, false)

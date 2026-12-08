@@ -172,16 +172,16 @@ export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
   }
 }
 
-export async function allyBack(game: GameState, id: number, shiny: boolean) {
+export async function allyBack(game: GameState, id: number, shiny: boolean, still = false) {
   if (!Number.isSafeInteger(id) || id<1 || id>1025 ||
       !Object.values(game.box).some(p=>p.speciesId===id && !!p.shiny===shiny)) return {url:null}
-  for (const facing of ['back','front'] as const) {
-    const directory=(facing==='back' ? 'battle-back' : 'battle')+(shiny ? '-shiny' : '')
+  const directory='battle-back'+(shiny ? '-shiny' : '')
+  for (const suffix of still ? ['-still'] : ['','-still']) {
     try {
-      const bytes=await readFile(new URL(`sprites/${directory}/${id}.webp`,root))
+      const bytes=await readFile(new URL(`sprites/${directory}/${id}${suffix}.webp`,root))
       if (bytes.length>=16 && bytes.length<=160*1024 && bytes.toString('ascii',0,4)==='RIFF' &&
           bytes.readUInt32LE(4)===bytes.length-8 && bytes.toString('ascii',8,12)==='WEBP') {
-        return {url:'data:image/webp;base64,'+bytes.toString('base64'),facing}
+        return {url:'data:image/webp;base64,'+bytes.toString('base64'),facing:'back'}
       }
     } catch(error) {
       if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error

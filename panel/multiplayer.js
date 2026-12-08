@@ -162,7 +162,8 @@ async function readMultiplayer(readDirectory) {
   const problem=account.error;
   const key=JSON.stringify(problem);
   if (problem && key!==mp.lastProblem) {
-    const messages={invalid_seq:'이미 지나간 턴이에요.',illegal_move:'지금은 그 기술을 쓸 수 없어요.',
+    const messages={protocol_mismatch:'멀티플레이 버전이 맞지 않아요. 플러그인과 릴레이를 업데이트한 뒤 다시 연결해 주세요.',
+      invalid_seq:'이미 지나간 턴이에요.',illegal_move:'지금은 그 기술을 쓸 수 없어요.',
       invalid_offer:'제시할 포켓몬을 다시 골라 주세요.',stale_offer:'교환 제안이 바뀌었어요. 다시 확인해 주세요.',
       reconnect_expired:'재접속 유예 시간이 지났어요.',POKEMON_UNAVAILABLE:'교환할 포켓몬을 확인한 뒤 다시 받아 주세요.'};
     showNotice(messages[problem.code] ?? '멀티플레이 요청을 처리하지 못했어요. 연결과 현재 상태를 확인해 주세요.');
@@ -316,12 +317,18 @@ function friendsView() {
     <form id="mp-add" class="mp-form mp-divider"><label>친구 코드<input name="code" placeholder="K7QM-2XPA" autocapitalize="characters" spellcheck="false" required maxlength="9"></label>
     <button>친구 찾기</button></form></section>`;
 }
+function megaHistory(megas) {
+  if (!megas?.length) return '';
+  return '<ul class="mp-mega-history">'+megas.map(({side,fighter})=>'<li>'+battleSprite(fighter,side,true)+
+    '<span><small>'+(side==='ally' ? '나' : '친구')+' · 메가진화</small><strong>'+escapeHtml(fighter.name)+'</strong>'+
+    tagList(fighter.types)+(fighter.abilityName ? '<small>특성 · '+escapeHtml(fighter.abilityName)+'</small>' : '')+'</span></li>').join('')+'</ul>';
+}
 function recordCard(uid,r,compact=false) {
   const totals=Object.entries(mpRules).map(([key,label])=>{
     const n=r.totals[key];
     return '<div><dt>'+label+'</dt><dd>'+n.win+'승 '+n.lose+'패 '+n.draw+'무</dd></div>';
   }).join('');
-  const recent=r.recent.slice(0,10).map(g=>'<li><span>'+new Date(g.at).toLocaleDateString('ko-KR')+' · '+mpRules[g.rule]+'</span><strong class="badge"'+attr('result',g.result)+'>'+mpResults[g.result]+'</strong></li>').join('');
+  const recent=r.recent.slice(0,10).map(g=>'<li><span>'+new Date(g.at).toLocaleDateString('ko-KR')+' · '+mpRules[g.rule]+'</span><strong class="badge"'+attr('result',g.result)+'>'+mpResults[g.result]+'</strong>'+megaHistory(g.megas)+'</li>').join('');
   const history=recent ? '<ol class="mp-history">'+recent+'</ol>' : '<p class="minor">아직 함께한 배틀이 없어요.</p>';
   return (compact ? '' : '<h3>'+peerLabel(uid)+'</h3>')+'<dl class="mp-totals">'+totals+'</dl>'+
     (compact && recent ? '<details data-detail="peer-record"><summary>최근 10경기</summary>'+history+'</details>' : titleRow('최근 10경기')+history);
@@ -528,6 +535,7 @@ function friendView(f) {
   return {...f.view,opponent:f.opponent,active:f.active,members:f.members,log:f.log ?? [],auto:f.auto,replacementChoices};
 }
 function prepareFriendPlayback(old,f) {
+  if (f?.type==='battle.end' && f.finalTurn) f=f.finalTurn;
   if (!game || document.hidden || !f?.view || !f.opponent || !f.members) return;
   const intro=f.type==='battle.start' && f.seq===0 && !old?.view;
   const turn=f.type==='battle.turn' && old?.view && old.seq+1===f.seq && f.events.length;
@@ -558,7 +566,8 @@ function teamView(f) {
     mpTimed('팀 등록','team','','primary',mp.picks.length!==3))+'</section>';
 }
 function renderFriendBattle() {
-  const id=mp.battleId, f=mp.battles.get(id);
+  const id=mp.battleId, latest=mp.battles.get(id);
+  const f=battlePlayback?.friend && battlePlayback.after.id===id && latest.finalTurn?.seq===battlePlayback.after.seq ? latest.finalTurn : latest;
   if (battlePlayback && (!battlePlayback.friend || battlePlayback.after.id!==f.view?.id || battlePlayback.after.seq!==f.seq)) stopBattlePlayback();
   if (battlePlayback?.mounted) return;
   const back=mpButton('아레나 목록','battle-back');
@@ -568,7 +577,7 @@ function renderFriendBattle() {
     const reason=f.reason==='ko' && f.result!=='win' ? '우리 팀 전멸' : mpReasons[f.reason];
     html=`<header class="battle-result ${f.result==='win' ? 'won' : 'lost'}"><div class="result-emblem">${f.result==='win' ? '✦' : '❖'}</div>
       <h2>친구 대전 ${mpResults[f.result]}</h2><p>${reason} · 보상 없음</p></header>${trainerQuote(f.opponent,line,f.result==='win' ? 'lose' : 'idle')}
-      ${battleLog({log:f.log ?? []})}${back}`;
+      ${megaHistory(f.megas)}${battleLog({log:f.log ?? []})}${back}`;
   } else if (f.type==='team.state') html=graceNotice(f)+teamView(f)+back;
   else if (f.view && f.opponent && f.members) {
     const b=battlePlayback?.before ?? friendView(f), replacePhase=f.phase==='replace';
@@ -627,9 +636,11 @@ async function friendBattleButton(button) {
     await mpCommand('battle.replace',{roomId,slot:Number(slot)}); return;
   }
   if (f.submitted || f.phase!=='turn' || f.auto) return;
+  const view=friendView(f);
+  if (action==='battle-mega') { toggleMega(view,button.dataset.stone); return; }
   const chosen={'battle-attack':{type:'attack',moveType:move},'battle-slot':{type:'switch',slot:Number(slot)},
     'battle-guard':{type:'guard'},'battle-ultimate':{type:'ultimate'}}[action];
-  if (chosen) await mpCommand('battle.move',{roomId,seq:f.seq,move:chosen});
+  if (chosen) await mpCommand('battle.move',{roomId,seq:f.seq,move:withSelectedMega(view,chosen)});
 }
 async function copyFriendCode() {
   const code=mp.profile.friendCode;

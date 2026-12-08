@@ -194,7 +194,7 @@ async function attackEffect(s,event,fighters) {
   const actor=s.art(side), victim=s.art(target);
   if (ultimate) {
     const veil=fxNode(s.layer,'ultimate-veil');
-    const cut=fxNode(veil,'ultimate-cut',`<div><small>${escapeHtml(fighters[side].name)}</small><strong>필살기!</strong></div>${battleSprite(fighters[side])}`);
+    const cut=fxNode(veil,'ultimate-cut',`<div><small>${escapeHtml(fighters[side].name)}</small><strong>필살기!</strong></div>${battleSprite(fighters[side],side)}`);
     cut.dataset.type=moveType;
     s.animate(cut,[{transform:'translateX(-108%) skewY(-8deg)'},{transform:'translateX(0) skewY(-8deg)'}],240);
     await s.pause(670); veil.remove();

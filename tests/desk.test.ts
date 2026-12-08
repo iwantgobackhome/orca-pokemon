@@ -9,6 +9,28 @@ import { createGame, transition } from '../src/engine/index.ts'
 import { beginChallenge, listChallenges } from '../src/engine/battle/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import type { BattleEvent } from '../src/engine/battle/types.ts'
+import { applyTurn, startBattle, toBattleView } from '../src/engine/battle/combat.ts'
+
+test('the desk mirrors friend Mega forms and form events for the rear ally and front opponent', async () => {
+  const catalog=await readCatalog(), game=createGame(Date.now()), desk=deskBattleFeed(catalog)
+  const opponent={id:'peer',mode:'friend' as const,name:'친구',className:'트레이너',title:'친구 배틀',theme:'steel',
+    look:{job:'backend',variant:1},lines:{greeting:'안녕',victory:'승리',defeat:'패배'}}
+  const before=startBattle({id:'room',seed:3,ally:[{speciesId:448,level:50}],
+    opponent:{...opponent,party:[{speciesId:678,form:'암컷',level:50}]}},catalog)
+  before.ally.friendMega={keyStone:true,stones:[['z']]}
+  before.foe.friendMega={keyStone:true,stones:[['mega']]}
+  const turn=applyTurn(before,{ally:{type:'guard',mega:'z'},foe:{type:'guard',mega:'mega'}},catalog)
+  desk.snapshot(game,[])
+  desk.friendBattle('room',{type:'battle.turn',seq:1,phase:'turn',auto:false,active:0,submitted:false,warning:false,
+    members:[],replacementSlots:[],warnAt:null,matchDeadline:null,deadline:30000,reconnectDeadline:{ally:null,foe:null},
+    timeouts:{ally:0,foe:0},view:toBattleView(turn.state,catalog),events:turn.events})
+  const frame=desk.snapshot(game,[]).battle!
+  assert.equal(frame.ally.battleForm,10310)
+  assert.equal(frame.foe.battleForm,10326)
+  assert.deepEqual(frame.turn?.events.filter(e=>e.kind==='form').map(e=>('incoming' in e ? e.incoming : null)),
+    turn.events.filter(e=>e.kind==='mega').map(e=>({speciesId:e.incoming!.speciesId,name:e.incoming!.name,
+      level:50,hp:e.incoming!.hp,maxHp:e.incoming!.maxHp,shiny:false,battleForm:e.incoming!.megaArtId})))
+})
 
 test('a fresh desk connection skips dismissed results and restored battles have no transient turn', async () => {
   const at=Date.now(), catalog=await readCatalog(), desk=deskBattleFeed(catalog)

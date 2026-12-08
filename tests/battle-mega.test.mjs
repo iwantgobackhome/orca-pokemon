@@ -203,7 +203,8 @@ test('form, current HP, new stats, attack category and ability take effect befor
     assert.match(diagnoseGame(tampered),/stats/)
     if (id===310) assert.ok(events.some(e=>e.kind==='ability' && e.ability==='intimidate'))
   }
-  assert.throws(()=>battleMove({type:'guard',mega:'x'})) // Friend protocol has its own move parser.
+  assert.deepEqual(battleMove({type:'guard',mega:'x'}),{type:'guard',mega:'x'})
+  assert.throws(()=>battleMove({type:'switch',slot:1,mega:'x'}))
 })
 
 test('switching, leveling and resuming preserve the form through this battle only', () => {

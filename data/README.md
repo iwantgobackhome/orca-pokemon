@@ -123,7 +123,7 @@
 
 ## 배틀 데이터
 
-패널의 일반·이로치 후면은 기존 정면과 같은 PokéAPI/sprites 리비전 `c0542f7c`의 게임별 `back/`·`back/shiny/`에서 가져온다. 원작 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity가 제작했다. 종별 `back` 항목에 원본 URL·SHA-256, 결과 해시와 프레임 정보를 기록한다. `python scripts/build-battle.py --back`으로 원본을 캐시에 받은 뒤 같은 명령에 `--offline`을 더해 재생성할 수 있다. [일반 출처](battle-sources.json) · [이로치 출처](shiny-sources.json)
+패널의 일반·이로치 후면은 기존 정면과 같은 PokéAPI/sprites 리비전 `c0542f7c`의 게임별 `back/`·`back/shiny/`에서 가져온다. 원작 그래픽은 Nintendo·Creatures·GAME FREAK, 3D 렌더는 FallenDeity가 제작했다. 종별 `back` 항목에 원본 URL·SHA-256, 결과 해시와 프레임 정보를 기록한다. `python scripts/build-battle.py --back`으로 원본을 캐시에 받은 뒤 같은 명령에 `--offline`을 더해 재생성할 수 있다. `python scripts/build-battle.py --back-stills`는 번들 애니메이션에서 일반·이로치 2,050개의 첫 프레임을 무손실 WebP로 저장한다. `--back-stills --verify`로 배포 파일을 오프라인에서 대조할 수 있다. [일반 출처](battle-sources.json) · [이로치 출처](shiny-sources.json)
 
 배틀 필드에서 보이는 상대 크기는 같은 리비전의 96×96 정면 도트에서 가져온다. 1,025종과 11개 폼마다 불투명도 32/255 이상인 실루엣의 긴 변이 원본 캔버스에서 차지하는 비율을 잰다. 아군과 상대 모두 자기 자리의 짧은 변에 이 비율을 적용하며, 일반·이로치와 동작 줄이기도 같은 기준을 쓴다. `python scripts/build-battle-sizes.py`로 크기표를 생성하고 `--offline --verify`로 캐시와 대조한다. [96×96 원본](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon) · [크기표와 원본 해시](../panel/battle-sizes.js)
 

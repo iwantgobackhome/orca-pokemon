@@ -174,20 +174,18 @@ document.addEventListener('error', async event => {
   if (source?.hasAttribute('data-battle-back') && !source.srcset.startsWith('data:') && matchMedia(source.media).matches) {
     const key=source.srcset;
     if (!battleBackData.has(key)) {
-      battleBackData.set(key,request('battle.allyBack',{id:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny')}).catch(()=>null));
+      battleBackData.set(key,request('battle.allyBack',{id:Number(image.dataset.sprite),shiny:image.hasAttribute('data-shiny'),still:source.dataset.still==='true'}).catch(()=>null));
       if (battleBackData.size>16) battleBackData.delete(battleBackData.keys().next().value);
     }
     const result=await battleBackData.get(key);
     if (!source.isConnected || source.srcset!==key) return;
     if (result?.url?.startsWith('data:image/webp;base64,')) {
-      if (result.facing==='front') {
-        source.nextElementSibling.srcset=result.url;
-        source.remove();
-      } else source.srcset=result.url;
+      source.srcset=result.url;
       return;
     }
     battleBackData.delete(key);
   }
+  if (source?.hasAttribute('data-battle-back') && source.dataset.still==='true') { image.hidden=true; return; }
   if (source) { source.remove(); return; }
   image.dataset.retried = 'true';
   try {
@@ -2846,6 +2844,11 @@ buddyMotion.addEventListener('change',()=>{
   paintEncrypted();
   if (buddyArtwork && !game?.state.box[game.state.buddy]?.encrypted && $('buddy-art')) void showBuddyBattle(buddyArtwork);
   if (battlePlayback && battlePlayback.reduced!==buddyMotion.matches) { stopBattlePlayback(); renderPage(); }
+  // Re-select the new source under Orca's data-only image policy. Chromium may keep
+  // the previous decoded image when a media change blocks the replacement URL.
+  for (const picture of document.querySelectorAll('picture:has(source[data-battle-back]):has(source[srcset^="data:"])')) {
+    picture.replaceWith(picture.cloneNode(true));
+  }
 });
 document.addEventListener('visibilitychange',()=>{
   if (!document.hidden && battlePanelVisible) queueRefresh();

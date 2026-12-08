@@ -36,7 +36,7 @@ export function multiplayerFixture(model,catalog) {
   let requestSent=false
   let invites=[], battle=null, trade=null, match=null, claimed=false
   const outgoing=Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted)
-  const eligible=Object.keys(state.box).filter(id=>!state.box[id].encrypted).slice(0,3)
+  const eligible=(scene==='mp-mega' ? state.party : Object.keys(state.box)).filter(id=>!state.box[id].encrypted).slice(0,3)
   const since=now()-40000
   const hallParty=[6,131,25].map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
     ...(i===0 && {megaStones:['x'],shiny:true})}))
@@ -52,29 +52,39 @@ export function multiplayerFixture(model,catalog) {
   function team() {
     battle={type:'team.state',submitted:false,reconnectDeadline:grace(),deadline:now()+60_000,opponent,levelRule:account.levelRule}
   }
+  let megas=[]
   function frame(type,events,more={}) {
     const view=toBattleView(match,catalog)
     const log=[...(battle?.log ?? []),...events.flatMap(e=>e.kind==='timeout' ? [(e.side==='ally' ? '나' : '상대')+' · 시간 초과'] : e.line ? [e.line] : [])]
     battle={type,view,seq:match.seq,phase:'turn',deadline:now()+30_000,matchDeadline:now()+900_000,warnAt:now()+20_000,
       reconnectDeadline:grace(),warning:false,timeouts:roomPair(0,0),auto:false,submitted:false,replacementSlots:[],opponent:{...opponent,party:null},
-      active:match.ally.active,members:match.ally.members.map(({speciesId,name,hp,maxHp,level})=>({speciesId,name,hp,maxHp,level})),events,log,...more}
+      active:match.ally.active,members:match.ally.members,events,log,...more}
   }
   function start(uids) {
     assert.equal(new Set(uids).size,3)
+    megas=[]
     const mons=uids.map(id=>teamMember(state,id))
-    match=startBattle({id:roomId,seed:3,levelRule:account.levelRule,ally:mons,opponent:{...opponent,party:mons.slice().reverse()}},catalog)
+    const peerParty=mons.slice().reverse()
+    if (scene==='mp-mega') peerParty[0]={...peerParty[0],speciesId:448,level:50,megaStones:['z']}
+    match=startBattle({id:roomId,seed:3,levelRule:account.levelRule,ally:mons,opponent:{...opponent,party:peerParty}},catalog)
+    match.ally.friendMega={keyStone:!!state.keyStone,stones:mons.map(p=>p.megaStones ?? [])}
+    match.foe.friendMega={keyStone:scene==='mp-mega',stones:peerParty.map(p=>p.megaStones ?? [])}
     frame('battle.start',[{kind:'intro'}])
   }
-  function turn(move={type:'guard'}) {
-    const step=applyTurn(match,roomPair(move,{type:'guard'}),catalog,{ally:'standard',foe:'standard'},{externalReplacements:true})
+  function turn(move={type:'guard'},peerMove=scene==='mp-mega' && match.seq===0 ? {type:'guard',mega:'z'} : {type:'guard'}) {
+    const step=applyTurn(match,roomPair(move,peerMove),catalog,{ally:'standard',foe:'standard'},{externalReplacements:true})
     match=step.state
+    for (const e of step.events) if (e.kind==='mega') megas.push({side:e.side,fighter:e.incoming})
     frame('battle.turn',[{kind:'timeout',side:'foe'},...step.events],{deadline:now()+9000,timeouts:roomPair(0,1)})
   }
   function replacement() {
     match.ally.members[0].hp=0
     frame('battle.turn',[],{phase:'replace',replacementSlots:[1,2],deadline:now()+15_000})
   }
-  function end(reason,result) { battle={type:'battle.end',opponent,reason,result,log:battle?.log ?? []} }
+  function end(reason,result) {
+    const finalTurn=reason==='ko' && battle?.type==='battle.turn' ? battle : undefined
+    battle={type:'battle.end',opponent,reason,result,log:battle?.log ?? [],megas,...(finalTurn && {finalTurn})}
+  }
   function exchange(own=false) {
     trade={type:'trade.state',roomId,status:own ? 'offered' : 'open',revision:own ? 2 : 1,tradeId:null,deadline:now()+120_000,
       peer:{uid:peer,name:opponent.name},confirmed:roomPair(false,own),applied:false,offers:roomPair(own ? tradeOffer(state,outgoing.uid) : null,offer),
@@ -89,6 +99,7 @@ export function multiplayerFixture(model,catalog) {
   }
   if (scene==='mp-invite') invites=[invite('battle')]
   if (scene==='mp-team') team()
+  if (scene==='mp-mega') start(eligible)
   if (scene==='mp-trade-invite') invites=[invite('trade')]
   if (['mp-arena','mp-replacement','mp-grace','mp-end'].includes(scene)) {
     start(eligible); turn()
@@ -161,7 +172,8 @@ export function multiplayerFixture(model,catalog) {
         if (input.friendUid==='trainer-rin') return {totals:{free:{win:0,lose:0,draw:0},fifty:{win:0,lose:0,draw:0}},recent:[]}
         assert.equal(input.friendUid,peer)
         return {totals:{free:{win:3,lose:2,draw:0},fifty:{win:2,lose:2,draw:1}},
-          recent:Array.from({length:10},(_,i)=>({at:now()-i*86400000,room:'r'+i,rule:i%2 ? 'fifty' : 'free',result:['lose','draw','win'][i%3],reason:'time'}))}
+          recent:Array.from({length:10},(_,i)=>({at:now()-i*86400000,room:'r'+i,rule:i%2 ? 'fifty' : 'free',result:['lose','draw','win'][i%3],reason:'time',
+            ...(i===0 && battle?.type==='battle.end' && {megas})}))}
       case 'multiplayer.invites': return invites
       case 'multiplayer.rooms': return {battle:battle ? [roomId] : [],trade:trade ? [roomId] : []}
       case 'battle.invite': case 'trade.invite':
@@ -190,6 +202,13 @@ export function multiplayerFixture(model,catalog) {
       case 'trade.pending': return []
       case 'trade.claim': assert.equal(input.confirm,true); claimed=true; exchange(true); await commit(); return [{roomId,tradeId:trade.tradeId}]
       case 'fixture.mp':
+        if (input.event==='mega-ko') {
+          match.foe.members.forEach((p,i)=>p.hp=i===0 ? 1 : 0)
+          match.foe.endured=true
+          turn({type:'attack',moveType:'dragon',mega:'x'},{type:'attack',moveType:'fighting',mega:'z'})
+          assert.equal(match.phase,'won')
+          end('ko','win')
+        }
         if (input.event==='friend-confirm') { trade.confirmed.foe=true; if (trade.confirmed.ally) await commit() }
         if (input.event==='accept') { if (invites[0].kind==='battle') team(); else exchange(); invites=[] }
         if (input.event==='replace') replacement()
