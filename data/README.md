@@ -29,16 +29,22 @@
 
 데스크는 SpriteCollab 커밋 `e99daf618e6667c80bad4f2f873ecc78b1d17459`의 폼별 동행 시트와 북동쪽 대기 도트를 사용한다. 빨간 코어와 테라스탈폼의 이로치 PMD 시트가 없어 두 모습은 데스크에서 해당 종의 기본 이로치 그림을 사용한다. `python scripts/build-battle-forms.py`는 기존 배틀·PMD 인코더로 재생성하고, `--verify`는 로컬 결과의 해시를 검사한다. 원본 URL·SHA-256, PMD 작가·라이선스 기록과 출력별 SHA-256은 [폼 그림 출처표](battle-form-sources.json)에 있다.
 
+### 메가진화 데이터와 배틀 그림
+
+`python scripts/import-megas.py`는 같은 PokéAPI CSV에서 XY·ORAS 48폼, 레전즈 Z-A 26폼, 메가차원의 폭주 23폼을 읽어 총 87종 97폼의 한국어 이름·종족치·타입·스톤·지원 특성을 기록한다. CSV에서 특성이 빠진 9폼 중 메가히드런은 `water-compaction`, 메가싸리용 3폼은 `special-order`다. 2026년 12월 8일 현재 메가지가르데·메가다크라이·메가마기아나 2폼·메가제라오라의 공식 특성은 미확인이다. 배틀 엔진이 지원하는 식별자만 출력한다. [메가폼 자료](megas.json) · [챔피언스 메가 특성 목록](https://www.serebii.net/pokemonchampions/megaabilities.shtml)
+
+새 49폼 모두 고정 PokéAPI/sprites 리비전의 레전즈 Z-A 일반·이로치 앞뒤 애니메이션을 사용한다. `python scripts/build-megas.py --za`와 `--za --back`으로 각각 재생성한다. 정지 화면은 같은 방향·색의 첫 프레임이다. 배틀 표시 크기는 `scripts/build-battle-sizes.py`가 자르기 전 원본에서 측정한다. [레전즈 Z-A 원본과 배포 리비전](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-ix/legends-za) · [FallenDeity 및 게임 그래픽 크레디트](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks)
+
 ### 포케데스크 메가진화 도트
 
-일반·이로치의 정면 시트와 후면 6칸 스트립을 기존 배틀 폼 경로에 Pokémon ID로 저장한다. 고정 SpriteCollab 리비전의 `Mega`, `Mega_X`, `Mega_Y` 그룹을 우선 사용하며, 나머지는 Pokémon Showdown의 5세대 도트를 사용한다. 아래는 일반색의 출처다. [폼별 원본·크레디트·출력 해시](desk-mega-sources.json)
+일반·이로치의 정면 시트와 후면 6칸 스트립을 기존 배틀 폼 경로에 Pokémon ID로 저장한다. 고정 SpriteCollab 리비전에서 해당 폼과 색의 대기 도트를 우선 사용한다. 아래는 기존 48폼 일반색의 출처다. [폼별 원본·크레디트·출력 해시](desk-mega-sources.json)
 
 | 출처 | 메가폼 |
 | --- | --- |
 | SpriteCollab (26) | 리자몽X, 후딘, 팬텀, 캥카, 프테라, 뮤츠Y, 강철톤, 헬가, 마기라스, 가디안, 깜까미, 입치트, 요가램, 썬더볼트, 폭타, 파비코리, 다크펫, 앱솔, 얼음귀신, 라티아스, 라티오스, 레쿠쟈, 이어롭, 루카리오, 엘레이드, 디안시 |
 | Showdown (22) | 이상해꽃, 리자몽Y, 거북왕, 독침붕, 피죤투, 야도란, 쁘사이저, 갸라도스, 뮤츠X, 전룡, 핫삼, 헤라크로스, 나무킹, 번치코, 대짱이, 보스로라, 샤크니아, 보만다, 메타그로스, 한카리아스, 눈설왕, 다부니 |
 
-마기라스와 요가램의 이로치는 Showdown에서 가져온다. 메타그로스는 Showdown의 일반·이로치 후면 PNG가 동일해 이로치 정면의 배색을 후면에 옮긴다. `python scripts/build-desk-megas.py`로 재생성하고, 원본 캐시가 있으면 `--offline`으로 같은 결과를 얻을 수 있다. `--verify`는 설치된 WebP 192개의 해시를 확인한다.
+마기라스와 요가램의 이로치는 Showdown에서 가져온다. 메타그로스는 Showdown의 일반·이로치 후면 PNG가 동일해 이로치 정면의 배색을 후면에 옮긴다. 새 49폼 중 SpriteCollab에서 일반 10폼·이로치 7폼을, Showdown에서 우츠보트·망나뇽의 두 색을 가져왔다. 나머지 일반 37폼·이로치 40폼은 해당 메가폼의 Z-A 배틀 그림으로 데스크 시트를 생성한다. `python scripts/build-desk-megas.py`로 재생성하고, `--verify`로 설치된 WebP 388개의 해시를 확인한다. [Showdown 5세대 그림과 리비전](https://github.com/smogon/sprites/tree/5eb182dd5bd8d6246299af3a8301d4fbbd0c5b18/src/sprites/gen5)
 
 ## 조우와 포획
 

@@ -19,17 +19,23 @@ CACHE = Path(tempfile.gettempdir()) / "orca-battle-reference" / POKEAPI_REV
 
 
 def measure(number, offline):
-    path = CACHE / f"{number}.png"
-    if not path.exists() and not offline:
-        url = f"{RAW}/PokeAPI/sprites/{POKEAPI_REV}/sprites/pokemon/{number}.png"
-        battle.write_atomic(path, battle.download(url))
+    if number >= 10278:
+        folder = ROOT / ".orca/mega-sources" / POKEAPI_REV / "normal"
+        path = folder / f"{number}.webp"
+        if not path.exists() and not offline:
+            importlib.import_module("build-megas").read_source(number, "normal", False)
+    else:
+        path = CACHE / f"{number}.png"
+        if not path.exists() and not offline:
+            url = f"{RAW}/PokeAPI/sprites/{POKEAPI_REV}/sprites/pokemon/{number}.png"
+            battle.write_atomic(path, battle.download(url))
     data = path.read_bytes()
-    with Image.open(io.BytesIO(data), formats=("PNG",)) as image:
-        if image.width != image.height:
+    with Image.open(io.BytesIO(data)) as image:
+        if number < 10278 and image.width != image.height:
             raise ValueError(f"#{number} reference canvas is not square: {image.size}")
         alpha = image.convert("RGBA").getchannel("A")
         x0, y0, x1, y1 = alpha.point(lambda a: 255 if a >= 32 else 0).getbbox()
-        span = round(100 * max(x1 - x0, y1 - y0) / image.width)
+        span = round(100 * max((x1 - x0) / image.width, (y1 - y0) / image.height))
     return number, span, hashlib.sha256(data).hexdigest()
 
 
@@ -54,7 +60,8 @@ def main():
         "const battleSpeciesSpan = [\n  " + ",\n  ".join(lines) + "\n];\n"
         "const battleFormSpan = {\n" + "".join(f"  {i}: {sizes[i]},\n" for i in forms) + "};\n"
         "const battleMegaSpan = {\n" + "".join(
-            f'  "{m["speciesId"]}-{m["stone"]}": {sizes[m["pokemonId"]]},\n' for m in megas) + "};\n"
+            f'  "{key}": {sizes[m["pokemonId"]]},\n' for m in megas
+            for key in [m["pokemonId"] if m["pokemonId"] >= 10278 else f'{m["speciesId"]}-{m["stone"]}']) + "};\n"
     )
     if args.verify:
         if TARGET.read_bytes() != output.encode():

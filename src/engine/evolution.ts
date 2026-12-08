@@ -52,7 +52,8 @@ export function wildStageAt(stages: WildStage[], level: number): Species {
 }
 
 function eligible(member: Pokemon, rule: { level: number; friendship: number }) {
-  return !member.encrypted && member.level >= rule.level && member.friendship >= rule.friendship
+  return !member.encrypted && !(member.speciesId === 670 && member.form === '영원의꽃') &&
+    member.level >= rule.level && member.friendship >= rule.friendship
 }
 
 export function evolutionOptions(state: GameState, uid: string, catalog: Species[]): number[] {

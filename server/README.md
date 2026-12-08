@@ -30,7 +30,7 @@ Team members carry `speciesId`, `level`, six `ivs`, and `friendship`, with optio
 
 The battle view, events, timeout counts, opponent profile, and replacement choices use each recipient's perspective. Move `seq` is the current view sequence. The two-player engine owns move priority, guard limits, damage, and replacements. A turn warning arrives as `battle.turn {warning:true}` ten seconds before the deadline. A missed action adds a `timeout` event. Explicit auto mode and disconnected auto turns do not increase the streak. Both autos resolve at the turn deadline. A user can reconnect on the original session during grace.
 
-Trade offers may include `megaStones`, an array of distinct stone keys from that species’ evolution family (`mega`, `x`, or `y`). The relay preserves these stones in each player's view, the committed receipt, and pending trades. Offers from older clients may omit the field.
+Trade offers may include `megaStones`, an array of up to two distinct stone keys from that species’ evolution family (`mega`, `x`, `y`, or `z`). In the Flabébé family only Eternal Flower Floette can hold a stone. The relay preserves these stones and the individual form in each player's view, the committed receipt, and pending trades. Offers from older clients may omit the stone field.
 
 On a committed trade, `offers.ally` is the outgoing snapshot and `received` contains the original incoming species, friendship 70, and `origin {trainer, tradedAt}`. The preview `evolvesTo` comes from the shared trade-evolution rules. The plugin applies the trade and evolution atomically in its save, then acknowledges `tradeId` on that Room.
 

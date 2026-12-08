@@ -107,7 +107,7 @@ export function deskPanes(host: OrcaWorkerApi['host']) {
 }
 
 function deskForm(f: Fighter) {
-  return (f.mega && megaForm(f.speciesId, f.mega)?.pokemonId) ?? f.battleForm
+  return (f.mega && megaForm(f.speciesId, f.mega, f.form)?.pokemonId) ?? f.battleForm
 }
 function deskEvent(e: BattleEvent, activeUid?: string) {
   const base = { kind: e.kind, line: e.line }

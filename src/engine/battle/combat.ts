@@ -12,7 +12,7 @@ import { abilityHeal, abilityHit, abilityName, changeStage, effectiveSpeed, reso
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
-import { availableMegas, battleSpecies } from './mega.ts'
+import { availableMegas, battleSpecies, megaArtId, megaForm } from './mega.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Team, TeamMember } from './types.ts'
 
 export function dominantToolType(recentTools: ToolGroup[], toolBaseline?: ToolBaseline): string | null {
@@ -87,7 +87,8 @@ export function displayFighter(team: Team, hostage: boolean, catalog?: Species[]
   const displayName = mega || !catalog ? name : speciesIndex(catalog).byId.get(speciesId)?.name ?? name
   return { speciesId, name: displayName, level, hp, maxHp,
     types: pool ? [activeType] : [...types], ...(pool && { typePool: [...pool], activeType }), ...(shiny !== undefined && { shiny }),
-    ...(form && { form }), ...(mega && { mega }), ...(team.members[slot].battleForm && {battleForm:team.members[slot].battleForm}),
+    ...(form && { form }), ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }),
+    ...(team.members[slot].battleForm && {battleForm:team.members[slot].battleForm}),
     ...(hostage && { hostage: true }), ...(ability && { ability, abilityName: abilityName(ability) }) }
 }
 
@@ -272,15 +273,19 @@ function readyForTurn(state: BattleState) {
 }
 
 function setMega(fighter: Battler, base: Species, mega?: MegaStone) {
-  const species = battleSpecies(base, mega)
+  const species = battleSpecies(base, mega, fighter.form)
   const stats = statsFor(species, fighter.level, fighter.ivs!)
-  // Keep the old HP offset on resumed battles. All 48 forms retain base HP.
+  // Preserve legacy HP offsets and the HP fraction when the form changes base HP.
   const maxHp = fighter.maxHp + stats[0] - fighter.stats![0]
   if (fighter.hp) fighter.hp = Math.max(1, Math.round(fighter.hp * maxHp / fighter.maxHp))
   Object.assign(fighter, { name: species.name, types: [...species.types], stats, category: attackCategory(species), maxHp })
   if (mega) fighter.mega = mega
   else delete fighter.mega
-  resolveAbility(fighter)
+  if (mega) {
+    const ability = megaForm(base.id, mega, fighter.form)?.ability
+    if (ability) fighter.ability = ability
+    else delete fighter.ability
+  } else resolveAbility(fighter)
   delete fighter.flashFire
   delete fighter.absorbUsed
 }

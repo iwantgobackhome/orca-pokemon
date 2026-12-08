@@ -404,22 +404,23 @@ test('retry protection reaches certainty for every species and the hardest route
   assert.equal(Math.ceil(calls / 45), 14)
 })
 
-test('all 46 XY/ORAS mega species and reachable juveniles earn stones, including both queued X/Y choices', () => {
+test('all Mega families earn the correct clear reward, including queued two-stone choices', () => {
   const source = readFileSync(new URL('../data/source/pokemon.csv', import.meta.url), 'utf8')
   const forms = source.split(/\r?\n/).slice(1).map(row => row.split(',')).filter(([id, name]) =>
-    Number(id) <= 10090 && /-mega(?:-[xy])?$/.test(name))
-  assert.equal(forms.length, 48)
+    /-mega(?:-[xyz])?$/.test(name))
+  assert.equal(forms.length, 97)
   const ids = new Set(forms.map(row => +row[2]))
-  assert.equal(ids.size, 46)
+  assert.equal(ids.size, 87)
+  ids.delete(670) // The legacy appearance is an ordinary Floette.
   // Exercise the payout for every catalog species, including unreachable branches.
   const eligible = id => ids.has(id) || dex[id-1].evolvesTo.some(e => eligible(e.to))
   for (const { id } of dex) {
     const state = roster([id]), uid = state.party[1], run = send(state, uid)
-    const expected = [4,5,6,150].includes(id) ? 'choice' : eligible(id) ? 'mega' : 'none'
+    const expected = [4,5,6,25,26,150,172,359,443,444,445,447,448].includes(id) ? 'choice' : eligible(id) ? 'mega' : 'none'
     assert.equal(trainingStoneReward(state.box[uid]), expected, String(id))
     finish(state, run, 'clear', 6, [], now + 5)
     const member = state.box[uid]
-    if ([4,5,6,150].includes(id)) assert.equal(state.isekai.pendingChoice.uid, uid)
+    if (expected === 'choice') assert.equal(state.isekai.pendingChoice.uid, uid)
     else assert.equal(!!member.megaStones?.includes('mega'), eligible(id), String(id))
     if (expected === 'mega') assert.equal(trainingStoneReward(member), 'held')
     assert.equal(!!state.keyStone, !!member.megaStones?.length)
@@ -447,6 +448,19 @@ test('all 46 XY/ORAS mega species and reachable juveniles earn stones, including
   assert.equal(state.box[a].footprints.at(-1).stone, 'y')
   assert.deepEqual(state.keyStone, { unlockedAt: now + 2000 })
   assert.equal(diagnoseGame(state), null)
+})
+
+test('Raichu chooses X/Y and Absol chooses regular/Z, with the other stone on the second clear', () => {
+  for (const [id, options] of [[26,['x','y']], [359,['mega','z']]]) {
+    const state = roster([id]), uid = state.party[1]
+    guaranteed(state,uid)
+    assert.deepEqual(state.isekai.pendingChoice,{uid,options})
+    const chosen = act(state,{type:'isekai.choose',uid,stone:options[1]},now+2000)
+    guaranteed(chosen,uid)
+    assert.deepEqual(chosen.box[uid].megaStones,[options[1],options[0]])
+    assert.equal(diagnoseGame(chosen),null)
+  }
+  assert.equal(trainingStoneReward({speciesId:670,form:'영원의꽃'}),'mega')
 })
 
 test('faint preserves KO growth, increments the matching retry and bounds signed history', () => {

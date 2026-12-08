@@ -15,11 +15,12 @@ import { deskBattleFeed } from '../src/host/desk.ts'
 import { battleAllyRole, projection, spriteKey } from '../desk/bridge/view.mjs'
 
 const now = Date.UTC(2026, 11, 2, 3)
-function battle(id = 6, stones = ['x','y']) {
+function battle(id = 6, stones = ['x','y'], appearance) {
   const state = createGame(now)
   state.starterId = 4
   state.dex[4] = 'caught'
   const allies = [id,3,9].map(species => addPokemon(state, species, 50, now, undefined, false, () => .5))
+  if (appearance) allies[0].form = appearance
   state.keyStone = { unlockedAt: now }
   allies[0].megaStones = stones
   allies[1].megaStones = ['mega']
@@ -59,18 +60,18 @@ test('PokeDesk projects Mega Charizard X with its own rear art during the event 
   }
 })
 
-test('Generation VI catalog includes precisely the 48 Mega Pokémon IDs and supported abilities', () => {
+test('the catalog retains the 48 Generation VI forms and includes every Z-A and DLC ID', () => {
   const ids = Array.from({ length: 58 }, (_, i) => 10033+i).filter(id => id !== 10061 && (id <= 10076 || id === 10079 || id >= 10087))
-  assert.deepEqual(forms.map(f => f.pokemonId).sort((a,b) => a-b), ids)
-  assert.equal(new Set(forms.map(f => f.speciesId)).size, 46)
-  assert.equal(new Set(forms.map(f => f.speciesId+'-'+f.stone)).size, 48)
+  assert.deepEqual(forms.map(f => f.pokemonId).sort((a,b) => a-b), [...ids,...Array.from({length:49},(_,i)=>10278+i)])
+  assert.equal(new Set(forms.map(f => f.speciesId)).size, 87)
+  assert.equal(new Set(forms.map(f => [f.speciesId,f.stone,f.form].join('-'))).size, 97)
   const types = new Set(dex.flatMap(s => s.types))
   for (const f of forms) {
-    const dual = f.speciesId === 6 || f.speciesId === 150
-    assert.ok((dual ? ['x','y'] : ['mega']).includes(f.stone))
-    assert.equal(f.name, '메가'+dex[f.speciesId-1].name+(dual ? f.stone.toUpperCase() : ''))
+    assert.ok(([6,26,150].includes(f.speciesId) ? ['x','y'] :
+      [359,445,448].includes(f.speciesId) ? ['mega','z'] : ['mega']).includes(f.stone))
+    assert.equal(f.name, '메가'+dex[f.speciesId-1].name+(f.stone==='mega' ? '' : f.stone.toUpperCase())+(f.form ? '('+f.form+')' : ''))
     assert.equal(f.stats.length, 6)
-    assert.equal(f.stats[0], dex[f.speciesId-1].stats[0])
+    assert.equal(f.stats[0], ({10296:74,10301:216})[f.pokemonId] ?? dex[f.speciesId-1].stats[0])
     assert.ok(f.stats.every(s => Number.isInteger(s) && s > 0 && s <= 255))
     assert.ok(f.types.length && f.types.length <= 2 && f.types.every(t => types.has(t)))
     assert.ok(f.ability === null || Object.hasOwn(abilities.names, f.ability))
@@ -85,12 +86,31 @@ test('README lists every Mega species by generation in catalog order', () => {
   const expected = new Map()
   for (const f of forms) {
     const s = dex[f.speciesId-1]
-    const label = s.name+(f.stone === 'mega' ? '' : '(X·Y)')
+    const stones = forms.filter(row=>row.speciesId===s.id).map(row=>row.stone)
+    const label = s.name+(stones.includes('x') ? '(X·Y)' : stones.includes('z') ? '(일반·Z)' : '')
     const names = expected.get(s.generation) ?? []
     if (!names.includes(label)) names.push(label)
     expected.set(s.generation, names)
   }
   assert.deepEqual(listed.map(([, gen, names]) => [Number(gen), names.split(', ')]), [...expected])
+})
+
+test('Z stones and individual appearances select the same form in combat, art and signed saves', () => {
+  for (const [id,stone,appearance,number] of [
+    [359,'z',undefined,10307], [445,'z',undefined,10309], [448,'z',undefined,10310],
+    [26,'x',undefined,10304], [26,'y',undefined,10305], [670,'mega','영원의꽃',10296], [718,'mega',undefined,10301],
+    [678,'mega',undefined,10314], [678,'mega','암컷',10326], [801,'mega','500년 전의 색',10318],
+    [978,'mega',undefined,10322], [978,'mega','늘어진모습',10323], [978,'mega','뻗은모습',10324],
+  ]) {
+    const g = battle(id,[stone],appearance), form = forms.find(f=>f.pokemonId===number)
+    assert.deepEqual(view(g).megaOptions.map(f=>f.name), [form.name])
+    const result = act(g,playerAction({type:'battle.act',id:g.battle.id,seq:g.battle.seq,action:{type:'guard',mega:stone}}).action)
+    assert.equal(view(result.state).ally.name,form.name)
+    assert.equal(view(result.state).ally.megaArtId,number)
+    assert.equal(diagnoseGame(result.state),null,form.name)
+  }
+  assert.equal(view(battle(670,['mega'])).megaOptions,undefined)
+  assert.equal(view(battle(670,['mega'],'빨간 꽃')).megaOptions,undefined)
 })
 
 test('key, active species, held stone, battle mode and manual action gate both offer and execution', () => {

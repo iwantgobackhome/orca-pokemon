@@ -331,10 +331,11 @@ async function fixture(scene,params=new URLSearchParams()) {
   if (scene==='battle-mega' || scene==='legend-mega') {
     state.isekai={runs:[],attempts:{},guideSeen:['first-stone']}
     const legend=scene==='legend-mega'
-    const allies=[6,3,9].map(id=>addPokemon(state,id,legend ? 100 : 50,now,undefined,params.has('shiny'),()=>.5))
+    const lead=scene==='battle-mega' && ['149','359'].includes(params.get('id')) ? Number(params.get('id')) : 6
+    const allies=[lead,3,9].map(id=>addPokemon(state,id,legend ? 100 : 50,now,undefined,params.has('shiny'),()=>.5))
     state.keyStone={unlockedAt:now}
     state.battleGauge=0
-    allies[0].megaStones=['x','y']
+    allies[0].megaStones=lead===359 ? ['mega','z'] : lead===149 ? ['mega'] : ['x','y']
     const opponent=legend ? legendOpponents(state.daily.date)[0] :
       {...leagueOpponents()[0],party:[143,52,91].map(speciesId=>({speciesId,level:50}))}
     if (legend) {
@@ -771,7 +772,7 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/\d{1,4}-(?:mega|x|y)(?:-still)?\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/(?:\d{1,4}-(?:mega|x|y)|\d{5})(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'

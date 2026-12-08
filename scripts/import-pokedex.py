@@ -104,7 +104,13 @@ def capture(row):
     rate = int(raw)
     if not 0 <= rate <= 255:
         raise ValueError(f"Out-of-range capture rate: {raw}")
-    return {"captureRate": rate}
+    form_names = {
+        670: ("빨간 꽃", "노란 꽃", "오렌지색 꽃", "파란 꽃", "하얀 꽃", "영원의꽃"),
+        678: ("수컷", "암컷"),
+        801: ("일반", "500년 전의 색"),
+        978: ("젖힌모습", "늘어진모습", "뻗은모습"),
+    }.get(int(row["national_number"]), ())
+    return {"captureRate": rate, **({"forms": [{"name": name, "captureRate": rate} for name in form_names]} if form_names else {})}
 
 
 def build(downloads):

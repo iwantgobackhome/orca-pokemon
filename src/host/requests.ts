@@ -5,6 +5,7 @@ import { isGuideId } from '../engine/guides.ts'
 import { achievementById } from '../engine/achievements.ts'
 import { validCityName, validWeatherSettings } from '../engine/environment.ts'
 import type { BattleAction } from '../engine/battle/types.ts'
+import { isMegaStone } from '../engine/types.ts'
 
 export function invalidRequest(): never {
   throw Object.assign(new Error('요청 값을 확인해 주세요.'), { code: 'invalid_params' })
@@ -66,7 +67,7 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
     }
     case 'isekai.choose': {
       const { uid, stone } = fields(input, ['type','uid','stone'])
-      if (stone !== 'x' && stone !== 'y') invalidRequest()
+      if (!isMegaStone(stone)) invalidRequest()
       return { type, uid: identifier(uid), stone }
     }
     case 'guide.seen': {
@@ -102,7 +103,7 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
       if (action && typeof action === 'object' && Object.hasOwn(action, 'mega')) {
         const { mega, ...base } = fields(action, ['type','moveType','mega'])
         const selected = battleMove(base)
-        if ((mega !== 'mega' && mega !== 'x' && mega !== 'y') ||
+        if (!isMegaStone(mega) ||
             (selected.type !== 'attack' && selected.type !== 'ultimate' && selected.type !== 'guard')) invalidRequest()
         move = { ...selected, mega }
       } else move = battleMove(action)
@@ -199,7 +200,7 @@ export function spriteQuery(input: unknown) {
 export function formArtQuery(input: unknown) {
   const p = fields(input, ['id','form','shiny','facing','still'])
   const form = p.form
-  if (!(typeof form === 'number' && Number.isSafeInteger(form) || form === 'mega' || form === 'x' || form === 'y') || typeof p.shiny !== 'boolean' ||
+  if (!(typeof form === 'number' && Number.isSafeInteger(form) || isMegaStone(form)) || typeof p.shiny !== 'boolean' ||
       typeof p.still !== 'boolean' || (p.facing !== 'back' && p.facing !== 'front')) return invalidRequest()
   return {id:speciesId(p.id), form, shiny:p.shiny, facing:p.facing, still:p.still}
 }

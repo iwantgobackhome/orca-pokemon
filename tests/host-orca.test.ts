@@ -45,11 +45,12 @@ test('mounted training bridge validates inputs and streams real live and archive
     ['isekai.live',{uid,id,from:-1}],['isekai.replay',{uid,id,from:0,floors:[]}],
     ['isekai.footprints',{uid:'__proto__'}],['isekai.destination',{uid,seed:5}],['isekai.image',{kind:'guide',id:5}],
     ['isekai.image',{kind:'atlas',id:25,part:0}],['isekai.image',{kind:'atlas',id:6,part:22}],
-    ['game.action',{type:'isekai.send',uid,mapId:'constructor'}],['game.action',{type:'isekai.choose',uid,stone:'mega'}],
+    ['game.action',{type:'isekai.send',uid,mapId:'constructor'}],['game.action',{type:'isekai.choose',uid,stone:'w'}],
     ['game.action',{type:'isekai.send',uid,trainingStoneReward:'mega'}],
     ['game.action',{type:'isekai.guideSeen',id:'unknown'}],['game.action',{type:'isekai.recall',uid,expectedRun:'bad'}],
   ] as const) await assert.rejects(read(method,input),/요청 값/)
   assert.deepEqual(playerAction({type:'isekai.send',uid,mapId:'volcano'}),{type:'isekai.send',uid})
+  assert.equal((await action({type:'isekai.choose',uid:pending,stone:'mega'})).state.lastResult.kind,'invalid')
   assert.equal((await action({type:'isekai.send',uid:pending})).state.lastResult.kind,'invalid')
   const wrong=await action({type:'isekai.recall',uid,expectedRun:'f'.repeat(24)})
   assert.equal(wrong.state.lastResult.kind,'invalid')

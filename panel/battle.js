@@ -195,7 +195,7 @@ function teamPicker(row) {
 }
 function battleSprite(p,side,still=false) {
   const image=art(p.speciesId,'',p.shiny);
-  const megaKey=Number(p.speciesId)+'-'+p.mega;
+  const megaKey=p.megaArtId ?? Number(p.speciesId)+'-'+p.mega;
   const mega=Object.hasOwn(battleMegaSpan,megaKey);
   const span=battleMegaSpan[megaKey] ?? battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
   const picture='<picture style="--battle-span:'+span+'cqmin">';
@@ -204,7 +204,7 @@ function battleSprite(p,side,still=false) {
     const directory='battle'+(back ? '-back' : '')+(p.shiny ? '-shiny' : '');
     const path=mega ? '../sprites/mega/'+(back ? 'back/' : '')+(p.shiny ? 'shiny/' : 'normal/')+megaKey
       : '../sprites/'+directory+'/forms/'+p.battleForm;
-    const source=(poster,media)=>`<source data-form-art="${mega ? p.mega : p.battleForm}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
+    const source=(poster,media)=>`<source data-form-art="${mega ? (p.megaArtId ?? p.mega) : p.battleForm}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
     return picture+(still ? source(true,'all') : source(false,'(prefers-reduced-motion: no-preference)')+source(true,'(prefers-reduced-motion: reduce)'))+image+'</picture>';
   }
   if (still) return image;
