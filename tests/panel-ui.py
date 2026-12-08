@@ -1507,7 +1507,8 @@ def check_mega_battle(page, base):
             assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/back/shiny/6-y-still.webp").read_bytes()
         else:
             expect(reserve).to_be_visible()
-            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/back/normal/6-x-still.webp')")
+            expected=page.evaluate("new URL('../sprites/mega/back/normal/6-x-still.webp',location.href).href")
+            expect(reserve).to_have_js_property("currentSrc",expected)
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
     for species, stone, name, number in ((359, "z", "메가앱솔Z", 10307), (149, "mega", "메가망나뇽", 10281)):
         page.set_viewport_size({"width": 390, "height": 820})
@@ -2379,6 +2380,8 @@ def check_capture_scenes(page, base):
 def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
     scene = page.locator(".evolution-scene")
     expect(scene).to_be_visible()
+    # The live scene dismisses after 2.2 seconds. Hold that timer while recording its frames.
+    page.clock.pause_at(page.evaluate("new Date(Date.now() + 100).toISOString()"))
     expect(scene).to_contain_text(names)
     sprites = scene.locator(".evolution-sprites")
     before, after = sprites.locator(".evolution-before"), sprites.locator(".evolution-after")
@@ -2392,6 +2395,7 @@ def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
         expect(after).to_have_css("opacity", "1")
         assert sprites.evaluate("el => el.getAnimations({subtree:true}).length") == 0
         screenshot(page, f"evolution-{old_id}-{new_id}-reduced")
+        page.clock.resume()
         return
 
     frames = []
@@ -2410,6 +2414,7 @@ def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
             scene.screenshot(path=SHOTS / f"evolution-{old_id}-{new_id}-{label}.png")
     diff = ImageChops.difference(*frames)
     assert sum(n for n, rgb in diff.getcolors(diff.width * diff.height) if max(rgb) > 25) > 40
+    page.clock.resume()
 
 
 def check_evolution_replays(page):
@@ -5448,6 +5453,7 @@ def check_multiplayer(page, base):
 
 
 def run(page, base):
+    page.clock.install()
     def visit(scene):
         page.goto(base + "?scene=" + scene)
 
