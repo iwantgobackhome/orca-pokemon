@@ -1,5 +1,6 @@
 // Run with Node 24+. The same rosters and battle seeds can be used on either engine revision.
 import { pathToFileURL } from 'node:url'
+import { readFileSync } from 'node:fs'
 import dex from '../data/pokedex.json' with { type: 'json' }
 import megas from '../data/megas.json' with { type: 'json' }
 import { applyAction, startBattle, toBattleView } from '../src/engine/battle/combat.ts'
@@ -35,7 +36,10 @@ function sampleTeam(level, seed) {
 }
 
 function fight(ally, opponent, seed, gauge = 0, tiers, weather, opening) {
-  let state = startBattle({id:'sim', ally, opponent, seed, gauge, weather}, dex)
+  const hall = opponent.mode === 'hall'
+  let state = startBattle({id:'sim', ally, opponent, seed, gauge, weather, ...(hall && {levelRule:'fifty'})}, dex)
+  if (hall) state.hall = {account:'challenger', owner:opponent.id, version:1,
+    attempt:'00000000-0000-4000-8000-000000000000', stones:opponent.party.map(p => p.megaStones)}
   if (opening) {
     const {owner, stone} = opening
     const view = toBattleView(state,dex,owner)
@@ -51,17 +55,26 @@ function fight(ally, opponent, seed, gauge = 0, tiers, weather, opening) {
     if (state.phase === 'turn') state = applyAction(state,{type:'setAuto',enabled:true},dex,owner.box,tiers).state
   }
   let switches = 0, replacements = 0
+  const signature = opponent.signatureMega
+  let deployedSignature = !!signature && opponent.party[0].speciesId === signature, usedMega = false
   while (state.phase === 'intro' || state.phase === 'turn') {
     if (state.seq >= 500) throw new Error(opponent.id + ' exceeded the turn cap, seed ' + seed)
     const result = applyAction(state, {type:'auto'}, dex, undefined, tiers)
     state = result.state
     for (const event of result.events) {
+      if (signature && event.side === 'foe') {
+        if (event.kind === 'mega') usedMega = true
+        // A simultaneous last KO can send out a reserve after its opponent is already gone.
+        if (event.kind === 'switch' && event.incoming.speciesId === signature &&
+            (event.line.endsWith(' 교대!') || state.ally.members.some(p => p.hp))) deployedSignature = true
+      }
       if (event.kind !== 'switch') continue
       if (event.line.endsWith(' 교대!')) switches++
       else replacements++
     }
   }
-  return {won: state.phase === 'won', gauge: state.ally.gauge, turns: state.seq, switches, replacements}
+  return {won: state.phase === 'won', gauge: state.ally.gauge, turns: state.seq, switches, replacements,
+    deployedSignature, unusedSignature:deployedSignature && !usedMega}
 }
 
 function record(label, result, battles = 1) {
@@ -305,9 +318,81 @@ export function megaBenchmark(seeds = 70, legendOnly = false) {
   return {seeds,matchups,forms,legend:pairedLegendBenchmark(seeds,false)}
 }
 
+// Run this same driver on each engine revision. Each bit records a defender win
+// for one seed, so a comparison can distinguish flips from unchanged outcomes.
+function megaTimingBenchmark(seeds) {
+  if (!Number.isSafeInteger(seeds) || seeds < 1) throw new RangeError('Expected a positive seed count')
+  const halls = [
+    [[6,['x','y']], [9,['mega']], [3,['mega']]],
+    [[130,['mega']], [448,['mega','z']], [445,['mega','z']]],
+    [[150,['x','y']], [359,['mega','z']], [302,['mega']]],
+    [[94,['mega']], [475,['mega']], [310,['mega']]]
+  ].map((members, i) => ({...neutral, id:'hall-'+(i+1), mode:'hall',
+    party:members.map(([speciesId,megaStones]) => ({speciesId, megaStones, level:50, friendship:255, ivs:Array(6).fill(31)}))}))
+  const rows = new Map()
+  function play(i, label, ally, opponent) {
+    const seed = seedFor('mega-timing/' + label + '/' + i)
+    const row = rows.get(label) ?? {wins:0, deployed:0, unused:0, bits:Buffer.alloc(Math.ceil(seeds / 8))}
+    const result = fight(ally, opponent, seed)
+    row.deployed += Number(result.deployedSignature)
+    row.unused += Number(result.unusedSignature)
+    if (!result.won) {
+      row.wins++
+      row.bits[i >> 3] |= 1 << (i % 8)
+    }
+    rows.set(label, row)
+  }
+  for (let i = 0; i < seeds; i++) {
+    for (const opponent of [...Array.from({length:5}, (_, w) => legends[w * 7 + i % 7]).flat(), finalLegend()]) {
+      for (const {name,party} of legendTeams) play(i, opponent.id + '/' + name, party, opponent)
+    }
+    for (const hall of halls) {
+      for (const {name,party} of legendTeams) play(i, hall.id + '/' + name, party, hall)
+      play(i, hall.id + '/sample', sampleTeam(50, seedFor('mega-timing/hall-party/'+i)), hall)
+    }
+  }
+  return {seeds, rows:Object.fromEntries(Array.from(rows, ([key,{bits,...counts}]) => [key,{...counts,bits:bits.toString('base64')}]))}
+}
+
+function compareMegaTiming(before, after) {
+  const {seeds} = before, keys = Object.keys(before.rows)
+  if (seeds < 2 || after.seeds !== seeds || keys.length !== Object.keys(after.rows).length || keys.some(k => !after.rows[k]))
+    throw new Error('Expected identical fixtures and at least two paired seeds')
+  const groups = new Map()
+  for (const key of keys) {
+    const old = Buffer.from(before.rows[key].bits,'base64'), next = Buffer.from(after.rows[key].bits,'base64')
+    const id = key.split('/')[0]
+    for (const label of [id, id.startsWith('hall-') ? 'hall' : 'legends', 'all']) {
+      const row = groups.get(label) ?? {trials:0,before:0,after:0,gained:0,lost:0,changes:Array(seeds).fill(0)}
+      row.trials += seeds
+      row.before += before.rows[key].wins
+      row.after += after.rows[key].wins
+      for (let i = 0; i < seeds; i++) {
+        const bit = 1 << (i % 8)
+        const change = Number(!!(next[i >> 3] & bit)) - Number(!!(old[i >> 3] & bit))
+        row.gained += Number(change > 0)
+        row.lost += Number(change < 0)
+        row.changes[i] += change
+      }
+      groups.set(label,row)
+    }
+  }
+  return Object.fromEntries(Array.from(groups, ([key,{changes,...row}]) => {
+    const delta = (row.after - row.before) / row.trials, fixtures = row.trials / seeds
+    const variance = changes.reduce((sum,v) => sum + (v / fixtures - delta) ** 2, 0) / (seeds - 1)
+    const half = 1.96 * Math.sqrt(variance / seeds)
+    return [key,{...row, delta, lower95:delta-half, upper95:delta+half}]
+  }))
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (['--mega','--mega-legends'].includes(process.argv[2])) {
     console.log(JSON.stringify(megaBenchmark(Number(process.argv[3] ?? 70),process.argv[2] === '--mega-legends'), null, 2))
+  } else if (process.argv[2] === '--mega-timing') {
+    console.log(JSON.stringify(megaTimingBenchmark(Number(process.argv[3] ?? 1000)), null, 2))
+  } else if (process.argv[2] === '--compare-mega-timing') {
+    const [before, after] = process.argv.slice(3).map(path => JSON.parse(readFileSync(path,'utf8').replace(/^\uFEFF/,'')))
+    console.log(JSON.stringify(compareMegaTiming(before,after), null, 2))
   } else if (process.argv[2] === '--head-to-head') {
     console.log(JSON.stringify(roundRobin(Number(process.argv[3] ?? 1000), process.argv[4]), null, 2))
   } else if (process.argv[2] === '--forms') {

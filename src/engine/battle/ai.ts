@@ -1,13 +1,13 @@
 import { speciesIndex } from '../evolution.ts'
 import { attackCategory, statsFor } from '../stats.ts'
-import type { Species, StatSpread, Weather } from '../types.ts'
+import type { MegaStone, Species, StatSpread, Weather } from '../types.ts'
 import { formSpecies, nextForm, setForm, type FormTrigger } from './forms.ts'
-import { attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, resolveUltimate, resonanceType, type CombatTypes } from './matchup.ts'
-import { abilityHit, afterIntimidate, arenaOf, attackType, canTrace, effectiveSpeed, extraMoveTypes, type Arena } from './abilities.ts'
+import { ARCEUS_ID, attackMatchup, attackOptions, bestAttack, combatTypes, resolveAttack, resolveUltimate, resonanceType, type CombatTypes } from './matchup.ts'
+import { abilityHit, afterIntimidate, arenaOf, attackType, canTrace, effectiveSpeed, extraMoveTypes, speciesAbility, type Arena } from './abilities.ts'
 import { guardHeal } from './rules.ts'
 import { AMBUSH_TIERS } from './anonymous.ts'
 import { battleDex, opponentIvs } from './stats.ts'
-import { battleSpecies } from './mega.ts'
+import { battleSpecies, megaForm, megaStats } from './mega.ts'
 import { finalLegendId } from './legends.ts'
 import { GUARDS_PER_BATTLE, type BattleState, type Battler, type Move, type Opponent, type Side, type Team } from './types.ts'
 
@@ -39,12 +39,14 @@ function publicEffects(member: Battler) {
   const {attackStage, defenseStage, spAttackStage, spDefenseStage, speedStage, status, flashFire, absorbUsed} = member
   return {attackStage, defenseStage, spAttackStage, spDefenseStage, speedStage, status, flashFire, absorbUsed}
 }
-function visibleFighter(team: Team, slot: number, catalog: Species[], arena: Arena): Fighter {
+function visibleFighter(team: Team, slot: number, catalog: Species[], arena: Arena, seen?: number[]): Fighter {
   const { speciesId, mega, form, battleForm, level, hp, maxHp } = team.members[slot]
   const species = battleSpecies(speciesIndex(catalog).byId.get(speciesId)!, mega, form)
   const current = formSpecies(species, battleForm)
   const category = attackCategory(current)
-  return { ...combatTypes(team, slot), ...publicEffects(team.members[slot]), arena, species, battleForm, ivs:neutralIvs, level, hp, maxHp,
+  // Judgment's full pool can disclose unseen reserves, even on a pre-pool save.
+  const pool = seen && speciesId === ARCEUS_ID ? [...new Set(['normal', ...seen.filter(s => s !== slot).flatMap(s => team.members[s].types)])] : undefined
+  return { ...combatTypes(team, slot, pool), ...publicEffects(team.members[slot]), arena, species, battleForm, ivs:neutralIvs, level, hp, maxHp,
     stats:statsFor(current, level, neutralIvs), category }
 }
 
@@ -159,6 +161,78 @@ function masterScore(actor: Fighter, target: Fighter, matchup: ReturnType<typeof
 
 function onEntry(entrant: Fighter, opponent: Fighter): Fighter {
   return entrant.ability === 'intimidate' ? {...opponent,...afterIntimidate(opponent)} : opponent
+}
+
+function megaStones(battle: BattleState, slot: number): MegaStone[] {
+  const member = battle.foe.members[slot]
+  if (!member.hp) return []
+  const stones: MegaStone[] = battle.opponent.mode === 'hall' ? battle.hall?.stones[slot] ?? [] :
+    battle.opponent.mode === 'legend' && battle.opponent.signatureMega === member.speciesId ? ['mega'] : []
+  return stones.filter(stone => megaForm(member.speciesId, stone, member.form))
+}
+
+// Expected fraction of HP traded before the first KO. Include one attack's net
+// damage to distinguish forms which reach the same KO clock at different costs.
+function megaMatchup(actor: Fighter, target: Fighter, arrival: boolean) {
+  if (arrival) {
+    actor = {...actor}
+    if (actor.ability === 'trace' && canTrace(target.ability)) actor.ability = target.ability
+    if (actor.ability === 'snow-warning') actor.arena = {...actor.arena,weather:'snow'}
+    if (actor.ability === 'electric-surge') actor.arena = {...actor.arena,electric:true}
+    if (actor.ability === 'special-order') actor.spAttackStage = Math.min(6, (actor.spAttackStage ?? 0) + 1)
+    target = onEntry(actor, {...target,arena:actor.arena})
+  }
+  const match = exchange(actor, target)
+  return trade(actor, target, match) + 0.25 * (Math.min(target.hp,match.hit.damage) / target.maxHp -
+    Math.min(actor.hp,match.reply.damage) / actor.maxHp)
+}
+
+export function opponentMega(battle: BattleState, catalog = battleDex, tier = aiTier(battle.opponent,'foe'), withdrawing = false): MegaStone | undefined {
+  const {foe, ally} = battle
+  if (!['hall','legend'].includes(battle.opponent.mode) || foe.members.some(p => p.mega)) return
+  const options = megaStones(battle, foe.active)
+  if (!options.length || tier === 'standard' || tier === 'basic') return options[0]
+  // The signature may never be deployed again after a voluntary withdrawal.
+  if (withdrawing) return battle.opponent.mode === 'legend' ? options[0] : undefined
+  if (!ally.members[ally.active].hp) return // A replacement has yet to be revealed.
+  const arena = arenaOf(battle), seen = seenSlots(foe, ally)
+  const targets = [ally.active, ...seen.filter(s => s !== ally.active && ally.members[s].hp)].map(slot => {
+    const target = visibleFighter(ally,slot,catalog,arena,seen)
+    return slot === ally.active ? target : projected(target,'entry',arena.weather,true)
+  })
+  function bestForm(slot: number, stones: MegaStone[]) {
+    const base = ownFighter(battle,'foe',slot,catalog), member = foe.members[slot]
+    const baseScores = targets.map(target => megaMatchup(base,target,slot !== foe.active))
+    let best = {stone:stones[0], gain:-Infinity}
+    for (const stone of stones) {
+      const species = battleSpecies(base.species,stone,member.form)
+      const form = {...base, ...megaStats(base,species), species, ability:speciesAbility(member.speciesId,stone,member.form),
+        proteanType:undefined, flashFire:undefined, absorbUsed:undefined}
+      const gains = targets.map((target,i) => megaMatchup(form,slot === foe.active ? target : onEntry(base,target),true) - baseScores[i])
+      const gain = (3 * gains[0] + Math.min(...(gains.length > 1 ? gains.slice(1) : gains))) / 4
+      if (gain > best.gain) best = {stone,gain}
+    }
+    return best
+  }
+  const active = bestForm(foe.active,options)
+  let reserveGain = -Infinity
+  for (const [slot] of foe.members.entries()) {
+    if (slot === foe.active) continue
+    const stones = megaStones(battle,slot)
+    if (stones.length) reserveGain = Math.max(reserveGain,bestForm(slot,stones).gain)
+  }
+  const actor = ownFighter(battle,'foe',foe.active,catalog), target = targets[0]
+  const current = exchange(actor,target)
+  // Use public charge only. Allow room for a high damage roll, critical and residual damage.
+  const ultimate = ally.publicCharge === 100 ? forecast(target,actor,resolveUltimate(target,actor,null,arena),true).damage : 0
+  const threat = Math.max(current.reply.damage,ultimate) * (target.ability === 'sniper' ? 2.5 : 1.7)
+  const residual = actor.status === 'poison' || actor.status === 'burn' ? Math.ceil(actor.maxHp / 8) : 0
+  const lastOpponent = seen.filter(s => !ally.members[s].hp).length === ally.members.length - 1
+  const finisher = lastOpponent && foe.gauge === 100 ? forecast(actor,target,resolveUltimate(actor,target,null,arena),true).damage : 0
+  if (reserveGain === -Infinity && (actor.hp <= Math.max(actor.maxHp / 3, threat + residual) ||
+      (lastOpponent && Math.max(current.hit.damage,finisher) * 1.7 >= target.hp))) return active.stone
+  // Discount a reserve's benefit: it must still find a safe opportunity to enter.
+  if (active.gain >= Math.max(-0.04, reserveGain * 0.65 - 0.12)) return active.stone
 }
 
 function bestBench(battle: BattleState, side: Side, target: Fighter, catalog: Species[], counters: Fighter[] | undefined,

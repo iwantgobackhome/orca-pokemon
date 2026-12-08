@@ -25,10 +25,10 @@ export function initializeTypePools(team: Team) {
 export type CombatTypes = Pick<Battler, 'types' | 'typePool' | 'ability' | 'category' | 'proteanType' | 'status' | 'flashFire'> & Partial<Pick<Battler,'hp'|'maxHp'>>
 type Matchup = AttackHint & { defenseType?: string; resonant?: boolean }
 
-export function combatTypes(team: Team, slot = team.active): CombatTypes {
+export function combatTypes(team: Team, slot = team.active, typePool = typePoolFor(team, slot)): CombatTypes {
   const fighter = team.members[slot]
   return { types: fighter.types, hp:fighter.hp, maxHp:fighter.maxHp, status:fighter.status, flashFire:fighter.flashFire,
-    proteanType:fighter.proteanType, typePool: typePoolFor(team, slot), ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega, fighter.form) }
+    proteanType:fighter.proteanType, typePool, ability: fighter.ability ?? speciesAbility(fighter.speciesId, fighter.mega, fighter.form) }
 }
 
 export function attackMatchup(moveType: string, target: CombatTypes, ultimate: boolean, ability?: string, category?: Battler['category']): Matchup {

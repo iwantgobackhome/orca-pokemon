@@ -18,7 +18,7 @@ import { opponentIvs } from '../src/engine/battle/stats.ts'
 import gates from '../data/trainer-species.json' with { type: 'json' }
 import { localDay, MAX_DAY_TOKENS } from '../src/engine/shop.ts'
 import { isoWeek } from '../src/engine/weekly.ts'
-import { applyTurn, beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
+import { applyAction, applyTurn, beginChallenge, creditBattleGauge, DAILY_GAUGE_CAP, dismissBattle, generateTrainers, gymIds,
   leagueOpponents, leagueRunIds, listChallenges, playBattleAction, startBattle } from '../src/engine/battle/index.ts'
 import { device, fakeGoogle, legacyDevice } from './save-fixtures.mjs'
 import { deskBattleFeed } from '../src/host/desk.ts'
@@ -251,13 +251,28 @@ test('a signed Hopper encounter with the former signature and daily reserve resu
   assert.equal(validateGame(wrong),false)
 })
 
-test('all ten signatures change on first deployment, keep Mega stats across switches and revert at battle end', () => {
+test('Lovelace uses her signature before a finishing ultimate even when both fighters can survive normal attacks', () => {
+  const member = speciesId => ({speciesId,level:100,friendship:255,ivs:Array(6).fill(31)})
+  const opponent = legendOpponents('2026-01-15').find(o=>o.id==='legend-lovelace')
+  const battle = startBattle({id:'last-ultimate',seed:55,ally:[member(888)],opponent:{...opponent,party:[member(719)]}},dex)
+  battle.ally.members[0].hp = 110
+  const normal = applyAction(battle,{type:'auto'},dex)
+  assert.equal(normal.state.phase,'turn')
+  assert.ok(!normal.events.some(e=>e.kind==='mega'))
+  battle.foe.gauge = 100
+  const finish = applyAction(battle,{type:'auto'},dex)
+  assert.equal(finish.state.phase,'lost')
+  assert.deepEqual(finish.events.filter(e=>e.side==='foe').map(e=>e.kind),['mega','ultimate','lost'])
+})
+
+test('all ten signatures spend their Mega at low HP, keep its stats across switches and revert at battle end', () => {
   for (let week=0; week<5; week++) {
     const date = new Date(2025,11,29+week*7,12).getTime()
     const game = {...player(100),league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
     for (const opponent of legendOpponents(localDay(date))) {
       const start = beginChallenge(game,opponent.id,dex,date,14)
       const slot = opponent.party.findIndex(p=>p.speciesId===opponent.signatureMega)
+      start.battle.foe.members[slot].hp = Math.floor(start.battle.foe.members[slot].maxHp / 3)
       const first = applyTurn(start.battle,{ally:{type:'guard'},foe:slot ? {type:'switch',slot} : {type:'guard'}},dex)
       const form = megas.find(f=>f.speciesId===opponent.signatureMega && f.stone==='mega')
       const fighter = first.state.foe.members[slot]
@@ -279,7 +294,7 @@ test('all ten signatures change on first deployment, keep Mega stats across swit
       for (const p of [view.foe,view.turn.events.find(e=>e.kind==='form').incoming]) {
         assert.deepEqual([p.name,p.art,p.baseArt],[form.name,spriteKey({speciesId:form.pokemonId-8500},2),spriteKey({speciesId:form.speciesId},2)])
       }
-      const turn = (state,slot) => applyTurn(state,{ally:{type:'attack',moveType:state.ally.members[0].types[0]},foe:{type:'switch',slot}},dex)
+      const turn = (state,slot) => applyTurn(state,{ally:{type:'switch',slot:(state.ally.active+1)%3},foe:{type:'switch',slot}},dex)
       const away = turn(first.state,(slot+1)%3)
       const back = turn(away.state,slot)
       assert.equal(back.state.foe.members[slot].mega,'mega')
