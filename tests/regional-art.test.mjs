@@ -60,6 +60,13 @@ test('each regional form ships its indexed portraits, battle views, posters and 
       } else {
         assert.equal(data.toString('ascii', 8, 12), 'WEBP', path)
         assert.equal(data.readUInt32LE(4) + 8, data.length, path)
+        if (path.startsWith('sprites/') && !path.endsWith('-still.webp')) {
+          // Animated WebP stores its canvas dimensions minus one in the VP8X header.
+          assert.equal(data.toString('ascii', 12, 16), 'VP8X', path)
+          assert.ok(data[20] & 0x02, path)
+          const width = 1 + data.readUIntLE(24, 3), height = 1 + data.readUIntLE(27, 3)
+          assert.ok(Math.max(width, height) >= 128, `Low-resolution regional battle animation: ${path}`)
+        }
       }
     }
     for (const [normal, shiny] of [['dex','dexShiny'], ['battle','shiny'], ['back','shinyBack']]) {

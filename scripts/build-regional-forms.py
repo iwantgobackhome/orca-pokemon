@@ -32,7 +32,8 @@ EXCLUDED = {"totem", "gmax", "cap", "starter"}
 # These forms have no Scarlet/Violet renders in the pinned collection.
 SWORD_SHIELD = {10115, 10162, 10163, 10166, 10168, 10173, 10174, 10175,
                 10176, 10177, 10178, 10179, 10180}
-USUM = {10091, 10092}
+# The Let's Go collection has full-resolution Switch renders of both Alolan rats.
+LETS_GO = {"baseUrl": POKEMON + "/versions/generation-vii/lets-go-pikachu-lets-go-eevee", "extension": "gif"}
 # SpriteCollab names standard Darmanitan and Combat Breed simply by region.
 PMD_NAMES = {10178: "Galar_Zen", 10251: "Paldea_Blaze", 10252: "Paldea_Aqua"}
 VIEWS = (("battle", False, False), ("back", False, True),
@@ -62,12 +63,10 @@ def portrait(data):
 
 
 def panel_art(number, read, write):
-    family = "sv"
-    if number in SWORD_SHIELD:
-        family = "sword-shield"
-    elif number in USUM:
-        family = "usum"
-    collection = COLLECTIONS[family]
+    if number in (10091, 10092):
+        collection = LETS_GO
+    else:
+        collection = COLLECTIONS["sword-shield" if number in SWORD_SHIELD else "sv"]
     panel = {}
     for key, suffix, subdir in (("dex", "", ""), ("dexShiny", "-shiny", "shiny/")):
         data = read(f"{POKEMON}/other/official-artwork/{subdir}{number}.png")
@@ -76,11 +75,7 @@ def panel_art(number, read, write):
         subdir = ("back/" if back else "") + ("shiny/" if shiny else "")
         suffix = ("-back" if back else "") + ("-shiny" if shiny else "")
         data = read(f"{collection['baseUrl']}/{subdir}{number}.{collection['extension']}")
-        if back and family != "usum":
-            loop = battle.render_back(data)[0]
-        else:
-            # The USUM GIFs are 3D captures. Use the battle model sampler.
-            loop = battle.render(data)[0]
+        loop = battle.render_back(data)[0] if back else battle.render(data)[0]
         path = f"sprites/battle{suffix}/forms/{number}"
         panel[key] = write(path + ".webp", loop)
         with Image.open(io.BytesIO(loop)) as image:

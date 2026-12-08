@@ -39,7 +39,7 @@ PMD에서 Walk를 채택한 974종 모두 실제로 둘 이상의 보행 포즈�
 
 ## 리전폼 그림
 
-58개 리전폼의 일반·이로치 도감 그림은 PokéAPI가 배포하는 공식 일러스트를 160픽셀 이내의 128색 PNG로 변환했다. 전투 그림은 GAME FREAK의 원작 게임 그래픽과 FallenDeity가 제공한 게임별 자료에서 한 주기의 앞·뒷모습과 첫 프레임을 추출했다. [PokéAPI 크레디트](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [원본 주소와 배포 파일 SHA-256](../regional-art-sources.json)
+58개 리전폼의 일반·이로치 도감 그림은 PokéAPI가 배포하는 공식 일러스트를 160픽셀 이내의 128색 PNG로 변환했다. 전투 그림은 FallenDeity가 GAME FREAK의 원작 게임 모델로 렌더링한 자료에서 앞·뒷모습과 첫 프레임을 추출했다. 알로라 꼬렛과 레트라는 레츠고! 피카츄·이브이의 384×384 애니메이션을 쓰고, 나머지 56개 폼은 소드·실드 또는 스칼렛·바이올렛의 렌더링을 쓴다. [레츠고 원본](https://github.com/PokeAPI/sprites/tree/c0542f7c51215d9672439012838c99f520596cbd/sprites/pokemon/versions/generation-vii/lets-go-pikachu-lets-go-eevee) · [PokéAPI 크레디트](https://github.com/PokeAPI/sprites/blob/c0542f7c51215d9672439012838c99f520596cbd/README.md#special-thanks) · [원본 주소와 배포 파일 SHA-256](../regional-art-sources.json)
 
 포케데스크 그림은 SpriteCollab의 해당 지역·색상 폴더에서 동작을 골라 동행 시트와 등 뒤에서 본 대기 자세로 가공했다. 폼별 원본 목록의 `credits`에 작가 ID와 동작, 제출 당시 이용 조건을 포함한 원문을 보존했다. 작가 이름과 라이선스 전문은 아래 PMDCollab 절에서 확인할 수 있다. [폼별 기여 기록](../regional-art-sources.json) · [작가 명단](credit_names.txt)
 
