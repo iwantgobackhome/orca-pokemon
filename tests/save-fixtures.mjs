@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict'
+import { MessageChannel, Worker, parentPort, workerData } from 'node:worker_threads'
 import { testToken } from './firestore-fixture.mjs'
 import { digest } from '../src/save/format.ts'
 import { createGame, validateGame } from '../src/engine/index.ts'
 import { createSave } from '../src/save/index.ts'
+import { createLocal } from '../src/save/local.ts'
+
+// Use a separate worker-local queue but route every storage call through the
+// same fake host so a test can stop one call at an exact publication boundary.
+export function localWorker(t, host) {
+  const worker = new Worker(new URL(import.meta.url), { workerData: 'local-save', execArgv: [] })
+  t.after(() => worker.terminate())
+  serve(worker, host)
+  return rpc(worker, 'local', ['read', 'commit'])
+}
+
+function serve(port, services) {
+  port.on('message', async ({ reply, service, method, args }) => {
+    try { reply.postMessage({ value: await services[service][method](...args) }) }
+    catch (error) { reply.postMessage({ error }) }
+    finally { reply.close() }
+  })
+}
+
+function rpc(port, service, methods) {
+  return Object.fromEntries(methods.map(method => [method, (...args) => new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.once('message', ({ value, error }) => { if (error) reject(error); else resolve(value) })
+    port.postMessage({ service, method, args, reply: port2 }, [port2])
+  })]))
+}
+
+if (workerData === 'local-save') {
+  const storage = rpc(parentPort, 'storage', ['get', 'set', 'keys', 'delete'])
+  const secrets = rpc(parentPort, 'secrets', ['get', 'set', 'delete'])
+  serve(parentPort, { local: createLocal({ storage, secrets }, validateGame) })
+}
 
 export function game(tools) {
   const state = createGame(1700000000000)

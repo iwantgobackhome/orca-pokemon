@@ -2,19 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { candyFor, transition, walletView } from '../src/engine/index.ts'
+import { candyFor, transition, validateGame, walletView } from '../src/engine/index.ts'
 import { migrateExp } from '../src/engine/growth.ts'
 import { researchSnapshot } from '../src/engine/research.ts'
 import { beginChallenge, playBattleAction } from '../src/engine/battle/index.ts'
 import { gameSession } from '../src/host/game.ts'
 import { snapshot } from '../src/host/catalog.ts'
-import { connect, config, device, fakeGoogle, game, gate, legacyDevice, memory } from './save-fixtures.mjs'
+import { connect, config, device, fakeGoogle, game, gate, legacyDevice, localWorker, memory } from './save-fixtures.mjs'
 import { fakeFirestore, testToken } from './firestore-fixture.mjs'
 import { digest } from '../src/save/format.ts'
+import { createLocal } from '../src/save/local.ts'
 import { uploadInterval, uploadPolicy } from '../src/save/policy.ts'
 import { assertCaught } from './capture-assertions.mjs'
 
 const primary = 'pokemon.save.v1'
+const previous = primary + '.prev'
 const signing = 'pokemon.signing.v1'
 const credentials = 'pokemon.google.v1'
 const catalog = JSON.parse(await readFile(new URL('../data/pokedex.json', import.meta.url), 'utf8'))
@@ -403,7 +405,7 @@ test('a failed first local write can retry with its original pending installatio
   assert.deepEqual(await a.save.load(), game(0))
 })
 
-test('large games survive the host value limit and interrupted publication; damaged chunks stop both local and cloud writes', async () => {
+test('large games survive interrupted publication; with both copies damaged, local and cloud writes stop', async () => {
   const g = fakeFirestore(), a = await connect(device(g), g)
   const maxValue = 256 * 1024, maxTotal = 5 * 1024 * 1024
   const values = a.host.data
@@ -433,6 +435,7 @@ test('large games survive the host value limit and interrupted publication; dama
   assert.deepEqual(await device(g, a.host).save.load(), next)
   const chunkKey = 'pokemon.blob.' + JSON.parse(values.get(primary)).hashes[0]
   values.set(chunkKey, 'changed')
+  values.delete('pokemon.blob.' + JSON.parse(values.get(previous)).hashes[0])
   const original = new Map(values)
   const requests = g.calls.length
   await assert.rejects(a.save.load())
@@ -440,6 +443,204 @@ test('large games survive the host value limit and interrupted publication; dama
   await a.save.syncNow()
   assert.deepEqual(values, original)
   assert.equal(g.calls.length, requests)
+})
+
+function largeRecord(id) {
+  const state = game(id)
+  state.rewardedDone = Array.from({ length: 4200 }, (_, i) => createHash('sha256').update(id + '/' + i).digest('hex'))
+  assert.ok(Buffer.byteLength(JSON.stringify(state)) > 250 * 1024)
+  return { version: 1, seed: false, game: state, owner: null, base: null, baseGame: null, lastSyncedAt: null }
+}
+
+function blobs(raw) {
+  const manifest = JSON.parse(raw)
+  assert.equal(manifest.layout, 'chunks-v1')
+  return manifest.hashes.map(hash => 'pokemon.blob.' + hash)
+}
+
+test('a worker with a stale root cannot sweep chunks just published by another worker', async t => {
+  const host = memory(), winner = createLocal(host, validateGame)
+  const staleRead = gate()
+  let pause = true
+  const loser = localWorker(t, { ...host, secrets: { ...host.secrets, get: async key => {
+    if (pause) { pause = false; await staleRead.hold() }
+    return host.secrets.get(key)
+  } } })
+  await winner.commit(null, largeRecord(1))
+  const base = await winner.read()
+  const losing = loser.commit(base, largeRecord(3))
+  await staleRead.wait
+  const data = largeRecord(2)
+  try { await winner.commit(base, data) } finally { staleRead.release() }
+  await assert.rejects(losing)
+  assert.deepEqual((await winner.read()).data, data)
+  assert.ok(blobs(host.data.get(primary)).every(key => host.data.has(key)))
+})
+
+test('one worker serializes competing commits and readers, including after a rejected commit', async () => {
+  const host = memory(), local = createLocal(host, validateGame)
+  await local.commit(null, largeRecord(1))
+  const base = await local.read(), hold = gate()
+  const get = host.storage.get, set = host.storage.set
+  let rootReads = 0
+  host.storage.get = key => { if (key === primary) rootReads++; return get(key) }
+  host.storage.set = async (key, value) => {
+    if (key === primary) await hold.hold()
+    return set(key, value)
+  }
+  const winning = local.commit(base, largeRecord(2))
+  await hold.wait
+  const readsBefore = rootReads
+  const losing = local.commit(base, largeRecord(3))
+  const reading = local.read()
+  try {
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(rootReads, readsBefore)
+  } finally { hold.release() }
+  await winning
+  await assert.rejects(losing, /다른 작업/)
+  assert.equal((await reading).data.game.counters.tools, 2)
+})
+
+test('collection retains current, previous and archived chunks and sweeps unreferenced chunks', async () => {
+  const host = memory(), local = createLocal(host, validateGame)
+  await local.commit(null, largeRecord(1))
+  const archive = await local.read()
+  await local.commit(archive, largeRecord(2), true)
+  const retired = await local.read()
+  await local.commit(retired, largeRecord(3))
+  const backup = await local.read()
+  const orphan = 'pokemon.blob.' + 'f'.repeat(64)
+  host.data.set(orphan, 'interrupted chunk')
+  await local.commit(backup, largeRecord(4))
+  assert.equal(host.data.has(orphan), false)
+  assert.ok(blobs(retired.raw).every(key => !host.data.has(key)))
+  assert.equal(host.data.get(previous), backup.raw)
+  assert.equal(host.data.get('pokemon.archive.' + archive.tag), archive.raw)
+  for (const raw of [archive.raw, backup.raw, host.data.get(primary)]) {
+    assert.ok(blobs(raw).every(key => host.data.has(key)))
+  }
+  const remove = host.storage.delete
+  host.storage.delete = async key => {
+    if (key.startsWith('pokemon.blob.')) throw Error('injected GC failure')
+    return remove(key)
+  }
+  await local.commit(await local.read(), largeRecord(5))
+  assert.equal((await local.read()).data.game.counters.tools, 5)
+})
+
+test('a writer can reuse retired progress while another worker is deleting its old chunks', async t => {
+  const host = memory(), local = createLocal(host, validateGame), other = localWorker(t, host)
+  const first = largeRecord(1)
+  await local.commit(null, first)
+  const retired = await local.read()
+  await local.commit(retired, largeRecord(2))
+  const hold = gate(), remove = host.storage.delete
+  let pending = true
+  host.storage.delete = async key => {
+    if (pending && key === blobs(retired.raw)[0]) {
+      pending = false
+      await hold.hold()
+    }
+    await remove(key)
+  }
+  const sweep = local.commit(await local.read(), largeRecord(3))
+  await hold.wait
+  try {
+    await other.commit(await other.read(), first)
+    assert.deepEqual((await other.read()).data, first)
+  } finally { hold.release() }
+  await sweep
+  assert.deepEqual((await local.read()).data, first)
+  assert.ok(blobs(host.data.get(primary)).every(key => host.data.has(key)))
+})
+
+test('collection keeps another worker\'s staged chunks before its root is published', async t => {
+  const host = memory(), local = createLocal(host, validateGame)
+  const beforeSweep = gate(), beforePublish = gate()
+  const keys = host.storage.keys, set = host.storage.set
+  const other = localWorker(t, { ...host, storage: { ...host.storage, set: async (key, value) => {
+    if (key === primary) await beforePublish.hold()
+    return set(key, value)
+  } } })
+  await local.commit(null, largeRecord(1))
+  const first = await local.read()
+  host.storage.keys = async () => {
+    if (host.data.get(primary) !== first.raw) await beforeSweep.hold()
+    return keys()
+  }
+  const sweeping = local.commit(first, largeRecord(2))
+  await beforeSweep.wait
+  const writing = other.commit(await other.read(), largeRecord(3))
+  try {
+    await beforePublish.wait
+    beforeSweep.release()
+    await sweeping
+  } finally { beforeSweep.release(); beforePublish.release() }
+  await writing
+  assert.equal((await local.read()).data.game.counters.tools, 3)
+  assert.ok(blobs(host.data.get(primary)).every(key => host.data.has(key)))
+})
+
+test('a missing or damaged primary chunk recovers a verified previous root and repairs storage', async t => {
+  for (const damage of ['missing', 'damaged']) await t.test(damage, async () => {
+    const pc = device(fakeFirestore()), first = largeRecord(1).game, second = largeRecord(2).game
+    await pc.save.write(first)
+    const old = pc.host.data.get(primary)
+    await pc.save.write(second, first)
+    assert.equal(pc.host.data.get(previous), old)
+    const [key] = blobs(pc.host.data.get(primary))
+    if (damage === 'missing') pc.host.data.delete(key)
+    else pc.host.data.set(key, 'changed')
+    const set = pc.host.storage.set
+    pc.host.storage.set = async (name, value) => {
+      if (name === primary) throw Error('repair write temporarily unavailable')
+      return set(name, value)
+    }
+    assert.deepEqual(await pc.save.load(), first)
+    pc.host.storage.set = set
+    assert.deepEqual(await device(fakeFirestore(), pc.host).save.load(), first)
+    assert.equal(pc.host.data.get(primary), old)
+    pc.host.data.delete(previous)
+    assert.deepEqual(await pc.save.load(), first)
+  })
+})
+
+test('a chunked save can recover an inline predecessor only after checking its tag and game', async () => {
+  const host = memory()
+  let allowPrevious = true
+  const local = createLocal(host, value => validateGame(value) && (allowPrevious || value.counters.tools !== 1))
+  const first = { ...largeRecord(1), game: game(1) }
+  await local.commit(null, first)
+  const inline = await local.read()
+  await local.commit(inline, largeRecord(2))
+  const raw = host.data.get(primary)
+  host.data.delete(blobs(raw)[0])
+  host.data.set(previous, inline.raw.replace('"tools":1', '"tools":9'))
+  await assert.rejects(local.read(), /로컬 저장의 서명/)
+  host.data.set(previous, inline.raw)
+  allowPrevious = false
+  await assert.rejects(local.read(), /로컬 저장의 서명/)
+  assert.equal(host.data.get(primary), raw)
+  allowPrevious = true
+  assert.deepEqual(await local.read(), inline)
+})
+
+test('a tampered previous root or a forged primary manifest cannot trigger recovery', async () => {
+  const pc = device(fakeFirestore())
+  await pc.save.write(largeRecord(1).game)
+  await pc.save.write(largeRecord(2).game)
+  const goodPrevious = pc.host.data.get(previous)
+  const raw = pc.host.data.get(primary)
+  pc.host.data.delete(blobs(raw)[0])
+  const forge = value => JSON.stringify({ ...JSON.parse(value), proof: '0'.repeat(64) })
+  pc.host.data.set(previous, forge(goodPrevious))
+  await assert.rejects(pc.save.load(), /로컬 저장의 서명/)
+  assert.equal(pc.host.data.get(primary), raw)
+  pc.host.data.set(previous, goodPrevious)
+  pc.host.data.set(primary, forge(raw))
+  await assert.rejects(pc.save.load(), /로컬 저장의 서명/)
+  assert.equal(pc.host.data.get(primary), forge(raw))
 })
 
 test('fresh seeds produce no empty cloud file, and a second device restores, validates and signs with its own key', async () => {
