@@ -2,7 +2,7 @@
 
 Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22. The locked dependencies are the only download needed for the tests. Vitest runs the Worker, SQLite Durable Objects, HTTP, WebSockets, and alarms in local workerd. The test configuration blocks external fetches.
 
-`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":2}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The relay uses project `orca-pokemon-e2277`. The test environment overrides it with `demo-orca-pokemon` and blocks external requests. The test Worker supplies a local directory and runs the production battle engine. Isolated deadline tests inject a deterministic engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
+`npm run dev` starts Wrangler locally. `GET /health` returns `{"ok":true,"protocol":3}`. Production authentication uses `FIREBASE_PROJECT_ID` from the Worker environment. The relay uses project `orca-pokemon-e2277`. The test environment overrides it with `demo-orca-pokemon` and blocks external requests. The test Worker supplies a local directory and runs the production battle engine. Isolated deadline tests inject a deterministic engine. A separate suite signs Firebase-shaped ID tokens with a generated RSA key and exercises the production verifier.
 
 ## Client contract
 
