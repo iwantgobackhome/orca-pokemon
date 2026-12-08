@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 IDS = set(range(1, 1026))
 TYPES = set("normal fire water electric grass ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy".split())
 GENERATIONS = "I II III IV V VI VII VIII IX".split()
+EVOLUTION_STONES = {
+    "80": "태양의돌", "81": "달의돌", "82": "불꽃의돌", "83": "천둥의돌", "84": "물의돌",
+    "85": "리프의돌", "107": "빛의돌", "108": "어둠의돌", "109": "각성의돌", "885": "얼음의돌",
+}
 
 
 def rows(path):
@@ -45,6 +49,8 @@ def evolution_graph(canonical, source):
         if not level and not friendship:
             level, friendship = 20, 80
         rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
+        if row["evolution_trigger_id"] == "3" and row["trigger_item_id"] in EVOLUTION_STONES:
+            rule["originalItem"] = EVOLUTION_STONES[row["trigger_item_id"]]
         # A species can have other methods in addition to trading (e.g. Feebas).
         trade = next((m for m in methods[child] if m["evolution_trigger_id"] == "2"), None)
         if trade:

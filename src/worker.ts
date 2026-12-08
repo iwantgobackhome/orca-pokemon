@@ -5,7 +5,7 @@ import { createSave, type SaveOptions, type SyncStatus } from './save/index.ts'
 import { networkFailure } from './save/firestore.ts'
 import { uploadPolicy } from './save/policy.ts'
 import { GameValidationError, SaveError } from './save/format.ts'
-import { allyBack, battleFormArt, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
+import { allyBack, battleFormArt, buddyBattle, buddySprite, encryptedPetAtlas, dexDetail, dexPage, readCatalog, snapshot, sprite } from './host/catalog.ts'
 import { formArtQuery } from './host/requests.ts'
 import { allyBackQuery, conflictChoice, dexSpriteQuery, fields, identifier, invalidRequest, pageQuery, playerAction, spriteQuery,
   weatherSearchQuery, weatherSetParams } from './host/requests.ts'
@@ -372,6 +372,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
   }
   handle('isekai.image', async input => trainingImage(await session.open(), input))
   handle('dex.page', async input => dexPage(await session.get(), catalog, Date.now(), pageQuery(input)))
+  handle('dex.detail', async input => dexDetail(await session.get(), catalog, Date.now(), spriteQuery(input)))
   handle('weather.search', input => searchCities(weatherSearchQuery(input)))
   handle('weather.set', async input => {
     const state = await session.action({ type: 'weather.set', ...weatherSetParams(input) })

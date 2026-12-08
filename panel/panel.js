@@ -1324,7 +1324,24 @@ function rarityLabel(chance) {
   if (chance>=0.00005) return '드묾';
   return chance>=0.00001 ? '희귀' : '매우 희귀';
 }
-function dexDetails(row) {
+function dexEvolutionSection(root,currentId) {
+  function stage(node,edge) {
+    const current=node.speciesId===currentId ? ' aria-current="true"' : '';
+    const action=node.seen ? attr('action','dex-detail')+attr('id',node.speciesId) : ' disabled';
+    const number=node.seen ? '<small class="number">'+numberTag(node.speciesId)+'</small>' : '';
+    const button='<button type="button" class="dex-evolution-node"'+current+action+'>'+
+      art(node.speciesId,node.seen ? '' : 'silhouette')+'<span>'+number+'<strong>'+escapeHtml(node.name ?? '???')+'</strong></span></button>';
+    const condition=edge ? '<div class="dex-evolution-edge">'+edge.conditions.map(escapeHtml).join(' 또는 ')+
+      (edge.originalItem ? '<small>원작 도구 · '+escapeHtml(edge.originalItem)+'</small>' : '')+'</div>' : '';
+    const note=node.excludedForm ? '<small class="dex-form-note">'+escapeHtml(node.excludedForm)+' 모습은 진화할 수 없어요.</small>' : '';
+    const branches=node.branches.map(branch => stage(branch.target,branch));
+    return '<li><div class="dex-evolution-step">'+condition+button+note+'</div>'+
+      (branches.length ? '<ul>'+branches.join('')+'</ul>' : '')+'</li>';
+  }
+  return '<section class="dex-evolution" aria-labelledby="dex-evolution-title"><h3 id="dex-evolution-title">진화</h3>'+
+    (root.branches.length ? '<ul class="dex-evolution-tree">'+stage(root)+'</ul>' : '<p class="minor">진화하지 않는 포켓몬이에요.</p>')+'</section>';
+}
+function dexDetails(row,evolution) {
   const forms = row.forms ?? [];
   const odds = n => percent(n,dexPercentFormat);
   const ballOdds = entry => [
@@ -1342,7 +1359,8 @@ function dexDetails(row) {
     '<details class="explainer" data-detail="odds"><summary>등장·포획 확률 자세히 보기</summary>'+
     facts([['다음 도구 호출',odds(row.encounterChance)],['조우 가능한 호출',odds(row.eligibleEncounterChance)]])+
     '<h3>볼 한 개의 포획 확률</h3><p class="minor">Lv. '+num(row.captureLevel)+' · 타이밍 1배'+(forms.length ? ' · 형태 평균' : '')+'</p>'+
-    facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList+'</details>'+statDetails(row.stats);
+    facts([...ballOdds(row),...(forms.length ? [] : [['포획 수치',row.captureRate]])])+formList+'</details>'+
+    dexEvolutionSection(evolution,row.id)+statDetails(row.stats);
 }
 function replaceDialogContent(html,preserve) {
   const content=$('dialog-content');
@@ -1358,10 +1376,9 @@ function replaceDialogContent(html,preserve) {
 async function freshDetail(id) {
   const seq = ++detailSeq;
   try {
-    const {rows} = await request('dex.page',{query:String(id),limit:1});
-    const row = rows.find(item => item.id===id);
-    if (modal?.kind==='dex' && seq===detailSeq && row) {
-      remember(row); $('dialog-title').textContent=shinyName(dexName(row),dexShiny(row)); replaceDialogContent(dexDetails(row),true);
+    const {row,evolution} = await request('dex.detail',{id});
+    if (modal?.kind==='dex' && seq===detailSeq && row.id===id) {
+      remember(row); $('dialog-title').textContent=shinyName(dexName(row),dexShiny(row)); replaceDialogContent(dexDetails(row,evolution),true);
     }
   } catch {
     if (modal?.kind==='dex' && seq===detailSeq) replace('dialog-content','<p>도감 정보를 불러오지 못했어요.</p>'+btn('다시 시도','dex-detail',attr('id',id)));
@@ -2803,7 +2820,11 @@ document.addEventListener('click',event => {
       'evolve',attr('uid',uid)+attr('id',id),'진화하기',{kind:'evolve'}); break;
     case 'evolve': void act({type:'evolve',uid,to:Number(id)}); break;
     case 'dex-detail':
-      showModal(button.querySelector('.dex-info strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id)});
+      showModal(button.querySelector('strong')?.textContent ?? '???','<p>도감 정보를 불러오는 중…</p>',{kind:'dex',id:Number(id)});
+      if (button.classList.contains('dex-evolution-node')) {
+        $('detail').querySelector('[data-action="close"]').focus();
+        $('detail').scrollTop=0;
+      }
       void freshDetail(Number(id)); break;
     case 'generation':
       $('gen-filter').value=$('gen-filter').value===button.dataset.gen ? '0' : button.dataset.gen;

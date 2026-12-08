@@ -51,8 +51,10 @@ export function wildStageAt(stages: WildStage[], level: number): Species {
   return stages[0].species
 }
 
+export const eternalFlower = { speciesId: 670, form: '영원의꽃' } as const
+
 function eligible(member: Pokemon, rule: { level: number; friendship: number }) {
-  return !member.encrypted && !(member.speciesId === 670 && member.form === '영원의꽃') &&
+  return !member.encrypted && !(member.speciesId === eternalFlower.speciesId && member.form === eternalFlower.form) &&
     member.level >= rule.level && member.friendship >= rule.friendship
 }
 
