@@ -182,7 +182,7 @@ picture:has(source[data-form-art]) img.art {filter:none;image-rendering:auto}
 .fighter-name strong {font-size:var(--fs-body);line-height:1.2}
 .fighter-name.mega-name {flex-wrap:wrap;row-gap:1px}
 .mega-name small {margin-left:auto;white-space:nowrap}
-#battle .fighter-name small {color:inherit;font:bold var(--fs-xs)/1.2 ui-monospace,monospace}
+#battle .fighter-name small {flex:none;white-space:nowrap;color:inherit;font:bold var(--fs-xs)/1.2 ui-monospace,monospace}
 .fighter-types {margin:4px 0}
 .fighter-types,.fighter-affinity {flex-wrap:wrap}
 .fighter-affinity,.type-pool {display:inline-flex;align-items:center;gap:3px}

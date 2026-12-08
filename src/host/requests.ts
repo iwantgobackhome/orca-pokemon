@@ -58,7 +58,7 @@ export type RecallRequest = Extract<GameEvent, {type:'isekai.recall'}> & { expec
 export const trainingGuides = ['intro', 'first-stone', 'first-faint', 'first-choice'] as const
 
 export function playerAction(input: unknown): GameEvent | BattleStartRequest | RecallRequest {
-  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','expectedCount','expectedPurchaseSeq','id','product','item','stat','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
+  const { type, product } = fields(input, ['type','speciesId','uid','uids','encounterId','ball','timing','to','toForm','expectedCount','expectedPurchaseSeq','id','product','item','stat','opponentId','seq','action','expectedThrows','settings','mapId','stone','expectedRun'])
   switch (type) {
     case 'isekai.send': {
       const { uid, mapId } = fields(input, ['type','uid','mapId'])
@@ -159,8 +159,9 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
       return { type, uids: uids.map(identifier) }
     }
     case 'evolve': {
-      const { uid, to } = fields(input, ['type','uid','to'])
-      return { type, uid: identifier(uid), to: speciesId(to) }
+      const { uid, to, toForm } = fields(input, ['type','uid','to','toForm'])
+      if (toForm !== undefined && (typeof toForm !== 'string' || !toForm.length || toForm.length > 32)) return invalidRequest()
+      return { type, uid: identifier(uid), to: speciesId(to), ...(toForm && { toForm }) }
     }
     default: return invalidRequest()
   }
@@ -205,9 +206,10 @@ export function formArtQuery(input: unknown) {
 }
 
 export function dexSpriteQuery(input: unknown) {
-  const params = fields(input, ['id', 'speciesId', 'shiny'])
+  const params = fields(input, ['id', 'speciesId', 'shiny', 'artId'])
+  if ('artId' in params && (typeof params.artId !== 'number' || !Number.isSafeInteger(params.artId))) invalidRequest()
   if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()
-  return { id: spriteId(params), shiny: params.shiny === true }
+  return { id: spriteId(params), shiny: params.shiny === true, ...(typeof params.artId === 'number' && { artId: params.artId }) }
 }
 
 export function allyBackQuery(input: unknown) {

@@ -681,6 +681,40 @@ def check_anonymous(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_regional(page, base):
+    dialog = page.get_by_role("dialog")
+    for width, theme in ((320, "light"), (390, "dark")):
+        page.set_viewport_size({"width": width, "height": 840})
+        for scene in ("encounter", "dex", "battle"):
+            page.goto(base + "?scene=regional-" + scene)
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+            if scene == "encounter":
+                expect(page.locator(".hero-title")).to_have_text("알로라 식스테일")
+                expect(page.locator(".wild-caption")).to_contain_text("얼음")
+            elif scene == "battle":
+                page.locator('.tabs [data-nav="battle"]').click()
+                expect(page.locator(".fighter-plate.ally")).to_contain_text("알로라 나인테일")
+                expect(page.locator(".fighter-plate.foe")).to_contain_text("가라르 나옹")
+                assert page.locator(".fighter-plate.ally small").first.evaluate("el => el.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).lineHeight)")
+            else:
+                page.locator('.tabs [data-nav="dex"]').click()
+                for number in (52, 25):
+                    page.get_by_role("searchbox").fill(str(number))
+                    page.locator(f'.dex-item[data-id="{number}"]').click()
+                    if number == 52:
+                        expect(dialog.locator(".dex-appearances")).to_contain_text("알로라의 모습")
+                        expect(dialog.locator(".dex-appearances")).to_contain_text("가라르의 모습")
+                    else:
+                        expect(dialog.locator(".dex-evolution")).to_contain_text("알로라 라이츄")
+                    dialog.locator(".dex-appearances" if number == 52 else ".dex-evolution").scroll_into_view_if_needed()
+                    check_width(page)
+                    screenshot(page, f"regional-dex-{number}-{theme}-{width}")
+                    page.keyboard.press("Escape")
+                continue
+            check_width(page)
+            screenshot(page, f"regional-{scene}-{theme}-{width}")
+
+
 def check_dex_evolution(page, base):
     page.goto(base+"?scene=dex-evolution")
     page.get_by_role("navigation").get_by_role("button", name="도감").click()
@@ -723,7 +757,7 @@ def check_dex_evolution(page, base):
 
         open_detail(25)
         hidden = chain.get_by_role("button", name="???", exact=True)
-        expect(hidden).to_have_count(2)
+        expect(hidden).to_have_count(3)
         for button in hidden.all():
             expect(button).to_be_disabled()
             assert "brightness(0)" in button.locator("img").evaluate("e=>getComputedStyle(e).filter")
@@ -2442,12 +2476,11 @@ def check_candy(page, base):
     sent = {"type":"candy", "uid":uid, "expectedCount":2}
     assert page.evaluate("window.candyRequests") == [sent]
     page.evaluate("window.releaseCandy()")
-    expect(dialog).to_have_accessible_name("라이츄")
+    expect(dialog).to_have_accessible_name("피카츄")
     expect(card).to_contain_text("보유 1개 · +631 EXP")
-    notice = dialog.locator(".evolution-scene")
-    for content in ("사탕", "피카츄", "라이츄", "진화"):
-        expect(notice).to_contain_text(content)
-    assert "피츄" not in notice.inner_text()
+    expect(dialog.get_by_role("button", name="라이츄 진화 보기", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="알로라 라이츄 진화 보기", exact=True)).to_be_visible()
+    assert "피츄" not in dialog.inner_text()
     expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "570")
     check_candy_themes(page, "candy-evolution")
 
@@ -2472,6 +2505,11 @@ def check_candy(page, base):
     assert replay["state"]["lastResult"]["kind"] == "candy"
     assert replay["state"]["box"][uid]["exp"] == 570 and replay["candyByMember"][uid]["count"] == 1
     expect(card).to_contain_text("보유 1개")
+    dialog.get_by_role("button", name="알로라 라이츄 진화 보기", exact=True).click()
+    dialog.get_by_role("button", name="진화하기", exact=True).click()
+    expect(boxed).to_contain_text("알로라 라이츄")
+    boxed.click()
+    expect(dialog).to_have_accessible_name("라이츄 (알로라의 모습)")
     page.keyboard.press("Escape")
     caught = next(key for key in after["state"]["party"] if key not in initial["state"]["box"])
     page.locator(f'#party [data-uid="{caught}"]').click()
@@ -5645,6 +5683,7 @@ if __name__ == "__main__":
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_regional(field, url)
                 check_dex_evolution(field, url)
                 check_stats(field, url)
                 check_tab_homes(field, url)

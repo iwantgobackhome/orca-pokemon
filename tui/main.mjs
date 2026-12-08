@@ -141,6 +141,7 @@ async function dex() {
       const shinyStatus = item.shiny ? ' · ✦ 이로치 ' + (item.shiny === 'caught' ? '잡음' : '발견') : ''
       console.log(item.id + ' ' + name + ' · ' + status + shinyStatus + ' · 다음 호출 ' + percent(item.encounterChance) +
         ' · 조우 가능 시 ' + percent(item.eligibleEncounterChance) + ' · ' + dexCaptureText(item))
+      for (const f of item.appearances ?? []) console.log('  '+(f.name ?? '???')+' · '+({seen:'발견',caught:'잡음'}[f.status] ?? '미발견')+(f.hint ? ' · '+f.hint : ''))
       item.forms?.forEach((form, index) => {
         const label = item.seen ? form.name : '형태 ' + (index + 1)
         console.log('  ' + label + ' · ' + dexCaptureText(form))
@@ -168,7 +169,7 @@ async function party(game) {
     const candy = game.candyByMember[pokemon.uid]
     const preview = candy ? ' · 계열 사탕 ' + candy.count + '개' +
       (candy.expGain ? ' · 1개 사용 시 경험치 +' + candy.expGain : ' · 최고 레벨') : ''
-    console.log(pokemon.uid + ' · 도감 ' + pokemon.speciesId + '번' + shinyMark(pokemon.shiny) + ' · 레벨 ' + pokemon.level +
+    console.log(pokemon.uid + ' · 도감 ' + pokemon.speciesId + '번' + shinyMark(pokemon.shiny) + (pokemon.appearance ? ' · '+pokemon.appearance.name : '') + ' · 레벨 ' + pokemon.level +
       (state.buddy === pokemon.uid ? ' · 동행' : state.party.includes(pokemon.uid) ? ' · 파티' : ' · 보관함') + preview)
     if (pokemon.origin) console.log(tradeOriginLine(pokemon.origin))
   }
@@ -185,6 +186,13 @@ async function party(game) {
       if (!candy || !candy.count) { console.log('사용할 계열 사탕이 없어요.'); return }
       if (!candy.expGain) { console.log('최고 레벨이라 사탕을 사용할 수 없어요.'); return }
       return act({type: 'candy', uid, expectedCount: candy.count})
+    }
+    const choices = game.evolutionChoices?.[uid]
+    if (choices?.some(r=>r.toForm)) {
+      choices.forEach((r,i)=>console.log((i+1)+' · '+r.name))
+      const target=choices[Number(await ask('진화할 모습의 선택 번호'))-1]
+      if (target) await act({type:'evolve', uid, to:target.to, ...(target.toForm && {toForm:target.toForm})})
+      return
     }
     const options = game.evolutionOptions[uid]
     if (!options?.length) { console.log('지금 선택할 수 있는 진화가 없어요.'); return }

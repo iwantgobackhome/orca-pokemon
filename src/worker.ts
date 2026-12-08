@@ -380,8 +380,8 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     return { ...snapshot(await session.get(), catalog, syncState), evolution: session.evolution, lastThrow: session.lastThrow }
   })
   handle('dex.sprite', async input => {
-    const { id, shiny } = dexSpriteQuery(input)
-    return sprite(id, shiny, shiny ? await session.get() : undefined)
+    const { id, shiny, artId } = dexSpriteQuery(input)
+    return sprite(id, shiny, shiny ? await session.get() : undefined, artId)
   })
   handle('buddy.encryptedAtlas', async input => encryptedPetAtlas(await session.get(), spriteQuery(input)))
   handle('battle.formArt', async input => battleFormArt(formArtQuery(input)))
