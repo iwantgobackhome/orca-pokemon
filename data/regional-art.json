@@ -1,0 +1,1094 @@
+{
+  "10091": {
+    "speciesId": 19,
+    "identifier": "rattata-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10091.png",
+      "dexShiny": "sprites/dex-shiny/forms/10091.png",
+      "battle": "sprites/battle/forms/10091.webp",
+      "back": "sprites/battle-back/forms/10091.webp",
+      "shiny": "sprites/battle-shiny/forms/10091.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10091.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10091.webp",
+      "back": "pets/battle-forms/10091-back.webp",
+      "shiny": "pets/battle-forms/10091-shiny.webp",
+      "shinyBack": "pets/battle-forms/10091-shiny-back.webp"
+    }
+  },
+  "10092": {
+    "speciesId": 20,
+    "identifier": "raticate-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10092.png",
+      "dexShiny": "sprites/dex-shiny/forms/10092.png",
+      "battle": "sprites/battle/forms/10092.webp",
+      "back": "sprites/battle-back/forms/10092.webp",
+      "shiny": "sprites/battle-shiny/forms/10092.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10092.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10092.webp",
+      "back": "pets/battle-forms/10092-back.webp",
+      "shiny": "pets/battle-forms/10092-shiny.webp",
+      "shinyBack": "pets/battle-forms/10092-shiny-back.webp"
+    }
+  },
+  "10100": {
+    "speciesId": 26,
+    "identifier": "raichu-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10100.png",
+      "dexShiny": "sprites/dex-shiny/forms/10100.png",
+      "battle": "sprites/battle/forms/10100.webp",
+      "back": "sprites/battle-back/forms/10100.webp",
+      "shiny": "sprites/battle-shiny/forms/10100.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10100.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10100.webp",
+      "back": "pets/battle-forms/10100-back.webp",
+      "shiny": "pets/battle-forms/10100-shiny.webp",
+      "shinyBack": "pets/battle-forms/10100-shiny-back.webp"
+    }
+  },
+  "10101": {
+    "speciesId": 27,
+    "identifier": "sandshrew-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10101.png",
+      "dexShiny": "sprites/dex-shiny/forms/10101.png",
+      "battle": "sprites/battle/forms/10101.webp",
+      "back": "sprites/battle-back/forms/10101.webp",
+      "shiny": "sprites/battle-shiny/forms/10101.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10101.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10101.webp",
+      "back": "pets/battle-forms/10101-back.webp",
+      "shiny": "pets/battle-forms/10101-shiny.webp",
+      "shinyBack": "pets/battle-forms/10101-shiny-back.webp"
+    }
+  },
+  "10102": {
+    "speciesId": 28,
+    "identifier": "sandslash-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10102.png",
+      "dexShiny": "sprites/dex-shiny/forms/10102.png",
+      "battle": "sprites/battle/forms/10102.webp",
+      "back": "sprites/battle-back/forms/10102.webp",
+      "shiny": "sprites/battle-shiny/forms/10102.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10102.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10102.webp",
+      "back": "pets/battle-forms/10102-back.webp",
+      "shiny": "pets/battle-forms/10102-shiny.webp",
+      "shinyBack": "pets/battle-forms/10102-shiny-back.webp"
+    }
+  },
+  "10103": {
+    "speciesId": 37,
+    "identifier": "vulpix-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10103.png",
+      "dexShiny": "sprites/dex-shiny/forms/10103.png",
+      "battle": "sprites/battle/forms/10103.webp",
+      "back": "sprites/battle-back/forms/10103.webp",
+      "shiny": "sprites/battle-shiny/forms/10103.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10103.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10103.webp",
+      "back": "pets/battle-forms/10103-back.webp",
+      "shiny": "pets/battle-forms/10103-shiny.webp",
+      "shinyBack": "pets/battle-forms/10103-shiny-back.webp"
+    }
+  },
+  "10104": {
+    "speciesId": 38,
+    "identifier": "ninetales-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10104.png",
+      "dexShiny": "sprites/dex-shiny/forms/10104.png",
+      "battle": "sprites/battle/forms/10104.webp",
+      "back": "sprites/battle-back/forms/10104.webp",
+      "shiny": "sprites/battle-shiny/forms/10104.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10104.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10104.webp",
+      "back": "pets/battle-forms/10104-back.webp",
+      "shiny": "pets/battle-forms/10104-shiny.webp",
+      "shinyBack": "pets/battle-forms/10104-shiny-back.webp"
+    }
+  },
+  "10105": {
+    "speciesId": 50,
+    "identifier": "diglett-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10105.png",
+      "dexShiny": "sprites/dex-shiny/forms/10105.png",
+      "battle": "sprites/battle/forms/10105.webp",
+      "back": "sprites/battle-back/forms/10105.webp",
+      "shiny": "sprites/battle-shiny/forms/10105.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10105.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10105.webp",
+      "back": "pets/battle-forms/10105-back.webp",
+      "shiny": "pets/battle-forms/10105-shiny.webp",
+      "shinyBack": "pets/battle-forms/10105-shiny-back.webp"
+    }
+  },
+  "10106": {
+    "speciesId": 51,
+    "identifier": "dugtrio-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10106.png",
+      "dexShiny": "sprites/dex-shiny/forms/10106.png",
+      "battle": "sprites/battle/forms/10106.webp",
+      "back": "sprites/battle-back/forms/10106.webp",
+      "shiny": "sprites/battle-shiny/forms/10106.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10106.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10106.webp",
+      "back": "pets/battle-forms/10106-back.webp",
+      "shiny": "pets/battle-forms/10106-shiny.webp",
+      "shinyBack": "pets/battle-forms/10106-shiny-back.webp"
+    }
+  },
+  "10107": {
+    "speciesId": 52,
+    "identifier": "meowth-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10107.png",
+      "dexShiny": "sprites/dex-shiny/forms/10107.png",
+      "battle": "sprites/battle/forms/10107.webp",
+      "back": "sprites/battle-back/forms/10107.webp",
+      "shiny": "sprites/battle-shiny/forms/10107.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10107.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10107.webp",
+      "back": "pets/battle-forms/10107-back.webp",
+      "shiny": "pets/battle-forms/10107-shiny.webp",
+      "shinyBack": "pets/battle-forms/10107-shiny-back.webp"
+    }
+  },
+  "10108": {
+    "speciesId": 53,
+    "identifier": "persian-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10108.png",
+      "dexShiny": "sprites/dex-shiny/forms/10108.png",
+      "battle": "sprites/battle/forms/10108.webp",
+      "back": "sprites/battle-back/forms/10108.webp",
+      "shiny": "sprites/battle-shiny/forms/10108.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10108.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10108.webp",
+      "back": "pets/battle-forms/10108-back.webp",
+      "shiny": "pets/battle-forms/10108-shiny.webp",
+      "shinyBack": "pets/battle-forms/10108-shiny-back.webp"
+    }
+  },
+  "10109": {
+    "speciesId": 74,
+    "identifier": "geodude-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10109.png",
+      "dexShiny": "sprites/dex-shiny/forms/10109.png",
+      "battle": "sprites/battle/forms/10109.webp",
+      "back": "sprites/battle-back/forms/10109.webp",
+      "shiny": "sprites/battle-shiny/forms/10109.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10109.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10109.webp",
+      "back": "pets/battle-forms/10109-back.webp",
+      "shiny": "pets/battle-forms/10109-shiny.webp",
+      "shinyBack": "pets/battle-forms/10109-shiny-back.webp"
+    }
+  },
+  "10110": {
+    "speciesId": 75,
+    "identifier": "graveler-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10110.png",
+      "dexShiny": "sprites/dex-shiny/forms/10110.png",
+      "battle": "sprites/battle/forms/10110.webp",
+      "back": "sprites/battle-back/forms/10110.webp",
+      "shiny": "sprites/battle-shiny/forms/10110.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10110.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10110.webp",
+      "back": "pets/battle-forms/10110-back.webp",
+      "shiny": "pets/battle-forms/10110-shiny.webp",
+      "shinyBack": "pets/battle-forms/10110-shiny-back.webp"
+    }
+  },
+  "10111": {
+    "speciesId": 76,
+    "identifier": "golem-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10111.png",
+      "dexShiny": "sprites/dex-shiny/forms/10111.png",
+      "battle": "sprites/battle/forms/10111.webp",
+      "back": "sprites/battle-back/forms/10111.webp",
+      "shiny": "sprites/battle-shiny/forms/10111.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10111.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10111.webp",
+      "back": "pets/battle-forms/10111-back.webp",
+      "shiny": "pets/battle-forms/10111-shiny.webp",
+      "shinyBack": "pets/battle-forms/10111-shiny-back.webp"
+    }
+  },
+  "10112": {
+    "speciesId": 88,
+    "identifier": "grimer-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10112.png",
+      "dexShiny": "sprites/dex-shiny/forms/10112.png",
+      "battle": "sprites/battle/forms/10112.webp",
+      "back": "sprites/battle-back/forms/10112.webp",
+      "shiny": "sprites/battle-shiny/forms/10112.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10112.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10112.webp",
+      "back": "pets/battle-forms/10112-back.webp",
+      "shiny": "pets/battle-forms/10112-shiny.webp",
+      "shinyBack": "pets/battle-forms/10112-shiny-back.webp"
+    }
+  },
+  "10113": {
+    "speciesId": 89,
+    "identifier": "muk-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10113.png",
+      "dexShiny": "sprites/dex-shiny/forms/10113.png",
+      "battle": "sprites/battle/forms/10113.webp",
+      "back": "sprites/battle-back/forms/10113.webp",
+      "shiny": "sprites/battle-shiny/forms/10113.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10113.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10113.webp",
+      "back": "pets/battle-forms/10113-back.webp",
+      "shiny": "pets/battle-forms/10113-shiny.webp",
+      "shinyBack": "pets/battle-forms/10113-shiny-back.webp"
+    }
+  },
+  "10114": {
+    "speciesId": 103,
+    "identifier": "exeggutor-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10114.png",
+      "dexShiny": "sprites/dex-shiny/forms/10114.png",
+      "battle": "sprites/battle/forms/10114.webp",
+      "back": "sprites/battle-back/forms/10114.webp",
+      "shiny": "sprites/battle-shiny/forms/10114.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10114.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10114.webp",
+      "back": "pets/battle-forms/10114-back.webp",
+      "shiny": "pets/battle-forms/10114-shiny.webp",
+      "shinyBack": "pets/battle-forms/10114-shiny-back.webp"
+    }
+  },
+  "10115": {
+    "speciesId": 105,
+    "identifier": "marowak-alola",
+    "region": "alola",
+    "panel": {
+      "dex": "sprites/dex/forms/10115.png",
+      "dexShiny": "sprites/dex-shiny/forms/10115.png",
+      "battle": "sprites/battle/forms/10115.webp",
+      "back": "sprites/battle-back/forms/10115.webp",
+      "shiny": "sprites/battle-shiny/forms/10115.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10115.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10115.webp",
+      "back": "pets/battle-forms/10115-back.webp",
+      "shiny": "pets/battle-forms/10115-shiny.webp",
+      "shinyBack": "pets/battle-forms/10115-shiny-back.webp"
+    }
+  },
+  "10161": {
+    "speciesId": 52,
+    "identifier": "meowth-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10161.png",
+      "dexShiny": "sprites/dex-shiny/forms/10161.png",
+      "battle": "sprites/battle/forms/10161.webp",
+      "back": "sprites/battle-back/forms/10161.webp",
+      "shiny": "sprites/battle-shiny/forms/10161.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10161.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10161.webp",
+      "back": "pets/battle-forms/10161-back.webp",
+      "shiny": null,
+      "shinyBack": null
+    }
+  },
+  "10162": {
+    "speciesId": 77,
+    "identifier": "ponyta-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10162.png",
+      "dexShiny": "sprites/dex-shiny/forms/10162.png",
+      "battle": "sprites/battle/forms/10162.webp",
+      "back": "sprites/battle-back/forms/10162.webp",
+      "shiny": "sprites/battle-shiny/forms/10162.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10162.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10162.webp",
+      "back": "pets/battle-forms/10162-back.webp",
+      "shiny": "pets/battle-forms/10162-shiny.webp",
+      "shinyBack": "pets/battle-forms/10162-shiny-back.webp"
+    }
+  },
+  "10163": {
+    "speciesId": 78,
+    "identifier": "rapidash-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10163.png",
+      "dexShiny": "sprites/dex-shiny/forms/10163.png",
+      "battle": "sprites/battle/forms/10163.webp",
+      "back": "sprites/battle-back/forms/10163.webp",
+      "shiny": "sprites/battle-shiny/forms/10163.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10163.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10163.webp",
+      "back": "pets/battle-forms/10163-back.webp",
+      "shiny": "pets/battle-forms/10163-shiny.webp",
+      "shinyBack": "pets/battle-forms/10163-shiny-back.webp"
+    }
+  },
+  "10164": {
+    "speciesId": 79,
+    "identifier": "slowpoke-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10164.png",
+      "dexShiny": "sprites/dex-shiny/forms/10164.png",
+      "battle": "sprites/battle/forms/10164.webp",
+      "back": "sprites/battle-back/forms/10164.webp",
+      "shiny": "sprites/battle-shiny/forms/10164.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10164.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10164.webp",
+      "back": "pets/battle-forms/10164-back.webp",
+      "shiny": "pets/battle-forms/10164-shiny.webp",
+      "shinyBack": "pets/battle-forms/10164-shiny-back.webp"
+    }
+  },
+  "10165": {
+    "speciesId": 80,
+    "identifier": "slowbro-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10165.png",
+      "dexShiny": "sprites/dex-shiny/forms/10165.png",
+      "battle": "sprites/battle/forms/10165.webp",
+      "back": "sprites/battle-back/forms/10165.webp",
+      "shiny": "sprites/battle-shiny/forms/10165.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10165.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10165.webp",
+      "back": "pets/battle-forms/10165-back.webp",
+      "shiny": "pets/battle-forms/10165-shiny.webp",
+      "shinyBack": "pets/battle-forms/10165-shiny-back.webp"
+    }
+  },
+  "10166": {
+    "speciesId": 83,
+    "identifier": "farfetchd-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10166.png",
+      "dexShiny": "sprites/dex-shiny/forms/10166.png",
+      "battle": "sprites/battle/forms/10166.webp",
+      "back": "sprites/battle-back/forms/10166.webp",
+      "shiny": "sprites/battle-shiny/forms/10166.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10166.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10166.webp",
+      "back": "pets/battle-forms/10166-back.webp",
+      "shiny": "pets/battle-forms/10166-shiny.webp",
+      "shinyBack": "pets/battle-forms/10166-shiny-back.webp"
+    }
+  },
+  "10167": {
+    "speciesId": 110,
+    "identifier": "weezing-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10167.png",
+      "dexShiny": "sprites/dex-shiny/forms/10167.png",
+      "battle": "sprites/battle/forms/10167.webp",
+      "back": "sprites/battle-back/forms/10167.webp",
+      "shiny": "sprites/battle-shiny/forms/10167.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10167.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10167.webp",
+      "back": "pets/battle-forms/10167-back.webp",
+      "shiny": "pets/battle-forms/10167-shiny.webp",
+      "shinyBack": "pets/battle-forms/10167-shiny-back.webp"
+    }
+  },
+  "10168": {
+    "speciesId": 122,
+    "identifier": "mr-mime-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10168.png",
+      "dexShiny": "sprites/dex-shiny/forms/10168.png",
+      "battle": "sprites/battle/forms/10168.webp",
+      "back": "sprites/battle-back/forms/10168.webp",
+      "shiny": "sprites/battle-shiny/forms/10168.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10168.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10168.webp",
+      "back": "pets/battle-forms/10168-back.webp",
+      "shiny": "pets/battle-forms/10168-shiny.webp",
+      "shinyBack": "pets/battle-forms/10168-shiny-back.webp"
+    }
+  },
+  "10169": {
+    "speciesId": 144,
+    "identifier": "articuno-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10169.png",
+      "dexShiny": "sprites/dex-shiny/forms/10169.png",
+      "battle": "sprites/battle/forms/10169.webp",
+      "back": "sprites/battle-back/forms/10169.webp",
+      "shiny": "sprites/battle-shiny/forms/10169.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10169.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10169.webp",
+      "back": "pets/battle-forms/10169-back.webp",
+      "shiny": "pets/battle-forms/10169-shiny.webp",
+      "shinyBack": "pets/battle-forms/10169-shiny-back.webp"
+    }
+  },
+  "10170": {
+    "speciesId": 145,
+    "identifier": "zapdos-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10170.png",
+      "dexShiny": "sprites/dex-shiny/forms/10170.png",
+      "battle": "sprites/battle/forms/10170.webp",
+      "back": "sprites/battle-back/forms/10170.webp",
+      "shiny": "sprites/battle-shiny/forms/10170.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10170.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10170.webp",
+      "back": "pets/battle-forms/10170-back.webp",
+      "shiny": "pets/battle-forms/10170-shiny.webp",
+      "shinyBack": "pets/battle-forms/10170-shiny-back.webp"
+    }
+  },
+  "10171": {
+    "speciesId": 146,
+    "identifier": "moltres-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10171.png",
+      "dexShiny": "sprites/dex-shiny/forms/10171.png",
+      "battle": "sprites/battle/forms/10171.webp",
+      "back": "sprites/battle-back/forms/10171.webp",
+      "shiny": "sprites/battle-shiny/forms/10171.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10171.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10171.webp",
+      "back": "pets/battle-forms/10171-back.webp",
+      "shiny": "pets/battle-forms/10171-shiny.webp",
+      "shinyBack": "pets/battle-forms/10171-shiny-back.webp"
+    }
+  },
+  "10172": {
+    "speciesId": 199,
+    "identifier": "slowking-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10172.png",
+      "dexShiny": "sprites/dex-shiny/forms/10172.png",
+      "battle": "sprites/battle/forms/10172.webp",
+      "back": "sprites/battle-back/forms/10172.webp",
+      "shiny": "sprites/battle-shiny/forms/10172.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10172.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10172.webp",
+      "back": "pets/battle-forms/10172-back.webp",
+      "shiny": "pets/battle-forms/10172-shiny.webp",
+      "shinyBack": "pets/battle-forms/10172-shiny-back.webp"
+    }
+  },
+  "10173": {
+    "speciesId": 222,
+    "identifier": "corsola-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10173.png",
+      "dexShiny": "sprites/dex-shiny/forms/10173.png",
+      "battle": "sprites/battle/forms/10173.webp",
+      "back": "sprites/battle-back/forms/10173.webp",
+      "shiny": "sprites/battle-shiny/forms/10173.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10173.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10173.webp",
+      "back": "pets/battle-forms/10173-back.webp",
+      "shiny": "pets/battle-forms/10173-shiny.webp",
+      "shinyBack": "pets/battle-forms/10173-shiny-back.webp"
+    }
+  },
+  "10174": {
+    "speciesId": 263,
+    "identifier": "zigzagoon-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10174.png",
+      "dexShiny": "sprites/dex-shiny/forms/10174.png",
+      "battle": "sprites/battle/forms/10174.webp",
+      "back": "sprites/battle-back/forms/10174.webp",
+      "shiny": "sprites/battle-shiny/forms/10174.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10174.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10174.webp",
+      "back": "pets/battle-forms/10174-back.webp",
+      "shiny": "pets/battle-forms/10174-shiny.webp",
+      "shinyBack": "pets/battle-forms/10174-shiny-back.webp"
+    }
+  },
+  "10175": {
+    "speciesId": 264,
+    "identifier": "linoone-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10175.png",
+      "dexShiny": "sprites/dex-shiny/forms/10175.png",
+      "battle": "sprites/battle/forms/10175.webp",
+      "back": "sprites/battle-back/forms/10175.webp",
+      "shiny": "sprites/battle-shiny/forms/10175.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10175.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10175.webp",
+      "back": "pets/battle-forms/10175-back.webp",
+      "shiny": "pets/battle-forms/10175-shiny.webp",
+      "shinyBack": "pets/battle-forms/10175-shiny-back.webp"
+    }
+  },
+  "10176": {
+    "speciesId": 554,
+    "identifier": "darumaka-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10176.png",
+      "dexShiny": "sprites/dex-shiny/forms/10176.png",
+      "battle": "sprites/battle/forms/10176.webp",
+      "back": "sprites/battle-back/forms/10176.webp",
+      "shiny": "sprites/battle-shiny/forms/10176.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10176.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10176.webp",
+      "back": "pets/battle-forms/10176-back.webp",
+      "shiny": null,
+      "shinyBack": null
+    }
+  },
+  "10177": {
+    "speciesId": 555,
+    "identifier": "darmanitan-galar-standard",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10177.png",
+      "dexShiny": "sprites/dex-shiny/forms/10177.png",
+      "battle": "sprites/battle/forms/10177.webp",
+      "back": "sprites/battle-back/forms/10177.webp",
+      "shiny": "sprites/battle-shiny/forms/10177.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10177.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10177.webp",
+      "back": "pets/battle-forms/10177-back.webp",
+      "shiny": "pets/battle-forms/10177-shiny.webp",
+      "shinyBack": "pets/battle-forms/10177-shiny-back.webp"
+    }
+  },
+  "10178": {
+    "speciesId": 555,
+    "identifier": "darmanitan-galar-zen",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10178.png",
+      "dexShiny": "sprites/dex-shiny/forms/10178.png",
+      "battle": "sprites/battle/forms/10178.webp",
+      "back": "sprites/battle-back/forms/10178.webp",
+      "shiny": "sprites/battle-shiny/forms/10178.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10178.webp"
+    },
+    "desk": null
+  },
+  "10179": {
+    "speciesId": 562,
+    "identifier": "yamask-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10179.png",
+      "dexShiny": "sprites/dex-shiny/forms/10179.png",
+      "battle": "sprites/battle/forms/10179.webp",
+      "back": "sprites/battle-back/forms/10179.webp",
+      "shiny": "sprites/battle-shiny/forms/10179.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10179.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10179.webp",
+      "back": "pets/battle-forms/10179-back.webp",
+      "shiny": "pets/battle-forms/10179-shiny.webp",
+      "shinyBack": "pets/battle-forms/10179-shiny-back.webp"
+    }
+  },
+  "10180": {
+    "speciesId": 618,
+    "identifier": "stunfisk-galar",
+    "region": "galar",
+    "panel": {
+      "dex": "sprites/dex/forms/10180.png",
+      "dexShiny": "sprites/dex-shiny/forms/10180.png",
+      "battle": "sprites/battle/forms/10180.webp",
+      "back": "sprites/battle-back/forms/10180.webp",
+      "shiny": "sprites/battle-shiny/forms/10180.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10180.webp"
+    },
+    "desk": null
+  },
+  "10229": {
+    "speciesId": 58,
+    "identifier": "growlithe-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10229.png",
+      "dexShiny": "sprites/dex-shiny/forms/10229.png",
+      "battle": "sprites/battle/forms/10229.webp",
+      "back": "sprites/battle-back/forms/10229.webp",
+      "shiny": "sprites/battle-shiny/forms/10229.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10229.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10229.webp",
+      "back": "pets/battle-forms/10229-back.webp",
+      "shiny": "pets/battle-forms/10229-shiny.webp",
+      "shinyBack": "pets/battle-forms/10229-shiny-back.webp"
+    }
+  },
+  "10230": {
+    "speciesId": 59,
+    "identifier": "arcanine-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10230.png",
+      "dexShiny": "sprites/dex-shiny/forms/10230.png",
+      "battle": "sprites/battle/forms/10230.webp",
+      "back": "sprites/battle-back/forms/10230.webp",
+      "shiny": "sprites/battle-shiny/forms/10230.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10230.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10230.webp",
+      "back": "pets/battle-forms/10230-back.webp",
+      "shiny": "pets/battle-forms/10230-shiny.webp",
+      "shinyBack": "pets/battle-forms/10230-shiny-back.webp"
+    }
+  },
+  "10231": {
+    "speciesId": 100,
+    "identifier": "voltorb-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10231.png",
+      "dexShiny": "sprites/dex-shiny/forms/10231.png",
+      "battle": "sprites/battle/forms/10231.webp",
+      "back": "sprites/battle-back/forms/10231.webp",
+      "shiny": "sprites/battle-shiny/forms/10231.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10231.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10231.webp",
+      "back": "pets/battle-forms/10231-back.webp",
+      "shiny": "pets/battle-forms/10231-shiny.webp",
+      "shinyBack": "pets/battle-forms/10231-shiny-back.webp"
+    }
+  },
+  "10232": {
+    "speciesId": 101,
+    "identifier": "electrode-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10232.png",
+      "dexShiny": "sprites/dex-shiny/forms/10232.png",
+      "battle": "sprites/battle/forms/10232.webp",
+      "back": "sprites/battle-back/forms/10232.webp",
+      "shiny": "sprites/battle-shiny/forms/10232.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10232.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10232.webp",
+      "back": "pets/battle-forms/10232-back.webp",
+      "shiny": "pets/battle-forms/10232-shiny.webp",
+      "shinyBack": "pets/battle-forms/10232-shiny-back.webp"
+    }
+  },
+  "10233": {
+    "speciesId": 157,
+    "identifier": "typhlosion-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10233.png",
+      "dexShiny": "sprites/dex-shiny/forms/10233.png",
+      "battle": "sprites/battle/forms/10233.webp",
+      "back": "sprites/battle-back/forms/10233.webp",
+      "shiny": "sprites/battle-shiny/forms/10233.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10233.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10233.webp",
+      "back": "pets/battle-forms/10233-back.webp",
+      "shiny": "pets/battle-forms/10233-shiny.webp",
+      "shinyBack": "pets/battle-forms/10233-shiny-back.webp"
+    }
+  },
+  "10234": {
+    "speciesId": 211,
+    "identifier": "qwilfish-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10234.png",
+      "dexShiny": "sprites/dex-shiny/forms/10234.png",
+      "battle": "sprites/battle/forms/10234.webp",
+      "back": "sprites/battle-back/forms/10234.webp",
+      "shiny": "sprites/battle-shiny/forms/10234.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10234.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10234.webp",
+      "back": "pets/battle-forms/10234-back.webp",
+      "shiny": "pets/battle-forms/10234-shiny.webp",
+      "shinyBack": "pets/battle-forms/10234-shiny-back.webp"
+    }
+  },
+  "10235": {
+    "speciesId": 215,
+    "identifier": "sneasel-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10235.png",
+      "dexShiny": "sprites/dex-shiny/forms/10235.png",
+      "battle": "sprites/battle/forms/10235.webp",
+      "back": "sprites/battle-back/forms/10235.webp",
+      "shiny": "sprites/battle-shiny/forms/10235.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10235.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10235.webp",
+      "back": "pets/battle-forms/10235-back.webp",
+      "shiny": "pets/battle-forms/10235-shiny.webp",
+      "shinyBack": "pets/battle-forms/10235-shiny-back.webp"
+    }
+  },
+  "10236": {
+    "speciesId": 503,
+    "identifier": "samurott-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10236.png",
+      "dexShiny": "sprites/dex-shiny/forms/10236.png",
+      "battle": "sprites/battle/forms/10236.webp",
+      "back": "sprites/battle-back/forms/10236.webp",
+      "shiny": "sprites/battle-shiny/forms/10236.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10236.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10236.webp",
+      "back": "pets/battle-forms/10236-back.webp",
+      "shiny": "pets/battle-forms/10236-shiny.webp",
+      "shinyBack": "pets/battle-forms/10236-shiny-back.webp"
+    }
+  },
+  "10237": {
+    "speciesId": 549,
+    "identifier": "lilligant-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10237.png",
+      "dexShiny": "sprites/dex-shiny/forms/10237.png",
+      "battle": "sprites/battle/forms/10237.webp",
+      "back": "sprites/battle-back/forms/10237.webp",
+      "shiny": "sprites/battle-shiny/forms/10237.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10237.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10237.webp",
+      "back": "pets/battle-forms/10237-back.webp",
+      "shiny": "pets/battle-forms/10237-shiny.webp",
+      "shinyBack": "pets/battle-forms/10237-shiny-back.webp"
+    }
+  },
+  "10238": {
+    "speciesId": 570,
+    "identifier": "zorua-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10238.png",
+      "dexShiny": "sprites/dex-shiny/forms/10238.png",
+      "battle": "sprites/battle/forms/10238.webp",
+      "back": "sprites/battle-back/forms/10238.webp",
+      "shiny": "sprites/battle-shiny/forms/10238.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10238.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10238.webp",
+      "back": "pets/battle-forms/10238-back.webp",
+      "shiny": "pets/battle-forms/10238-shiny.webp",
+      "shinyBack": "pets/battle-forms/10238-shiny-back.webp"
+    }
+  },
+  "10239": {
+    "speciesId": 571,
+    "identifier": "zoroark-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10239.png",
+      "dexShiny": "sprites/dex-shiny/forms/10239.png",
+      "battle": "sprites/battle/forms/10239.webp",
+      "back": "sprites/battle-back/forms/10239.webp",
+      "shiny": "sprites/battle-shiny/forms/10239.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10239.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10239.webp",
+      "back": "pets/battle-forms/10239-back.webp",
+      "shiny": "pets/battle-forms/10239-shiny.webp",
+      "shinyBack": "pets/battle-forms/10239-shiny-back.webp"
+    }
+  },
+  "10240": {
+    "speciesId": 628,
+    "identifier": "braviary-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10240.png",
+      "dexShiny": "sprites/dex-shiny/forms/10240.png",
+      "battle": "sprites/battle/forms/10240.webp",
+      "back": "sprites/battle-back/forms/10240.webp",
+      "shiny": "sprites/battle-shiny/forms/10240.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10240.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10240.webp",
+      "back": "pets/battle-forms/10240-back.webp",
+      "shiny": "pets/battle-forms/10240-shiny.webp",
+      "shinyBack": "pets/battle-forms/10240-shiny-back.webp"
+    }
+  },
+  "10241": {
+    "speciesId": 705,
+    "identifier": "sliggoo-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10241.png",
+      "dexShiny": "sprites/dex-shiny/forms/10241.png",
+      "battle": "sprites/battle/forms/10241.webp",
+      "back": "sprites/battle-back/forms/10241.webp",
+      "shiny": "sprites/battle-shiny/forms/10241.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10241.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10241.webp",
+      "back": "pets/battle-forms/10241-back.webp",
+      "shiny": "pets/battle-forms/10241-shiny.webp",
+      "shinyBack": "pets/battle-forms/10241-shiny-back.webp"
+    }
+  },
+  "10242": {
+    "speciesId": 706,
+    "identifier": "goodra-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10242.png",
+      "dexShiny": "sprites/dex-shiny/forms/10242.png",
+      "battle": "sprites/battle/forms/10242.webp",
+      "back": "sprites/battle-back/forms/10242.webp",
+      "shiny": "sprites/battle-shiny/forms/10242.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10242.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10242.webp",
+      "back": "pets/battle-forms/10242-back.webp",
+      "shiny": "pets/battle-forms/10242-shiny.webp",
+      "shinyBack": "pets/battle-forms/10242-shiny-back.webp"
+    }
+  },
+  "10243": {
+    "speciesId": 713,
+    "identifier": "avalugg-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10243.png",
+      "dexShiny": "sprites/dex-shiny/forms/10243.png",
+      "battle": "sprites/battle/forms/10243.webp",
+      "back": "sprites/battle-back/forms/10243.webp",
+      "shiny": "sprites/battle-shiny/forms/10243.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10243.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10243.webp",
+      "back": "pets/battle-forms/10243-back.webp",
+      "shiny": "pets/battle-forms/10243-shiny.webp",
+      "shinyBack": "pets/battle-forms/10243-shiny-back.webp"
+    }
+  },
+  "10244": {
+    "speciesId": 724,
+    "identifier": "decidueye-hisui",
+    "region": "hisui",
+    "panel": {
+      "dex": "sprites/dex/forms/10244.png",
+      "dexShiny": "sprites/dex-shiny/forms/10244.png",
+      "battle": "sprites/battle/forms/10244.webp",
+      "back": "sprites/battle-back/forms/10244.webp",
+      "shiny": "sprites/battle-shiny/forms/10244.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10244.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10244.webp",
+      "back": "pets/battle-forms/10244-back.webp",
+      "shiny": "pets/battle-forms/10244-shiny.webp",
+      "shinyBack": "pets/battle-forms/10244-shiny-back.webp"
+    }
+  },
+  "10250": {
+    "speciesId": 128,
+    "identifier": "tauros-paldea-combat-breed",
+    "region": "paldea",
+    "panel": {
+      "dex": "sprites/dex/forms/10250.png",
+      "dexShiny": "sprites/dex-shiny/forms/10250.png",
+      "battle": "sprites/battle/forms/10250.webp",
+      "back": "sprites/battle-back/forms/10250.webp",
+      "shiny": "sprites/battle-shiny/forms/10250.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10250.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10250.webp",
+      "back": "pets/battle-forms/10250-back.webp",
+      "shiny": "pets/battle-forms/10250-shiny.webp",
+      "shinyBack": "pets/battle-forms/10250-shiny-back.webp"
+    }
+  },
+  "10251": {
+    "speciesId": 128,
+    "identifier": "tauros-paldea-blaze-breed",
+    "region": "paldea",
+    "panel": {
+      "dex": "sprites/dex/forms/10251.png",
+      "dexShiny": "sprites/dex-shiny/forms/10251.png",
+      "battle": "sprites/battle/forms/10251.webp",
+      "back": "sprites/battle-back/forms/10251.webp",
+      "shiny": "sprites/battle-shiny/forms/10251.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10251.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10251.webp",
+      "back": "pets/battle-forms/10251-back.webp",
+      "shiny": "pets/battle-forms/10251-shiny.webp",
+      "shinyBack": "pets/battle-forms/10251-shiny-back.webp"
+    }
+  },
+  "10252": {
+    "speciesId": 128,
+    "identifier": "tauros-paldea-aqua-breed",
+    "region": "paldea",
+    "panel": {
+      "dex": "sprites/dex/forms/10252.png",
+      "dexShiny": "sprites/dex-shiny/forms/10252.png",
+      "battle": "sprites/battle/forms/10252.webp",
+      "back": "sprites/battle-back/forms/10252.webp",
+      "shiny": "sprites/battle-shiny/forms/10252.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10252.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10252.webp",
+      "back": "pets/battle-forms/10252-back.webp",
+      "shiny": "pets/battle-forms/10252-shiny.webp",
+      "shinyBack": "pets/battle-forms/10252-shiny-back.webp"
+    }
+  },
+  "10253": {
+    "speciesId": 194,
+    "identifier": "wooper-paldea",
+    "region": "paldea",
+    "panel": {
+      "dex": "sprites/dex/forms/10253.png",
+      "dexShiny": "sprites/dex-shiny/forms/10253.png",
+      "battle": "sprites/battle/forms/10253.webp",
+      "back": "sprites/battle-back/forms/10253.webp",
+      "shiny": "sprites/battle-shiny/forms/10253.webp",
+      "shinyBack": "sprites/battle-back-shiny/forms/10253.webp"
+    },
+    "desk": {
+      "battle": "pets/battle-forms/10253.webp",
+      "back": "pets/battle-forms/10253-back.webp",
+      "shiny": "pets/battle-forms/10253-shiny.webp",
+      "shinyBack": "pets/battle-forms/10253-shiny-back.webp"
+    }
+  }
+}

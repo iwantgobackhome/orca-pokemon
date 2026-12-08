@@ -1,3 +1,5 @@
+import { formOf } from '../regional.ts'
+import { battleDex } from './stats.ts'
 import catalog from '../../../data/abilities.json' with { type: 'json' }
 import { damageFor, typeEffectiveness } from './rules.ts'
 import type { BattleState, Battler, Stages, Status } from './types.ts'
@@ -17,7 +19,7 @@ export function legacyAbility(id: number, mega?: Battler['mega'], form?: unknown
     .filter(slot => legacyKeys.has(slot.key)).sort((a,b) => Number(a.hidden) - Number(b.hidden))[0]?.key
 }
 export const speciesAbility = (id: number, mega?: Battler['mega'], form?: unknown) =>
-  (mega ? megaForm(id, mega, form)?.ability : species[id]?.battle) ?? undefined
+  (mega ? megaForm(id, mega, form)?.ability : form ? formOf(battleDex[id - 1], form).ability : species[id]?.battle) ?? undefined
 export const abilityName = (key?: string) => key ? names[key] : undefined
 export function resolveAbility(fighter: Battler) {
   const ability = speciesAbility(fighter.speciesId, fighter.mega, fighter.form)

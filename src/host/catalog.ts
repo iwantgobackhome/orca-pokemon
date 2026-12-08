@@ -12,7 +12,10 @@ import { consumableCatalog, localDay, silverCapsRemaining } from '../engine/shop
 import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
 import { finalLegendId } from '../engine/battle/legends.ts'
-import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
+import { battleDex } from '../engine/battle/stats.ts'
+import { formOf, regionalForm, regionHints } from '../engine/regional.ts'
+import { evolutionRules, evolutionChoices } from '../engine/evolution.ts'
+import { abilityName } from '../engine/battle/abilities.ts'
 import { formData } from '../engine/battle/forms.ts'
 import { megaArtId, megaById, megaForm } from '../engine/battle/mega.ts'
 import { trainingStoneReward, trainingStones } from '../engine/isekai/rewards.ts'
@@ -47,12 +50,14 @@ export async function readCatalog(): Promise<Species[]> {
   return rows
 }
 
-export async function sprite(id: number, shiny = false, game?: GameState) {
+export async function sprite(id: number, shiny = false, game?: GameState, artId?: number): Promise<{url: string | null}> {
   if (!Number.isSafeInteger(id) || id < 1 || id > 1025) throw new Error('도감 번호를 확인해 주세요.')
   if (shiny && !game?.shinyDex?.[id] && !(game?.encounter?.speciesId === id && game.encounter.shiny)) return { url: null }
+  if (artId !== undefined && !battleDex[id - 1].regionalForms?.some(f => f.artId === artId)) return { url: null }
   let file
   try {
-    file = await open(new URL(`sprites/${shiny ? 'dex-shiny' : 'dex'}/${id}.png`, root))
+    const key = artId === undefined ? id : 'forms/' + artId
+    file = await open(new URL(`sprites/${shiny ? 'dex-shiny' : 'dex'}/${key}.png`, root))
     const { size } = await file.stat()
     if (size < 8 || size > 96 * 1024) throw new Error('포켓몬 그림 크기를 확인해 주세요.')
     const bytes = Buffer.alloc(size)
@@ -140,7 +145,10 @@ export async function buddyBattle(game: GameState, id: number) {
   const fallback = buddy.shiny ? { url: null, shinyFallback: true } : { url: null }
   let file
   try {
-    file = await open(new URL(`sprites/${buddy.shiny ? 'battle-shiny' : 'battle'}/${id}.webp`, root))
+    const artId = regionalForm(battleDex[id - 1], buddy.form)?.artId
+    const dir = buddy.shiny ? 'battle-shiny' : 'battle'
+    const key = artId ? 'forms/' + artId : id
+    file = await open(new URL(`sprites/${dir}/${key}.webp`, root))
     const { size } = await file.stat()
     if (size < 30 || size > 160 * 1024) return fallback
     const bytes = Buffer.alloc(size)
@@ -161,7 +169,7 @@ export async function battleFormArt(q: ReturnType<typeof formArtQuery>) {
     const key = mega.pokemonId >= 10278 ? mega.pokemonId : q.id + '-' + mega.stone
     path = 'mega/' + (back ? 'back/' : '') + (q.shiny ? 'shiny/' : 'normal/') + key
   } else if (typeof q.form === 'number') {
-    if (!formData(q.id, q.form)) return {url:null}
+    if (!formData(q.id, q.form) && !battleDex[q.id - 1].regionalForms?.some(f => f.artId === q.form)) return {url:null}
     const dir = 'battle' + (back ? '-back' : '') + (q.shiny ? '-shiny' : '')
     path = dir + '/forms/' + q.form
   } else return {url:null}
@@ -206,11 +214,16 @@ export function dexPage(game: GameState, rows: Species[], now: number, query: Re
   const page = filtered.slice(offset, offset + limit).map(row => {
     const wild = game.encounter?.speciesId === row.id ? game.encounter : null
     const captureLevel = wild ? wild.level ?? 1 : minimumWildLevel(row, rows, reference)
+    const { regionalForms, ...baseRow } = row
+    const appearances = regionalForms?.map(f => {
+      const status = game.dexForms?.[row.id]?.[f.name] ?? null
+      return status ? { status, name: f.name, artId: f.artId, hint: regionHints[f.region], types:f.types, stats:f.stats } : { status }
+    })
     const forms = row.forms?.map(form => ({ ...form, ...dexChances(form, captureLevel, reference) }))
     const captureRate = wild && !forms ? wild.captureRate :
       row.special && active?.featured.includes(row.id) ? FEATURED_CAPTURE_RATE : row.captureRate
     return {
-      ...row, seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
+      ...baseRow, ...(appearances && { appearances }), seen: game.dex[String(row.id)] ?? null, shiny: game.shinyDex?.[row.id] ?? null,
       encounterChance: available ? eligible[row.id] : 0,
       eligibleEncounterChance: eligible[row.id] ?? 0,
       captureLevel, captureRate, ...dexChances({ ...row, captureRate }, captureLevel, reference),
@@ -259,7 +272,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const ambush = invitation && raider ? {
     id: raider.id, agent: raider.name, className: raider.className, ...ambushTerms(raider.tier),
     expiresAt: invitation.expiresAt, remainingMs: invitation.expiresAt - now,
-    party: invitation.party.map(p => ({ name: catalog[p.speciesId - 1].name, speciesId: p.speciesId, level: p.level,
+    party: invitation.party.map(p => ({ name: formOf(catalog[p.speciesId - 1], p.form).name, speciesId: p.speciesId, level: p.level,
       hostage: !!p.uid, shiny: !!p.shiny, ...(p.form && { form: p.form }) })),
   } : null
   const { mode, city } = state.settings?.weather ?? { mode: 'game' }
@@ -268,13 +281,16 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
   const pokemon = Object.fromEntries(Object.values(box).map(p => {
     const ivs = p.ivs ?? legacyIvs(p)
     const row = catalog[p.speciesId - 1]
-    const ability = speciesAbility(p.speciesId)
+    const effective = formOf(row, p.form)
+    const ability = effective.ability
     if (!party.includes(p.uid) && !boxSpecies[row.id]) {
       boxSpecies[row.id] = { name: row.name, types: row.types, generation: row.generation,
         baseTotal: row.stats.reduce((sum, stat) => sum + stat, 0) }
     }
     const restriction = trainingRestriction(state, p.uid)
     return [p.uid, {
+      ...(effective.artId !== row.id && { appearance: { name: effective.name, detailName: row.name + ' (' + p.form + ')',
+        artId: effective.artId, types: effective.types, stats: effective.stats, baseTotal: effective.stats.reduce((a,b) => a+b,0) } }),
       trainingStoneReward: trainingStoneReward(p),
       ...(trainingStones(p.speciesId, p.form).length === 2 && { trainingStoneOptions: trainingStones(p.speciesId, p.form) }),
       ...(restriction && { trainingRestriction: restriction }),
@@ -286,7 +302,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       nextLevelExp: p.level < MAX_LEVEL ? nextLevelExp(p.level, p.speciesId) : null,
       caughtAt: p.caughtAt, ball: p.ball ?? 'ball', shiny: p.shiny ?? false, ...(p.form && { form: p.form }),
       ...(p.origin && { origin: { trainer: p.origin.trainer, tradedAt: p.origin.tradedAt } }),
-      ivs: [...ivs], stats: statsFor(row, p.level, ivs), ivRating: ivRating(ivs),
+      ivs: [...ivs], stats: statsFor(effective, p.level, ivs), ivRating: ivRating(ivs),
       ...(ability && { abilityName: abilityName(ability) }),
     }]
   }))
@@ -295,6 +311,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     reaction: buddyReaction(reactionInput(state, buddySpecies, now, environment), active?.event),
     pickupsToday: state.pickups?.date === today ? state.pickups.count : 0,
   } : null
+  const appearance = encounter?.form && regionalForm(catalog[encounter.speciesId - 1], encounter.form)
   const wild = encounter && {
     id: encounter.id, speciesId: encounter.speciesId, expiresAt: encounter.expiresAt,
     level: encounter.level ?? 1, throws: throwCount(state),
@@ -310,9 +327,16 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     ...(lastResult.chance !== undefined && {chance: lastResult.chance, timing: lastResult.timing, ball: lastResult.ball}),
   }
   const options: Record<string, number[]> = {}
+  const choices: Record<string, { to: number; toForm?: string; name: string }[]> = {}
   const candyByMember: Record<string, NonNullable<ReturnType<typeof candyFor>>> = {}
   for (const uid of Object.keys(box)) {
     options[uid] = battle && ['intro', 'turn'].includes(battle.phase) && battle.ally.members.some(p => p.uid === uid) ? [] : evolutionOptions(state, uid, catalog)
+    const member = box[uid]
+    const rules = evolutionRules(catalog[member.speciesId - 1], member.form)
+    if (options[uid].length && rules.some(r => r.to !== rules[0].to || r.toForm !== rules[0].toForm)) {
+      choices[uid] = evolutionChoices(state, uid, catalog).map(({to, toForm}) =>
+        ({ to, ...(toForm && { toForm }), name: formOf(catalog[to - 1], toForm).name }))
+    }
     const candy = candyFor(state, uid, catalog)
     if (candy) candyByMember[uid] = candy
   }
@@ -346,7 +370,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       members: battle.ally.members.map(({ uid, name, hp, maxHp, speciesId, shiny, mega, form, battleForm, level }) => {
         const member = box[uid!]
         const currentLevel = member?.level ?? level
-        return { uid, name, level, hp, maxHp, speciesId, shiny, ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }), ...(battleForm && { battleForm }),
+        return { uid, name, level, hp, maxHp, speciesId, shiny, artId: regionalForm(catalog[speciesId - 1], form)?.artId, ...(mega && { mega, megaArtId: megaArtId(speciesId, mega, form) }), ...(battleForm && { battleForm }),
           ...(battle.opponent.mode !== 'hall' && { exp: member?.exp ?? 0,
             nextLevelExp: currentLevel < MAX_LEVEL ? nextLevelExp(currentLevel, member?.speciesId ?? speciesId) : null }) }
       }),
@@ -377,9 +401,11 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       ...(active?.event.product && { product: active.event.product }) },
     buddySpecies,
     encounterSpecies: encounter ? catalog[encounter.speciesId - 1] : null,
+    ...(encounter && appearance && { encounterAppearance: { artId: appearance.artId, types: appearance.types,
+      name: formOf(catalog[encounter.speciesId - 1], appearance.name).name } }),
     partySpecies: party.map(member),
     boxSpecies,
-    evolutionOptions: options,
+    evolutionOptions: options, evolutionChoices: choices,
     candyByMember,
     capture: wild ? byBall(ball => captureChance(wild.captureRate, ball, timing, wild.hasThrown, wild.level, reference)) : null,
     // Each of the 51 ring stops uses the same uncapped base rate as a real throw.

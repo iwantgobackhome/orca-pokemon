@@ -62,7 +62,7 @@ export class TradeLedger {
     return { type: 'trade.state', roomId, status: row.status, tradeId: row.trade_id, revision: row.revision,
       peer: { uid: players[enemy].uid, name: players[enemy].name },
       offers: pair(own, theirs), confirmed: pair(!!row[`${side}_confirmed`], !!row[`${enemy}_confirmed`]),
-      applied: !!row[`${side}_applied`], deadline: this.next(), ...evolutionPreview(theirs?.speciesId, own?.speciesId, row.trade_id),
+      applied: !!row[`${side}_applied`], deadline: this.next(), ...evolutionPreview(theirs?.speciesId, own?.speciesId, row.trade_id, theirs?.form),
       received: row.status === 'committed' && theirs ? { ...theirs,
         friendship: 70, origin: { trainer: players[enemy].name, tradedAt: row.committed_at! } } : null }
   }

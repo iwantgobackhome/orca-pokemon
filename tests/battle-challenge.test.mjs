@@ -593,8 +593,8 @@ test('chained evolutions update the Arceus pool and each desk sprite, while elig
   }
 })
 
-test('a reserve evolving to a lower HP stat stays alive and removes obsolete Arceus types', () => {
-  const game = player(37), coral = addPokemon(game,222,37,at,undefined,true), arceus = addPokemon(game,493,37,at)
+test('a regional reserve evolves during battle and Arceus retains its ghost type', () => {
+  const game = player(37), coral = addPokemon(game,222,37,at,'가라르의 모습',true), arceus = addPokemon(game,493,37,at)
   coral.exp = nextLevelExp(37, coral.speciesId)-1
   const started = beginChallenge(game,gymIds[0],dex,at,7,[game.party[3],coral.uid,arceus.uid])
   const b = started.battle
@@ -603,12 +603,13 @@ test('a reserve evolving to a lower HP stat stays alive and removes obsolete Arc
   b.foe.endured = true
   b.foe.members[0].hp = b.ally.members[1].hp = 1
   b.foe.seen = [0,1,2]
-  b.ally.members[2].activeType = 'rock'
+  b.ally.members[2].activeType = 'ghost'
   const {state,events} = act(started,{type:'attack',moveType:'fire'})
   const stage = events.find(e=>e.kind==='evolve')
-  assert.deepEqual([stage.uid,stage.incoming.speciesId,stage.incoming.shiny,stage.incoming.hp],[coral.uid,864,true,1])
+  assert.deepEqual([stage.uid,stage.incoming.speciesId,stage.incoming.shiny],[coral.uid,864,true])
+  assert.equal(stage.incoming.hp,1 + stage.incoming.maxHp - b.ally.members[1].maxHp)
   assert.deepEqual(state.battle.ally.members[2].typePool,['normal','fire','ghost'])
-  assert.equal(state.battle.ally.members[2].activeType,'normal')
+  assert.equal(state.battle.ally.members[2].activeType,'ghost')
   assert.ok(validateGame(state))
   const desk = deskBattleFeed(dex)
   desk.publish(state,started,false,events)
@@ -635,15 +636,15 @@ test('six evolution stages on the final KO fit the desk turn buffer in order', (
 })
 
 test('post-battle friendship can still evolve a fainted participant and the result roster shows it at zero HP', () => {
-  const game = player(20), pika = addPokemon(game,25,20,at)
-  pika.friendship = 78
-  const started = beginChallenge(game,trainer('normal'),dex,at,42,[game.buddy,pika.uid,game.party[2]])
+  const game = player(20), vulpix = addPokemon(game,37,20,at)
+  vulpix.friendship = 78
+  const started = beginChallenge(game,trainer('normal'),dex,at,42,[game.buddy,vulpix.uid,game.party[2]])
   started.battle.ally.members[1].hp = 0
   started.battle.foe.seen = [0,1]
   const {state,events} = lastTurn(started,true)
-  assert.equal(events.some(e=>(e.kind==='exp' || e.kind==='evolve') && e.uid===pika.uid),false)
-  assert.equal(state.box[pika.uid].speciesId,26)
-  assert.deepEqual([state.battle.ally.members[1].speciesId,state.battle.ally.members[1].hp],[26,0])
+  assert.equal(events.some(e=>(e.kind==='exp' || e.kind==='evolve') && e.uid===vulpix.uid),false)
+  assert.equal(state.box[vulpix.uid].speciesId,38)
+  assert.deepEqual([state.battle.ally.members[1].speciesId,state.battle.ally.members[1].hp],[38,0])
 })
 
 test('a KO on a voluntary switch awards experience for the incoming battler level', () => {

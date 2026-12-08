@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { floorPath, floorView, frames, maps, replay, risk, type GameState } from '../engine/index.ts'
 import { megaForm } from '../engine/battle/mega.ts'
 import { guidePageCounts, isGuideId } from '../engine/guides.ts'
+import { evolutionRules } from '../engine/evolution.ts'
 import { speciesById } from '../engine/isekai/maps.ts'
 import { recentMoments } from '../engine/isekai/sim.ts'
 import type { Footprint, Frame, IsekaiRun } from '../engine/isekai/contract.ts'
@@ -24,7 +25,7 @@ export function trainingSnapshot(game: GameState) {
     const recipient = candidates.find(p => p.footprints?.some(f => f.stone && f.endedAt === unlockedAt)) ??
       (candidates.length === 1 ? candidates[0] : holders.length === 1 ? holders[0] : undefined)
     if (recipient?.megaStones?.some(stone => megaForm(recipient.speciesId, stone, recipient.form))) firstStoneReady = true
-    else if (recipient && speciesById.get(recipient.speciesId)?.evolvesTo?.length) firstStoneReady = false
+    else if (recipient && evolutionRules(speciesById.get(recipient.speciesId)!, recipient.form).length) firstStoneReady = false
   }
   return {
     runs: (training?.runs ?? []).map(r => ({

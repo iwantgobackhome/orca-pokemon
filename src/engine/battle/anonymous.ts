@@ -1,3 +1,4 @@
+import { formOf } from '../regional.ts'
 import roster from '../../../data/anonymous.json' with { type: 'json' }
 import { speciesIndex } from '../evolution.ts'
 import { spendCoins } from '../shop.ts'
@@ -85,7 +86,7 @@ export function ransomHostage(game: GameState, uid: string, seq: number, catalog
   const price = ransomPrice({ ...hostage, encrypted: hostage.encrypted }, now)
   if (!spendCoins(game, seq, price)) return
   decrypt(game, hostage, -ANONYMOUS.friendshipChange, now, price)
-  const name = speciesIndex(catalog).byId.get(hostage.speciesId)!.name
+  const name = formOf(speciesIndex(catalog).byId.get(hostage.speciesId)!, hostage.form).name
   game.lastResult = { kind: 'ransom', message: '복호화 키 ' + price + 'P를 지불했어요. 복호화 완료! ' + name + subject(name) + ' 돌아왔다!' }
   return true
 }
@@ -125,7 +126,7 @@ export function anonymousOutcome(game: GameState, battle: BattleState, catalog: 
       reward.stolen ? '동전은 앞면!' : '동전은 앞면! 암호화 한도에 도달했어요.' })
     if (reward.stolen) {
       const pokemon = game.box[reward.stolen]
-      const name = speciesIndex(catalog).byId.get(pokemon.speciesId)!.name
+      const name = formOf(speciesIndex(catalog).byId.get(pokemon.speciesId)!, pokemon.form).name
       lines.push({ kind: 'stolen', side: 'foe', line: name + '.pkmn 파일이 암호화됐다!' })
     }
   } else {

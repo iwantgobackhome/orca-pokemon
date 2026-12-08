@@ -45,7 +45,8 @@ def main():
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     species = [row["id"] for row in json.loads((ROOT / "data/pokedex.json").read_bytes())]
-    forms = sorted(map(int, json.loads((ROOT / "data/battle-forms.json").read_bytes())))
+    forms = sorted(int(number) for name in ("battle-forms", "regional-art")
+                   for number in json.loads((ROOT / f"data/{name}.json").read_bytes()))
     megas = json.loads((ROOT / "data/megas.json").read_bytes())
     assert species == list(range(1, len(species) + 1))
     with ThreadPoolExecutor(max_workers=12) as pool:

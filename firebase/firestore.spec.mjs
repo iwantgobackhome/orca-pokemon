@@ -167,6 +167,13 @@ test('public stats and all six party slots enforce bounds, public fields and own
     [{ ...member, level:101 }], [{ ...member, form:'닉네임' }], [{ ...member, shiny:1 }], [{ ...member, buddy:'yes' }],
     [{ ...member, megaCapable:1 }], [...party.slice(0,5), { ...member, ivs:[31,31,31,31,31,31] }]])
     await assertFails(updateDoc(path, { party:invalid }))
+  const dex = JSON.parse(await readFile(new URL('../data/pokedex.json',import.meta.url),'utf8'))
+  const appearances = dex.flatMap(s=>[...(s.forms ?? []), ...(s.regionalForms ?? [])]
+    .map(f=>({...member, speciesId:s.id, form:f.name})))
+  for (let start=0;start<appearances.length;start+=6) {
+    await assertSucceeds(updateDoc(path, {party:appearances.slice(start,start+6)}))
+  }
+  await assertFails(updateDoc(path, { party:[{...appearances[0], speciesId:1}] }))
   await assertSucceeds(updateDoc(path, { party:[] }))
 })
 

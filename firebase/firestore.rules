@@ -18,18 +18,18 @@ service cloud.firestore {
       return /databases/$(database)/documents/friendRequests/$(id);
     }
     function validCode(code) {
-      return code is string && code.matches('^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$');
+      return code.matches('^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$');
     }
     function validLook(look) {
-      return look is map && look.keys().hasOnly(['job', 'variant'])
+      return look.size() == 2
         && look.variant is int && look.variant in [0, 1, 2]
         && look.job.matches('^(frontend|ios|android|game-client|firmware|accessibility|audio|keyboard|backend|fullstack|compiler|kernel|database|sre|devops|cloud|network|data-engineer|ml|security|bug-hunter|qa|maintainer|reviewer|tech-lead|cto|founder|legacy|refactor|intern|bootcamp|contest|hackathon|blogger|designer|pm)$');
     }
     function validLine(line) {
-      return line is string && line.size() >= 1 && line.size() <= 30;
+      return line.matches('(?s)^.{1,30}$');
     }
     function validLines(lines) {
-      return lines is map && lines.keys().hasOnly(['greeting', 'victory', 'defeat'])
+      return lines.size() == 3
         && validLine(lines.greeting) && validLine(lines.victory) && validLine(lines.defeat);
     }
     function bounded(value, min, max) {
@@ -44,30 +44,29 @@ service cloud.firestore {
         // Keep this bound aligned with achievements in src/engine/achievements.ts.
         && bounded(s.achievementsEarned, 0, 32);
     }
-    function validMember(party, index, keys) {
-      let p = party[index];
+    // Match the visible form names and national species numbers in data/pokedex.json.
+    function validMember(p) {
       let species = p.speciesId;
       let level = p.level;
-      return p.keys().hasOnly(keys)
+      return p.keys().hasOnly(['speciesId', 'level', 'shiny', 'form', 'megaCapable', 'buddy'])
         && species is int && species >= 1 && species <= 1025
         && level is int && level >= 1 && level <= 100
         && [p.get('shiny', false), p.get('megaCapable', false), p.get('buddy', false)].hasOnly([true, false])
-        && (species == 774 ? p.get('form', '코어의 모습') in ['유성의 모습', '코어의 모습'] : !('form' in p));
+        && (!('form' in p) || (p.form + '/' + string(species)).matches('^(알로라의 모습/(19|20|26|27|28|37|38|50|51|52|53|74|75|76|88|89|103|105)|가라르의 모습/(52|77|78|79|80|83|110|122|144|145|146|199|222|263|264|554|555|562|618)|히스이의 모습/(58|59|100|101|157|211|215|503|549|570|571|628|705|706|713|724)|팔데아의 모습 · (컴뱃종|블레이즈종|워터종)/128|팔데아의 모습/194|(빨간 꽃|노란 꽃|오렌지색 꽃|파란 꽃|하얀 꽃|영원의꽃)/670|(수컷|암컷)/678|(유성의 모습|코어의 모습)/774|(일반|500년 전의 색)/801|(젖힌모습|늘어진모습|뻗은모습)/978)$'));
     }
     function validParty(p) {
       let size = p.size();
-      let keys = ['speciesId', 'level', 'shiny', 'form', 'megaCapable', 'buddy'];
       return p is list && size <= 6
-        && (size == 0 || validMember(p, 0, keys)) && (size <= 1 || validMember(p, 1, keys))
-        && (size <= 2 || validMember(p, 2, keys)) && (size <= 3 || validMember(p, 3, keys))
-        && (size <= 4 || validMember(p, 4, keys)) && (size <= 5 || validMember(p, 5, keys));
+        && (size == 0 || validMember(p[0])) && (size <= 1 || validMember(p[1]))
+        && (size <= 2 || validMember(p[2])) && (size <= 3 || validMember(p[3]))
+        && (size <= 4 || validMember(p[4])) && (size <= 5 || validMember(p[5]));
     }
     function validProfile() {
       let data = request.resource.data;
       return data.keys().hasOnly(['name', 'friendCode', 'createdAt', 'showcase', 'look', 'lines', 'title', 'stats', 'party'])
         && (!('stats' in data) || validStats(data.stats)) && (!('party' in data) || validParty(data.party))
-        && (!('title' in data) || (data.title is string && data.title.size() >= 1 && data.title.size() <= 24 && data.title.matches('.*\\S.*')))
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 12
+        && (!('title' in data) || (data.title.size() <= 24 && data.title.matches('.*\\S.*')))
+        && data.name.matches('(?s)^.{2,12}$')
         && validCode(data.friendCode) && data.createdAt is timestamp
         && data.showcase is list && data.showcase.size() <= 3 && validLook(data.look) && validLines(data.lines);
     }
@@ -85,11 +84,11 @@ service cloud.firestore {
     }
     match /trainers/{uid} {
       allow get: if verified();
-      allow create: if owner(uid) && validProfile()
-        && request.resource.data.createdAt == request.time
+      allow create: if owner(uid) && request.resource.data.createdAt == request.time
+        && validProfile()
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid;
-      allow update: if owner(uid) && validProfile()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'showcase', 'look', 'lines', 'title', 'stats', 'party']);
+      allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['name', 'showcase', 'look', 'lines', 'title', 'stats', 'party']) && validProfile();
     }
     match /friendCodes/{code} {
       allow get: if verified();

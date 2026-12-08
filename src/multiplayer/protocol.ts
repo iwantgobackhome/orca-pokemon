@@ -1,7 +1,7 @@
 import type { Ball, MegaStone, StatSpread } from '../engine/types.ts'
 import type { BattleView, TurnAction, Side, Dialogue, Fighter } from '../engine/battle/types.ts'
 
-export const protocol = 2
+export const protocol = 3
 export const maxBytes = 16 * 1024
 export type { TurnAction as Move, Side }
 export type Kind = 'battle' | 'trade'

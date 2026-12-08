@@ -1,3 +1,4 @@
+import regionalArt from '../../data/regional-art.json' with {type:'json'}
 import { trainerFrames } from './trainer-art.mjs'
 import formSources from '../../data/battle-form-sources.json' with {type:'json'}
 import megas from '../../data/megas.json' with {type:'json'}
@@ -23,9 +24,12 @@ function fighter(p,side) {
   const maxHp = bounded(p.maxHp,1,65535)
   const atlas='pets/battle-forms/'+p.battleForm+(p.shiny?'-shiny':'')+'.webp'
   const mega=!!p.battleForm && megaSpecies.get(p.battleForm)===p.speciesId
-  const artId=mega || formSources[p.battleForm]?.outputs[atlas] ? p.battleForm-8500 : p.speciesId
+  const regional=regionalArt[p.battleForm]
+  const face=side==='ally' ? (p.shiny?'shinyBack':'back') : (p.shiny?'shiny':'battle')
+  const regionalAtlas=regional?.speciesId===p.speciesId && regional.desk?.[face]
+  const artId=mega || regionalAtlas || formSources[p.battleForm]?.outputs[atlas] ? p.battleForm-8500 : p.speciesId
   const role=side==='ally'?battleAllyRole:2
-  return {art:spriteKey({...p,speciesId:artId},role), ...(mega && {baseArt:spriteKey(p,role)}), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
+  return {art:spriteKey({...p,speciesId:artId},role), ...((mega || regionalAtlas) && {baseArt:spriteKey(p,role)}), name:displayLine(p.name,40), lv:bounded(p.level,1,100),
     hp:bounded(p.hp,0,maxHp), maxHp,...(p.shiny && {shiny:true}),...(p.hostage && {hostage:true})}
 }
 function battleEvent(e) {

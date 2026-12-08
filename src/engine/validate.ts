@@ -1,3 +1,4 @@
+import { regionalForm, validAppearance } from './regional.ts'
 import { EGG_TOKENS, MAX_LEVEL, nextLevelExp, STARTERS, validId } from './progression.ts'
 import { legacyNextLevelExp } from './growth.ts'
 import { autoCatchIssue } from './auto-catch.ts'
@@ -76,7 +77,7 @@ function ids(value: unknown, limit = Infinity): value is string[] {
 function validForm(value: Record<string, unknown>, species = pokedex[Number(value.speciesId) - 1]): boolean {
   // Only Minior already required a form in older signed saves.
   if (value.form === undefined) return species?.id !== 774
-  return !!species?.forms?.some(form => form.name === value.form)
+  return !!species && validAppearance(species, value.form)
 }
 
 function validShiny(value: Record<string, unknown>): boolean {
@@ -111,7 +112,8 @@ function validInput(value: unknown) {
 }
 
 function validLaunch(value: unknown) {
-  return hasOnly(value, ['speciesId', 'level', 'ivs', 'attempt']) && speciesId(value.speciesId) &&
+  return hasOnly(value, ['speciesId', 'level', 'ivs', 'attempt', 'form']) && speciesId(value.speciesId) &&
+    (!('form' in value) || validAppearance(pokedex[value.speciesId - 1], value.form)) &&
     integer(value.level, 1, MAX_LEVEL) && validIvs(value.ivs) && integer(value.attempt)
 }
 
@@ -248,7 +250,7 @@ function validJournal(value: unknown) {
   if (!Array.isArray(value) || value.length > JOURNAL_LIMIT) return false
   for (const entry of value) {
     if (!record(entry) || !integer(entry.at, 0, MAX_DATE_MS) ||
-        !journalKinds.some(kind => kind === entry.kind) || !validShiny(entry) ||
+        !journalKinds.some(kind => kind === entry.kind) || !validShiny(entry) || ('form' in entry && !validForm(entry)) ||
         (Object.hasOwn(entry, 'speciesId') && !speciesId(entry.speciesId)) ||
         ((entry.kind === 'encrypted' || entry.kind === 'decrypted') && !speciesId(entry.speciesId)) ||
         (Object.hasOwn(entry,'keyPrice') && (entry.kind !== 'decrypted' || !integer(entry.keyPrice,1,
@@ -256,7 +258,7 @@ function validJournal(value: unknown) {
         (entry.kind === 'ambush.expired' ? !integer(entry.toll, 0, AMBUSH_TOLL_CAP) : Object.hasOwn(entry, 'toll')) ||
         (entry.kind === 'achievement' ? typeof entry.achievementId !== 'string' || !achievementById.has(entry.achievementId) : Object.hasOwn(entry, 'achievementId')) ||
         (entry.kind === 'achievement.claim' ? !integer(entry.claimCount, 1, achievementById.size) : Object.hasOwn(entry, 'claimCount')) ||
-        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'shiny', 'toll', 'keyPrice', 'achievementId', 'claimCount'].includes(k))) return false
+        Object.keys(entry).some(k => !['at', 'kind', 'speciesId', 'form', 'shiny', 'toll', 'keyPrice', 'achievementId', 'claimCount'].includes(k))) return false
   }
   return true
 }
@@ -453,7 +455,7 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     const expectedAbility = speciesAbility(member.speciesId, form?.stone, member.form)
     if ('traced' in member && (member.traced !== true || expectedAbility !== 'trace' || typeof member.ability !== 'string' || !canTrace(member.ability))) return p + '.traced'
     if (!member.traced && (form || 'ability' in member) && member.ability !== expectedAbility &&
-        member.ability !== legacyAbility(member.speciesId, form?.stone, member.form)) return p + '.ability'
+        (regionalForm(pokedex[member.speciesId - 1], member.form) || member.ability !== legacyAbility(member.speciesId, form?.stone, member.form))) return p + '.ability'
     if ('proteanType' in member && (member.ability !== 'protean' || !Array.isArray(member.types) || !member.types.includes(member.proteanType))) return p + '.proteanType'
     if ('status' in member && !['burn','poison','paralysis'].includes(String(member.status))) return p + '.status'
     for (const key of stageKeys) {
@@ -465,8 +467,11 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!integer(member.level, 1, MAX_LEVEL)) return p + '.level'
     if (!integer(member.friendship, 0, 255)) return p + '.friendship'
     if (!validShiny(member)) return p + '.shiny'
+    if ('form' in member && !validForm(member)) return p + '.form'
     const species = battleSpecies(pokedex[member.speciesId - 1], member.mega, member.form), hp = member.maxHp, types = member.types
     if ('battleForm' in member && (!integer(member.battleForm) || !formData(species.id, member.battleForm))) return p + '.battleForm'
+    if (member.battleForm === 10178 && member.form !== '가라르의 모습' ||
+        member.battleForm === 10017 && member.form === '가라르의 모습') return p + '.battleForm'
     if (member.name !== species.name) return p + '.name'
     if (!integer(hp, 1)) return p + '.maxHp'
     const stats = fighterStatsIssue(member, species, member.level)
@@ -797,6 +802,9 @@ function gameFieldIssue(value: unknown): string | null {
   const { box, party, buddy, dex, encounter, eggs, starterId, nextId } = value
   if (!record(box)) return 'box'
   if (!validDex(dex)) return 'dex'
+  if ('dexForms' in value && (!record(value.dexForms) || !Object.entries(value.dexForms).every(([id, marks]) =>
+    Object.hasOwn(dex, id) && record(marks) && Object.entries(marks).every(([form, status]) =>
+      validAppearance(pokedex[Number(id) - 1], form) && (status === 'seen' || status === 'caught' && dex[id] === 'caught'))))) return 'dexForms'
   if (!ids(party) || party.length > 6) return 'party'
   if (!Array.isArray(eggs) || eggs.length > 3) return 'eggs'
   for (const [uid, member] of Object.entries(box)) {

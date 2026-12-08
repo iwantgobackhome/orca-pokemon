@@ -1,3 +1,4 @@
+import { formOf } from '../regional.ts'
 import { koExp } from '../battle/experience.ts'
 import { randomStream, seedFor } from '../battle/random.ts'
 import { typeEffectiveness } from '../battle/rules.ts'
@@ -57,7 +58,7 @@ function enter(s: Simulation, run: RecordOfRun) {
   notice(s, 'enter', floorPath(run.mapId, run.seed, s.floor) + ' 진입')
 }
 function start(run: RecordOfRun): Simulation {
-  const launch = run.launch ?? defaultLaunch, species = speciesById.get(launch.speciesId)!
+  const launch = run.launch ?? defaultLaunch, species = formOf(speciesById.get(launch.speciesId)!, launch.form)
   const stats = statsFor(species, launch.level, launch.ivs)
   const s: Simulation = { launch, species, hp: stats[0], maxHp: stats[0], power: Math.max(stats[1], stats[3]),
     focus: 0, wear: 0, turn: 0, floor: 1, tile: 0, facing: 'down', layout: layout(run, 1), path: [], target: 1,

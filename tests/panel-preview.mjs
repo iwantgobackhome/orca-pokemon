@@ -168,7 +168,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     const speciesId=scene==='wartortle' ? 7 : scene==='battle-fire' ? 4 : 1
     state = transition(state,{type:'starter',speciesId},catalog,start,()=>0.1)
     state.box[state.buddy].level=15
-    for (const id of [25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
+    for (const id of [scene==='battle-fire' ? 309 : 25,133,7]) if (id!==speciesId) addPokemon(state,id,8,start)
     state.party = state.party.slice(0,2)
     state.items={ball:12,greatBall:3,ultraBall:2,quickBall:3,masterBall:0}
     state.counters.tools=527
@@ -183,6 +183,32 @@ async function fixture(scene,params=new URLSearchParams()) {
     state.encounter={id:'wild-'+state.nextId++,speciesId:774,captureRate:30,form:'유성의 모습',expiresAt:now+540000,hasThrown:false}
     state.dex[774]='seen'
     state.cooldownUntil=now+120000
+  }
+  if (scene.startsWith('regional-')) {
+    const alola='알로라의 모습', galar='가라르의 모습'
+    addPokemon(state,52,24,now,alola)
+    state.dexForms[52][galar]='seen'
+    addPokemon(state,26,28,now,alola)
+    state.dex[172]='seen'
+    if (scene==='regional-dex') {
+      for (const id of [53,79,80,128,194,195,199,704,705,706,863,980]) state.dex[id]='seen'
+      for (const id of [53,79,80,128,194,199,705,706]) {
+        state.dexForms[id]=Object.fromEntries(catalog[id-1].regionalForms.map(f=>[f.name,'seen']))
+      }
+    }
+    if (scene==='regional-encounter') {
+      state.settings={weather:{mode:'real',city:{name:'서울',lat:37.57,lon:126.98}}}
+      state.realWeather={kind:'clear',at:now}
+      const rolls=encounterRolls(state,catalog,37,now,{regional:0})
+      state=transition(state,{type:'tool',name:'read'},catalog,now,()=>rolls.shift() ?? .9)
+    }
+    if (scene==='regional-battle') {
+      const ally=[addPokemon(state,38,50,now,alola),state.box[state.buddy],state.box[state.party[1]]]
+      const opponent={...leagueOpponents()[0],party:[52,154,91].map(speciesId=>({speciesId,level:40,...(speciesId===52 && {form:galar})}))}
+      state.battle=startBattle({id:'battle-'+state.nextId++,ally,opponent,seed:10},catalog)
+      Object.assign(state.battle,{startedDay:state.daily.date,phase:'turn'})
+      state.battleGauge=0
+    }
   }
   if (scene==='season-wild') state=meet(state,activeEvent(now)?.featured[0] ?? 774,now,'read',false,5)
   if (scene==='special-encounter') {
@@ -758,8 +784,8 @@ async function run(model,name,input) {
     case 'dex.page': return dexPage(await model.session.get(),catalog,now,pageQuery(input))
     case 'dex.detail': return dexDetail(await model.session.get(),catalog,now,spriteQuery(input))
     case 'dex.sprite': {
-      const {id,shiny}=dexSpriteQuery(input)
-      return sprite(id,shiny,shiny ? await model.session.get() : undefined)
+      const {id,shiny,artId}=dexSpriteQuery(input)
+      return sprite(id,shiny,shiny ? await model.session.get() : undefined,artId)
     }
     case 'buddy.encryptedAtlas': return encryptedPetAtlas(await model.session.get(),spriteQuery(input))
     case 'buddy.sprite': case 'buddy.battle': {
@@ -812,7 +838,7 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5})(?:-still)?\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/(?:\d{1,4}-(?:mega|x|y)|\d{5})(?:-still)?\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5})\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5})(?:-still)?\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/(?:\d{1,4}-(?:mega|x|y)|\d{5})(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'

@@ -32,7 +32,7 @@ export type Opponent = {
 export type Fighter = {
   speciesId: number; name: string; level: number; hp: number; maxHp: number; types: string[]; shiny?: boolean
   typePool?: string[]; activeType?: string; form?: string; hostage?: boolean
-  ability?: string; abilityName?: string; battleForm?: number; mega?: MegaStone; megaArtId?: number
+  ability?: string; abilityName?: string; artId?: number; battleForm?: number; mega?: MegaStone; megaArtId?: number
 }
 export type AttackHint = { moveType: string; effectiveness: number }
 export type BattleView = {

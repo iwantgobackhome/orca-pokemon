@@ -3,7 +3,8 @@ import { encounterEnvironment, environmentMultiplier, timeSlotTypes } from './en
 import { typeWeights } from './tools.ts'
 export { TOOL_TYPES, toolGroup, typeWeights } from './tools.ts'
 import { activeEvent, seasonAt } from './season.ts'
-import { speciesIndex, wildStageAt } from './evolution.ts'
+import { speciesIndex, wildStageAt, wildNodeAt } from './evolution.ts'
+import { formOf, regionalOdds } from './regional.ts'
 import eggGroups from '../../data/egg-groups.json' with { type: 'json' }
 import { ANONYMOUS, ambushChance } from './battle/anonymous.ts'
 
@@ -100,8 +101,11 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
       featuredSpecialCount++
       continue
     }
-    const factor = environmentMultiplier(species, env.weather, slot, bigTask, season, active?.event)
-    const capped = encounterWeight(species, weights, factor, state.bugBoostUntil > now)
+    const weightFor = (row: Species) => encounterWeight(row, weights,
+      environmentMultiplier(row, env.weather, slot, bigTask, season, active?.event), state.bugBoostUntil > now)
+    const base = weightFor(species)
+    const capped = species.regionalForms ? regionalOdds(species, env.weather, env.timeOfDay).reduce((total, { form, chance }) =>
+      total + chance * (weightFor(formOf(species, form.name)) - base), base) : base
     // Apply the spotlight after the environment cap so featured species always get the full 3×.
     const weight = isFeatured ? 3 * capped : capped
     table[species.id] = weight
@@ -134,7 +138,9 @@ function specialLevel(species: Species, reference: number) {
 }
 
 export function minimumWildLevel(species: Species, catalog: Species[], reference: number) {
-  const stageLevel = speciesIndex(catalog).wildStages.get(species.id)!.at(-1)!.minLevel
+  const index = speciesIndex(catalog)
+  const stageLevel = Math.min(index.stagesFor(species.id).at(-1)!.minLevel,
+    ...(species.regionalForms ?? []).map(form => index.stagesFor(species.id, form.name).at(-1)!.minLevel))
   const minimum = species.special ? specialLevel(species, reference) : paradox.has(species.id) ? PARADOX_LEVEL : 1
   return Math.max(stageLevel, minimum)
 }
@@ -144,12 +150,21 @@ export function drawWildPokemon(state: GameState, catalog: Species[], now: numbe
   let level = 1 + Math.floor(rng() ** 1.5 * maxWildLevel(reference))
   const source = drawSpecies(catalog, encounterDrawOdds(state, catalog, now, level, active), rng)
   if (!source) return
-  const stages = speciesIndex(catalog).wildStages.get(source.id)!
+  const env = encounterEnvironment(state, now)
+  let form: string | undefined
+  if (source.regionalForms?.length) {
+    let roll = rng()
+    for (const option of regionalOdds(source, env.weather, env.timeOfDay)) {
+      roll -= option.chance
+      if (roll < 0) { form = option.form.name; break }
+    }
+  }
+  const stages = speciesIndex(catalog).stagesFor(source.id, form)
   if (source.special) level = specialLevel(source, reference)
   // Keep the event's advertised guest and its full spotlight weight.
   if (active?.featured.includes(source.id)) level = Math.max(level, stages.at(-1)!.minLevel)
-  const species = wildStageAt(stages, level)
-  return { species, level }
+  const node = wildNodeAt(stages, level)
+  return { species: node.species, level, ...(node.form && { form: node.form }) }
 }
 
 // Integrate the very same draw over level bands for the Pokédex. A species can
@@ -158,22 +173,29 @@ export function eligibleEncounterOdds(state: GameState, catalog: Species[], now:
   const odds: Record<number, number> = Object.fromEntries(catalog.map(s => [s.id, 0]))
   const reference = partyReferenceLevel(state), max = maxWildLevel(reference)
   const cdf = (level: number) => (Math.min(max, level) / max) ** (2 / 3)
-  const { wildStages } = speciesIndex(catalog)
+  const { stagesFor } = speciesIndex(catalog)
+  const env = encounterEnvironment(state, now)
   for (const [low, high] of [[1, Math.min(max, PARADOX_LEVEL - 1)], [PARADOX_LEVEL, max]]) {
     if (low > high) continue
     const table = encounterDrawOdds(state, catalog, now, low, active)
     const mass = cdf(high) - cdf(low - 1)
     for (const source of catalog) {
-      const stages = wildStages.get(source.id)!
       if (active?.featured.includes(source.id)) {
         odds[source.id] += table[source.id] * mass
-      } else if (source.special) {
-        const species = wildStageAt(stages, specialLevel(source, reference))
-        odds[species.id] += table[source.id] * mass
-      } else {
+        continue
+      }
+      const regions = regionalOdds(source, env.weather, env.timeOfDay)
+      const paths = [{ form: undefined, chance: 1 - regions.reduce((sum, r) => sum + r.chance, 0) }, ...regions]
+      for (const {form, chance} of paths) {
+        const stages = stagesFor(source.id, form?.name)
+        if (source.special) {
+          const species = wildStageAt(stages, specialLevel(source, reference))
+          odds[species.id] += chance * table[source.id] * mass
+          continue
+        }
         for (const [i, stage] of stages.entries()) {
           const first = Math.max(low, stage.minLevel), last = Math.min(high, (stages[i + 1]?.minLevel ?? 101) - 1)
-          if (first <= last) odds[stage.species.id] += table[source.id] * (cdf(last) - cdf(first - 1))
+          if (first <= last) odds[stage.species.id] += chance * table[source.id] * (cdf(last) - cdf(first - 1))
         }
       }
     }

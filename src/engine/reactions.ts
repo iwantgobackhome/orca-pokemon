@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import lines from '../../data/buddy-lines.json' with { type: 'json' }
 import roster from '../../data/anonymous.json' with { type: 'json' }
 import { seedFor } from './battle/random.ts'
@@ -138,7 +139,8 @@ export function buddyReaction(input: Input, event?: SeasonalEvent): { key: strin
 
 export function reactionInput(state: GameState, species: Species, now: number, env = encounterEnvironment(state, now)): Input & {buddy: Buddy} {
   const member = state.box[state.buddy!]
-  return { buddy: { ...(member.encrypted && { encryptedUid: member.uid }), name: species.name, types: species.types, shiny: member.shiny ?? false, tier: friendshipTier(member.friendship).name },
+  const { name, types } = formOf(species, member.form)
+  return { buddy: { ...(member.encrypted && { encryptedUid: member.uid }), name, types, shiny: member.shiny ?? false, tier: friendshipTier(member.friendship).name },
     lastResult: state.lastResult, ...env, bigTask: (state.bigTaskBoostUntil ?? 0) > now, successStreak: state.successStreak ?? 0,
     recentTools: state.recentTools, activity: state.workActivity, now }
 }

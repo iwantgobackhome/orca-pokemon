@@ -32,7 +32,55 @@ def indexed(path, key):
     return result
 
 
+REGIONS = {"alola": "알로라", "galar": "가라르", "hisui": "히스이", "paldea": "팔데아"}
+BREEDS = {"combat": "컴뱃종", "blaze": "블레이즈종", "aqua": "워터종"}
+
+
+def regional_identity(identifier):
+    match = re.fullmatch(r"[a-z-]+?-(alola|galar|hisui|paldea)(?:-standard|-(combat|blaze|aqua)-breed)?", identifier)
+    if not match or "totem" in identifier:
+        return None
+    region, breed = match.groups()
+    name = REGIONS[region] + "의 모습" + (" · " + BREEDS[breed] if breed else "")
+    return region, name
+
+
+def regional_data(source):
+    by_species = defaultdict(list)
+    stats, types, abilities = defaultdict(dict), defaultdict(dict), defaultdict(list)
+    type_keys = {r["id"]: r["identifier"] for r in rows(source / "types.csv")}
+    ability_keys = {r["id"]: r["identifier"] for r in rows(source / "abilities.csv")}
+    supported = json.loads((source.parent / "abilities.json").read_bytes())["names"]
+    for r in rows(source / "pokemon_stats.csv"):
+        stats[r["pokemon_id"]][int(r["stat_id"])] = int(r["base_stat"])
+    for r in rows(source / "pokemon_types.csv"):
+        types[r["pokemon_id"]][int(r["slot"])] = type_keys[r["type_id"]]
+    for r in rows(source / "pokemon_abilities.csv"):
+        key = ability_keys[r["ability_id"]]
+        if key in supported:
+            abilities[r["pokemon_id"]].append((int(r["is_hidden"]), int(r["slot"]), key))
+    for row in rows(source / "pokemon.csv"):
+        identity = regional_identity(row["identifier"])
+        if not identity:
+            continue
+        region, name = identity
+        pid = row["id"]
+        by_species[int(row["species_id"])].append(dict(name=name, region=region, artId=int(pid),
+            types=[types[pid][i] for i in sorted(types[pid])], stats=[stats[pid][i] for i in range(1, 7)],
+            abilities=[key for _, _, key in sorted(abilities[pid])], baseExp=int(row["base_experience"])))
+    return by_species
+
+
+def apply_regions(catalog, source):
+    regional = regional_data(source)
+    for species in catalog:
+        if forms := regional.get(species["id"]):
+            species["regionalForms"] = [dict(form, captureRate=species["captureRate"]) for form in forms]
+
+
 def evolution_graph(canonical, source):
+    form_names = {r["id"]: identity[1] for r in rows(source / "pokemon_forms.csv")
+                  if (identity := regional_identity(r["identifier"]))}
     methods = defaultdict(list)
     for row in rows(source / "pokemon_evolution.csv"):
         methods[int(row["evolved_species_id"])].append(row)
@@ -40,25 +88,37 @@ def evolution_graph(canonical, source):
     for child, species in sorted(canonical.items()):
         if not species["evolves_from_species_id"]:
             continue
-        # Default species form first; deterministic CSV row ID breaks remaining ties.
-        row = min(methods[child], key=lambda m: (
-            m["is_default"] != "1", bool(m["evolved_pokemon_form_id"]), int(m["id"])
-        ))
-        level = int(row["minimum_level"] or 0)
-        friendship = int(row["minimum_happiness"] or 0)
-        if not level and not friendship:
-            level, friendship = 20, 80
-        rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
-        if row["evolution_trigger_id"] == "3" and row["trigger_item_id"] in EVOLUTION_STONES:
-            rule["originalItem"] = EVOLUTION_STONES[row["trigger_item_id"]]
-        # A species can have other methods in addition to trading (e.g. Feebas).
-        trade = next((m for m in methods[child] if m["evolution_trigger_id"] == "2"), None)
-        if trade:
-            rule["trade"] = True
-            if trade["trade_species_id"]:
-                rule["tradeWith"] = int(trade["trade_species_id"])
-        graph[int(species["evolves_from_species_id"])].append(rule)
+        variants = defaultdict(list)
+        for row in methods[child]:
+            variants[form_names.get(row["required_pokemon_form_id"]), form_names.get(row["evolved_pokemon_form_id"])].append(row)
+        for (before, after), candidates in sorted(variants.items(), key=lambda pair: tuple(x or "" for x in pair[0])):
+            rule = evolution_rule(child, candidates)
+            if before:
+                rule["fromForm"] = before
+            if after:
+                rule["toForm"] = after
+            graph[int(species["evolves_from_species_id"])].append(rule)
     return graph
+
+
+def evolution_rule(child, candidates):
+    row = min(candidates, key=lambda m: (
+        m["is_default"] != "1", bool(m["evolved_pokemon_form_id"]), int(m["id"])
+    ))
+    level = int(row["minimum_level"] or 0)
+    friendship = int(row["minimum_happiness"] or 0)
+    if not level and not friendship:
+        level, friendship = 20, 80
+    rule = {"to": child, "level": min(level or 1, 100), "friendship": friendship}
+    if row["evolution_trigger_id"] == "3" and row["trigger_item_id"] in EVOLUTION_STONES:
+        rule["originalItem"] = EVOLUTION_STONES[row["trigger_item_id"]]
+    # A species can have other methods in addition to trading (e.g. Feebas).
+    trade = next((m for m in candidates if m["evolution_trigger_id"] == "2"), None)
+    if trade:
+        rule["trade"] = True
+        if trade["trade_species_id"]:
+            rule["tradeWith"] = int(trade["trade_species_id"])
+    return rule
 
 
 def default_pokemon(source):
@@ -149,6 +209,7 @@ def build(downloads):
             "baseStage": not species["evolves_from_species_id"], "evolvesTo": graph[number],
             "stats": base_stats[number], **growth[number],
         })
+    apply_regions(catalog, source)
     return catalog
 
 
@@ -166,9 +227,10 @@ def main():
     refresh.add_argument("--stats-only", action="store_true", help="refresh base stats in an existing output catalog")
     refresh.add_argument("--evolutions-only", action="store_true", help="refresh evolutions in an existing output catalog")
     refresh.add_argument("--growth-only", action="store_true", help="refresh growth rates and default base experience")
+    refresh.add_argument("--regional-only", action="store_true", help="refresh regional forms and form-specific evolutions")
     args = parser.parse_args()
     catalog_path = args.output / "data" / "pokedex.json"
-    if args.stats_only or args.evolutions_only or args.growth_only:
+    if args.stats_only or args.evolutions_only or args.growth_only or args.regional_only:
         catalog = json.loads(catalog_path.read_bytes())
         if [row["id"] for row in catalog] != sorted(IDS):
             raise ValueError("Expected the national catalog in order")
@@ -179,7 +241,9 @@ def main():
                 row.update(growth[row["id"]])
             write_catalog(catalog_path, catalog)
             return
-        if args.evolutions_only:
+        if args.regional_only:
+            apply_regions(catalog, source)
+        if args.evolutions_only or args.regional_only:
             field, values = "evolvesTo", evolution_graph(indexed(source / "pokemon_species.csv", "id"), source)
         else:
             field, values = "stats", default_stats(source)

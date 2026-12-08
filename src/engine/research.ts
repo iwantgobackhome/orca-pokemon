@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import { evolutionOptions, speciesIndex } from './evolution.ts'
 import { recordJournal } from './journal.ts'
 import { encounterEnvironment, gameWeather, HOUR_MS, isTimeOfDay, isWeather, TIME_NAMES, timeOfDay, WEATHER_NAMES } from './environment.ts'
@@ -116,7 +117,8 @@ export function trackResearch(previous: GameState, state: GameState, event: Game
     result: GameResult | null, evolved: boolean, now: number): GameResult | null {
   const wild = previous.encounter
   const caught = event.type === 'throw' && result?.kind === 'caught' && wild ? wild : null
-  const caughtTypes = caught && speciesIndex(catalog).byId.get(caught.speciesId)?.types
+  const caughtSpecies = caught && speciesIndex(catalog).byId.get(caught.speciesId)
+  const caughtTypes = caughtSpecies && formOf(caughtSpecies, caught?.form).types
   const met = !!state.encounter && state.encounter.id !== wild?.id
   const titles: string[] = []
   for (const task of state.research!.tasks) {

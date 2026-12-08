@@ -35,7 +35,8 @@ export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]):
     // Coding progress can evolve this exact member after confirmation. The
     // peer still receives the snapshot that both sides actually confirmed.
     const evolved = catalog && offer.sourceUid === p.uid && p.speciesId !== offer.speciesId &&
-      speciesIndex(catalog).wildStages.get(p.speciesId)?.some(stage => stage.species.id === offer.speciesId)
+      speciesIndex(catalog).stagesFor(p.speciesId, p.form)?.some(stage => stage.species.id === offer.speciesId &&
+        (stage.form === offer.form || !stage.form && stage.species.forms?.some(f => f.name === offer.form)))
     const stones = p.megaStones ?? [], offered = offer.megaStones ?? []
     return stones.length === offered.length && stones.every(stone => offered.includes(stone)) &&
       (sameForm || evolved) && p.caughtAt === offer.caughtAt && p.ball === offer.ball &&

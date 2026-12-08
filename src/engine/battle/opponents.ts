@@ -63,7 +63,9 @@ export function candidates(catalog: Species[], level: number): readonly Species[
   function visit(species: Species) {
     if (seen.has(species.id) || species.special || level < (minLevels.get(species.id) ?? 1)) return
     seen.add(species.id)
-    const children = (species.evolvesTo ?? []).filter(rule => rule.level <= level && rule.friendship <= friendship)
+    // NPC rosters keep one representative rule per species pair, as before regional variants.
+    const routes = (species.evolvesTo ?? []).filter((r, i, rules) => rules.findIndex(other => other.to === r.to) === i)
+    const children = routes.filter(rule => rule.level <= level && rule.friendship <= friendship)
       .map(rule => byId.get(rule.to)).filter((child): child is Species => !!child && !child.special && level >= (minLevels.get(child.id) ?? 1))
     if (!children.length) pool.push(species)
     else children.forEach(visit)

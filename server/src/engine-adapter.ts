@@ -14,8 +14,8 @@ const catalog = dex as Species[]
 export const speciesById = speciesIndex(catalog).byId
 export const maxExperience = (level: number) => level === 100 ? 0 : legacyNextLevelExp(level) - 1
 
-export function evolutionPreview(speciesId: number | undefined, partnerSpeciesId: number | undefined, tradeId: string | null) {
-  const evolutionOptions = speciesId ? tradeEvolutionTargets(speciesId, partnerSpeciesId ?? 0, catalog) : []
+export function evolutionPreview(speciesId: number | undefined, partnerSpeciesId: number | undefined, tradeId: string | null, form?: string) {
+  const evolutionOptions = speciesId ? tradeEvolutionTargets(speciesId, partnerSpeciesId ?? 0, catalog, form) : []
   return { evolutionOptions, evolvesTo: chooseTradeEvolution(evolutionOptions, tradeId) }
 }
 export type Event = { kind: string; side?: Side; [key: string]: unknown }

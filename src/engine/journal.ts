@@ -1,3 +1,4 @@
+import { formOf } from './regional.ts'
 import type { GameState, JournalEntry, Species } from './types.ts'
 import { localDay } from './shop.ts'
 import { tollLine } from './battle/anonymous.ts'
@@ -12,8 +13,8 @@ export function appendJournal(state: GameState, entry: JournalEntry) {
 }
 
 export function recordJournal(state: GameState, at: number, kind: JournalEntry['kind'],
-    pokemon?: { speciesId: number; shiny?: boolean }, amount?: number) {
-  appendJournal(state, { at, kind, ...(pokemon && { speciesId: pokemon.speciesId }), ...(pokemon?.shiny && { shiny: true }), ...(amount !== undefined && (kind === 'decrypted' ? {keyPrice:amount} : {toll:amount})) })
+    pokemon?: { speciesId: number; shiny?: boolean; form?: string }, amount?: number) {
+  appendJournal(state, { at, kind, ...(pokemon && { speciesId: pokemon.speciesId }), ...(pokemon?.form && { form: pokemon.form }), ...(pokemon?.shiny && { shiny: true }), ...(amount !== undefined && (kind === 'decrypted' ? {keyPrice:amount} : {toll:amount})) })
   if (kind === 'encounter' || kind === 'caught') {
     const date = localDay(at)
     if (state.dailyStats?.date !== date) state.dailyStats = { date, catches: 0, encounters: 0 }
@@ -29,7 +30,8 @@ export function finalConsonant(name: string) {
 
 export function journalText(entry: JournalEntry, catalog: Species[]): string {
   if (entry.kind === 'achievement') return '업적 달성 · ' + achievementById.get(entry.achievementId!)!.name
-  const name = catalog.find(row => row.id === entry.speciesId)?.name ?? '포켓몬'
+  const species = catalog.find(row => row.id === entry.speciesId)
+  const name = species ? formOf(species, entry.form).name : '포켓몬'
   const subject = (entry.shiny ? '✦ ' : '') + name
   const final = finalConsonant(name)
   const who = subject + (final ? '이' : '가')

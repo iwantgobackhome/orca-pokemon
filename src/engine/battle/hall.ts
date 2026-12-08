@@ -1,3 +1,4 @@
+import { formOf, validAppearance } from '../regional.ts'
 import type { GameState, Pokemon, Species, StatSpread } from '../types.ts'
 import type { Dialogue } from './types.ts'
 import { validIvs } from '../stats.ts'
@@ -28,7 +29,7 @@ export function hallRankScore(wins: number, losses: number) {
 }
 export function hallStrength(party: Pick<HallMember,'speciesId'|'level'|'form'|'megaStones'>[], keyStone: boolean) {
   const scores = party.map(p => {
-    const total = battleDex[p.speciesId - 1].stats.reduce((sum,n)=>sum+n,0)
+    const total = formOf(battleDex[p.speciesId - 1], p.form).stats.reduce((sum,n)=>sum+n,0)
     let boosted = total
     if (keyStone) for (const stone of p.megaStones ?? []) {
       const mega = megaForm(p.speciesId,stone,p.form)
@@ -53,7 +54,7 @@ export function validHallParty(v: unknown): v is HallMember[] {
     const species = battleDex[p.speciesId - 1]
     return species?.id === p.speciesId && Number.isInteger(p.level) && p.level >= 1 && p.level <= 100 &&
       Number.isInteger(p.friendship) && p.friendship >= 0 && p.friendship <= 255 && validIvs(p.ivs) &&
-      (!('shiny' in p) || typeof p.shiny === 'boolean') && (!('form' in p) || species.forms?.some(f => f.name === p.form)) &&
+      (!('shiny' in p) || typeof p.shiny === 'boolean') && (!('form' in p) || validAppearance(species, p.form)) &&
       (!('megaStones' in p) || validBoundStones(species.id, p.megaStones, p.form))
   })
 }
@@ -72,9 +73,9 @@ export function winningParty(game: GameState, roster: string[]): HallMember[] {
 }
 function selectDefenders(entry: HallEntry, challengers: Pokemon[], seed: number) {
   const rng = randomStream(seed)
-  const rivals = challengers.map(p => battleDex[p.speciesId - 1].types)
+  const rivals = challengers.map(p => formOf(battleDex[p.speciesId - 1], p.form).types)
   const options = entry.party.map(member => {
-    const types = battleDex[member.speciesId - 1].types
+    const types = formOf(battleDex[member.speciesId - 1], member.form).types
     // A Lv.100 member with 500 total base stats contributes one matchup point.
     const power = hallStrength([member],entry.keyStone) / 50_000
     const matchups = rivals.map(rival => {
@@ -109,7 +110,7 @@ export function startHall(game: GameState, entry: HallEntry, attempt: HallAttemp
   const defenders = selectDefenders(entry,eligible.map(uid=>game.box[uid]),seed)
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: party.map(uid => game.box[uid]), seed, levelRule: 'free',
     opponent: { id: entry.uid, name: entry.name, mode: 'hall', title: '명예의 전당', className: '전당 트레이너',
-      theme: catalog[defenders[0].speciesId - 1].types[0], lines: entry.lines, party: defenders, look: entry.look } }, catalog)
+      theme: formOf(catalog[defenders[0].speciesId - 1], defenders[0].form).types[0], lines: entry.lines, party: defenders, look: entry.look } }, catalog)
   battle.hall = { ...attempt, registeredLevels: defenders.map(p => p.level),
     stones: defenders.map(p => entry.keyStone ? [...p.megaStones ?? []] : []) }
   battle.startedDay = localDay(now)

@@ -19,7 +19,7 @@ export function formSpecies(species: Species, id?: number): Species {
 }
 
 export type FormTrigger = 'entry' | 'hp' | 'attack' | 'guard' | 'broken'
-type Condition = Pick<Battler, 'ability' | 'level' | 'hp' | 'maxHp' | 'battleForm'>
+type Condition = Pick<Battler, 'ability' | 'level' | 'hp' | 'maxHp' | 'battleForm' | 'form'>
 
 export function nextForm(fighter: Condition, trigger: FormTrigger, weather?: Weather, returning = false) {
   const {ability, battleForm, hp, maxHp, level} = fighter
@@ -29,7 +29,7 @@ export function nextForm(fighter: Condition, trigger: FormTrigger, weather?: Wea
       if (trigger === 'guard' || trigger === 'entry') return undefined
       break
     case 'shields-down': return hp * 2 <= maxHp ? 10136 : undefined
-    case 'zen-mode': return hp * 2 <= maxHp ? 10017 : undefined
+    case 'zen-mode': return hp * 2 <= maxHp ? (fighter.form === '가라르의 모습' ? 10178 : 10017) : undefined
     case 'schooling': return level >= 20 && hp * 4 > maxHp ? 10127 : undefined
     case 'disguise': return trigger === 'broken' ? 10143 : battleForm
     case 'ice-face': return trigger === 'broken' ? 10185 : battleForm

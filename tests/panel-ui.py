@@ -681,6 +681,82 @@ def check_anonymous(page, base):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_regional(page, base):
+    dialog = page.get_by_role("dialog")
+    for width, theme in ((320, "light"), (390, "dark")):
+        page.set_viewport_size({"width": width, "height": 840})
+        for scene in ("encounter", "dex", "battle"):
+            page.goto(base + "?scene=regional-" + scene)
+            page.evaluate("dark => document.documentElement.classList.toggle('dark',dark)", theme == "dark")
+            if scene == "encounter":
+                expect(page.locator(".hero-title")).to_have_text("알로라 식스테일")
+                expect(page.locator(".wild-caption")).to_contain_text("얼음")
+                page.wait_for_function("document.querySelector('.ring-stage img')?.currentSrc.endsWith('/sprites/dex/forms/10103.png')")
+            elif scene == "battle":
+                page.locator('.tabs [data-nav="battle"]').click()
+                expect(page.locator(".fighter-plate.ally")).to_contain_text("알로라 나인테일")
+                expect(page.locator(".fighter-plate.foe")).to_contain_text("가라르 나옹")
+                for side,asset in (("ally","battle-back/forms/10104.webp"),("foe","battle/forms/10161.webp")):
+                    page.wait_for_function("([side,path])=>document.querySelector('.fighter-art.'+side+' img')?.currentSrc.endsWith(path)",arg=[side,asset])
+                assert page.locator(".fighter-plate.ally small").first.evaluate("el => el.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).lineHeight)")
+            else:
+                page.locator('.tabs [data-nav="dex"]').click()
+                for number in (52, 79, 25, 194, 128, 705):
+                    page.get_by_role("searchbox").fill(str(number))
+                    page.locator(f'.dex-item[data-id="{number}"]').click()
+                    chain=dialog.get_by_role("region",name="진화",exact=True)
+                    current=chain.locator('[aria-current="true"]')
+                    expect(current).to_have_count(1)
+                    assert current.get_attribute("data-form") is None
+                    lineages=chain.locator(".dex-lineage")
+                    if number == 52:
+                        expect(lineages.locator("h4")).to_have_text(["기본","알로라","가라르"])
+                        expect(lineages.locator(".dex-evolution-edge")).to_have_text(["Lv. 28","친밀도 160","Lv. 28"])
+                        for index,name in enumerate(["페르시온","알로라 페르시온","나이킹"]):
+                            expect(lineages.nth(index).locator("strong").last).to_have_text(name)
+                    elif number == 79:
+                        expect(lineages.locator("h4")).to_have_text(["기본","가라르"])
+                        expect(lineages.nth(1).locator("strong")).to_have_text(["가라르 야돈","가라르 야도란","가라르 야도킹"])
+                        for lineage in lineages.all():
+                            y=lineage.locator("li > ul button").evaluate_all("nodes=>nodes.map(n=>n.getBoundingClientRect().top)")
+                            assert len(y)==2 and abs(y[0]-y[1])<1, y
+                    elif number == 194:
+                        expect(lineages.locator("h4")).to_have_text(["기본","팔데아"])
+                        expect(lineages.nth(1)).to_contain_text("토오")
+                    elif number == 128:
+                        expect(chain).to_contain_text("진화하지 않는 포켓몬이에요.")
+                        expect(chain.locator(".dex-singletons strong")).to_have_text(["기본","팔데아 · 컴뱃종","팔데아 · 블레이즈종","팔데아 · 워터종"])
+                        expect(chain.locator(".dex-evolution-edge")).to_have_count(0)
+                    else:
+                        expect(lineages).to_have_count(0)
+                        expect(chain).to_contain_text("알로라 라이츄" if number==25 else "히스이 미끄래곤")
+                    chain.scroll_into_view_if_needed()
+                    check_width(page)
+                    assert chain.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    if number in (52,79,25):
+                        page.wait_for_function("Array.from(document.querySelectorAll('.dex-evolution img')).every(img=>img.complete && img.naturalWidth)")
+                        screenshot(page, f"regional-dex-{number}-{theme}-{width}")
+                    regional=chain.locator("button[data-form]").first
+                    form=regional.get_attribute("data-form")
+                    art_id=regional.locator("img").get_attribute("data-art-id")
+                    regional.press("Enter")
+                    expect(dialog).to_have_accessible_name(re.compile(re.escape(form)))
+                    expect(current).to_have_attribute("data-form",form)
+                    expect(dialog.locator(".portrait img")).to_have_attribute("data-art-id",art_id)
+                    if lineages.count():
+                        expect(chain.locator(".dex-lineage[data-current]")).to_have_count(1)
+                        expect(chain.locator(".dex-lineage[data-current] [aria-current]")).to_have_count(1)
+                    if number == 52:
+                        chain.get_by_role("button",name=re.compile("나이킹")).press("Enter")
+                        expect(dialog).to_have_accessible_name("나이킹")
+                        expect(chain.locator(".dex-lineage[data-current] h4")).to_have_text("가라르")
+                        expect(current).to_contain_text("나이킹")
+                    page.keyboard.press("Escape")
+                continue
+            check_width(page)
+            screenshot(page, f"regional-{scene}-{theme}-{width}")
+
+
 def check_dex_evolution(page, base):
     page.goto(base+"?scene=dex-evolution")
     page.get_by_role("navigation").get_by_role("button", name="도감").click()
@@ -723,7 +799,7 @@ def check_dex_evolution(page, base):
 
         open_detail(25)
         hidden = chain.get_by_role("button", name="???", exact=True)
-        expect(hidden).to_have_count(2)
+        expect(hidden).to_have_count(3)
         for button in hidden.all():
             expect(button).to_be_disabled()
             assert "brightness(0)" in button.locator("img").evaluate("e=>getComputedStyle(e).filter")
@@ -1210,7 +1286,7 @@ def check_battle_presentation(page, base):
     expect(board.locator(".caption-text")).to_have_text(gain["levelLine"])
     frame("battle-exp")
     stages=[e for e in turn["battleEvents"] if e["kind"]=="evolve"]
-    assert [e["incoming"]["speciesId"] for e in stages]==[5,26]
+    assert [e["incoming"]["speciesId"] for e in stages]==[5,310]
     for stage in stages:
         p=stage["incoming"]
         slot=next(i for i,m in enumerate(turn["battle"]["members"]) if m["uid"]==stage["uid"])
@@ -1256,7 +1332,7 @@ def check_battle_presentation(page, base):
         if any(e["kind"]=="evolve" for e in turn["battleEvents"]):
             break
         until('.battle-moves button:enabled')
-    until('.switch-team [data-evolving] [data-sprite="26"]')
+    until('.switch-team [data-evolving] [data-sprite="310"]')
     expect(board.locator(".switch-team button")).to_have_count(2)
     expect(board.locator(".fighter-plate.ally .fighter-name strong")).to_have_text("리자드")
     assert board.locator(".battle-field").evaluate("el=>el.getAnimations({subtree:true}).length")==0
@@ -1431,7 +1507,8 @@ def check_mega_battle(page, base):
             assert b64decode(reserve.evaluate("i=>i.currentSrc").split(",")[1]) == (ROOT/"sprites/mega/back/shiny/6-y-still.webp").read_bytes()
         else:
             expect(reserve).to_be_visible()
-            assert reserve.evaluate("i=>i.currentSrc.endsWith('/mega/back/normal/6-x-still.webp')")
+            expected=page.evaluate("new URL('../sprites/mega/back/normal/6-x-still.webp',location.href).href")
+            expect(reserve).to_have_js_property("currentSrc",expected)
     print("PASS: Mega X/Y selection, transformed attacks, normal and shiny art, reduced motion and image fallback.")
     for species, stone, name, number in ((359, "z", "메가앱솔Z", 10307), (149, "mega", "메가망나뇽", 10281)):
         page.set_viewport_size({"width": 390, "height": 820})
@@ -2303,6 +2380,8 @@ def check_capture_scenes(page, base):
 def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
     scene = page.locator(".evolution-scene")
     expect(scene).to_be_visible()
+    # The live scene dismisses after 2.2 seconds. Hold that timer while recording its frames.
+    page.clock.pause_at(page.evaluate("new Date(Date.now() + 100).toISOString()"))
     expect(scene).to_contain_text(names)
     sprites = scene.locator(".evolution-sprites")
     before, after = sprites.locator(".evolution-before"), sprites.locator(".evolution-after")
@@ -2316,6 +2395,7 @@ def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
         expect(after).to_have_css("opacity", "1")
         assert sprites.evaluate("el => el.getAnimations({subtree:true}).length") == 0
         screenshot(page, f"evolution-{old_id}-{new_id}-reduced")
+        page.clock.resume()
         return
 
     frames = []
@@ -2334,6 +2414,7 @@ def check_evolution_scene(page, old_id, new_id, names, *, reduced=False):
             scene.screenshot(path=SHOTS / f"evolution-{old_id}-{new_id}-{label}.png")
     diff = ImageChops.difference(*frames)
     assert sum(n for n, rgb in diff.getcolors(diff.width * diff.height) if max(rgb) > 25) > 40
+    page.clock.resume()
 
 
 def check_evolution_replays(page):
@@ -2442,12 +2523,11 @@ def check_candy(page, base):
     sent = {"type":"candy", "uid":uid, "expectedCount":2}
     assert page.evaluate("window.candyRequests") == [sent]
     page.evaluate("window.releaseCandy()")
-    expect(dialog).to_have_accessible_name("라이츄")
+    expect(dialog).to_have_accessible_name("피카츄")
     expect(card).to_contain_text("보유 1개 · +631 EXP")
-    notice = dialog.locator(".evolution-scene")
-    for content in ("사탕", "피카츄", "라이츄", "진화"):
-        expect(notice).to_contain_text(content)
-    assert "피츄" not in notice.inner_text()
+    expect(dialog.get_by_role("button", name="라이츄 진화 보기", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="알로라 라이츄 진화 보기", exact=True)).to_be_visible()
+    assert "피츄" not in dialog.inner_text()
     expect(dialog.get_by_role("meter", name="경험치")).to_have_attribute("value", "570")
     check_candy_themes(page, "candy-evolution")
 
@@ -2472,6 +2552,11 @@ def check_candy(page, base):
     assert replay["state"]["lastResult"]["kind"] == "candy"
     assert replay["state"]["box"][uid]["exp"] == 570 and replay["candyByMember"][uid]["count"] == 1
     expect(card).to_contain_text("보유 1개")
+    dialog.get_by_role("button", name="알로라 라이츄 진화 보기", exact=True).click()
+    dialog.get_by_role("button", name="진화하기", exact=True).click()
+    expect(boxed).to_contain_text("알로라 라이츄")
+    boxed.click()
+    expect(dialog).to_have_accessible_name("라이츄 (알로라의 모습)")
     page.keyboard.press("Escape")
     caught = next(key for key in after["state"]["party"] if key not in initial["state"]["box"])
     page.locator(f'#party [data-uid="{caught}"]').click()
@@ -5368,6 +5453,7 @@ def check_multiplayer(page, base):
 
 
 def run(page, base):
+    page.clock.install()
     def visit(scene):
         page.goto(base + "?scene=" + scene)
 
@@ -5645,6 +5731,7 @@ if __name__ == "__main__":
                 motion.close()
                 field = browser.new_page(locale="ko-KR")
                 field.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_regional(field, url)
                 check_dex_evolution(field, url)
                 check_stats(field, url)
                 check_tab_homes(field, url)

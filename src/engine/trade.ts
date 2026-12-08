@@ -1,5 +1,5 @@
 import { registerCaught } from './dex.ts'
-import { changeSpecies, speciesIndex, tradeEvolution } from './evolution.ts'
+import { changeSpecies, evolutionRules, speciesIndex, tradeEvolution } from './evolution.ts'
 import { legacyNextLevelExp, migrateExp, nextLevelExp, rescaleExp } from './growth.ts'
 import { validId } from './progression.ts'
 import { isTraining } from './isekai/lock.ts'
@@ -36,8 +36,9 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
   state.nextId++
   state.box[uid] = member
   registerCaught(state, member)
-  const target = tradeEvolution(speciesId, partner.speciesId, catalog, tradeId)
-  if (target !== null) changeSpecies(state, member, byId.get(target)!, now)
+  const target = tradeEvolution(speciesId, partner.speciesId, catalog, tradeId, form)
+  if (target !== null) changeSpecies(state, member, byId.get(target)!, now,
+    evolutionRules(source, form).find(r => r.to === target && r.trade)?.toForm)
   state.multiplayer = { levelRule: 'free', ...game.multiplayer, appliedTrades: [...applied, tradeId].slice(-APPLIED_TRADE_LIMIT) }
   return state
 }

@@ -143,8 +143,8 @@ function legendCard(row) {
 function leagueRosterCard(league) {
   if (!league.roster) return '';
   const sprites=league.roster.map(uid=>{
-    const p=game.state.box[uid], name=p.encrypted?.name ?? shinyName(sName(p.speciesId),p.shiny);
-    return '<li aria-label="'+escapeHtml(name)+'" title="'+escapeHtml(name)+'">'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny))+'</li>';
+    const p=game.state.box[uid], name=p.encrypted?.name ?? shinyName(memberName(p),p.shiny);
+    return '<li aria-label="'+escapeHtml(name)+'" title="'+escapeHtml(name)+'">'+(p.encrypted ? encryptedArt(p) : art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId))+'</li>';
   }).join('');
   const short=league.roster.filter(eligibleTeamMember).length<3;
   return '<div class="league-run-card"><strong>리그 도전 중 · '+league.eliteWins+'/5 연승</strong>'+
@@ -211,8 +211,8 @@ function teamPicker(row) {
     if(p.encrypted)return '<button class="team-choice" type="button" disabled>'+encryptedArt(p)+'<span>'+escapeHtml(p.encrypted.name)+'<small>Lv.?? · 암호화됨</small></span></button>';
     const eligible=eligibleTeamMember(uid);
     return `<button type="button" class="team-choice" data-action="battle-pick"${attr('uid',uid)} aria-pressed="${order>=0}"
-      ${disabled(!eligible || order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny)}
-      <span><strong>${escapeHtml(sName(p.speciesId))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${!eligible ? '수련 중' : order<0 ? '＋' : order+1}</b></button>`;
+      ${disabled(!eligible || order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId)}
+      <span><strong>${escapeHtml(memberName(p))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${!eligible ? '수련 중' : order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
   return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+teamOpponentPreview(row)+
     ((row.mode==='elite' || row.mode==='champion') && !game.battleBoard.league.roster ? '<p class="battle-help">이번 경기를 시작하면 현재 파티가 리그 5연전 명단으로 고정돼요.</p>' : '')+
@@ -229,7 +229,7 @@ function teamOpponentPreview(row) {
   const levels=row.mode==='trainer' ? selectedTeam.map(uid=>Math.max(1,Math.min(100,game.state.box[uid].level+row.levelOffset))).sort((a,b)=>a-b) : row.levels;
   const preview=row.mode==='trainer' && selectedTeam.length<3 ? '3마리를 고르면 상대 레벨이 정해져요.' : '상대 Lv. '+levels.join(' / ');
   const raid=row.mode==='anonymous';
-  const enemies=raid ? '<ul class="ambush-roster">'+game.state.ambush.party.map(p=>'<li>'+art(p.speciesId,'',p.shiny)+'<span>'+
+  const enemies=raid ? '<ul class="ambush-roster">'+game.state.ambush.party.map(p=>'<li>'+art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId)+'<span>'+
     escapeHtml(shinyName(p.name,p.shiny))+' · Lv. '+p.level+(p.hostage ? '<small>(원래 트레이너: 나)</small>' : '')+'</span></li>').join('')+'</ul>' : '';
   return trainerQuote(row,row.greeting)+
     enemies+'<p class="battle-stakes"><strong>'+preview+'</strong><span>승리 상금 '+row.prize+'P'+(raid ? ' · 탈취한 좌표' : '')+
@@ -237,17 +237,18 @@ function teamOpponentPreview(row) {
     '<details class="battle-help"><summary>KO 경험치 안내</summary>상대를 쓰러뜨린 포켓몬은 경험치를 전부, 살아 있는 팀원은 절반을 받아요. 코딩 경험치가 쌓이면 오늘의 KO 보상이 커져요. 하루 4번째 KO부터 상한이 줄고, 10번째부터는 소량을 받아요.</details>';
 }
 function battleSprite(p,side,still=false) {
-  const image=art(p.speciesId,'',p.shiny);
+  const image=art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId);
+  const formArt=p.battleForm ?? p.artId;
   const megaKey=p.megaArtId ?? Number(p.speciesId)+'-'+p.mega;
   const mega=Object.hasOwn(battleMegaSpan,megaKey);
-  const span=battleMegaSpan[megaKey] ?? battleFormSpan[p.battleForm] ?? battleSpeciesSpan[p.speciesId] ?? 100;
+  const span=battleMegaSpan[megaKey] ?? battleFormSpan[formArt] ?? battleSpeciesSpan[p.speciesId] ?? 100;
   const picture='<picture style="--battle-span:'+span+'cqmin">';
-  if (mega || Number.isInteger(p.battleForm)) {
+  if (mega || Number.isInteger(formArt)) {
     const back=side==='ally', facing=back ? 'back' : 'front';
     const directory='battle'+(back ? '-back' : '')+(p.shiny ? '-shiny' : '');
     const path=mega ? '../sprites/mega/'+(back ? 'back/' : '')+(p.shiny ? 'shiny/' : 'normal/')+megaKey
-      : '../sprites/'+directory+'/forms/'+p.battleForm;
-    const source=(poster,media)=>`<source data-form-art="${mega ? (p.megaArtId ?? p.mega) : p.battleForm}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
+      : '../sprites/'+directory+'/forms/'+formArt;
+    const source=(poster,media)=>`<source data-form-art="${mega ? (p.megaArtId ?? p.mega) : formArt}" data-facing="${facing}" ${back ? 'data-battle-back ' : ''}data-still="${poster}" media="${media}" srcset="${path}${poster ? '-still' : ''}.webp">`;
     return picture+(still ? source(true,'all') : source(false,'(prefers-reduced-motion: no-preference)')+source(true,'(prefers-reduced-motion: reduce)'))+image+'</picture>';
   }
   if (side==='ally') {
@@ -289,7 +290,7 @@ function battleResult(b) {
   const raidLines=b.outcome ?? [];
   return `<header class="battle-result ${b.phase}"><div class="result-emblem" aria-hidden="true">${won ? '✦' : '❖'}</div>
     <h2>${won ? '배틀 승리!' : '배틀 패배'}</h2><p>${escapeHtml(opponent.title)} · ${escapeHtml(opponent.name)}</p>
-    <div class="result-team">${b.members.map(p=>game.state.box[p.uid]?.encrypted ? encryptedArt(game.state.box[p.uid]) : art(p.speciesId,'',p.shiny)).join('')}</div></header>
+    <div class="result-team">${b.members.map(p=>game.state.box[p.uid]?.encrypted ? encryptedArt(game.state.box[p.uid]) : art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId)).join('')}</div></header>
     ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle',b.tierLabel)}
     <section class="battle-payout">${titleRow(won ? '승리 보상' : '배틀 정산')}
     ${stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt${k==='친밀도' ? ' title="참가한 포켓몬 한 마리당"' : ''}>${k}</dt><dd>${sign}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')+'</dl>' : '<small>'+escapeHtml(b.mode==='hall' ? (reward ? '전당 도전 기록을 확인했어요.' : '전당 기록 전송 대기 · 연결되면 첫 승리 상금을 정산해요.') : game.state.lastResult?.message ?? '획득한 보상이 없어요.')+'</small>'}

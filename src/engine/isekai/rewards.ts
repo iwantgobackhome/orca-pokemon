@@ -1,3 +1,4 @@
+import { regionalForm } from '../regional.ts'
 import { addExp } from '../progression.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, MegaStone, Pokemon } from '../types.ts'
@@ -21,6 +22,7 @@ for (const form of megaById.values()) {
 }
 
 export function trainingStones(speciesId: number, form?: unknown): MegaStone[] {
+  if (regionalForm(catalog[speciesId - 1], form)) return []
   if (speciesId === 670) return megaForm(speciesId, 'mega', form) ? ['mega'] : []
   return reachable.get(speciesId) ?? []
 }

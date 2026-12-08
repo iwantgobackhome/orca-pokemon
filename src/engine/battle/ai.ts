@@ -31,7 +31,7 @@ export function seenSlots(observer: Team, opposing: Team) {
   return observer.seen ?? opposing.members.flatMap((fighter, i) => i === opposing.active || fighter.hp < fighter.maxHp ? [i] : [])
 }
 
-type Fighter = CombatTypes & ReturnType<typeof publicEffects> & { arena:Arena; species: Species; ivs: StatSpread; battleForm?: number
+type Fighter = CombatTypes & ReturnType<typeof publicEffects> & { arena:Arena; species: Species; ivs: StatSpread; form?: string; battleForm?: number
   level: number; hp: number; maxHp: number; stats: StatSpread; category: 'physical' | 'special' }
 
 // The opposing stats are estimated from the species. Stages and on-field activations are public.
@@ -46,7 +46,7 @@ function visibleFighter(team: Team, slot: number, catalog: Species[], arena: Are
   const category = attackCategory(current)
   // Judgment's full pool can disclose unseen reserves, even on a pre-pool save.
   const pool = seen && speciesId === ARCEUS_ID ? [...new Set(['normal', ...seen.filter(s => s !== slot).flatMap(s => team.members[s].types)])] : undefined
-  return { ...combatTypes(team, slot, pool), ...publicEffects(team.members[slot]), arena, species, battleForm, ivs:neutralIvs, level, hp, maxHp,
+  return { ...combatTypes(team, slot, pool), ...publicEffects(team.members[slot]), arena, species, form, battleForm, ivs:neutralIvs, level, hp, maxHp,
     stats:statsFor(current, level, neutralIvs), category }
 }
 
@@ -55,7 +55,7 @@ function ownFighter(battle: BattleState, side: Side, slot: number, catalog: Spec
   const species = battleSpecies(speciesIndex(catalog).byId.get(member.speciesId)!, member.mega, member.form)
   const ivs = member.ivs ?? (side === 'foe' && battle.opponent.mode !== 'friend' ? opponentIvs(battle.opponent, slot) : neutralIvs)
   const current = formSpecies(species, member.battleForm)
-  return { ...combatTypes(team, slot), species, ivs, battleForm:member.battleForm, level: member.level, hp: member.hp, maxHp: member.maxHp,
+  return { ...combatTypes(team, slot), species, ivs, form:member.form, battleForm:member.battleForm, level: member.level, hp: member.hp, maxHp: member.maxHp,
     ...publicEffects(member), arena:arenaOf(battle),
     stats: member.stats ?? statsFor(current, member.level, ivs), category:member.category ?? attackCategory(current) }
 }
