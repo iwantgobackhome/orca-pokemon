@@ -1,6 +1,6 @@
 import { checkGame, digest, GameValidationError, message, object, SaveError } from './format.ts'
 import type { GameState, Validate } from './format.ts'
-import { createLocal } from './local.ts'
+import { createLocal, queue } from './local.ts'
 import type { LocalData, SaveHost } from './local.ts'
 import { driveImport } from './drive-import.ts'
 import { EmailUnverified, firestore, networkFailure, offlineConnection, OtherDevice, RemoteChanged, requireVerifiedEmail } from './firestore.ts'
@@ -30,15 +30,6 @@ const staleMessage = '진행이 바뀌었습니다. 동기화 상태에서 사�
 
 function initial(game: GameState, seed: boolean): LocalData {
   return { version: 1, game, seed, owner: null, base: null, baseGame: null, lastSyncedAt: null }
-}
-
-function queue() {
-  let tail = Promise.resolve()
-  return <T>(operation: () => Promise<T>) => {
-    const result = tail.then(operation)
-    tail = result.then(() => {}, () => {})
-    return result
-  }
 }
 
 export function createSave(orca: SaveHost, validateGame: Validate, options: SaveOptions = offlineConnection) {
@@ -152,8 +143,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
       let snapshot = await local.read()
       if ((mode === 'startup' || mode === 'verified') && uid && uid === provider.uid() && snapshot && !snapshot.data.seed && !snapshot.data.owner) {
         // Remember the first account even if its first read or upload goes offline.
-        await local.commit(snapshot, { ...snapshot.data, owner: ownerFor(uid) })
-        snapshot = await local.read()
+        snapshot = await local.commit(snapshot, { ...snapshot.data, owner: ownerFor(uid) })
       }
       observed = { tag: snapshot?.tag }
       return snapshot
@@ -487,7 +477,7 @@ export function createSave(orca: SaveHost, validateGame: Validate, options: Save
         const data = record ? { ...record.data, game: copy, seed: false } : initial(copy, seed)
         const uid = provider.uid()
         if (uid && !data.owner && !data.seed) data.owner = ownerFor(uid)
-        const tag = await local.commit(record, data)
+        const { tag } = await local.commit(record, data)
         if (observed && observed.tag === record?.tag) observed.tag = tag
         dirty = (!!uid || offline) && !data.seed && (!uid || data.owner !== ownerFor(uid) || hash !== data.baseGame)
         if (dirty && status.status === 'synced') update('pending', pendingMessage)
