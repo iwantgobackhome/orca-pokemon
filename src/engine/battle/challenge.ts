@@ -3,6 +3,7 @@ import { migrateExp, nextLevelExp } from '../growth.ts'
 import { finalConsonant } from '../journal.ts'
 import { attackCategory } from '../stats.ts'
 import { settleAnonymous } from './anonymous.ts'
+import { winningParty } from './hall.ts'
 import { ensureWallet, localDay } from '../shop.ts'
 import type { GameState, Species } from '../types.ts'
 import { isoWeek } from '../weekly.ts'
@@ -122,13 +123,19 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
 
 export type GameBattleResult = { state: GameState; events: BattleEvent[]; reward?: BattleReward }
 
-export function playBattleAction(game: GameState, id: string, seq: number, action: BattleAction, catalog: Species[], now: number): GameBattleResult {
+export function playBattleAction(game: GameState, id: string, seq: number, action: BattleAction, catalog: Species[], now: number, championAccount?: string): GameBattleResult {
   const previous = game.battle
   if (!previous || previous.id !== id || previous.seq !== seq) return { state: game, events: [] }
   const { state: battle, events } = applyAction(previous, action, catalog, game.box, undefined, game.keyStone)
   if (battle === previous) return { state: game, events }
   if (battle.opponent.mode === 'friend') return { state: { ...game, battle }, events }
   const finished = battle.phase === 'won' || battle.phase === 'lost'
+  if (battle.opponent.mode === 'hall' && battle.hall) {
+    if (!finished) return { state: { ...game, battle }, events }
+    const { stones, ...attempt } = battle.hall
+    const result = { ...attempt, won: battle.phase === 'won' }
+    return { state: { ...game, battle, hall: { ...game.hall, pending: [...game.hall?.pending ?? [], result] } }, events }
+  }
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
   const state = { ...(finished || faint >= 0 ? structuredClone(migrateExp(game)) : game), battle, battleGauge: battle.ally.gauge }
   if (faint >= 0) {
@@ -148,6 +155,12 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   if (finished) {
     const payouts: BattleEvent[] = []
     battle.reward = settle(state, battle, catalog, now, payouts)
+    if (battle.opponent.mode === 'champion' && battle.phase === 'won' && (championAccount || state.hall?.candidate)) {
+      state.hall = { ...state.hall }
+      if (championAccount) state.hall.candidate = { account: championAccount, clears: state.league!.clears,
+        keyStone: !!state.keyStone, party: winningParty(state, battle) }
+      else delete state.hall.candidate
+    }
     events.splice(events.length - 1, 0, ...payouts)
   }
   if (faint >= 0 || finished) logBattleTurn(previous, battle, events)

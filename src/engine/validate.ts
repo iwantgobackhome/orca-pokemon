@@ -28,6 +28,8 @@ import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from 
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
 import { canTrace, legacyAbility, speciesAbility, stageKeys } from './battle/abilities.ts'
 import { battleSpecies, megaForm, validBoundStones } from './battle/mega.ts'
+import { HALL_PRIZE, hallUid, validHallAttempt, validHallParty } from './battle/hall.ts'
+import { validLook } from '../multiplayer/look.ts'
 import { formData, formSpecies } from './battle/forms.ts'
 import { hasWeeklyActivity, isoWeek, WEEKLY_HISTORY_LIMIT, weeklyCounters } from './weekly.ts'
 import bundledDex from '../../data/pokedex.json' with { type: 'json' }
@@ -442,8 +444,9 @@ function teamIssue(value: unknown, box: Record<string, unknown>, side: 'ally' | 
     if (!speciesId(member.speciesId)) return p + '.speciesId'
     const form = 'mega' in member ? megaForm(member.speciesId, member.mega, member.form) : undefined
     if ('mega' in member && (!form || battle.phase !== 'turn' || 'multiplier' in member)) return p + '.mega'
-    if (form && side === 'foe' && (!record(battle.opponent) || battle.opponent.mode !== 'legend' ||
-        battle.opponent.signatureMega !== member.speciesId || form.stone !== 'mega')) return p + '.mega'
+    if (form && side === 'foe' && (!record(battle.opponent) || (battle.opponent.mode === 'hall' ?
+        !record(battle.hall) || !Array.isArray(battle.hall.stones) || !battle.hall.stones[i]?.includes(form.stone) :
+        battle.opponent.mode !== 'legend' || battle.opponent.signatureMega !== member.speciesId || form.stone !== 'mega'))) return p + '.mega'
     const expectedAbility = speciesAbility(member.speciesId, form?.stone, member.form)
     if ('traced' in member && (member.traced !== true || expectedAbility !== 'trace' || typeof member.ability !== 'string' || !canTrace(member.ability))) return p + '.traced'
     if (!member.traced && (form || 'ability' in member) && member.ability !== expectedAbility &&
@@ -515,6 +518,7 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
   if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
   if ('signatureMega' in opponent && (opponent.mode !== 'legend' || !speciesId(opponent.signatureMega))) return false
+  if (opponent.mode === 'hall') return hallUid(opponent.id) && validLook(opponent.look)
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
@@ -548,6 +552,16 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (Object.hasOwn(state, 'trainerDay') && !validTrainerDay(daily)) return 'trainerDay'
   if (Object.hasOwn(state, 'league') && !validLeague(league)) return 'league'
+  if ('hall' in state) {
+    const h = state.hall
+    if (!hasOnly(h, ['candidate','pending','seen'])) return 'hall'
+    if ('candidate' in h && (!hasOnly(h.candidate,['account','clears','party','keyStone']) ||
+        !hallUid(h.candidate.account) || !integer(h.candidate.clears,1) || h.candidate.clears !== (league as LeagueProgress)?.clears ||
+        typeof h.candidate.keyStone !== 'boolean' || !validHallParty(h.candidate.party))) return 'hall.candidate'
+    if ('pending' in h && (!Array.isArray(h.pending) || !h.pending.every(p => validHallAttempt(p) &&
+        'won' in p && typeof p.won === 'boolean') || new Set(h.pending.map(p => p.attempt)).size !== h.pending.length)) return 'hall.pending'
+    if ('seen' in h && (!hasOnly(h.seen,['account','seq']) || !hallUid(h.seen.account) || !integer(h.seen.seq))) return 'hall.seen'
+  }
   if (Object.hasOwn(state, 'legend') && (!validLegend(state.legend) || !(league as LeagueProgress | undefined)?.clears)) return 'legend'
   if (!Object.hasOwn(state, 'battle')) return null
   const battle = state.battle
@@ -557,6 +571,16 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!shortText(battle.id) || !/^battle-[1-9]\d*$/.test(battle.id) || !integer(Number(battle.id.slice(7)), 1, nextId - 1)) return 'battle.id'
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
   if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'
+  const hall = battle.opponent.mode === 'hall'
+  if (hall) {
+    if (!record(battle.hall)) return 'battle.hall'
+    const stones = battle.hall.stones
+    if (!validHallAttempt(battle.hall) || battle.hall.owner !== battle.opponent.id ||
+        !Array.isArray(stones) || stones.length !== 3 || !record(battle.foe) || !Array.isArray(battle.foe.members) ||
+        battle.foe.members.length !== 3 || !battle.foe.members.every((p,i) => record(p) && speciesId(p.speciesId) &&
+          (p.form === undefined || validForm(p)) && validBoundStones(p.speciesId, stones[i], p.form))) return 'battle.hall'
+  }
+  if (!hall && 'hall' in battle) return 'battle.hall'
   const anonymous = battle.opponent.mode === 'anonymous' ? state.anonymous as GameState['anonymous'] : undefined
   if (battle.opponent.mode === 'anonymous' && !anonymous) return 'anonymous'
   if (!integer(battle.rng, 0, 0xffffffff)) return 'battle.rng'
@@ -570,6 +594,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
+  if (hall && (foe.members.filter(p => p.mega).length > 1 || [...foe.members,...ally.members].some(p => p.level !== 50))) return 'battle.hall'
   const transformed = ally.members.filter(member => member.mega)
   if (transformed.length > 1 || transformed.some(member => {
     const owner = (box as GameState['box'])[member.uid!]
@@ -609,8 +634,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
       !battle.log.every(shortText))) return 'battle.log'
   if (Object.hasOwn(battle, 'reward')) {
     const r = battle.reward, won = battle.phase === 'won'
-    if ((!won && battle.phase !== 'lost') || !record(r) || !integer(r.friendshipPerMember, 1, 2)) return 'battle.reward'
-    if (anonymous || ['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
+    if ((!won && battle.phase !== 'lost') || !record(r)) return 'battle.reward'
+    if (hall) {
+      if (!hasOnly(r,['coins','friendshipPerMember']) || r.friendshipPerMember !== 0 || !integer(r.coins,0,won ? HALL_PRIZE : 0)) return 'battle.reward'
+    } else if (!integer(r.friendshipPerMember,1,2)) return 'battle.reward'
+    else if (anonymous || ['totalExp','levelsGained','coinsLost'].some(key => Object.hasOwn(r, key))) {
       const cap = prizeFor(battle.opponent), members = ally.members
       // Completed battles from the previous release can still carry their paid bonus.
       const oldBonusCap = won ? Math.floor(legacyNextLevelExp(Math.max(...foe.members.map(p => p.level))) / 10) : 0
@@ -636,7 +664,7 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (battle.opponent.mode === 'trainer' && battle.phase === 'turn' && progress.trainerDay?.kos &&
       progress.trainerDay.date > battle.startedDay && !Object.keys(progress.trainerDay.results).length &&
       foe.members.some(member => !member.hp)) progress.trainerDay = undefined
-  if (ally.gauge !== state.battleGauge) return 'battle.ally.gauge'
+  if (!hall && ally.gauge !== state.battleGauge) return 'battle.ally.gauge'
   if (!allyAlive || !foeAlive || lockReason(progress, battle.opponent, battle.startedDay)) return 'battle.phase'
   if (battle.phase === 'intro') return [...ally.members, ...foe.members].every(member => member.hp === member.maxHp) ? null : 'battle.phase'
   return battle.phase === 'turn' ? null : 'battle.phase'

@@ -43,6 +43,7 @@ const turn = { type: 'battle.turn', deadline: now + 30_000, seq: 3, view: { id: 
 async function fixture(t, withPending, outage = {}) {
   const db = fakeFirestore(), pc = device(db), catalog = await readCatalog()
   const started = transition(createGame(now), { type: 'starter', speciesId: 1 }, catalog, now, () => .5)
+  if (outage.hall) started.hall={pending:structuredClone(outage.hall)}
   if (outage.trainer) started.counters.tools = 1000
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
@@ -80,6 +81,10 @@ async function fixture(t, withPending, outage = {}) {
   })
   const transport = { baseUrl: 'https://relay.test', socket: wire.socket, async fetch(url, init) {
     httpCalls.push({ url, init })
+    if (url.endsWith('/hall/result')) {
+      if (outage.resultOffline) throw new TypeError('network')
+      return Response.json({prizeAttempt:JSON.parse(init.body).attempt})
+    }
     if (url.includes('/records/')) return Response.json({ totals: {}, recent: [] })
     return Response.json({ trades: pending ? [trade] : [] })
   } }
@@ -129,6 +134,26 @@ async function fixture(t, withPending, outage = {}) {
   return { worker, wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
     markPending() { pending = true }, failWrites(value) { failWrite = value } }
 }
+
+test('the mounted worker retries the signed Hall outbox on reconnect and pays only the authenticated challenger',async t=>{
+  const own={account:'A',owner:'B',version:2,won:true,attempt:crypto.randomUUID()}
+  const other={...own,account:'C',attempt:crypto.randomUUID()}
+  const outage={hall:[own,other],resultOffline:true}, f=await fixture(t,false,outage)
+  await f.req('account.signIn',{email:'alice@example.test',password:'password'})
+  const lobby=await f.find('/lobby/A')
+  await t.waitFor(()=>assert.ok(f.httpCalls.some(c=>c.url.endsWith('/hall/result'))))
+  const saved=()=>JSON.parse(f.host.data().storage['pokemon.save.v1']).data.game
+  assert.deepEqual(saved().hall.pending,[own,other])
+  const balance=saved().wallet?.balance ?? 0
+  outage.resultOffline=false
+  lobby.emit({type:'session.ready',deviceId:'test-pc',sessionEpoch:7})
+  await t.waitFor(()=>assert.deepEqual(saved().hall.pending,[other]))
+  assert.equal(saved().wallet.balance,balance+120)
+  await t.waitFor(()=>assert.equal(f.db.game()?.wallet?.balance,balance+120))
+  const results=f.httpCalls.filter(c=>c.url.endsWith('/hall/result')).map(c=>JSON.parse(c.init.body))
+  assert.ok(results.length>=2)
+  assert.ok(results.every(r=>r.attempt===own.attempt && !('account' in r)))
+})
 
 test('unverified signup stays local; verification claims the session and uploads existing progress', async t => {
   const account = { unverified: true }, f = await fixture(t, false, account)

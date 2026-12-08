@@ -12,6 +12,10 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.refresh` | Empty | Refreshes the verification claim after the user follows the email link. Returns the UID. |
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
+| `hall.entry`, `hall.recent` | `{uid}` / Empty or `{uid, registeredAt}` | Public entry or null / next eight registrations in descending registration order. |
+| `hall.register` | `{clears}` | Registers the verified account's saved champion party for that clear. |
+| `hall.challenge` | `{uid, version}` | Starts a local Lv.50 battle against the selected entry with the first three eligible party members. |
+| `hall.notices`, `hall.seen` | Empty / `{seq}` | Up to 20 unread defense results in sequence / acknowledges through that sequence. |
 | `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |
 | `profile.get` | Empty or `{uid}` | Own profile or the named trainer's public profile. Returns `null` for a missing profile. A verified account can read a known UID. |

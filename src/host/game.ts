@@ -12,6 +12,7 @@ import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest, RecallRequest } from './requests.ts'
 import { trainingRecordId } from './isekai.ts'
+import { startHall, type HallEntry } from '../engine/battle/hall.ts'
 
 type GameSave = Pick<ReturnType<typeof createSave>, 'load' | 'seed' | 'write'> &
   Partial<Pick<ReturnType<typeof createSave>, 'currentStatus' | 'progressPaused' | 'takeoverGeneration' | 'acknowledgeBaseline'>>
@@ -20,7 +21,7 @@ type ThrowPlayback = { id: string; encounterId: string; ball: Ball; timing: numb
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
 export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean, events?: BattleEvent[]) => void,
-    clock: () => number = Date.now, rng: () => number = Math.random) {
+    clock: () => number = Date.now, rng: () => number = Math.random, hallAccount: () => string | null = () => null) {
   const pausedError = () => new SaveError(save.currentStatus?.status === 'displaced' ? save.currentStatus.message : '활성 PC와 저장본을 확인해 주세요.')
   let tokenGeneration = 0
   let game: GameState | null = null
@@ -125,7 +126,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       const generation = save.takeoverGeneration ?? 0
       const rebase = event.type === 'tokens' && tokenGeneration !== generation
       const { state: next, events } = rebase ? { state: rebaseTokens(previous, event.sessions), events: [] } :
-        transitionWithEvents(previous, event, catalog, now, rng)
+        transitionWithEvents(previous, event.type === 'battle.act' ? { ...event, championAccount: hallAccount() ?? undefined } : event, catalog, now, rng)
       if (previous === next) return previous
       if (!validateGame(next)) {
         previous = await recover(next)
@@ -184,6 +185,9 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
     })
   }
   return {
+    multiplayerWrite,
+    startHall: (entry: HallEntry, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>
+      startHall(game, entry, { owner: entry.uid, version: entry.version, account, attempt: randomUUID() }, catalog, clock(), Math.floor(rng() * 0x100000000))),
     applyTrade: (trade: TradeState, account: string, signal: AbortSignal) =>
       multiplayerWrite(account, signal, game => applyCommittedTrade(game, trade, catalog), trade),
     rememberRule: (levelRule: LevelRule, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>

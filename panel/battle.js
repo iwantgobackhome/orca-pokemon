@@ -165,7 +165,7 @@ function battleList(board) {
       <span class="prize"><b>${next.prize}<small>P</small></b>${mark(next.theme)}</span>`,'next-gym',
       '다음 '+next.title+' · 관장 '+next.name+' · '+typeNames[next.theme]+' 타입 · Lv. '+next.level+' · 상금 '+next.prize+'P · '+lossNotice(next)) : ''}</section>
     <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
-    <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>
+    <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p>${hallRegisterButton()}</section>
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
     <div class="legend-deck">${opponents.filter(row=>row.mode==='legend' && !row.finalBoss).map(legendCard).join('')}</div></section>
     ${finalBoss ? `<section class="battle-block final-legend-section">${titleRow('마지막 도전',countTag(finalBoss.silhouette ? '잠김' : '상시'))}
@@ -248,7 +248,8 @@ function battleResult(b) {
     <div class="result-team">${b.members.map(p=>game.state.box[p.uid]?.encrypted ? encryptedArt(game.state.box[p.uid]) : art(p.speciesId,'',p.shiny)).join('')}</div></header>
     ${trainerQuote(opponent,won ? opponent.lines.defeat : opponent.lines.victory,won ? 'lose' : 'idle',b.tierLabel)}
     <section class="battle-payout">${titleRow(won ? '승리 보상' : '배틀 정산')}
-    ${stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt${k==='친밀도' ? ' title="참가한 포켓몬 한 마리당"' : ''}>${k}</dt><dd>${sign}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')+'</dl>' : '<small>'+escapeHtml(game.state.lastResult?.message ?? '획득한 보상이 없어요.')+'</small>'}
+    ${stats.length ? '<dl class="battle-rewards">'+stats.map(([k,v,s,sign])=>`<div class="${sign==='−' ? 'loss-amount' : ''}"><dt${k==='친밀도' ? ' title="참가한 포켓몬 한 마리당"' : ''}>${k}</dt><dd>${sign}<b data-total="${v}">${v}</b>${s}</dd></div>`).join('')+'</dl>' : '<small>'+escapeHtml(b.mode==='hall' ? (reward ? '전당 도전 기록을 확인했어요.' : '전당 기록 전송 대기 · 연결되면 첫 승리 상금을 정산해요.') : game.state.lastResult?.message ?? '획득한 보상이 없어요.')+'</small>'}
+    ${b.mode==='champion' && won ? hallRegisterButton() : ''}
     ${raidLines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('')}
     ${won && b.mode==='anonymous' ? '<p>탈취한 좌표 · 남은 조우 '+game.state.coordinates+'회</p>' : ''}
     ${progress ? '<p>'+escapeHtml(progress)+'</p>' : ''}</section>${btn('결과 닫기','battle-dismiss','','primary dismiss-battle',pendingAction)}${battleLog(b)}`;

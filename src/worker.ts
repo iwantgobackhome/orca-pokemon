@@ -234,6 +234,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     desk.publish(game, previous, !event, events)
     publishedState = game
     multiplayer.syncProfile(game)
+    if (game.hall?.pending?.length) void multiplayer.flushHall()
     if (!event) { cancelAutoCatch(); cancelAutoBattle() }
     const catchStatus = scheduleAutoCatch(game)
     scheduleAutoBattle()
@@ -258,7 +259,8 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }
     notify()
   }
-  const session = gameSession(save, catalog, published)
+  const session = gameSession(save, catalog, published, Date.now, Math.random,
+    () => save.claimed ? client.provider.uid() : save.offlineVerified ? save.offlineUid : null)
   const panes = deskPanes(orca.host)
 
   async function refreshWeather(game: GameState) {
@@ -284,6 +286,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     let phase = '정기 진행 조회'
     try {
       const state = await session.get()
+      if (state.hall?.pending?.length) void multiplayer.flushHall()
       if (closed || save.progressPaused || generation !== save.takeoverGeneration) return
       background('날씨 갱신', refreshWeather(state))
       if (!state.buddy || pollingTokens) return

@@ -18,7 +18,7 @@ export function aiTier(opponent: Pick<Opponent, 'mode' | 'difficulty' | 'tier'> 
   if (side === 'ally') return 'standard'
   if (opponent.mode === 'anonymous') return AMBUSH_TIERS[opponent.tier ?? 'high'].ai
   if (opponent.mode === 'legend') return opponent.id === finalLegendId ? 'expert' : 'master'
-  if (opponent.mode === 'elite' || opponent.mode === 'champion') return 'expert'
+  if (opponent.mode === 'elite' || opponent.mode === 'champion' || opponent.mode === 'hall') return 'expert'
   return opponent.mode === 'trainer' && opponent.difficulty === 'easy' ? 'basic' : 'standard'
 }
 

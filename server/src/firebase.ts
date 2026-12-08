@@ -97,15 +97,17 @@ export function createDirectory(request: Fetch = fetch) {
       requireValue(response.ok, 'friend_directory_unavailable')
       return true
     },
-    async profile(project: string, id: string, token: string) {
-      const response = await get(trainer(project, id) + '?mask.fieldPaths=name&mask.fieldPaths=look&mask.fieldPaths=lines&mask.fieldPaths=title', token)
+    async profile(project: string, id: string, token: string, hall = false) {
+      const response = await get(trainer(project, id) + '?mask.fieldPaths=name&mask.fieldPaths=look&mask.fieldPaths=lines&mask.fieldPaths=title' +
+        (hall ? '&mask.fieldPaths=stats.championWins' : ''), token)
       requireValue(response.ok, 'trainer_profile_unavailable')
       type Value = { stringValue?: string; integerValue?: string | number; mapValue?: { fields?: Record<string, Value> } }
       const fields = (await response.json<{ fields?: Record<string, Value> }>()).fields
       const name = fields?.name?.stringValue
       requireValue(typeof name === 'string' && Array.from(name).length >= 2 && Array.from(name).length <= 12, 'invalid_trainer_name')
       const look = fields?.look?.mapValue?.fields, lines = fields?.lines?.mapValue?.fields
-      return { uid: id, name, ...appearance({ job: look?.job?.stringValue, variant: Number(look?.variant?.integerValue) },
+      return { uid: id, name, ...(hall && { championWins:Number(fields?.stats?.mapValue?.fields?.championWins?.integerValue ?? 0) }),
+        ...appearance({ job: look?.job?.stringValue, variant: Number(look?.variant?.integerValue) },
         { greeting: lines?.greeting?.stringValue, victory: lines?.victory?.stringValue, defeat: lines?.defeat?.stringValue }, fields?.title?.stringValue) }
     },
   }

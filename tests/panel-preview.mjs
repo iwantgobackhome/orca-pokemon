@@ -482,9 +482,23 @@ async function fixture(scene,params=new URLSearchParams()) {
     if (scene==='mp-team' && params.has('shiny')) {
       for (const member of Object.values(state.box)) member.shiny=true
     }
-    addPokemon(state,35,16,now).encrypted={takenAt:now}
-    state.anonymous={wins:0,losses:1}
+    if (!scene.startsWith('mp-hall')) {
+      addPokemon(state,35,16,now).encrypted={takenAt:now}
+      state.anonymous={wins:0,losses:1}
+    }
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
+    if (scene==='mp-hall-champion') {
+      state.league={badges:8,eliteWins:4,clears:0}
+      state.party=state.party.filter(id=>!state.box[id].encrypted)
+      for (const id of state.party) state.box[id].level=100
+      state=transition(state,{type:'battle.start',opponentId:'champion-release',seed:12},catalog,now,()=>.5)
+      state.battle.foe.members.forEach((p,i)=>p.hp=i===0 ? 1 : 0)
+      state.battle.foe.endured=true
+      state.battle.foe.guardsLeft=0
+      state.battle.ally.seen=[0,1,2]
+      while (state.battle.phase!=='won' && state.battle.seq<20)
+        state=transition(state,{type:'battle.act',id:state.battle.id,seq:state.battle.seq,action:{type:'auto'},championAccount:'me'},catalog,now,()=>.5)
+    }
   }
   if (scene==='achievements') {
     for (let id=1; id<=503; id++) state.dex[id]='caught'
@@ -554,7 +568,7 @@ function bridge(session,clockOffset) {
       };
       document.addEventListener('DOMContentLoaded',()=>{
         const battleRoom=['mp-team','mp-arena','mp-replacement','mp-grace','mp-end'].includes(scene);
-        const target=battleRoom ? 'battle' :
+        const target=battleRoom || scene==='mp-hall-champion' ? 'battle' :
           scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
           ({'shiny-party':'party','dex-grid':'dex',trainer:'trainer',achievements:'achievements','toast-buy':'shop',
@@ -636,7 +650,7 @@ async function run(model,name,input) {
     const {id,shiny}=dexSpriteQuery(input)
     return allyBack(await model.session.get(),id,shiny)
   }
-  if (/^(account|profile|friends|multiplayer|records|battle|trade)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
+  if (/^(account|profile|friends|multiplayer|records|battle|trade|hall)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
     if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
     return model.multiplayer(name,input)
   }

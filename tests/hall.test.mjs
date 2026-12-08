@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { randomUUID } from 'node:crypto'
+import { createGame, diagnoseGame, transition, validateGame } from '../src/engine/index.ts'
+import { addPokemon } from '../src/engine/progression.ts'
+import { playBattleAction } from '../src/engine/battle/challenge.ts'
+import { aiTier } from '../src/engine/battle/ai.ts'
+import { acknowledgeHall, HALL_PRIZE, startHall, validHallParty } from '../src/engine/battle/hall.ts'
+import { battleDex } from '../src/engine/battle/stats.ts'
+import { statsFor } from '../src/engine/stats.ts'
+
+const now = new Date(2026,11,8,12).getTime()
+const party = [6,9,3].map((speciesId,i) => ({speciesId,level:80+i,ivs:[30,31,22,0,12,3],friendship:80,
+  ...(i===0 && {shiny:true,megaStones:['x','y']}), ...(i===1 && {megaStones:['mega']})}))
+const entry = { uid:'defender',party,version:1,clears:3,keyStone:true,look:{job:'ios',variant:1},
+  name:'단풍',lines:{greeting:'안녕!',victory:'이겼다!',defeat:'다시 만나!'},wins:0,losses:0,registeredAt:now }
+const attempt = { account:'challenger',owner:entry.uid,version:entry.version,attempt:randomUUID() }
+function player() {
+  const game=transition(createGame(now),{type:'starter',speciesId:7},battleDex,now,()=>.5)
+  for (const id of [150,384]) addPokemon(game,id,98,now,undefined,false,()=>.9)
+  return game
+}
+test('Hall snapshot accepts family-bound stones and rejects fabricated stats, species, forms and extra fields',()=>{
+  assert.equal(validHallParty(party),true)
+  for (const change of [{megaStones:['x','x']},{megaStones:['foreign']},{speciesId:10000},{level:101},
+    {ivs:[0,0,0,0,0,32]},{form:'가짜'},{moves:['fake']},{friendship:256},{uid:'p-1'}])
+    assert.equal(validHallParty([{...party[0],...change},...party.slice(1)]),false)
+  assert.equal(validHallParty(party.slice(1)),false)
+})
+test('Hall defenders use the registered Z stone or individual Mega appearance in combat, artwork and resumed saves',()=>{
+  for (const [speciesId,stone,form,art] of [
+    [448,'z',undefined,10310], [670,'mega','영원의꽃',10296],
+    [678,'mega','암컷',10326], [978,'mega','뻗은모습',10324],
+  ]) {
+    const lead = {...party[0],speciesId,megaStones:[stone],...(form && {form})}
+    const game = startHall(player(),{...entry,party:[lead,lead,lead]},attempt,battleDex,now,3)
+    const {state,events} = playBattleAction(game,game.battle.id,0,{type:'guard'},battleDex,now)
+    const incoming = events.find(e=>e.kind==='mega' && e.side==='foe')?.incoming
+    assert.equal(incoming?.megaArtId,art)
+    assert.equal(incoming.mega,stone)
+    assert.equal(diagnoseGame(structuredClone(state)),null)
+    const invalidForm = structuredClone(state)
+    invalidForm.battle.foe.members[0].form = '가짜'
+    assert.equal(diagnoseGame(invalidForm),'game.battle.hall')
+    if (speciesId===678) {
+      assert.ok(events.some(e=>e.side==='foe' && e.ability==='trace'))
+      assert.equal(state.battle.foe.members[0].traced,true)
+    }
+    const unbound = structuredClone(state)
+    unbound.battle.hall.stones[0] = []
+    assert.match(diagnoseGame(unbound),/\.mega$/)
+    if (speciesId===670) {
+      for (const ordinary of [undefined,'빨간 꽃']) {
+        const floette = {...lead}
+        if (ordinary) floette.form = ordinary
+        else delete floette.form
+        assert.equal(validHallParty([floette,...party.slice(1)]),false)
+      }
+    }
+  }
+})
+test('Hall expert turns preserve Protean typing and inflicted status when play resumes',()=>{
+  for (const [speciesId, action, field] of [
+    [658,{type:'guard'},'proteanType'], [952,{type:'attack',moveType:'water'},'status'],
+  ]) {
+    const defenders = party.map(p=>({...p,speciesId,megaStones:['mega']}))
+    const game = startHall(player(),{...entry,party:defenders},attempt,battleDex,now,14)
+    const {state} = playBattleAction(game,game.battle.id,0,action,battleDex,now)
+    const fighter = field==='status' ? state.battle.ally.members[0] : state.battle.foe.members[0]
+    if (field==='status') assert.equal(fighter.status,'burn')
+    else assert.ok(['water','dark'].includes(fighter.proteanType))
+    assert.equal(diagnoseGame(state),null)
+    const resumed = playBattleAction(structuredClone(state),state.battle.id,state.battle.seq,{type:'auto'},battleDex,now)
+    assert.equal(resumed.state.battle.seq,state.battle.seq+1)
+    assert.equal(diagnoseGame(resumed.state),null)
+  }
+})
+test('Hall normalizes both teams using their own IVs, allows one defending Mega, and preserves the signed battle and solo progress',()=>{
+  const before=player()
+  before.battleGauge=77
+  const game=startHall(before,entry,attempt,battleDex,now,3)
+  assert.equal(aiTier(game.battle.opponent,'foe'),'expert')
+  assert.equal(game.battle.ally.gauge,0)
+  const turn=transition(game,{type:'battle.act',id:game.battle.id,seq:0,action:{type:'guard'}},battleDex,now,()=>.5)
+  assert.equal(turn.battle.seq,1)
+  assert.equal(validateGame(turn),true,diagnoseGame(turn))
+  assert.ok(turn.battle.ally.members.every(p=>p.level===50))
+  for (const p of [...game.battle.foe.members,...game.battle.ally.members]) {
+    assert.equal(p.level,50)
+    assert.deepEqual(p.stats,statsFor(battleDex[p.speciesId-1],50,p.ivs))
+  }
+  let state=game, megas=0
+  while (['intro','turn'].includes(state.battle.phase)) {
+    const step=playBattleAction(state,state.battle.id,state.battle.seq,{type:'auto'},battleDex,now)
+    assert.notEqual(step.state,state)
+    state=step.state
+    megas+=step.events.filter(e=>e.kind==='mega' && e.side==='foe').length
+    assert.equal(validateGame(state),true,diagnoseGame(state))
+    assert.ok(state.battle.seq<300)
+  }
+  assert.equal(megas,1)
+  assert.deepEqual(state.box,before.box)
+  assert.deepEqual(state.wallet,before.wallet)
+  assert.deepEqual(state.league,before.league)
+  assert.equal(state.battleGauge,77)
+  assert.deepEqual(state.hall.pending,[{...attempt,won:state.battle.phase==='won'}])
+})
+test('a retry after a lost acknowledgement credits the signed wallet once and a rematch or defeat pays zero',()=>{
+  const base=player(), won={...attempt,won:true}
+  const queued={...base,hall:{pending:[won]}}
+  const paid=acknowledgeHall(queued,won,won.attempt,now)
+  assert.equal(paid.wallet.balance-(base.wallet?.balance ?? 0),HALL_PRIZE)
+  assert.deepEqual(paid.hall.pending,[])
+  assert.equal(acknowledgeHall(paid,won,won.attempt,now),paid)
+  for (const result of [{...won,attempt:randomUUID()},{...won,won:false}]) {
+    const next=acknowledgeHall({...paid,hall:{pending:[result]}},result,won.attempt,now)
+    assert.equal(next.wallet.balance,paid.wallet.balance)
+  }
+  assert.equal(validateGame(paid),true,diagnoseGame(paid))
+})
