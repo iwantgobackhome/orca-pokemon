@@ -165,7 +165,8 @@ function battleList(board) {
       <span class="prize"><b>${next.prize}<small>P</small></b>${mark(next.theme)}</span>`,'next-gym',
       '다음 '+next.title+' · 관장 '+next.name+' · '+typeNames[next.theme]+' 타입 · Lv. '+next.level+' · 상금 '+next.prize+'P · '+lossNotice(next)) : ''}</section>
     <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
-    <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p>${hallRegisterButton()}</section>
+    <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>
+    <section class="battle-block" id="arena-hall" aria-label="명예의 전당"></section>
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
     <div class="legend-deck">${opponents.filter(row=>row.mode==='legend' && !row.finalBoss).map(legendCard).join('')}</div></section>
     ${finalBoss ? `<section class="battle-block final-legend-section">${titleRow('마지막 도전',countTag(finalBoss.silhouette ? '잠김' : '상시'))}
@@ -356,6 +357,7 @@ function renderBattle() {
   if (!selected?.available || (b && !['won','lost'].includes(b.phase))) teamOpponent=null;
   replace('battle',teamOpponent ? teamPicker(selected) : b ? (['won','lost'].includes(b.phase) ? battleResult(b) : activeBattle(b))+
     (replay ? '' : ambushCard()+hostageCards()+friendBattleLinks()) : battleList(board));
+  if (!teamOpponent && !b) renderArenaHall();
   const log=$('battle').querySelector('.battle-log');
   if (log) log.ontoggle=()=>{ if (log.isConnected) logExpanded=log.open; };
   if (replay) { replay.mounted=true; void playBattleSequence(replay); }

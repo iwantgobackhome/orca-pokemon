@@ -43,11 +43,12 @@ export function multiplayerFixture(model,catalog) {
   const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
   let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []
   const entries=scene==='mp-hall-empty' ? [] : [entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
-  if (scene==='mp-hall-discovery') {
+  if (scene==='mp-hall-discovery' || scene==='mp-hall-arena') {
     entries[1]={...entries[1],wins:12,losses:3}
     for (const [i,name] of ['하늘','가람','노을','가을','은솔','여름','푸름','겨울','파도'].entries())
       entries.push({...entry,uid:'hall-'+i,name,wins:10,losses:4+i,registeredAt:since-i-1})
   }
+  if (scene==='mp-hall-arena') entries.push({...entry,...profile,wins:4,losses:3})
   const presentation=e=>({...e,party:e.party.map(p=>({...p,name:catalog[p.speciesId-1].name}))})
   const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ivs:[31,30,29,24,22,19],ball:'greatBall',caughtAt:since}
   function invite(kind,incoming=true) {
@@ -128,7 +129,7 @@ export function multiplayerFixture(model,catalog) {
   return async function run(name,input) {
     switch (name) {
       case 'hall.entry': return scene.startsWith('mp-hall') ? entries.filter(e=>e.uid===input.uid).map(presentation)[0] ?? null : null
-      case 'hall.today': return entries.slice(0,3).map((e,i)=>({...presentation(e),similar:i===0}))
+      case 'hall.today': return entries.slice(0,3).map((e,i)=>({...presentation(e),similar:scene==='mp-hall-arena' ? i===1 : scene!=='mp-hall-list' && i===0}))
       case 'hall.ranking': {
         const rows=entries.filter(e=>e.wins+e.losses>=5).map(e=>({...presentation(e),rankScore:Math.round(1e6*(e.wins+2)/(e.wins+e.losses+4))}))
           .sort((a,b)=>b.rankScore-a.rankScore || b.wins-a.wins || a.registeredAt-b.registeredAt || a.uid.localeCompare(b.uid))

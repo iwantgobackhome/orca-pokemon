@@ -2367,7 +2367,9 @@ function setSnapshot(result, fromAction = false) {
   const openConflict=result.sync?.conflict && (result.sync.status==='displaced' || result.sync.progressPaused) &&
     (!sync?.conflict || sync.conflict.token!==result.sync.conflict.token);
   const wasOffline=sync?.offline;
+  updateHallCache(previous,result);
   game=result; sync=result.sync;
+  if (!previous) loadHallNotices();
   // A queued refresh can supersede the action response. Keep the local guard
   // until the installed snapshot, rather than just the host, has seen the guide.
   for (const id of result.state.guides?.seen ?? []) recordingGuides.delete(id);

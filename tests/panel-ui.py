@@ -4620,6 +4620,133 @@ def check_hall(page, base):
         expect(page.locator(".hall-notice")).to_have_count(0)
     print("PASS: Hall registration, friends-first discovery, local battle and defense receipts in both themes.")
 
+def check_arena_hall(page, base):
+    hall = page.get_by_role("region", name="명예의 전당")
+    battle_tab = page.locator('.tabs [data-nav="battle"]')
+    calls = []
+    def observe(req):
+        if req.method == "POST" and "/fixture/" in req.url:
+            calls.append(req.post_data_json["name"])
+    def visit(scene, width, theme):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(base + "?scene=mp-" + scene)
+        page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
+        battle_tab.click()
+    def shot(name):
+        check_width(page)
+        if SHOTS:
+            folder = SHOTS / "arena-hall"
+            folder.mkdir(parents=True, exist_ok=True)
+            hall.screenshot(path=folder / (name + ".png"), animations="disabled")
+    page.on("request", observe)
+    try:
+        for width, theme in [(390, "light"), (320, "dark")]:
+            calls.clear()
+            visit("hall-arena", width, theme)
+            expect(hall.locator("xpath=preceding-sibling::*[1]")).to_contain_text("사천왕과 챔피언")
+            expect(hall.locator("xpath=following-sibling::*[1]")).to_contain_text("전설의 트레이너")
+            spotlight = hall.locator(".hall-spotlight")
+            expect(spotlight.get_by_role("button", name="봄꽃 파티에 도전하기")).to_be_enabled()
+            expect(spotlight).to_contain_text("관동 박사")
+            expect(spotlight).to_contain_text("방어 12승 3패")
+            expect(spotlight.locator(".trainer-portrait img")).to_be_visible()
+            expect(spotlight.locator(".mp-profile-party img")).to_have_count(3)
+            expect(hall.locator(".hall-own")).to_contain_text("방어 4승 3패")
+            podium = hall.get_by_role("button", name=re.compile("전당 랭킹 전체 보기"))
+            places = podium.locator(".hall-place")
+            expect(places).to_have_count(3)
+            first, second, third = places.locator("b").evaluate_all("es=>es.map(e=>[e.offsetLeft,e.offsetHeight])")
+            assert second[0] < first[0] < third[0] and first[1] > second[1] > third[1]
+            shot(f"signed-in-{theme}-{width}")
+            podium.focus()
+            page.evaluate("renderBattle()")
+            expect(podium).to_be_focused()
+            daily_reads = ("hall.today", "hall.ranking", "hall.entry")
+            assert all(calls.count(name) == 1 for name in daily_reads)
+            podium.press("Enter")
+            ranking = page.get_by_role("tab", name="랭킹", exact=True)
+            expect(ranking).to_have_attribute("aria-selected", "true")
+            expect(page.locator("#hall-results .hall-card")).to_have_count(8)
+            battle_tab.click()
+            hall.get_by_role("button", name="명예의 전당 전체 보기").press("Enter")
+            expect(ranking).to_have_attribute("aria-selected", "true")
+            page.get_by_role("tab", name="오늘의 도전자").click()
+            expect(page.locator("#hall-results .hall-card")).to_have_count(3)
+            battle_tab.click()
+            assert all(calls.count(name) == 1 for name in daily_reads)
+            page.evaluate("() => { const now=Date.now(); Date.now=()=>now+86400000; }")
+            page.wait_for_function("() => document.querySelector('#arena-hall')?.dataset.day===hallToday()")
+            expect(spotlight).to_be_visible()
+            assert all(calls.count(name) == 2 for name in daily_reads)
+
+        for scene in ("account", "verify", "offline", "active"):
+            calls.clear()
+            visit(scene, 320, "dark")
+            account = hall.get_by_role("button", name=re.compile("멀티플레이 계정 보기"))
+            expect(account).to_be_visible()
+            expect(hall.locator(".hall-silhouette")).to_be_visible()
+            expect(hall.locator(".hall-spotlight")).to_have_count(0)
+            if scene == "account":
+                shot("locked-dark-320")
+                account.press("Enter")
+                expect(page.locator("#mp-login")).to_be_visible()
+            assert not any(name.startswith("hall.") for name in calls), calls
+
+        visit("hall-empty", 320, "light")
+        expect(hall).to_contain_text("오늘은 도전할 파티가 아직 없어요.")
+        expect(hall).to_contain_text("방어 5회 이상인 파티가 아직 없어요.")
+        expect(hall).to_contain_text("리그를 우승하면 우승 파티를 전당에 올릴 수 있어요.")
+
+        pending = []
+        def delay_today(route):
+            if route.request.post_data_json["name"] == "hall.today" and not pending:
+                pending.append(route)
+            else:
+                route.continue_()
+        page.route("**/fixture/*", delay_today)
+        try:
+            visit("hall-list", 320, "light")
+            expect(hall.get_by_role("status")).to_contain_text("불러오는 중")
+            pending[0].fulfill(status=503, body="전당 조회 실패")
+            retry = hall.get_by_role("button", name="다시 시도")
+            expect(retry).to_be_visible()
+            before = calls.count("hall.today")
+            page.evaluate("renderBattle()")
+            assert calls.count("hall.today") == before
+            retry.press("Enter")
+            challenge = hall.get_by_role("button", name="솔바람 파티에 도전하기")
+            expect(challenge).to_be_enabled()
+            expect(hall.get_by_role("button", name="명예의 전당 전체 보기")).to_be_focused()
+            assert calls.count("hall.today") == before + 1
+        finally:
+            page.unroute("**/fixture/*", delay_today)
+        challenge.press("Enter")
+        expect(page.locator('#battle [data-action="battle-guard"]').first).to_be_visible()
+        assert game_snapshot(page)["battle"]["opponentName"] == "솔바람"
+        page.evaluate("""async () => {
+            const req=window.orca.plugin.request;
+            let {battle}=await req('game.get');
+            for (let i=0; i<150 && ['turn','intro'].includes(battle.phase); i++)
+                ({battle}=await req('game.action',{type:'battle.act',id:battle.id,seq:battle.seq,action:{type:'auto'}}));
+        }""")
+        page.get_by_role("button", name="결과 닫기").click()
+        expect(challenge).to_be_enabled()
+        assert calls.count("hall.today") == before + 2
+
+        visit("hall-champion", 320, "light")
+        page.get_by_role("button", name="결과 닫기").click()
+        register = hall.get_by_role("button", name="전당 등록", exact=True)
+        expect(register).to_be_visible()
+        before = calls.count("hall.today")
+        register.click()
+        page.get_by_role("button", name="전당 등록하기").click()
+        expect(hall.locator(".hall-own")).to_contain_text("방어 0승 0패")
+        assert calls.count("hall.today") == before + 1
+    finally:
+        page.remove_listener("request", observe)
+    print("PASS: Arena Hall spotlight, podium, daily cache, registration, battle results, offline locks and retry at 320–390px.")
+
 def check_hall_discovery(page, base):
     calls=[]
     def observe(req):
@@ -5323,6 +5450,7 @@ if __name__ == "__main__":
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_friend_megas(multiplayer, url)
                 check_hall(multiplayer, url)
+                check_arena_hall(multiplayer, url)
                 check_hall_discovery(multiplayer, url)
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)
