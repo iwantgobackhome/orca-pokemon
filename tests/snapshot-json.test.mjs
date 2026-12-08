@@ -90,7 +90,7 @@ test('automatic throw playback, policy and paused inventory cross both IPC bound
 test('weekly legend boards conceal species and an active legend reaches the desk with all three flash frames', () => {
   const game = player()
   game.party = Object.keys(game.box).slice(0,3)
-  const rows = () => snapshot(game,dex,sync,1,at).battleBoard.opponents.filter(row => row.mode === 'legend')
+  const rows = () => snapshot(game,dex,sync,1,at).battleBoard.opponents.filter(row => row.mode === 'legend' && !row.finalBoss)
   const locked = rows()
   assert.equal(locked.length,2)
   assert.ok(locked.every(row => !row.available && row.silhouette && row.level === null && !row.levels.length))

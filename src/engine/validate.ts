@@ -15,7 +15,8 @@ import { achievementById } from './achievements.ts'
 import { validResearchDefinition } from './research.ts'
 import { DAILY_PICKUPS } from './friendship.ts'
 import { DAILY_GAUGE_CAP, TOKENS_PER_GAUGE } from './battle/gauge.ts'
-import { gymIds, leagueRunIds, legendOpponents, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
+import { gymIds, leagueRunIds, lockReason, lossCapFor, prizeFor, weeklyLegends } from './battle/opponents.ts'
+import { allLegendsDefeated, finalLegendId, validLegendTrio } from './battle/legends.ts'
 import { ANONYMOUS, AMBUSH_TIERS, AMBUSH_TOLL_CAP, encryptedMembers, validAmbushTier } from './battle/anonymous.ts'
 import agents from '../../data/anonymous.json' with { type: 'json' }
 import { DAILY_KO_COUNT_CAP, MAX_KO_EXP } from './battle/experience.ts'
@@ -38,7 +39,7 @@ import legends from '../../data/legends.json' with { type: 'json' }
 const pokedex = bundledDex as Species[]
 const candyFamilies = new Set(pokedex.filter(species => species.baseStage).map(species => String(species.id)))
 const caughtTypes = new Set(pokedex.flatMap(species => species.types))
-const legendIds = new Set(legends.map(row => row.id))
+const legendIds = new Set(legends.filter(row => row.pair !== undefined).map(row => row.id))
 const weeklyFields = new Set<string>(['week', 'tools', ...weeklyCounters, 'activeDays', 'topTypes', 'bestCatch'])
 const MAX_DATE_MS = 8_640_000_000_000_000
 
@@ -358,13 +359,14 @@ function validLeague(value: unknown): value is LeagueProgress {
 }
 
 function validLegend(value: unknown): value is LegendProgress {
-  if (!record(value) || Object.keys(value).some(k => !['week', 'beaten', 'defeated'].includes(k)) ||
+  if (!record(value) || Object.keys(value).some(k => !['week', 'beaten', 'defeated', 'finalDefeated'].includes(k)) ||
       !validIsoWeek(value.week)) return false
   const { beaten, defeated } = value
   const pair = weeklyLegends(value.week)
   return Array.isArray(defeated) && defeated.length <= legendIds.size && new Set(defeated).size === defeated.length &&
-    defeated.every(id => legendIds.has(id)) && Array.isArray(beaten) && beaten.length <= pair.length &&
-    new Set(beaten).size === beaten.length && beaten.every(id => defeated.includes(id) && pair.some(row => row.id === id))
+    defeated.every(id => legendIds.has(id)) && (!('finalDefeated' in value) || (value.finalDefeated === true && allLegendsDefeated(defeated))) &&
+    Array.isArray(beaten) && beaten.length <= pair.length + 1 && new Set(beaten).size === beaten.length &&
+    beaten.every(id => id === finalLegendId ? value.finalDefeated === true : defeated.includes(id) && pair.some(row => row.id === id))
 }
 
 function fighterStatsIssue(member: Record<string, unknown>, species: Species, level: number) {
@@ -515,9 +517,8 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       !record(opponent.lines) || !shortText(opponent.lines.greeting) || !shortText(opponent.lines.victory) ||
       !shortText(opponent.lines.defeat) || (Object.hasOwn(opponent, 'badge') && !shortText(opponent.badge))) return false
   if ('tier' in opponent && (opponent.mode !== 'anonymous' || !validAmbushTier(opponent.tier))) return false
+  if ('signatureMega' in opponent && (opponent.mode !== 'legend' || !speciesId(opponent.signatureMega))) return false
   if (opponent.mode === 'hall') return hallUid(opponent.id) && validLook(opponent.look)
-  if ('signatureMega' in opponent && (opponent.mode !== 'legend' ||
-      !legends.some(row => row.id === opponent.id && row.mega === opponent.signatureMega))) return false
   if (opponent.mode === 'trainer') return typeof opponent.difficulty === 'string' && difficulties.includes(opponent.difficulty) &&
     opponent.id === 'trainer/' + day + '/' + opponent.difficulty
   if (opponent.mode === 'gym') return gymIds.includes(opponent.id)
@@ -528,7 +529,7 @@ function validOpponent(opponent: unknown, day: string, nextId: number): opponent
       opponent.theme === agents.types[index % agents.types.length] && !!lines &&
       opponent.lines.greeting === lines.greeting && opponent.lines.victory === lines.victory && opponent.lines.defeat === lines.defeat
   }
-  if (opponent.mode === 'legend') return weeklyLegends(isoWeek(day)).some(row => row.id === opponent.id)
+  if (opponent.mode === 'legend') return opponent.id === finalLegendId || weeklyLegends(isoWeek(day)).some(row => row.id === opponent.id)
   if (opponent.mode === 'elite') return leagueRunIds.slice(0, 4).includes(opponent.id)
   return opponent.mode === 'champion' && opponent.id === leagueRunIds[4]
 }
@@ -622,9 +623,9 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   }
   if (battle.opponent.mode === 'legend') {
     const id = battle.opponent.id
-    // Older signed battles keep their two original daily draws through settlement.
-    const opponent = legendOpponents(battle.startedDay, battle.opponent.signatureMega !== undefined).find(row => row.id === id)!
-    if (!foe.members.every((member, i) => member.speciesId === opponent.party[i].speciesId && member.level === 100 &&
+    if (id === finalLegendId && !allLegendsDefeated((state.legend as LegendProgress | undefined)?.defeated ?? [])) return 'battle.opponent'
+    if (!validLegendTrio(battle.startedDay, id, battle.opponent.signatureMega, foe.members.map(m => m.speciesId)) ||
+        !foe.members.every(member => member.level === 100 &&
         member.ivs?.every(iv => iv === 31) && (member.speciesId !== ARCEUS_ID || member.typePool))) return 'battle.foe.members'
   }
   const allyAlive = ally.members.some(member => member.hp > 0)

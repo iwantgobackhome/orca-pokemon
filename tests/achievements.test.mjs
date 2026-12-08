@@ -23,7 +23,7 @@ test('catalog rows and displayed titles share the series tiers, including the si
   const rows = achievementView(start())
   assert.deepEqual(rows.filter(a => a.tier === 'rainbow').map(a => a.id).sort(), [
     'anonymous-10', 'badges-8', 'champion-1', 'days-7', 'dex-1025', 'kanto-151',
-    'legends-3', 'shiny-10', 'streak-10', 'successes-500', 'tools-10000', 'weeks-8',
+    'legends-3', 'minimax-1', 'shiny-10', 'streak-10', 'successes-500', 'tools-10000', 'weeks-8',
   ])
   assert.deepEqual(rows.filter(a => a.id.startsWith('dex-')).map(a => a.tier), ['bronze','silver','gold','rainbow'])
   assert.equal(titleTier('축제 기록가'), 'gold')
@@ -133,7 +133,7 @@ test('claims validate known unlocked ids, timestamps, receipt counts and request
     assert.equal(validateGame({...old, achievements:{...old.achievements,claimed}}), false)
   }
   for (const entry of [{kind:'achievement.claim'}, {kind:'achievement.claim', claimCount:0},
-    {kind:'achievement.claim', claimCount:32}, {kind:'weekly', claimCount:1}]) {
+    {kind:'achievement.claim', claimCount:achievements.length+1}, {kind:'weekly', claimCount:1}]) {
     assert.equal(validateGame({...old,journal:[{at,...entry}]}), false)
   }
   for (const event of [{type:'achievement.claim'}, {type:'achievement.claim',id:'unknown'},

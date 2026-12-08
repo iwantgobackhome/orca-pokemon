@@ -13,6 +13,7 @@ import { toolBaseline } from '../tools.ts'
 import { dailyKoDivisor, grantBattleExp, koExp, syncBattleStats } from './experience.ts'
 import { initializeTypePools } from './matchup.ts'
 import { resolveAbility } from './abilities.ts'
+import { finalLegendId } from './legends.ts'
 import { battleParty, gymIds, leagueProgress, listChallenges, lossCapFor, prizeFor } from './opponents.ts'
 import type { BattleAction, BattleEvent, BattleReward, BattleState, Battler } from './types.ts'
 export type { BattleReward } from './types.ts'
@@ -94,7 +95,9 @@ function settle(game: GameState, battle: BattleState, catalog: Species[], now: n
       const week = isoWeek(battle.startedDay ?? day)
       const beaten = game.legend?.week === week ? game.legend.beaten : []
       const defeated = game.legend?.defeated ?? []
-      game.legend = { week, beaten: [...beaten, opponent.id], defeated: [...new Set([...defeated, opponent.id])] }
+      const final = opponent.id === finalLegendId
+      game.legend = { week, beaten: [...beaten, opponent.id], defeated: final ? defeated : [...new Set([...defeated, opponent.id])],
+        ...((game.legend?.finalDefeated || final) && { finalDefeated: true }) }
     }
   } else if (opponent.mode !== 'anonymous') {
     const progress = leagueProgress(game)

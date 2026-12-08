@@ -3,7 +3,8 @@ import anonymous from '../../../data/anonymous.json' with { type: 'json' }
 import { AMBUSH_TIERS, ANONYMOUS, anonymousOpponent, encryptedMembers } from './anonymous.ts'
 import { opponentIvs, allyIvs } from './stats.ts'
 import league from '../../../data/league.json' with { type: 'json' }
-import legends from '../../../data/legends.json' with { type: 'json' }
+import { allLegendsDefeated, finalLegend, finalLegendId, legendOpponents } from './legends.ts'
+export { legendOpponents, weeklyLegends } from './legends.ts'
 import trainerSpecies from '../../../data/trainer-species.json' with { type: 'json' }
 import { speciesIndex } from '../evolution.ts'
 import { isTraining } from '../isekai/lock.ts'
@@ -28,7 +29,7 @@ export function prizeFor(opponent: Omit<Opponent, 'party'>): number {
   if (opponent.mode === 'hall') return HALL_PRIZE
   if (opponent.mode === 'friend') return 0
   if (opponent.mode === 'anonymous') return AMBUSH_TIERS[opponent.tier ?? 'high'].prize
-  if (opponent.mode === 'legend') return 300
+  if (opponent.mode === 'legend') return opponent.id === finalLegendId ? 1000 : 300
   if (opponent.mode === 'trainer') return TRAINER_PRIZE[opponent.difficulty!]
   if (opponent.mode === 'gym') return 80 + 20 * gymIds.indexOf(opponent.id)
   return opponent.mode === 'elite' ? 200 : 300
@@ -154,22 +155,6 @@ export function leagueProgress(game: Pick<GameState, 'league'>): LeagueProgress 
   return { badges: 0, eliteWins: 0, clears: 0, ...game.league }
 }
 
-// ISO week 1 opens pair 0. Restart at pair 0 each ISO year, including across December/January.
-export function weeklyLegends(week: string) {
-  const pair = (Number(week.slice(6)) - 1) % 5
-  return legends.filter(row => row.pair === pair)
-}
-
-export function legendOpponents(day: string, signatures = true): Opponent[] {
-  return weeklyLegends(isoWeek(day)).map(({ id, name, title, className, theme, lines, ace, pool, mega }) => {
-    const roll = randomStream(seedFor(day + '/' + id)).next
-    const candidates = signatures ? pool.filter(id => id !== mega) : [...pool]
-    const partner = signatures && ace !== mega ? mega : draw(candidates, roll)
-    const party = [ace, partner, draw(candidates, roll)].map(speciesId => ({ speciesId, level: 100, friendship: 255 }))
-    return { id, mode: 'legend', name, title, className, theme, lines: { ...lines }, party, ...(signatures && {signatureMega:mega}) }
-  })
-}
-
 export type Challenge = Opponent & { available: boolean; reason: string; silhouette?: boolean; defeated?: boolean }
 
 export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'legend'>, opponent: Omit<Opponent, 'party'>, day: string): string {
@@ -182,6 +167,8 @@ export function lockReason(game: Pick<GameState, 'trainerDay' | 'league' | 'lege
   }
   const progress = leagueProgress(game)
   if (opponent.mode === 'legend') {
+    if (opponent.id === finalLegendId && !allLegendsDefeated(game.legend?.defeated ?? []))
+      return '전설의 트레이너 10명을 모두 이기면 도전할 수 있어요.'
     if (progress.clears < 1) return '리그를 클리어하면 도전할 수 있어요.'
     const week = isoWeek(day)
     if (game.legend && game.legend.week > week) return '현지 날짜를 확인해 주세요.'
@@ -212,10 +199,13 @@ export function listChallenges(game: GameState, catalog: Species[], now: number,
     const reason = partyReason || lockReason(game, row, day)
     return { ...row, available: !reason, reason }
   })
-  const silhouette = leagueProgress(game).clears < 1
-  return [...regular, ...legendOpponents(day).map(row => {
+  return [...regular, ...[...legendOpponents(day), finalLegend()].map(row => {
+    const hidden = row.id === finalLegendId && !allLegendsDefeated(game.legend?.defeated ?? [])
+    const silhouette = hidden || leagueProgress(game).clears < 1
     const reason = lockReason(game, row, day) || partyReason
-    return { ...row, party: silhouette ? [] : row.party, silhouette, defeated: game.legend?.defeated.includes(row.id) ?? false,
+    return { ...row, ...(hidden && { name: '???', title: '숨겨진 도전자', lines: { greeting: '…', victory: '…', defeat: '…' } }),
+      party: silhouette ? [] : row.party, silhouette,
+      defeated: (row.id === finalLegendId ? game.legend?.finalDefeated : game.legend?.defeated.includes(row.id)) ?? false,
       available: !reason, reason }
   })]
 }

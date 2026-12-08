@@ -1,4 +1,5 @@
 import type { GameState } from '../engine/types.ts'
+import { achievements } from '../engine/achievements.ts'
 import { object } from '../save/format.ts'
 
 export function profileSummary(state: GameState) {
@@ -25,7 +26,7 @@ export function profileSummary(state: GameState) {
 export type ProfileSummary = ReturnType<typeof profileSummary>
 const limits: Record<keyof ProfileSummary['stats'], number> = {
   badges: 8, championWins: Number.MAX_SAFE_INTEGER, legendsDefeated: 10, dexCaught: 1025,
-  shinyCaught: 1025, anonymousWins: Number.MAX_SAFE_INTEGER, achievementsEarned: 31,
+  shinyCaught: 1025, anonymousWins: Number.MAX_SAFE_INTEGER, achievementsEarned: achievements.length,
 }
 function integer(value: unknown, min: number, max: number) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max

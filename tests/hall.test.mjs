@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { createGame, diagnoseGame, transition, validateGame } from '../src/engine/index.ts'
 import { addPokemon } from '../src/engine/progression.ts'
 import { playBattleAction } from '../src/engine/battle/challenge.ts'
-import { aiTier } from '../src/engine/battle/ai.ts'
+import { aiTier, opponentMega } from '../src/engine/battle/ai.ts'
+import { applyTurn, startBattle } from '../src/engine/battle/combat.ts'
 import { acknowledgeHall, HALL_PRIZE, startHall, validHallParty } from '../src/engine/battle/hall.ts'
 import { battleDex } from '../src/engine/battle/stats.ts'
 import { statsFor } from '../src/engine/stats.ts'
@@ -20,6 +21,71 @@ function player() {
   for (const id of [150,384]) addPokemon(game,id,98,now,undefined,false,()=>.9)
   return game
 }
+
+function matchup(ally, defenders, stones, signatureMega) {
+  const member = speciesId => ({speciesId, level:50, ivs:Array(6).fill(31), friendship:255})
+  const state = startBattle({id:'timing', seed:17, ally:ally.map(member),
+    opponent:{id:'timing', mode:signatureMega ? 'legend' : 'hall', signatureMega, lines:entry.lines, party:defenders.map(member)}},battleDex)
+  if (!signatureMega) state.hall = {...attempt,stones}
+  return state
+}
+
+test('a signature keeps its Ground immunity, then spends the Mega when the matchup changes or its HP runs low',()=>{
+  const battle = matchup([51,150,384],[130,382,25],undefined,130)
+  assert.equal(opponentMega(battle),undefined)
+  assert.equal(opponentMega(battle,battleDex,'standard'),'mega')
+  const guard = {type:'guard'}, change = applyTurn(battle,{ally:{type:'switch',slot:1},foe:guard})
+  assert.ok(!change.events.some(e=>e.kind==='mega'))
+  const withdrawal = applyTurn(battle,{ally:guard,foe:{type:'switch',slot:1}})
+  assert.equal(withdrawal.state.foe.members[0].mega,'mega')
+  assert.equal(withdrawal.state.foe.active,1)
+  const evolved = applyTurn(change.state,{ally:guard,foe:guard})
+  assert.deepEqual(evolved.state.foe.members[0].types,['water','dark'])
+  assert.equal(evolved.state.foe.members[0].ability,'mold-breaker')
+  assert.equal(evolved.events.filter(e=>e.kind==='mega').length,1)
+  const hurt = structuredClone(battle)
+  hurt.foe.members[0].hp = 1
+  assert.equal(opponentMega(hurt),'mega')
+  const last = structuredClone(battle)
+  last.ally.members[0].hp = 1
+  last.ally.members.slice(1).forEach(p=>p.hp=0)
+  last.foe.seen = [0,1,2]
+  assert.equal(opponentMega(last),'mega')
+})
+
+test('Hall can save its one Mega for another holder and selects X, Y or Z by matchup regardless of stone order',()=>{
+  const battle = matchup([383,150,384],[6,9,3],[['x','y'],['mega'],['mega']])
+  assert.equal(opponentMega(battle),undefined)
+  const switched = applyTurn(battle,{ally:{type:'guard'},foe:{type:'switch',slot:1}})
+  assert.deepEqual(switched.events.filter(e=>e.kind==='mega').map(e=>e.incoming.speciesId),[9])
+  assert.equal(opponentMega(switched.state),undefined)
+  for (const [id,stones,rival,choice] of [[6,['x','y'],25,'x'],[6,['x','y'],383,'y'],[448,['mega','z'],150,'z']]) {
+    for (const order of [stones,[...stones].reverse()]) {
+      const state = matchup([rival,150,384],[id,9,3],[order,[],[]])
+      assert.equal(opponentMega(state),choice)
+    }
+  }
+})
+
+test('Hall uses revealed reserves, while private stats, gauge and unseen party slots cannot affect its choice',()=>{
+  const battle = matchup([25,383,150],[6,9,3],[['x','y'],[],[]])
+  const revealed = structuredClone(battle)
+  revealed.foe.seen = [0,1]
+  assert.equal(opponentMega(revealed),'y')
+  const deny = {get() { throw Error('Read private battle information') }}
+  Object.defineProperty(battle.ally.members,1,deny)
+  Object.defineProperty(battle.ally.members[0],'ivs',deny)
+  Object.defineProperty(battle.ally.members[0],'stats',deny)
+  Object.defineProperty(battle.ally,'gauge',deny)
+  const cursor = battle.rng
+  assert.equal(opponentMega(battle),'x')
+  assert.equal(opponentMega(battle),'x')
+  assert.equal(battle.rng,cursor)
+  const judgment = matchup([493,383,150],[6,9,3],[['x','y'],[],[]])
+  delete judgment.ally.members[0].typePool
+  Object.defineProperty(judgment.ally.members,1,deny)
+  assert.doesNotThrow(()=>opponentMega(judgment))
+})
 test('Hall snapshot accepts family-bound stones and rejects fabricated stats, species, forms and extra fields',()=>{
   assert.equal(validHallParty(party),true)
   for (const change of [{megaStones:['x','x']},{megaStones:['foreign']},{speciesId:10000},{level:101},

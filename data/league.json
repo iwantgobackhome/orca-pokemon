@@ -95,7 +95,7 @@
     "className": "층층이 쌓은 호출 기록의 파수꾼",
     "theme": "fighting",
     "badge": "층계 문장",
-    "party": [{"speciesId":68,"level":68},{"speciesId":448,"level":69},{"speciesId":534,"level":70}],
+    "party": [{"speciesId":68,"level":68},{"speciesId":376,"level":69},{"speciesId":534,"level":70}],
     "lines": {"greeting":"마지막에 얹은 조각부터 꺼내 보세요.","victory":"층마다 한 발씩 힘을 실었어요.","defeat":"다음 층 문은 당신이 여세요."}
   },
   {
@@ -106,7 +106,7 @@
     "className": "꿈속 자료를 찾는 색인 사서",
     "theme": "psychic",
     "badge": "책갈피 문장",
-    "party": [{"speciesId":282,"level":70},{"speciesId":576,"level":71},{"speciesId":196,"level":72}],
+    "party": [{"speciesId":282,"level":70},{"speciesId":143,"level":71},{"speciesId":196,"level":72}],
     "lines": {"greeting":"별이 그려진 책갈피를 찾아보세요.","victory":"끝 장까지 함께 읽었네요.","defeat":"새 책갈피는 당신의 이야기예요."}
   },
   {
@@ -117,7 +117,7 @@
     "className": "사라진 기록을 되살리는 복구사",
     "theme": "ghost",
     "badge": "등불 문장",
-    "party": [{"speciesId":429,"level":72},{"speciesId":609,"level":73},{"speciesId":477,"level":74}],
+    "party": [{"speciesId":429,"level":72},{"speciesId":609,"level":73},{"speciesId":862,"level":74}],
     "lines": {"greeting":"꺼진 기록에도 빛이 남아 있어요.","victory":"마지막 등불까지 밝혔어요.","defeat":"새벽을 여는 손길이 다르군요."}
   },
   {
@@ -128,7 +128,7 @@
     "className": "별자리 사이의 길을 잇는 라우터 설계자",
     "theme": "flying",
     "badge": "나침반 문장",
-    "party": [{"speciesId":398,"level":74},{"speciesId":823,"level":75},{"speciesId":149,"level":76}],
+    "party": [{"speciesId":462,"level":74},{"speciesId":823,"level":75},{"speciesId":149,"level":76}],
     "lines": {"greeting":"별 사이를 건널 경로를 골라 보세요.","victory":"바람이 가리킨 곳에 닿았어요.","defeat":"챔피언에게 가는 길이 열렸어요."}
   },
   {
@@ -139,7 +139,7 @@
     "className": "친구들의 코드를 별사탕으로 빚는 출시 담당자",
     "theme": "fairy",
     "badge": "별사탕 문장",
-    "party": [{"speciesId":468,"level":78},{"speciesId":700,"level":79},{"speciesId":282,"level":80}],
+    "party": [{"speciesId":468,"level":78},{"speciesId":485,"level":79},{"speciesId":282,"level":80}],
     "lines": {"greeting":"오늘의 출시 노트엔 우리 모두의 이름이 있어요.","victory":"다음 판엔 또 어떤 맛이 날까요?","defeat":"당신의 팀이 오늘의 별사탕이에요!"}
   }
 ]

@@ -6,14 +6,14 @@ import type { GameState, MegaStone, Species, StatSpread, ToolBaseline, ToolGroup
 import { formLine, nextForm, setForm, type FormTrigger } from './forms.ts'
 import { attackCategory, statsFor, validIvs } from '../stats.ts'
 import { allyIvs, battleDex, opponentIvs, resumeStats } from './stats.ts'
-import { aiMove, completedTurns, replacementSlot, seenSlots, type Tier } from './ai.ts'
+import { aiMove, completedTurns, opponentMega, replacementSlot, seenSlots, type Tier } from './ai.ts'
 import { randomStream } from './random.ts'
 import { abilityHeal, abilityHit, abilityName, afterIntimidate, arenaOf, attackType, canTrace, changeStage, effectiveSpeed, extraMoveTypes,
   highestStat, resolveAbility, scrappyApplies, speciesAbility, stageDelta, stageKeys, stageNames, statusImmune, statusName } from './abilities.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
-import { availableMegas, battleSpecies, megaArtId, megaForm } from './mega.ts'
+import { availableMegas, battleSpecies, megaArtId, megaStats } from './mega.ts'
 import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Stages, Status, Team, TeamMember, TurnAction } from './types.ts'
 
 export function dominantToolType(recentTools: ToolGroup[], toolBaseline?: ToolBaseline): string | null {
@@ -206,7 +206,8 @@ function onArrival(battle: BattleState, side: Side, events: BattleEvent[]) {
   }
 }
 
-function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, events: BattleEvent[], turn = completedTurns(battle) + 1) {
+function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, events: BattleEvent[], catalog: Species[], tier?: Tier,
+    turn = completedTurns(battle) + 1) {
   const team = battle[side], observer = battle[other(side)]
   const outgoing = current(team)
   if (outgoing.hp && outgoing.ability === 'regenerator') {
@@ -234,7 +235,7 @@ function sendOut(battle: BattleState, slot: number, side: Side, suffix: string, 
   events.push({ kind: 'switch', side, line: incoming.name + suffix, incoming })
   changeForm(battle, side, 'entry', events)
   onArrival(battle, side, events)
-  if (side === 'foe') evolveOpponent(battle, events)
+  if (side === 'foe') evolveOpponent(battle, events, catalog, tier)
 }
 
 function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]) {
@@ -243,11 +244,12 @@ function shift(fighter: Battler, side: Side, type: string, events: BattleEvent[]
   events.push({ kind: 'shift', side, type, line: fighter.name + ', ' + typeNames[type] + ' 타입으로 변했어요!' })
 }
 
-function performMove(battle: BattleState, side: Side, move: Move, guarded: boolean, roll: () => number, events: BattleEvent[]) {
+function performMove(battle: BattleState, side: Side, move: Move, guarded: boolean, roll: () => number, events: BattleEvent[], catalog: Species[], tier?: Tier) {
   const team = battle[side], targetTeam = battle[other(side)]
   const actor = current(team), target = current(targetTeam)
   if (move.type === 'switch') {
-    sendOut(battle, move.slot, side, ' 교대!', events)
+    if (side === 'foe' && battle.opponent.signatureMega === actor.speciesId) evolveOpponent(battle, events, catalog, tier, true)
+    sendOut(battle, move.slot, side, ' 교대!', events, catalog, tier)
     return
   }
   if (actor.status === 'paralysis' && roll() < .25) {
@@ -402,11 +404,7 @@ function readyForTurn(state: BattleState) {
 
 function setMega(fighter: Battler, base: Species, mega?: MegaStone) {
   const species = battleSpecies(base, mega, fighter.form)
-  const stats = statsFor(species, fighter.level, fighter.ivs!)
-  // Preserve legacy HP offsets and the HP fraction when the form changes base HP.
-  const maxHp = fighter.maxHp + stats[0] - fighter.stats![0]
-  if (fighter.hp) fighter.hp = Math.max(1, Math.round(fighter.hp * maxHp / fighter.maxHp))
-  Object.assign(fighter, { name: species.name, types: [...species.types], stats, category: attackCategory(species), maxHp })
+  Object.assign(fighter, megaStats(fighter,species), {name:species.name})
   if (mega) fighter.mega = mega
   else delete fighter.mega
   resolveAbility(fighter)
@@ -422,12 +420,9 @@ function evolveMega(battle: BattleState, side: Side, stone: MegaStone, events: B
   onArrival(battle, side, events)
 }
 
-function evolveOpponent(battle: BattleState, events: BattleEvent[]) {
-  if (battle.foe.members.some(member => member.mega)) return
-  const defender = current(battle.foe)
-  const stone = battle.opponent.mode === 'hall' ? battle.hall?.stones[battle.foe.active].find(s => megaForm(defender.speciesId, s, defender.form)) :
-    battle.opponent.mode === 'legend' && battle.opponent.signatureMega === defender.speciesId ? 'mega' : undefined
-  if (stone) evolveMega(battle,'foe',stone,events,battleDex)
+function evolveOpponent(battle: BattleState, events: BattleEvent[], catalog: Species[], tier?: Tier, withdrawing = false) {
+  const stone = opponentMega(battle,catalog,tier,withdrawing)
+  if (stone) evolveMega(battle,'foe',stone,events,catalog)
 }
 
 export function applyAction(previous: BattleState, action: BattleAction, catalog = battleDex, box?: GameState['box'],
@@ -448,7 +443,7 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   if (action.type === 'setAuto') return { state: typeof action.enabled !== 'boolean' || previous.auto === action.enabled ? previous :
     { ...previous, auto: action.enabled, seq: previous.seq + 1 }, events: [] }
   if (action.type !== 'auto' && !allowed(previous.ally, action, form?.types, form ? form.ability ?? '' : current(previous.ally).ability)) return { state: previous, events: [] }
-  const turn = prepareTurn(previous, catalog, box)
+  const turn = prepareTurn(previous, catalog, box, tiers?.foe)
   const moves = { ally: action.type === 'auto' ? aiMove(turn.state, 'ally', turn.rng.next(), catalog, tiers?.ally) : action,
     foe: aiMove(turn.state, 'foe', turn.rng.next(), catalog, tiers?.foe) }
   if (form) evolveMega(turn.state,'ally',form.stone,turn.events,catalog)
@@ -467,7 +462,7 @@ export function applyTurn(previous: BattleState, moves: Record<Side, TurnAction>
   if (!readyForTurn(previous) || !legalTurnAction(previous, 'ally', moves.ally) || !legalTurnAction(previous, 'foe', moves.foe)) {
     return { state: previous, events: [] }
   }
-  const turn = prepareTurn(previous, catalog)
+  const turn = prepareTurn(previous, catalog, undefined, tiers?.foe)
   for (const side of ['ally','foe'] as const) {
     const action = moves[side]
     if ('mega' in action && action.mega) evolveMega(turn.state, side, action.mega, turn.events, catalog)
@@ -483,7 +478,7 @@ function restoreFighterStats(state: BattleState, side: Side, slot: number, catal
   resumeStats(fighter, speciesIndex(catalog).byId.get(fighter.speciesId)!, ivs)
 }
 
-function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState['box']) {
+function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState['box'], foeTier?: Tier) {
   const state = structuredClone(previous)
   const events: BattleEvent[] = []
   for (const side of ['ally','foe'] as const) {
@@ -497,7 +492,7 @@ function prepareTurn(previous: BattleState, catalog: Species[], box?: GameState[
     }
   }
   if (state.phase === 'intro') for (const side of ['ally','foe'] as const) entryAbility(state, side, events, true)
-  evolveOpponent(state, events)
+  evolveOpponent(state, events, catalog, foeTier)
   return { previous, state, events, rng: randomStream(state.rng) }
 }
 
@@ -512,8 +507,8 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
   const second = other(first)
   // A fainted battler's replacement never gets its queued move.
   const blocked = (side: Side) => moves[side].type === 'guard' && events.some(e=>e.kind === 'guard' && e.side === side)
-  performMove(state, first, moves[first], blocked(second), rng.next, events)
-  if (current(state[second]).hp > 0 && current(state[first]).hp > 0) performMove(state, second, moves[second], blocked(first), rng.next, events)
+  performMove(state, first, moves[first], blocked(second), rng.next, events, catalog, tiers?.[first])
+  if (current(state[second]).hp > 0 && current(state[first]).hp > 0) performMove(state, second, moves[second], blocked(first), rng.next, events, catalog, tiers?.[second])
   for (const side of [first,second]) if (remaining(state.ally) && remaining(state.foe)) endCondition(state,side,rng.next,events)
   if (state.snowTurns && !--state.snowTurns) {
     delete state.snowTurns
@@ -540,7 +535,7 @@ function resolveTurn({ previous, state, events, rng }: ReturnType<typeof prepare
     if (defer && remaining(team) > 1 && remaining(state[other(side)])) continue
     const next = replacementSlot(state, side, replacements === 'ai', catalog, tiers?.[side])
     if (next !== -1) {
-      sendOut(state, next, side, ', 출전!', events)
+      sendOut(state, next, side, ', 출전!', events, catalog, tiers?.[side])
     }
   }
   state.turns = completedTurns(previous) + 1
@@ -574,7 +569,7 @@ export function applyReplacement(previous: BattleState, side: Side, slot: number
   const state = structuredClone(previous)
   const events: BattleEvent[] = []
   restoreFighterStats(state, side, slot, battleDex, box)
-  sendOut(state, slot, side, ', 출전!', events, completedTurns(state))
+  sendOut(state, slot, side, ', 출전!', events, battleDex, undefined, completedTurns(state))
   logBattleTurn(previous, state, events)
   state.seq++
   return { state, events }

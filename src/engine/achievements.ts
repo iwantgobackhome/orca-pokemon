@@ -35,6 +35,7 @@ const progress = {
   badges: (s: GameState) => s.league?.badges ?? 0,
   champion: (s: GameState) => s.league?.clears ?? 0,
   legends: (s: GameState) => s.legend?.defeated.length ?? 0,
+  minimax: (s: GameState) => Number(s.legend?.finalDefeated ?? false),
   anonymous: (s: GameState) => s.anonymous?.wins ?? 0,
   tools: (s: GameState) => s.counters.tools,
   successes: (s: GameState) => s.counters.successes,
@@ -60,9 +61,8 @@ const tierRewards = {
 } satisfies Record<TitleTier, ReturnType<typeof reward>[]>
 
 // Each series advances bronze → silver → gold, with rainbow reserved for its final milestone.
-// Single milestones are gold, except completing Kanto and entering the Hall of Fame.
 function seriesTier(metric: Metric, index: number, length: number): TitleTier {
-  if (length === 1) return metric === 'kanto' || metric === 'champion' ? 'rainbow' : 'gold'
+  if (length === 1) return ['kanto', 'champion', 'minimax'].includes(metric) ? 'rainbow' : 'gold'
   if (index === length - 1) return 'rainbow'
   return index === 0 ? 'bronze' : index === 1 ? 'silver' : 'gold'
 }
@@ -92,6 +92,7 @@ export const achievements = [
   ...series('배틀', 'anonymous', n => '어나니머스 습격에서 ' + n + '회 승리', [
     [1, '첫 방어 성공', '화이트 해커'], [10, '철통 방어', '보안 책임자'],
   ]),
+  ...series('배틀', 'minimax', () => '숨겨진 도전자에게 첫 승리', [[1, '마지막 수를 읽다', '게임 이론가']]),
   ...series('코딩', 'tools', n => '코딩 도구 ' + n.toLocaleString('ko-KR') + '회 사용', [
     [100, '손에 익은 도구', '도구 탐험가'], [1000, '천 번의 호출', '자동화 장인'],
     [10000, '만 번의 호출', '터미널 마스터'],
