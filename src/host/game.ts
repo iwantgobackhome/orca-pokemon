@@ -186,8 +186,8 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   }
   return {
     multiplayerWrite,
-    startHall: (entry: HallEntry, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>
-      startHall(game, entry, { owner: entry.uid, version: entry.version, account, attempt: randomUUID() }, catalog, clock(), Math.floor(rng() * 0x100000000))),
+    startHall: (entry: HallEntry, account: string, signal: AbortSignal, uids?: string[]) => multiplayerWrite(account, signal, game =>
+      startHall(game, entry, { owner: entry.uid, version: entry.version, account, attempt: randomUUID() }, catalog, clock(), Math.floor(rng() * 0x100000000), uids)),
     applyTrade: (trade: TradeState, account: string, signal: AbortSignal) =>
       multiplayerWrite(account, signal, game => applyCommittedTrade(game, trade, catalog), trade),
     rememberRule: (levelRule: LevelRule, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>

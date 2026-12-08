@@ -428,6 +428,46 @@ function hallChallengeButton(entry) {
   return mpButton('도전하기','hall-challenge',attr('uid',entry.uid)+attr('version',entry.version)+
     mpHint(entry.name+' 파티에 도전하기'),'primary');
 }
+function openHallPicker(uid,version) {
+  if (!hallAvailable()) return;
+  if (['intro','turn'].includes(game.battle?.phase)) { showNotice('진행 중인 배틀을 먼저 마쳐 주세요.'); return; }
+  const rows=page==='battle' ? mp.hallPages.today?.rows : mp.hallPages[mp.hallTab]?.rows;
+  const entry=[modal?.hall,...(rows ?? [])].find(e=>e?.uid===uid && e.version===version);
+  if (!entry) { showNotice('전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.'); return; }
+  const row={...entry,mode:'hall',available:true,viewer:mp.account.uid,source:page,peer:modal?.kind==='mp-peer' && uid};
+  closeModal();
+  mp.battleId=null;
+  chooseBattleTeam(row);
+}
+function leaveHallPicker(row) {
+  teamOpponent=null;
+  if (row.source==='multiplayer') navigate('multiplayer');
+  else renderBattle();
+  if (row.peer) { void openPeerProfile(row.peer); return; }
+  const list=row.source==='multiplayer' ? $('mp-content') : $('arena-hall');
+  (list?.querySelector('[data-action="mp-hall-challenge"][data-uid="'+CSS.escape(row.uid)+'"]') ?? $(page)).focus({preventScroll:true});
+}
+async function startPickedHall(row,uids) {
+  if (mp.busy || !hallAvailable() || row.viewer!==mp.account.uid) return;
+  await mpCommand('hall.challenge',{uid:row.uid,version:row.version,uids},{account:true,onError:async()=>{
+    if (teamOpponent!==row || !hallAvailable() || row.viewer!==mp.account.uid) return;
+    const latest=await request('hall.entry',{uid:row.uid}).catch(()=>undefined);
+    if (teamOpponent!==row || row.viewer!==mp.account?.uid) return;
+    if (latest!==undefined && latest?.version!==row.version) {
+      // Today's published snapshot can still contain the superseded registration.
+      const today=mp.hallPages.today;
+      mp.hallPages={};
+      if (today?.loaded) {
+        today.rows=today.rows.flatMap(e=>e.uid!==row.uid ? [e] : latest ? [latest] : []);
+        mp.hallPages.today=today;
+      }
+      if (latest) Object.assign(row,latest);
+      else if (page==='battle') leaveHallPicker(row);
+      else teamOpponent=null;
+    }
+    await refresh();
+  }});
+}
 function hallSpotlight(entry) {
   return '<article class="hall-spotlight"><header>'+portrait({mode:'friend',look:entry.look})+
     '<div><h4>오늘의 도전자</h4><strong>'+escapeHtml(entry.name)+'</strong>'+trainerTitle(entry.title,entry.titleTier)+'</div></header>'+
@@ -706,7 +746,7 @@ function multiplayerBusyControls() {
     delete button.dataset.mpBusy;
   }
   if (!mp.busy) return;
-  const selector='#multiplayer button, #mp-invites button, #arena-hall [data-action], #detail[data-view^="mp-"] button, '+(mp.battleId ? '#battle button' : '[data-action="mp-room"]');
+  const selector='#multiplayer button, #mp-invites button, #arena-hall [data-action], #detail[data-view^="mp-"] button, '+(mp.battleId || teamOpponent?.mode==='hall' ? '#battle button' : '[data-action="mp-room"]');
   for (const b of document.querySelectorAll(selector)) if (!b.disabled) {
     b.disabled=true;
     b.dataset.mpBusy='';
@@ -726,7 +766,10 @@ async function mpCommand(name,input,options={}) {
     if (options.account) await refresh();
     if (options.message) showNotice(options.message);
     return true;
-  } catch (error) { showNotice(mpProblem(error)); return false; }
+  } catch (error) {
+    if (mp===state) await options.onError?.(error);
+    showNotice(mpProblem(error)); return false;
+  }
   finally { state.busy=false; multiplayerBusyControls(); updateMultiplayerClocks(); }
 }
 async function friendBattleButton(button) {
@@ -822,11 +865,7 @@ async function handleMultiplayer(button) {
     case 'mp-hall-register':
       await mpCommand('hall.register',{clears:Number(button.dataset.clears)},{close:true,account:true,message:'우승 파티를 전당에 등록했어요.'});
       break;
-    case 'mp-hall-challenge':
-      if (await mpCommand('hall.challenge',{uid,version:Number(button.dataset.version)},{close:true,account:true})) {
-        mp.battleId=null; navigate('battle');
-      }
-      break;
+    case 'mp-hall-challenge': openHallPicker(uid,Number(button.dataset.version)); break;
     case 'mp-hall-seen':
       if (await mpCommand('hall.seen',{seq:Number(button.dataset.seq)})) {
         mp.hallNotices=[]; mp.hallNoticeRead=false; renderInvites(); await refreshMultiplayer();

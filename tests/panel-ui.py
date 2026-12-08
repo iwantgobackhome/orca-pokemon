@@ -4600,7 +4600,13 @@ def check_hall(page, base):
         visit("list")
         page.locator('[data-action="mp-peer"][data-uid="trainer-sol"]').first.click()
         expect(page.locator("#detail .hall-card")).to_contain_text("방어 3승 1패")
-        page.locator("#detail").get_by_role("button", name="닫기", exact=True).click()
+        dialog=page.locator("#detail")
+        dialog.get_by_role("button", name="솔바람 파티에 도전하기").click()
+        expect(page.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+        assert game_snapshot(page)["battle"] is None
+        page.get_by_role("button", name="목록으로", exact=True).click()
+        expect(dialog.locator(".hall-card")).to_be_visible()
+        dialog.get_by_role("button", name="닫기", exact=True).click()
         page.locator('[data-section="hall"]').click()
         cards=page.locator("#mp-content .hall-card")
         expect(cards).to_have_count(2)
@@ -4609,11 +4615,31 @@ def check_hall(page, base):
         expect(page.locator("#mp-content")).to_contain_text("내 포켓몬은 현재 레벨로 출전해요.")
         shot("list", "#mp-content")
         state = game_snapshot(page)["state"]
-        challenger_level = state["box"][state["party"][0]]["level"]
         cards.first.get_by_role("button", name="도전하기").click()
-        expect(page.locator("#battle")).to_be_visible()
+        board=page.locator("#battle")
+        expect(board.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+        expect(board.locator(".hall-team-preview")).to_contain_text("솔바람")
+        expect(board.locator(".hall-team-preview")).to_contain_text("그린 빌더")
+        expect(board.locator(".hall-team-preview .mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
+        expect(board.locator(".battle-stakes")).to_contain_text("각 파티에 처음 이기면 120P")
+        assert game_snapshot(page)["battle"] is None
+        chosen=board.locator('.team-choice[aria-pressed="true"]')
+        assert chosen.evaluate_all("es=>es.map(e=>e.dataset.uid)")==state["party"][:3]
+        for choice in chosen.all()[::-1]:
+            choice.click()
+        start=board.get_by_role("button",name="배틀 시작")
+        expect(start).to_be_disabled()
+        order=[state["party"][i] for i in [3,0,2]]
+        for i,uid in enumerate(order):
+            choice=board.locator(f'.team-choice[data-uid="{uid}"]')
+            choice.press("Enter")
+            expect(choice.locator("b")).to_have_text(str(i+1))
+            expect(choice).to_contain_text(f'Lv. {state["box"][uid]["level"]}')
+        shot("picker", "#battle")
+        start.press("Enter")
         expect(page.locator("#battle .fighter-plate.foe")).to_contain_text("Lv.72")
-        expect(page.locator("#battle .fighter-plate.ally")).to_contain_text(f"Lv.{challenger_level}")
+        expect(page.locator("#battle .fighter-plate.ally")).to_contain_text(f'Lv.{state["box"][order[0]]["level"]}')
+        assert [p["uid"] for p in game_snapshot(page)["battle"]["members"]]==order
         page.locator('[data-action="battle-guard"]').first.click()
         expect(page.locator('#battle [data-action="battle-guard"]')).to_contain_text("1회 남음")
         assert game_snapshot(page)["battle"]["phase"] == "turn"
@@ -4674,6 +4700,10 @@ def check_arena_hall(page, base):
             ranking = page.get_by_role("tab", name="랭킹", exact=True)
             expect(ranking).to_have_attribute("aria-selected", "true")
             expect(page.locator("#hall-results .hall-card")).to_have_count(8)
+            page.locator("#hall-results .hall-card").first.get_by_role("button",name="도전하기").click()
+            expect(page.get_by_role("heading", name="출전 팀 선택")).to_be_visible()
+            page.get_by_role("button", name="목록으로", exact=True).click()
+            expect(ranking).to_have_attribute("aria-selected", "true")
             battle_tab.click()
             hall.get_by_role("button", name="명예의 전당 전체 보기").press("Enter")
             expect(ranking).to_have_attribute("aria-selected", "true")
@@ -4728,6 +4758,14 @@ def check_arena_hall(page, base):
         finally:
             page.unroute("**/fixture/*", delay_today)
         challenge.press("Enter")
+        start=page.locator("#battle").get_by_role("button",name="배틀 시작")
+        expect(start).to_be_enabled()
+        page.evaluate("window.orca.plugin.request('fixture.mp',{event:'hall-reregister'})")
+        start.click()
+        expect(page.locator("#event-toast")).to_contain_text("전당 등록이 바뀌었어요")
+        expect(page.locator(".hall-team-preview")).to_contain_text("Lv.73")
+        assert game_snapshot(page)["battle"] is None
+        start.click()
         expect(page.locator('#battle [data-action="battle-guard"]').first).to_be_visible()
         assert game_snapshot(page)["battle"]["opponentName"] == "솔바람"
         page.evaluate("""async () => {

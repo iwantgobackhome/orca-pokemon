@@ -25,6 +25,8 @@
 .hall-spotlight .trainer-portrait img {width:54px;height:81px}
 .hall-spotlight .mp-profile-party {margin:8px 0 10px}
 .hall-spotlight .mp-profile-party li {background:var(--surface)}
+.hall-team-preview .mp-profile-party {margin:8px 0 12px}
+#battle .hall-team-preview .battle-quote {--tone:var(--bonus-edge);background:var(--bonus-wash)}
 .hall-spotlight footer,.hall-own {justify-content:space-between;flex-wrap:wrap}
 .hall-spotlight footer b,.hall-own b {font-size:var(--fs-sm)}
 .hall-own {margin:12px 0;padding:0 0 12px;border-bottom:1px solid var(--line)}

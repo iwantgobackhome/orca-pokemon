@@ -66,9 +66,12 @@ export function winningParty(game: GameState, battle: BattleState): HallMember[]
       ...(p.form && { form: p.form }), ...(p.shiny && { shiny: true }), ...(p.megaStones && { megaStones: [...p.megaStones] }) }
   })
 }
-export function startHall(game: GameState, entry: HallEntry, attempt: HallAttempt, catalog: Species[], now: number, seed: number) {
-  const party = battleParty(game).slice(0, 3)
-  if (party.length !== 3 || game.battle && ['intro','turn'].includes(game.battle.phase) || !validHallAttempt(attempt) ||
+export function startHall(game: GameState, entry: HallEntry, attempt: HallAttempt, catalog: Species[], now: number, seed: number, uids?: string[]) {
+  const eligible = battleParty(game)
+  const party = uids === undefined ? eligible.slice(0, 3) : uids
+  if (!Array.isArray(party) || party.length !== 3 || new Set(party).size !== 3 || [...party].some(uid => !eligible.includes(uid)))
+    throw Object.assign(new Error('출전 가능한 파티원 3마리를 골라 주세요.'), { code: 'invalid_params' })
+  if (game.battle && ['intro','turn'].includes(game.battle.phase) || !validHallAttempt(attempt) ||
       attempt.owner !== entry.uid || attempt.version !== entry.version || !validHallParty(entry.party))
     throw new Error('출전 가능한 파티원 3마리와 전당 등록 정보를 확인해 주세요.')
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: party.map(uid => game.box[uid]), seed, levelRule: 'free',

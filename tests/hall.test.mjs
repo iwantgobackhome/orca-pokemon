@@ -37,6 +37,24 @@ function player() {
   return game
 }
 
+test('Hall accepts three eligible party UIDs in the chosen order and defaults only when omitted',()=>{
+  const game=player()
+  const reserve=addPokemon(game,25,47,now)
+  const run=uids=>startHall(game,entry,attempt,battleDex,now,7,uids).battle.ally.members.map(p=>p.uid)
+  const [a,b,c]=game.party
+  assert.deepEqual(run(),[a,b,c])
+  assert.deepEqual(run([reserve.uid,b,a]),[reserve.uid,b,a])
+  game.party=game.party.filter(uid=>uid!==reserve.uid)
+  for (const invalid of [[a,b,reserve.uid],[a,b,'missing'],[a,b,b],[a,b],[],null,[a,b,c,a]]) {
+    assert.throws(()=>run(invalid),/출전 가능한 파티원 3마리/)
+  }
+  game.box[c].encrypted={takenAt:now}
+  assert.throws(()=>run([a,b,c]),/출전 가능한 파티원 3마리/)
+  delete game.box[c].encrypted
+  game.isekai={runs:[{uid:c}]}
+  assert.throws(()=>run([a,b,c]),/출전 가능한 파티원 3마리/)
+})
+
 function matchup(ally, defenders, stones, signatureMega) {
   const member = speciesId => ({speciesId, level:50, ivs:Array(6).fill(31), friendship:255})
   const state = startBattle({id:'timing', seed:17, ally:ally.map(member),

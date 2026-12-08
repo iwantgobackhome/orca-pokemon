@@ -143,10 +143,12 @@ export function multiplayerFixture(model,catalog) {
       }
       case 'hall.notices': return notices
       case 'hall.seen': notices=notices.filter(n=>n.seq>input.seq); return null
-      case 'hall.challenge':
-        assert.equal(input.version,entry.version)
-        await model.session.startHall(entries.find(e=>e.uid===input.uid),uid,new AbortController().signal)
+      case 'hall.challenge': {
+        const target=entries.find(e=>e.uid===input.uid)
+        if (!target || input.version!==target.version) throw Error('전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.')
+        await model.session.startHall(target,uid,new AbortController().signal,input.uids)
         return null
+      }
       case 'hall.register':
         await model.session.multiplayerWrite(uid,new AbortController().signal,g=>{
           assert.equal(g.hall.candidate.clears,input.clears)
@@ -219,6 +221,10 @@ export function multiplayerFixture(model,catalog) {
       case 'trade.pending': return []
       case 'trade.claim': assert.equal(input.confirm,true); claimed=true; exchange(true); await commit(); return [{roomId,tradeId:trade.tradeId}]
       case 'fixture.mp':
+        if (input.event==='hall-reregister') {
+          entry.version++
+          entry.party=entry.party.map(p=>({...p,level:p.level+1}))
+        }
         if (input.event==='mega-ko') {
           match.foe.members.forEach((p,i)=>p.hp=i===0 ? 1 : 0)
           match.foe.endured=true

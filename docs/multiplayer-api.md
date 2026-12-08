@@ -16,7 +16,7 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `hall.today` | Empty | Today's published entries in selection order. Each includes a `similar` flag calculated from the viewer's first three eligible party members. |
 | `hall.ranking` | Empty or `{rankScore, wins, registeredAt, uid}` | Up to eight entries with at least five defenses. Pass the last entry's four ordering fields for the next page. |
 | `hall.register` | `{clears}` | Registers the verified account's saved champion party for that clear. |
-| `hall.challenge` | `{uid, version}` | Starts a local battle using the first three eligible party members at their current levels. The defending team uses the levels recorded at its league victory. |
+| `hall.challenge` | `{uid, version, uids?}` | Starts a local battle with three distinct eligible party UIDs in selection order, lead first. Omitting `uids` selects the first three eligible members. The challenger uses current levels and the defender uses the levels recorded at its league victory. |
 | `hall.notices`, `hall.seen` | Empty / `{seq}` | Up to 20 unread defense results in sequence / acknowledges through that sequence. |
 | `sync.status` | Empty | Save status, including `offline: true` during offline play, `progressPaused`, `canReclaim` and the existing conflict choices when applicable. |
 | `sync.reclaim` | Empty | “이 PC에서 계속”. Claims the current account on this installation and reads the latest cloud save. A protected local change requires a choice through `sync.resolve`. |

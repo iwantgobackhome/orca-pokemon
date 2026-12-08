@@ -314,15 +314,16 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       await hooks.prioritySave()
     }),
     'hall.challenge': request(input => {
-      const p = fields(input,['uid','version'])
-      return {uid:identifier(p.uid), version:boundedInt(p.version,1,Number.MAX_SAFE_INTEGER)}
-    }, async ({uid,version}) => {
+      const {uid,version,uids} = fields(input,['uid','version','uids'])
+      if (uids !== undefined && (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3)) invalidRequest()
+      return {uid:identifier(uid), version:boundedInt(version,1,Number.MAX_SAFE_INTEGER), uids:uids?.map(identifier)}
+    }, async ({uid,version,uids}) => {
       const current = active(), account = client.provider.uid()!, entry = await client.hallEntry(uid)
       if (uid === account || !entry || entry.version !== version)
         throw new MultiplayerError('HALL_CHANGED','전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.')
       const state = await game.open()
       if (state.battle && ['intro','turn'].includes(state.battle.phase)) throw new MultiplayerError('IN_BATTLE','진행 중인 배틀을 먼저 마쳐 주세요.')
-      await game.startHall(entry,account,current.signal)
+      await game.startHall(entry,account,current.signal,uids)
     }),
     'hall.notices': request(empty, async () => {
       const account = client.provider.uid()

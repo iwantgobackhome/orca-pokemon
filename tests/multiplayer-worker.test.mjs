@@ -104,6 +104,7 @@ async function fixture(t, withPending, outage = {}) {
       if (url.includes('/trainers/')) return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 })
       return Response.json({})
     } })
+    if (outage.hallDefender) client.hallEntry=async uid=>uid===outage.hallDefender.uid ? outage.hallDefender : null
     if (outage.trainer) {
       outage.reads = 0
       outage.writes = []
@@ -134,6 +135,23 @@ async function fixture(t, withPending, outage = {}) {
   return { worker, wire, host, db, req, find, httpCalls, authCalls, acks, outgoing, twin, trade, openTrade, started,
     markPending() { pending = true }, failWrites(value) { failWrite = value } }
 }
+
+test('the mounted Hall challenge rejects invalid selections and saves a team in the submitted order',async t=>{
+  const party=[6,9,3].map(speciesId=>({speciesId,level:72,friendship:70,ivs:[1,2,3,4,5,6]}))
+  const hallDefender={uid:'B',version:4,clears:2,party,keyStone:false,look:{job:'backend',variant:0},
+    name:'솔바람',lines:{greeting:'안녕!',victory:'승리!',defeat:'다음에!'},wins:0,losses:0,registeredAt:now}
+  const f=await fixture(t,false,{hallDefender})
+  await f.req('account.signIn',{email:'alice@example.test',password:'password'})
+  await t.waitFor(async()=>assert.equal((await f.req('account.status')).online,true))
+  const [a,b,c]=f.started.party
+  const challenge=(uids,version=4)=>f.req('hall.challenge',{uid:'B',version,uids})
+  await assert.rejects(challenge([a,c,b],3),/전당 등록이 바뀌었어요/)
+  for (const uids of [[a,b,'missing'],[a,b,b],[a,b],null])
+    await assert.rejects(challenge(uids),/출전 가능한|요청 값/)
+  assert.equal((await f.req('game.get')).battle,null)
+  await challenge([c,a,b])
+  assert.deepEqual((await f.req('game.get')).battle.members.map(p=>p.uid),[c,a,b])
+})
 
 test('the mounted worker retries the signed Hall outbox on reconnect and pays only the authenticated challenger',async t=>{
   const own={account:'A',owner:'B',version:2,won:true,attempt:crypto.randomUUID()}
