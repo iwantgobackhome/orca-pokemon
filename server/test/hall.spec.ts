@@ -32,6 +32,18 @@ const party=[6,3,9].map<HallMember>(speciesId=>({speciesId,level:85,ivs:[31,24,1
   ...(speciesId===6 && {megaStones:['x','y']})}))
 const registration={party,keyStone:true,clears:2}
 describe('Hall of Fame relay',()=>{
+  it('draws from low, middle and high registered levels when all teams have the same species',async()=>{
+    const db=store(), time=Date.UTC(2026,10,30,15)
+    const levels=[100,10,50,10,50,100,50,100,10]
+    for (const [i,level] of levels.entries()) {
+      await writeHall(db,'register',player('p'+i),{...registration,party:party.map(p=>({...p,level}))},time)
+    }
+    const pool=await db.entries('recent',64)
+    for (let day=0;day<7;day++) {
+      const firstRound=dailyPicks(pool,time+day*86400000).slice(0,3)
+      expect(firstRound.map(p=>levels[Number(p.uid.slice(1))]).sort((a,b)=>a-b)).toEqual([10,50,100])
+    }
+  })
   it('publishes one stable Korean-day document, mixes strengths and migrates old defenses atomically',async()=>{
     const db=store(), time=Date.UTC(2026,10,30,15)
     for (const [i,speciesId] of [10,13,16,25,37,58,149,248,384].entries()) {

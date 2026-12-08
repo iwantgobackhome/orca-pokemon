@@ -132,8 +132,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   if (battle.opponent.mode === 'hall' && battle.hall) {
     if (!finished) return { state: { ...game, battle }, events }
-    const { stones, ...attempt } = battle.hall
-    const result = { ...attempt, won: battle.phase === 'won' }
+    const { account, owner, version, attempt } = battle.hall
+    const result = { account, owner, version, attempt, won: battle.phase === 'won' }
     return { state: { ...game, battle, hall: { ...game.hall, pending: [...game.hall?.pending ?? [], result] } }, events }
   }
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')

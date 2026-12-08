@@ -24,14 +24,14 @@ export function hallDay(at: number) {
 export function hallRankScore(wins: number, losses: number) {
   return wins + losses < 5 ? -1 : Math.round(1000000 * (wins + 2) / (wins + losses + 4))
 }
-export function hallStrength(party: Pick<HallMember,'speciesId'|'form'|'megaStones'>[], keyStone: boolean) {
+export function hallStrength(party: Pick<HallMember,'speciesId'|'level'|'form'|'megaStones'>[], keyStone: boolean) {
   let base = 0, bestMega = 0
   for (const p of party) {
     const total = battleDex[p.speciesId - 1].stats.reduce((sum,n)=>sum+n,0)
-    base += total
+    base += total * p.level
     if (keyStone) for (const stone of p.megaStones ?? []) {
       const mega = megaForm(p.speciesId,stone,p.form)
-      if (mega) bestMega = Math.max(bestMega,mega.stats.reduce((sum,n)=>sum+n,0)-total)
+      if (mega) bestMega = Math.max(bestMega,(mega.stats.reduce((sum,n)=>sum+n,0)-total) * p.level)
     }
   }
   return base + bestMega
@@ -71,10 +71,11 @@ export function startHall(game: GameState, entry: HallEntry, attempt: HallAttemp
   if (party.length !== 3 || game.battle && ['intro','turn'].includes(game.battle.phase) || !validHallAttempt(attempt) ||
       attempt.owner !== entry.uid || attempt.version !== entry.version || !validHallParty(entry.party))
     throw new Error('출전 가능한 파티원 3마리와 전당 등록 정보를 확인해 주세요.')
-  const battle = startBattle({ id: 'battle-' + game.nextId, ally: party.map(uid => game.box[uid]), seed, levelRule: 'fifty',
+  const battle = startBattle({ id: 'battle-' + game.nextId, ally: party.map(uid => game.box[uid]), seed, levelRule: 'free',
     opponent: { id: entry.uid, name: entry.name, mode: 'hall', title: '명예의 전당', className: '전당 트레이너',
       theme: catalog[entry.party[0].speciesId - 1].types[0], lines: entry.lines, party: entry.party, look: entry.look } }, catalog)
-  battle.hall = { ...attempt, stones: entry.party.map(p => entry.keyStone ? [...p.megaStones ?? []] : []) }
+  battle.hall = { ...attempt, registeredLevels: entry.party.map(p => p.level),
+    stones: entry.party.map(p => entry.keyStone ? [...p.megaStones ?? []] : []) }
   battle.startedDay = localDay(now)
   return { ...game, nextId: game.nextId + 1, battle }
 }

@@ -4605,13 +4605,18 @@ def check_hall(page, base):
         cards=page.locator("#mp-content .hall-card")
         expect(cards).to_have_count(2)
         expect(cards.first).to_contain_text("솔바람")
+        expect(cards.first.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
+        expect(page.locator("#mp-content")).to_contain_text("내 포켓몬은 현재 레벨로 출전해요.")
         shot("list", "#mp-content")
+        state = game_snapshot(page)["state"]
+        challenger_level = state["box"][state["party"][0]]["level"]
         cards.first.get_by_role("button", name="도전하기").click()
         expect(page.locator("#battle")).to_be_visible()
+        expect(page.locator("#battle .fighter-plate.foe")).to_contain_text("Lv.72")
+        expect(page.locator("#battle .fighter-plate.ally")).to_contain_text(f"Lv.{challenger_level}")
         page.locator('[data-action="battle-guard"]').first.click()
         expect(page.locator('#battle [data-action="battle-guard"]')).to_contain_text("1회 남음")
         assert game_snapshot(page)["battle"]["phase"] == "turn"
-        expect(page.locator("#battle")).to_contain_text("Lv.50")
         shot("battle", "#battle")
         visit("notice")
         expect(page.locator(".hall-notice")).to_contain_text("새 도전 2건 · 1승 1패")
@@ -4652,6 +4657,7 @@ def check_arena_hall(page, base):
             expect(spotlight).to_contain_text("방어 12승 3패")
             expect(spotlight.locator(".trainer-portrait img")).to_be_visible()
             expect(spotlight.locator(".mp-profile-party img")).to_have_count(3)
+            expect(spotlight.locator(".mp-profile-party small").filter(has_text="Lv.")).to_have_text(["Lv.72", "Lv.69", "Lv.66"])
             expect(hall.locator(".hall-own")).to_contain_text("방어 4승 3패")
             podium = hall.get_by_role("button", name=re.compile("전당 랭킹 전체 보기"))
             places = podium.locator(".hall-place")

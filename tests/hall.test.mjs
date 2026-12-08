@@ -7,12 +7,14 @@ import { playBattleAction } from '../src/engine/battle/challenge.ts'
 import { aiTier, opponentMega } from '../src/engine/battle/ai.ts'
 import { applyTurn, startBattle } from '../src/engine/battle/combat.ts'
 import { acknowledgeHall, hallDay, hallRankScore, hallStrength, HALL_PRIZE, startHall, validHallParty } from '../src/engine/battle/hall.ts'
-import { battleDex } from '../src/engine/battle/stats.ts'
+import { allyIvs, battleDex } from '../src/engine/battle/stats.ts'
 import { statsFor } from '../src/engine/stats.ts'
 
 const now = new Date(2026,11,8,12).getTime()
-test('discovery scores use the Lv.50 party and only its largest available Mega gain, and reset at midnight in Korea',()=>{
-  const team=[6,448,149].map(speciesId=>({speciesId}))
+test('discovery scores use each member’s level and only the largest eligible Mega gain, and reset at midnight in Korea',()=>{
+  const team=[6,448,149].map((speciesId,i)=>({speciesId,level:50+i}))
+  const scoreAt=level=>hallStrength(team.map(p=>({...p,level})),false)
+  assert.ok(scoreAt(100)>scoreAt(50))
   const stones=[{...team[0],megaStones:['x','y']},{...team[1],megaStones:['z']},{...team[2],megaStones:['mega']}]
   const base=hallStrength(team,false)
   const gain=Math.max(...stones.map((p,i)=>hallStrength([p],true)-hallStrength([team[i]],false)))
@@ -139,11 +141,13 @@ test('Hall defenders use the registered Z stone or individual Mega appearance in
   }
 })
 test('Hall expert turns preserve Protean typing and inflicted status when play resumes',()=>{
+  const challenger=player()
+  for (const uid of challenger.party) challenger.box[uid].level=50
   for (const [speciesId, action, field] of [
     [658,{type:'guard'},'proteanType'], [952,{type:'attack',moveType:'water'},'status'],
   ]) {
-    const defenders = party.map(p=>({...p,speciesId,megaStones:['mega']}))
-    const game = startHall(player(),{...entry,party:defenders},attempt,battleDex,now,14)
+    const defenders = party.map(p=>({...p,speciesId,level:50,megaStones:['mega']}))
+    const game = startHall(challenger,{...entry,party:defenders},attempt,battleDex,now,14)
     const {state} = playBattleAction(game,game.battle.id,0,action,battleDex,now)
     const fighter = field==='status' ? state.battle.ally.members[0] : state.battle.foe.members[0]
     if (field==='status') assert.equal(fighter.status,'burn')
@@ -154,7 +158,7 @@ test('Hall expert turns preserve Protean typing and inflicted status when play r
     assert.equal(diagnoseGame(resumed.state),null)
   }
 })
-test('Hall normalizes both teams using their own IVs, allows one defending Mega, and preserves the signed battle and solo progress',()=>{
+test('Hall uses the challenger’s current levels and the champion’s registered levels and IVs, allows one defending Mega, and preserves solo progress',()=>{
   const before=player()
   before.battleGauge=77
   const game=startHall(before,entry,attempt,battleDex,now,3)
@@ -163,10 +167,13 @@ test('Hall normalizes both teams using their own IVs, allows one defending Mega,
   const turn=transition(game,{type:'battle.act',id:game.battle.id,seq:0,action:{type:'guard'}},battleDex,now,()=>.5)
   assert.equal(turn.battle.seq,1)
   assert.equal(validateGame(turn),true,diagnoseGame(turn))
-  assert.ok(turn.battle.ally.members.every(p=>p.level===50))
-  for (const p of [...game.battle.foe.members,...game.battle.ally.members]) {
-    assert.equal(p.level,50)
-    assert.deepEqual(p.stats,statsFor(battleDex[p.speciesId-1],50,p.ivs))
+  for (const [side,expected] of [['ally',before.party.map(uid=>before.box[uid])],['foe',entry.party]]) {
+    assert.deepEqual(game.battle[side].members.map(p=>p.level),expected.map(p=>p.level))
+    for (const [i,p] of game.battle[side].members.entries()) {
+      const ivs=allyIvs(expected[i])
+      assert.deepEqual(p.ivs,ivs)
+      assert.deepEqual(p.stats,statsFor(battleDex[p.speciesId-1],expected[i].level,ivs))
+    }
   }
   let state=game, megas=0
   while (['intro','turn'].includes(state.battle.phase)) {
@@ -183,6 +190,25 @@ test('Hall normalizes both teams using their own IVs, allows one defending Mega,
   assert.deepEqual(state.league,before.league)
   assert.equal(state.battleGauge,77)
   assert.deepEqual(state.hall.pending,[{...attempt,won:state.battle.phase==='won'}])
+})
+test('signed Hall saves check each registered level and resume older Lv.50 matches',()=>{
+  const before=player()
+  const game=startHall(before,entry,attempt,battleDex,now,3)
+  for (const levels of [[80,81,83], [80,81], [0,81,82], null]) {
+    const changed=structuredClone(game)
+    changed.battle.hall.registeredLevels=levels
+    assert.equal(diagnoseGame(changed),'game.battle.hall')
+  }
+  const {id,opponent,startedDay,hall}=game.battle
+  delete game.battle.hall.registeredLevels
+  assert.equal(diagnoseGame(game),'game.battle.hall')
+  const ally=before.party.map(uid=>before.box[uid])
+  const legacy=startBattle({id,ally,opponent:{...opponent,party},seed:3,levelRule:'fifty'},battleDex)
+  game.battle={...legacy,startedDay,hall}
+  assert.equal(diagnoseGame(game),null)
+  const resumed=playBattleAction(game,id,0,{type:'guard'},battleDex,now).state
+  assert.equal(diagnoseGame(resumed),null)
+  assert.ok([...resumed.battle.ally.members,...resumed.battle.foe.members].every(p=>p.level===50))
 })
 test('a retry after a lost acknowledgement credits the signed wallet once and a rematch or defeat pays zero',()=>{
   const base=player(), won={...attempt,won:true}

@@ -572,10 +572,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if (!validDate(battle.startedDay)) return 'battle.startedDay'
   if (!validOpponent(battle.opponent, battle.startedDay, nextId)) return 'battle.opponent'
   const hall = battle.opponent.mode === 'hall'
+  const hallState = record(battle.hall) ? battle.hall : null
   if (hall) {
-    if (!record(battle.hall)) return 'battle.hall'
-    const stones = battle.hall.stones
-    if (!validHallAttempt(battle.hall) || battle.hall.owner !== battle.opponent.id ||
+    if (!hallState) return 'battle.hall'
+    const stones = hallState.stones
+    if (!validHallAttempt(hallState) || hallState.owner !== battle.opponent.id ||
         !Array.isArray(stones) || stones.length !== 3 || !record(battle.foe) || !Array.isArray(battle.foe.members) ||
         battle.foe.members.length !== 3 || !battle.foe.members.every((p,i) => record(p) && speciesId(p.speciesId) &&
           (p.form === undefined || validForm(p)) && validBoundStones(p.speciesId, stones[i], p.form))) return 'battle.hall'
@@ -594,7 +595,14 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
     if (issue) return issue
   }
   const ally = battle.ally as Team, foe = battle.foe as Team
-  if (hall && (foe.members.filter(p => p.mega).length > 1 || [...foe.members,...ally.members].some(p => p.level !== 50))) return 'battle.hall'
+  if (hallState) {
+    if (foe.members.filter(p => p.mega).length > 1) return 'battle.hall'
+    if ('registeredLevels' in hallState) {
+      const levels = hallState.registeredLevels
+      if (!Array.isArray(levels) || levels.length !== foe.members.length ||
+          foe.members.some((p,i) => p.level !== levels[i])) return 'battle.hall'
+    } else if ([...foe.members,...ally.members].some(p => p.level !== 50)) return 'battle.hall'
+  }
   const transformed = ally.members.filter(member => member.mega)
   if (transformed.length > 1 || transformed.some(member => {
     const owner = (box as GameState['box'])[member.uid!]

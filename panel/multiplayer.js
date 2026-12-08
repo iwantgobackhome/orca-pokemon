@@ -495,7 +495,7 @@ function hallView() {
     '" data-action="mp-hall-tab" data-hall-tab="'+id+'" aria-controls="hall-results" aria-selected="'+(tab===id)+
     '" tabindex="'+(tab===id?'0':'-1')+'">'+name+'</button>').join('');
   return '<section class="card"><div class="section-head"><h3>명예의 전당</h3>'+mpButton('새로고침','hall-refresh','','text-button')+
-    '</div><p>등록된 우승 파티와 Lv.50으로 겨뤄요. 각 파티에 처음 이기면 120P를 받아요.</p>'+hallRegisterButton()+
+    '</div><p>우승 파티는 우승 당시 레벨로, 내 포켓몬은 현재 레벨로 출전해요. 각 파티에 처음 이기면 120P를 받아요.</p>'+hallRegisterButton()+
     '<div class="hall-tabs" id="hall-tabs" role="tablist" aria-label="전당 탐색">'+tabs+'</div></section>'+
     '<section class="hall-results" id="hall-results" role="tabpanel" aria-labelledby="hall-tab-'+tab+'" aria-busy="'+!!data?.loading+'">'+
     (data?.rows ?? []).map((e,i)=>hallCard(e,false,tab,i+1)).join('')+

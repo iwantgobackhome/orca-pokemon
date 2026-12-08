@@ -58,7 +58,7 @@ export type Team = { members: Battler[]; active: number; gauge: number; endured:
   friendMega?: { keyStone: boolean; stones: MegaStone[][] }
   seen?: number[]; switchedOutOn?: number[]; heldTurns?: number; publicCharge?: number }
 export type BattleState = {
-  hall?: HallAttempt & { stones: MegaStone[][] }
+  hall?: HallAttempt & { stones: MegaStone[][]; registeredLevels?: number[] }
   id: string
   startedDay?: string
   weather?: Weather
