@@ -1,17 +1,15 @@
-import { applyReplacement, applyTurn, startBattle, toBattleView } from '../../src/engine/battle/combat'
+import { applyReplacement, applyTurn, legalTurnAction, startBattle, toBattleView } from '../../src/engine/battle/combat'
 import { speciesIndex, tradeEvolutionTargets, chooseTradeEvolution } from '../../src/engine/evolution'
 import dex from '../../data/pokedex.json' with { type: 'json' }
 import { legacyNextLevelExp } from '../../src/engine/growth'
 import type { Species } from '../../src/engine/types'
 import { aiMove, replacementSlot } from '../../src/engine/battle/ai'
-import { typePoolFor } from '../../src/engine/battle/matchup'
 import { randomStream } from '../../src/engine/battle/random'
 import type { BattleState, BattleView } from '../../src/engine/battle/types'
 import { other, type LevelRule, type Member, type Move, type Pair, type Player, type Side } from './protocol'
 import { opponent } from './trainer'
 
 export type { BattleState }
-export { validTradeStones } from '../../src/engine/trade'
 const catalog = dex as Species[]
 export const speciesById = speciesIndex(catalog).byId
 export const maxExperience = (level: number) => level === 100 ? 0 : legacyNextLevelExp(level) - 1
@@ -23,7 +21,7 @@ export function evolutionPreview(speciesId: number | undefined, partnerSpeciesId
 export type Event = { kind: string; side?: Side; [key: string]: unknown }
 export type Step = { state: BattleState; events: Event[] }
 export interface Engine {
-  start(id: string, teams: Pair<Member[]>, players: Pair<Player>, rule: LevelRule, seed: number): BattleState
+  start(id: string, teams: Pair<Member[]>, players: Pair<Player>, rule: LevelRule, seed: number, keys?: Pair<boolean>): BattleState
   view(state: BattleState, side: Side, player: Player, auto: boolean): BattleView
   legal(state: BattleState, side: Side, move: Move): boolean
   autoMove(state: BattleState, side: Side): Move
@@ -33,9 +31,13 @@ export interface Engine {
 }
 
 export const engine: Engine = {
-  start(id, teams, players, levelRule, seed) {
-    return startBattle({ id, seed, levelRule, ally: teams.ally,
+  start(id, teams, players, levelRule, seed, keys) {
+    const state = startBattle({ id, seed, levelRule, ally: teams.ally,
       opponent: { ...opponent(players.foe), party: teams.foe } }, catalog)
+    for (const side of ['ally','foe'] as const) {
+      state[side].friendMega = {keyStone: keys?.[side] === true, stones: teams[side].map(p => [...p.megaStones ?? []])}
+    }
+    return state
   },
   view(state, side, player, auto) {
     const phase = side === 'ally' ? state.phase : state.phase === 'won' ? 'lost' : state.phase === 'lost' ? 'won' : state.phase
@@ -45,15 +47,7 @@ export const engine: Engine = {
         state.phase === 'intro' ? trainer.lines.greeting : state.lastLine,
       opponent: trainer }, catalog)
   },
-  legal(state, side, move) {
-    const team = state[side]
-    switch (move.type) {
-      case 'attack': return (typePoolFor(team) ?? team.members[team.active].types).includes(move.moveType)
-      case 'switch': return move.slot !== team.active && (team.members[move.slot]?.hp ?? 0) > 0
-      case 'guard': return (team.guardsLeft ?? 2) > 0
-      case 'ultimate': return team.gauge === 100
-    }
-  },
+  legal: legalTurnAction,
   autoMove(state, side) {
     const rng = randomStream(state.rng)
     const move = aiMove(state, side, rng.next(), catalog, 'standard')

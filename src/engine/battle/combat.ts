@@ -14,7 +14,7 @@ import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './types.ts'
 import { criticalChance, endureChance, guardHeal } from './rules.ts'
 import { attackMatchup, attackOptions, bestAttack, combatTypes, initializeTypePools, resolveAttack, resolveUltimate, resonanceType, typePoolFor } from './matchup.ts'
 import { availableMegas, battleSpecies, megaArtId, megaStats } from './mega.ts'
-import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Stages, Status, Team, TeamMember } from './types.ts'
+import type { BattleAction, BattleEvent, BattleState, BattleView, Battler, Fighter, Move, Opponent, Side, Stages, Status, Team, TeamMember, TurnAction } from './types.ts'
 
 export function dominantToolType(recentTools: ToolGroup[], toolBaseline?: ToolBaseline): string | null {
   let best: string | null = null, highest = 1
@@ -122,6 +122,7 @@ export function toBattleView(battle: BattleState, catalog: Species[], owner?: Pi
     ally: fighter(ally, foe, options), foe: fighter(foe, ally), allyRemaining: remaining(ally), foeRemaining: remaining(foe),
     moveHints: Object.fromEntries(options.map(({ moveType, effectiveness }) => [moveType, effectiveness])),
     ultimateHint: { moveType:attackType(moveType,current(ally).ability), effectiveness, resonant }, ...(megaOptions.length && { megaOptions }),
+    ...(opponent.mode === 'friend' && ally.members.some(member => member.mega) && { megaUsed: true }),
     gauge: ally.gauge, guardsLeft: ally.guardsLeft ?? GUARDS_PER_BATTLE, foeGuardsLeft: foe.guardsLeft ?? GUARDS_PER_BATTLE,
     lastLine, phase, auto, seq }
 }
@@ -449,13 +450,24 @@ export function applyAction(previous: BattleState, action: BattleAction, catalog
   return resolveTurn(turn, moves, catalog, tiers, action.type === 'auto' || previous.auto ? 'ai' : 'manual')
 }
 
+export function legalTurnAction(battle: BattleState, side: Side, move: TurnAction) {
+  if (!('mega' in move)) return allowed(battle[side], move)
+  const form = availableMegas(battle, undefined, undefined, side).find(f => f.stone === move.mega)
+  return !!form && ['attack','guard','ultimate'].includes(move.type) && allowed(battle[side], move, form.types, form.ability ?? '')
+}
+
 /** With external replacements, a fainted active with multiple reserves waits for applyReplacement. */
-export function applyTurn(previous: BattleState, moves: TurnMoves, catalog = battleDex, tiers?: Record<Side, Tier>,
+export function applyTurn(previous: BattleState, moves: Record<Side, TurnAction>, catalog = battleDex, tiers?: Record<Side, Tier>,
     options: { externalReplacements?: boolean } = {}): BattleTurnResult {
-  if (!readyForTurn(previous) || !allowed(previous.ally, moves.ally) || !allowed(previous.foe, moves.foe)) {
+  if (!readyForTurn(previous) || !legalTurnAction(previous, 'ally', moves.ally) || !legalTurnAction(previous, 'foe', moves.foe)) {
     return { state: previous, events: [] }
   }
-  return resolveTurn(prepareTurn(previous, catalog, undefined, tiers?.foe), moves, catalog, tiers, options.externalReplacements ? 'external' : previous.auto ? 'ai' : 'manual')
+  const turn = prepareTurn(previous, catalog, undefined, tiers?.foe)
+  for (const side of ['ally','foe'] as const) {
+    const action = moves[side]
+    if ('mega' in action && action.mega) evolveMega(turn.state, side, action.mega, turn.events, catalog)
+  }
+  return resolveTurn(turn, moves, catalog, tiers, options.externalReplacements ? 'external' : previous.auto ? 'ai' : 'manual')
 }
 
 function restoreFighterStats(state: BattleState, side: Side, slot: number, catalog: Species[], box?: GameState['box']) {

@@ -1,0 +1,12 @@
+{
+  "indexes": [{
+    "collectionGroup": "hallOfFame",
+    "queryScope": "COLLECTION",
+    "fields": [
+      { "fieldPath": "rankScore", "order": "DESCENDING" },
+      { "fieldPath": "wins", "order": "DESCENDING" },
+      { "fieldPath": "registeredAt", "order": "ASCENDING" }
+    ]
+  }],
+  "fieldOverrides": []
+}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { writeHall } from '../src/hall'
+import { dailyPicks, publishHallDaily } from '../src/hall-daily'
+import { hallRankScore, hallDay, hallStrength, type HallMember } from '../../src/engine/battle/hall'
 import type { HallDocument, HallStore, HallWrite } from '../src/hall-store'
 import { appearance } from '../src/trainer'
 import { createWorker } from '../src/index'
@@ -11,6 +13,11 @@ function store() {
   let revision = 0
   const db: HallStore = {
     async get(path) { return docs.get(path) ?? null },
+    async entries(order,limit,after) {
+      return [...docs].filter(([p])=>/^hallOfFame\/[^/]+$/.test(p)).map(([p,row])=>({uid:p.split('/')[1],...row}))
+        .filter(r=>!after || r.uid>after).sort((a,b)=>order==='recent' ? Number(b.data.registeredAt)-Number(a.data.registeredAt) :
+          a.uid.localeCompare(b.uid)).slice(0,limit)
+    },
     async commit(writes:HallWrite[]) {
       if (writes.some(w=>docs.get(w.path)?.revision !== w.revision)) return false
       for (const w of writes) docs.set(w.path,{data:w.data,revision:String(++revision)})
@@ -21,10 +28,48 @@ function store() {
 }
 const player = (uid:string) => ({uid,name:uid,championWins:2,...appearance(null,null)})
 const alice=player('alice'), bob=player('bob'), chris=player('chris')
-const party=[6,3,9].map(speciesId=>({speciesId,level:85,ivs:[31,24,10,8,31,0],friendship:156,
+const party=[6,3,9].map<HallMember>(speciesId=>({speciesId,level:85,ivs:[31,24,10,8,31,0],friendship:156,
   ...(speciesId===6 && {megaStones:['x','y']})}))
 const registration={party,keyStone:true,clears:2}
 describe('Hall of Fame relay',()=>{
+  it('publishes one stable Korean-day document, mixes strengths and migrates old defenses atomically',async()=>{
+    const db=store(), time=Date.UTC(2026,10,30,15)
+    for (const [i,speciesId] of [10,13,16,25,37,58,149,248,384].entries()) {
+      const p=party.map(member=>({...member,speciesId,megaStones:[]}))
+      await writeHall(db,'register',player('p'+i),{...registration,party:p},time-i)
+    }
+    await writeHall(db,'register',player('old'),registration,time-91*86400000)
+    const legacy=(await db.get('hallOfFame/p5'))!
+    const {defenses,rankScore,...fields}=legacy.data
+    await db.commit([{path:'hallOfFame/p5',revision:legacy.revision,data:{...fields,wins:5,losses:2}},
+      {path:'hallOfFame/empty',data:{registeredAt:time,snapshot:'{}'}}])
+    const pool=await db.entries('recent',64), picks=dailyPicks(pool,time)
+    expect(picks).toEqual(dailyPicks([...pool].reverse(),time))
+    expect(picks).toHaveLength(5)
+    expect(picks.every(p=>/^p[0-8]$/.test(p.uid))).toBe(true)
+    expect(new Set(picks.map(p=>Math.floor(Number(p.uid[1])/3))).size).toBe(3)
+    expect(dailyPicks(pool.filter(r=>r.uid==='p0'),time)).toHaveLength(1)
+    expect(hallStrength(party,true)).toBeGreaterThan(hallStrength(party,false))
+    await Promise.all([publishHallDaily(db,time),publishHallDaily(db,time)])
+    const today=await db.get('hallMeta/today')
+    expect(today?.data.day).toBe('2026-12-01')
+    expect(JSON.parse(String(today?.data.entries)).map((e:{uid:string})=>e.uid)).toEqual(picks.map(e=>e.uid))
+    expect((await db.get('hallOfFame/p5'))?.data).toMatchObject({defenses:7,rankScore:hallRankScore(5,2)})
+    await publishHallDaily(db,time-86400000)
+    expect(await db.get('hallMeta/today')).toEqual(today)
+    const worker=createWorker(undefined,{store:async()=>db,profile:async(_project,uid)=>player(uid)})
+    await worker.scheduled!({scheduledTime:time+86400000} as ScheduledController,{} as Env,{} as ExecutionContext)
+    expect((await db.get('hallMeta/today'))?.data.day).toBe(hallDay(time+86400000))
+  })
+  it('ranks from the fifth recorded defense and shrinks small samples toward one half',async()=>{
+    const db=store()
+    await writeHall(db,'register',alice,registration)
+    for (let i=0;i<5;i++) {
+      await writeHall(db,'result',player('challenger'+i),{owner:'alice',version:1,attempt:crypto.randomUUID(),won:i===4})
+      expect((await db.get('hallOfFame/alice'))?.data).toMatchObject({defenses:i+1,rankScore:i===4?666667:-1})
+    }
+    expect(hallRankScore(40,10)).toBeGreaterThan(hallRankScore(4,1))
+  })
   it('serves the verified HTTP registration and result routes using only the authenticated identity',async()=>{
     const db=store()
     const worker=createWorker(async token=>{

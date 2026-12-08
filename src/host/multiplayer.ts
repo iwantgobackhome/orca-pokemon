@@ -14,7 +14,8 @@ import { selectedTitle, titleTier } from '../engine/achievements.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { profileSummary } from '../multiplayer/profile.ts'
 import type { GameState } from '../engine/types.ts'
-import { acknowledgeHall } from '../engine/battle/hall.ts'
+import { acknowledgeHall, hallPageSize, hallStrength } from '../engine/battle/hall.ts'
+import { battleParty } from '../engine/battle/opponents.ts'
 import type { HallEntry } from '../engine/battle/hall.ts'
 import { battleDex } from '../engine/battle/stats.ts'
 
@@ -72,7 +73,8 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   let lastError: Problem | null = null
   let presence: string[] = [], pages: string[][] = []
   const invites = new Map<string, Invite>()
-  const battles = new Map<string, BattleFrame & { log?: string[] }>()
+  type TurnFrame = Extract<BattleFrame, { view: unknown }>
+  const battles = new Map<string, BattleFrame & { log?: string[]; finalTurn?: TurnFrame }>()
   const trades = new Map<string, TradeState>()
   const reserved = new Map<string, string>()
   const applying = new Map<string, Promise<void>>()
@@ -197,7 +199,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
             ? [(e.side === 'ally' ? '나' : '상대') + ' · 시간 초과']
             : typeof e.line === 'string' ? [e.line] : []) : []
           const log = [...(previous?.log ?? []), ...lines].slice(-BATTLE_LOG_LIMIT)
-          battles.set(roomId, log.length ? { ...msg, log } : msg)
+          // A KO turn and its end frame arrive together, often before the panel's next read.
+          const finalTurn = msg.type === 'battle.end' && msg.reason === 'ko' && previous?.type === 'battle.turn' ? previous : undefined
+          battles.set(roomId, { ...msg, ...(log.length && {log}), ...(finalTurn && {finalTurn}) })
           hooks.desk?.friendBattle(roomId, msg)
           if (msg.type === 'battle.end') relay?.leaveRoom(roomId)
         }
@@ -276,11 +280,24 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
   const answerRequest = request(answer, data => active().lobby({ type: 'invite.answer', ...data }))
   const handlers = {
     'hall.entry': request(key('uid'), async uid => { const entry = await client.hallEntry(uid); return entry && publicHall(entry) }),
+    'hall.today': request(empty, async () => {
+      const [rows,g]=await Promise.all([client.hallToday(),game.open()])
+      const party=battleParty(g).slice(0,3).map(uid=>g.box[uid])
+      const own=party.length===3 ? hallStrength(party,!!g.keyStone) : 0
+      return rows.map(e=>({...publicHall(e),similar:own>0 && Math.abs(hallStrength(e.party,e.keyStone)-own)<=own*.10}))
+    }),
+    'hall.ranking': request(input=>{
+      if (input==null) return undefined
+      const p=fields(input,['uid','rankScore','wins','registeredAt'])
+      return {uid:identifier(p.uid),rankScore:boundedInt(p.rankScore,0,1000000),wins:boundedInt(p.wins,0,Number.MAX_SAFE_INTEGER),
+        registeredAt:boundedInt(p.registeredAt,0,Number.MAX_SAFE_INTEGER)}
+    }, async after=>(await client.hallRanking(after)).map(e=>({...publicHall(e),rankScore:e.rankScore}))),
     'hall.recent': request(input => {
-      if (input == null) return undefined
-      const p = fields(input,['uid','registeredAt'])
-      return { uid:identifier(p.uid), registeredAt:boundedInt(p.registeredAt,0,Number.MAX_SAFE_INTEGER) }
-    }, async after => (await client.hallRecent(after)).map(publicHall)),
+      const p = fields(input ?? {},['uid','registeredAt','limit'])
+      const after=p.uid===undefined && p.registeredAt===undefined ? undefined :
+        {uid:identifier(p.uid),registeredAt:boundedInt(p.registeredAt,0,Number.MAX_SAFE_INTEGER)}
+      return {after,limit:p.limit===undefined ? hallPageSize : boundedInt(p.limit,1,hallPageSize)}
+    }, async ({after,limit}) => (await client.hallRecent(after,limit)).map(publicHall)),
     'hall.register': request(input => ({clears:boundedInt(fields(input,['clears']).clears,1,Number.MAX_SAFE_INTEGER)}), async ({clears}) => {
       const current = active(), account = client.provider.uid()!, candidate = (await game.open()).hall?.candidate
       if (!candidate || candidate.account !== account || candidate.clears !== clears)
@@ -373,7 +390,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'battle.answer': answerRequest,
     'battle.team': request(roster, async p => {
       const current = active(), state = await game.open()
-      current.room(p.roomId, { type: 'team', team: p.uids.map(uid => teamMember(state, uid)) })
+      current.room(p.roomId, { type: 'team', keyStone: !!state.keyStone, team: p.uids.map(uid => teamMember(state, uid)) })
     }),
     'battle.move': request(move, ({ roomId, seq, move }) => active().room(roomId, { type: 'battle.move', seq, move })),
     'battle.replace': request(input => {

@@ -31,6 +31,12 @@ export function identifier(value: unknown): string {
 export const speciesId = (value: unknown) => boundedInt(value, 1, 1025)
 
 export function battleMove(input: unknown): BattleAction {
+  if (input && typeof input === 'object' && Object.hasOwn(input, 'mega')) {
+    const { mega, ...base } = fields(input, ['type','moveType','mega'])
+    const move = battleMove(base)
+    if (!isMegaStone(mega) || (move.type !== 'attack' && move.type !== 'ultimate' && move.type !== 'guard')) invalidRequest()
+    return { ...move, mega }
+  }
   const { type } = fields(input, ['type','moveType','slot','enabled'])
   switch (type) {
     case 'attack': return { type, moveType: identifier(fields(input, ['type','moveType']).moveType) }
@@ -99,15 +105,7 @@ export function playerAction(input: unknown): GameEvent | BattleStartRequest | R
     }
     case 'battle.act': {
       const { id, seq, action } = fields(input, ['type','id','seq','action'])
-      let move: BattleAction
-      if (action && typeof action === 'object' && Object.hasOwn(action, 'mega')) {
-        const { mega, ...base } = fields(action, ['type','moveType','mega'])
-        const selected = battleMove(base)
-        if (!isMegaStone(mega) ||
-            (selected.type !== 'attack' && selected.type !== 'ultimate' && selected.type !== 'guard')) invalidRequest()
-        move = { ...selected, mega }
-      } else move = battleMove(action)
-      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: move }
+      return { type, id: identifier(id), seq: boundedInt(seq, 0, Number.MAX_SAFE_INTEGER), action: battleMove(action) }
     }
     case 'battle.dismiss': return { type, id: identifier(fields(input, ['type','id']).id) }
     case 'anonymous.ransom': {
@@ -209,6 +207,12 @@ export function dexSpriteQuery(input: unknown) {
   const params = fields(input, ['id', 'speciesId', 'shiny'])
   if (Object.hasOwn(params, 'shiny') && typeof params.shiny !== 'boolean') invalidRequest()
   return { id: spriteId(params), shiny: params.shiny === true }
+}
+
+export function allyBackQuery(input: unknown) {
+  const {still = false,...sprite} = fields(input,['id','speciesId','shiny','still'])
+  if (typeof still !== 'boolean') invalidRequest()
+  return {...dexSpriteQuery(sprite),still}
 }
 
 export function conflictChoice(input: unknown) {

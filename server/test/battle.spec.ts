@@ -9,14 +9,54 @@ import { team, players, fake } from './fixtures'
 function setup(start = true, adapter = fake) {
   const m = newMatch(0), messages: [Side, Wire][] = []
   const c = new MatchController(m, adapter, 'r', players, 'fifty', (s, w) => messages.push([s, w]))
-  if (start) for (const side of ['ally', 'foe'] as const) c.action(side, { type: 'team', team }, 0)
+  if (start) for (const side of ['ally', 'foe'] as const) c.action(side, { type: 'team', keyStone: false, team }, 0)
   const act = (side: Side, t: number) => c.action(side, { type: 'battle.move', seq: m.battle!.seq, move: { type: 'guard' } }, t)
   return { m, c, messages, act }
 }
 describe('battle deadlines on the server clock', () => {
+  it.each(['free','fifty'] as const)('resolves both manual Mega choices on the same %s turn and keeps the stones private', rule => {
+    const m=newMatch(0), frames: [Side,Wire][]=[]
+    const c=new MatchController(m,engine,'friend-mega',players,rule,(s,f)=>frames.push([s,f]))
+    const submit=(s:Side,id:number,stones:string[])=>c.action(s,{type:'team',keyStone:true,
+      team:team.map((p,i)=>i===0 ? {...p,speciesId:id,megaStones:stones} : p)},0)
+    submit('ally',6,['x','y']); submit('foe',448,['mega','z'])
+    expect(frames.at(-1)?.[1]).toMatchObject({view:{megaOptions:[{stone:'mega'},{stone:'z'}]}})
+    expect(JSON.stringify(frames.at(-1)?.[1].opponent)).not.toContain('megaStones')
+    const play=(s:Side,move:object)=>c.action(s,{type:'battle.move',seq:m.battle!.seq,move},1)
+    expect(()=>play('ally',{type:'guard',mega:'z'})).toThrow('illegal_move')
+    expect(()=>play('ally',{type:'switch',slot:1,mega:'x'})).toThrow('invalid_move')
+    play('ally',{type:'attack',moveType:'dragon',mega:'x'})
+    expect(m.battle!.ally.members[0].mega).toBeUndefined()
+    play('foe',{type:'guard',mega:'z'})
+    for(const [side,frame] of frames.slice(-2)){
+      const lucario=side==='ally'?'foe':'ally'
+      expect(frame.view).toMatchObject({megaUsed:true,[lucario]:{mega:'z',megaArtId:10310,level:rule==='free'?12:50}})
+      expect(frame.events).toEqual(expect.arrayContaining(['ally','foe'].map(s=>expect.objectContaining({kind:'mega',side:s}))))
+    }
+    expect(()=>play('ally',{type:'guard',mega:'y'})).toThrow('illegal_move')
+    expect(()=>play('foe',{type:'guard',mega:'mega'})).toThrow('illegal_move')
+    c.action('foe',{type:'battle.forfeit'},2)
+    expect(frames.at(-1)?.[1]).toMatchObject({megas:[{side:'foe',fighter:{mega:'x'}},{side:'ally',fighter:{mega:'z'}}]})
+  })
+  it('checks the individual form and key stone, and never selects a Mega for timeout or auto play',()=>{
+    const {m,c}=setup(false,engine)
+    const submit=(s:Side,keyStone:unknown,form:string)=>c.action(s,{type:'team',keyStone,
+      team:[{...team[0],speciesId:670,form,megaStones:['mega']},...team.slice(1)]},0)
+    expect(()=>submit('ally','true','영원의꽃')).toThrow('invalid_team')
+    expect(()=>submit('ally',true,'빨간 꽃')).toThrow('invalid_snapshot')
+    submit('ally',false,'영원의꽃'); submit('foe',true,'영원의꽃')
+    const mega={type:'battle.move',seq:0,move:{type:'guard',mega:'mega'}}
+    expect(()=>c.action('ally',mega,1)).toThrow('illegal_move')
+    c.action('foe',{type:'battle.auto',enabled:true},2)
+    expect(()=>c.action('foe',mega,3)).toThrow('illegal_move')
+    c.advance(TURN)
+    expect(m.battle!.seq).toBe(1)
+    expect(m.megas).toBeUndefined()
+    expect(m.battle!.foe.members[0].mega).toBeUndefined()
+  })
   it('projects battle forms, incoming art and the same weatherless Forecast to both peers', () => {
     const {m,c,messages}=setup(false,engine)
-    const register=(side: Side, ids: number[])=>c.action(side,{type:'team',team:team.map((p,i)=>({...p,speciesId:ids[i]}))},0)
+    const register=(side: Side, ids: number[])=>c.action(side,{type:'team',keyStone:false,team:team.map((p,i)=>({...p,speciesId:ids[i]}))},0)
     register('ally',[681,351,964])
     register('foe',[351,1024,778])
     expect(messages.at(-1)?.[1]).toMatchObject({view:{ally:{types:['normal']}}})
@@ -31,12 +71,12 @@ describe('battle deadlines on the server clock', () => {
   })
   it('gives both trainers 60 seconds to register, ending before a late team can play', () => {
     const { m, c } = setup(false)
-    c.action('ally', { type: 'team', team }, 100)
+    c.action('ally', { type: 'team', keyStone: false, team }, 100)
     c.advance(GRACE - 1)
     expect(m.end).toBeNull()
     c.advance(GRACE)
     expect(m.end).toEqual({ winner: 'ally', reason: 'timeout', at: GRACE })
-    expect(() => c.action('foe', { type: 'team', team }, GRACE)).toThrow()
+    expect(() => c.action('foe', { type: 'team', keyStone: false, team }, GRACE)).toThrow()
   })
   it('sends both perspectives and the last-ten-seconds warning, then marks the missing move', () => {
     const { m, c, messages, act } = setup()

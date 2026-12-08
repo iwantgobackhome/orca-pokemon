@@ -4,6 +4,9 @@ compatibility_date = "2026-01-28"
 workers_dev = true
 preview_urls = false
 
+[triggers]
+crons = ["0 15 * * *"]
+
 [vars]
 FIREBASE_PROJECT_ID = "orca-pokemon-e2277"
 

@@ -133,6 +133,9 @@ service cloud.firestore {
         && request.resource.data.since == request.time && accepting();
     }
     // The verified relay validates snapshots and atomically records each first challenge.
+    match /hallMeta/today {
+      allow get: if verified();
+    }
     match /hallOfFame/{uid} {
       allow read: if verified();
       match /results/{receipt} {

@@ -1,7 +1,7 @@
 import type { GameState, Pokemon, Species, StatSpread } from '../types.ts'
 import type { BattleState, Dialogue } from './types.ts'
 import { validIvs } from '../stats.ts'
-import { validBoundStones } from './mega.ts'
+import { megaForm, validBoundStones } from './mega.ts'
 import { allyIvs, battleDex } from './stats.ts'
 import { battleParty, HALL_PRIZE } from './opponents.ts'
 import { startBattle } from './combat.ts'
@@ -16,6 +16,26 @@ export type HallEntry = Omit<HallCandidate, 'account'> & { uid: string; version:
 export type HallAttempt = { account: string; owner: string; version: number; attempt: string }
 export type HallResult = HallAttempt & { won: boolean }
 export type HallProgress = { candidate?: HallCandidate; pending?: HallResult[]; seen?: { account: string; seq: number } }
+
+export const hallPageSize = 8
+export function hallDay(at: number) {
+  return new Date(at + 9 * 3600000).toISOString().slice(0,10)
+}
+export function hallRankScore(wins: number, losses: number) {
+  return wins + losses < 5 ? -1 : Math.round(1000000 * (wins + 2) / (wins + losses + 4))
+}
+export function hallStrength(party: Pick<HallMember,'speciesId'|'form'|'megaStones'>[], keyStone: boolean) {
+  let base = 0, bestMega = 0
+  for (const p of party) {
+    const total = battleDex[p.speciesId - 1].stats.reduce((sum,n)=>sum+n,0)
+    base += total
+    if (keyStone) for (const stone of p.megaStones ?? []) {
+      const mega = megaForm(p.speciesId,stone,p.form)
+      if (mega) bestMega = Math.max(bestMega,mega.stats.reduce((sum,n)=>sum+n,0)-total)
+    }
+  }
+  return base + bestMega
+}
 
 export function hallUid(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0 && v.length <= 128 && !/[\/\\\u0000-\u001f\u007f]/u.test(v) &&

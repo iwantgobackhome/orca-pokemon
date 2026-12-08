@@ -17,7 +17,7 @@ import legends from '../data/legends.json' with { type: 'json' }
 import { allyBack, buddyBattle, buddySprite, encryptedPetAtlas, dexPage, readCatalog, snapshot, sprite } from '../src/host/catalog.ts'
 import { gameSession } from '../src/host/game.ts'
 import { trainingImage, trainingRead } from '../src/host/isekai.ts'
-import { dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
+import { allyBackQuery, dexSpriteQuery, pageQuery, playerAction, spriteQuery, weatherSearchQuery, weatherSetParams } from '../src/host/requests.ts'
 import { searchCities, weatherPoller } from '../src/host/weather.ts'
 import { multiplayerFixture } from './panel-multiplayer-fixture.mjs'
 import { battleFormArt } from '../src/host/catalog.ts'
@@ -487,6 +487,13 @@ async function fixture(scene,params=new URLSearchParams()) {
       state.anonymous={wins:0,losses:1}
     }
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
+    if (scene==='mp-mega') {
+      state.isekai={runs:[],attempts:{},guideSeen:['first-stone']}
+      const lead=addPokemon(state,6,50,now,undefined,params.has('shiny'),()=>.5)
+      lead.megaStones=['x','y']
+      state.party=[lead.uid,...state.party.filter(id=>id!==lead.uid && !state.box[id].encrypted).slice(0,2)]
+      state.keyStone={unlockedAt:now}
+    }
     if (scene==='mp-hall-champion') {
       state.league={badges:8,eliteWins:4,clears:0}
       state.party=state.party.filter(id=>!state.box[id].encrypted)
@@ -567,7 +574,7 @@ function bridge(session,clockOffset) {
         }}
       };
       document.addEventListener('DOMContentLoaded',()=>{
-        const battleRoom=['mp-team','mp-arena','mp-replacement','mp-grace','mp-end'].includes(scene);
+        const battleRoom=['mp-team','mp-arena','mp-mega','mp-replacement','mp-grace','mp-end'].includes(scene);
         const target=battleRoom || scene==='mp-hall-champion' ? 'battle' :
           scene?.startsWith('mp-') && scene!=='mp-active' ? 'multiplayer' : scene?.startsWith('tier-') ? 'party' : scene?.startsWith('report-') ? 'report' :
           scene?.startsWith('research-') || scene==='toast-bonus' ? 'research' : scene==='weather-settings' ? 'weather' :
@@ -647,8 +654,8 @@ async function run(model,name,input) {
   if (name==='battle.panelPresence') return null
   if (name==='battle.formArt') return battleFormArt(formArtQuery(input))
   if (name==='battle.allyBack') {
-    const {id,shiny}=dexSpriteQuery(input)
-    return allyBack(await model.session.get(),id,shiny)
+    const {id,shiny,still}=allyBackQuery(input)
+    return allyBack(await model.session.get(),id,shiny,still)
   }
   if (/^(account|profile|friends|multiplayer|records|battle|trade|hall)\./.test(name) || ['fixture.mp','sync.reclaim'].includes(name)) {
     if (!model.multiplayer && name==='account.status') return {uid:null,verified:false,online:false,replaced:false,error:null,levelRule:'free'}
@@ -792,7 +799,7 @@ export async function startPanelPreview(port = 0) {
       }
       const file=url.pathname.slice(1)
       const panelAsset=/^panel\/(?:(?:panel|multiplayer|battle|isekai-view)\.(?:css|js)|battle-(?:fx|sizes)\.js|encrypted-pet\.js|trainer-art\.js)$/.test(file)
-      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5}(?:-still)?)\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/(?:\d{1,4}-(?:mega|x|y)|\d{5})(?:-still)?\.webp)$/.test(file)
+      const pokemonArt=/^sprites\/(?:dex(?:-shiny)?\/\d{1,4}\.png|battle(?:-back)?(?:-shiny)?\/(?:\d{1,4}|forms\/\d{5})(?:-still)?\.webp|mega\/symbol\.svg|mega\/(?:back\/)?(?:normal|shiny)\/(?:\d{1,4}-(?:mega|x|y)|\d{5})(?:-still)?\.webp)$/.test(file)
       const trainerArt=/^sprites\/trainers\/(?:jobs\/[a-z-]+\/v[012]-(?:idle|throw)|anonymous\/v[012]-(?:idle|throw|lose)|(?:league|legends)\/[a-z-]+\/(?:idle|throw|lose))\.png$/.test(file)
       if (!panelAsset && !pokemonArt && !trainerArt) { res.writeHead(404); res.end(); return }
       const type=file.endsWith('png') ? 'image/png' : file.endsWith('webp') ? 'image/webp' : file.endsWith('svg') ? 'image/svg+xml' : file.endsWith('css') ? 'text/css' : 'text/javascript'

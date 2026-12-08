@@ -27,9 +27,16 @@ async function accessToken(secret: string, project: string) {
 
 export type HallDocument = { data: Record<string,string|number|boolean>; revision: string }
 export type HallWrite = { path:string; data:HallDocument['data']; revision?:string }
+export type HallRow = HallDocument & {uid:string}
 export interface HallStore {
   get(path: string): Promise<HallDocument | null>
   commit(writes: HallWrite[]): Promise<boolean>
+  entries(order: 'recent'|'uid', limit: number, after?: string): Promise<HallRow[]>
+}
+type FireDoc = {name:string; updateTime:string; fields:Record<string,{stringValue?:string;integerValue?:string;booleanValue?:boolean}>}
+function decode(doc: FireDoc) {
+  return { revision:doc.updateTime, data:Object.fromEntries(Object.entries(doc.fields).map(([k,v]) =>
+    [k, v.stringValue ?? v.booleanValue ?? Number(v.integerValue)])) }
 }
 export async function firestoreHall(project: string, secret?: string): Promise<HallStore> {
   requireValue(secret,'hall_unavailable')
@@ -42,9 +49,18 @@ export async function firestoreHall(project: string, secret?: string): Promise<H
       const r = await fetch(base + '/' + path.split('/').map(encodeURIComponent).join('/'), { headers })
       if (r.status === 404) return null
       requireValue(r.ok,'hall_unavailable')
-      const doc = await r.json<{updateTime:string; fields:Record<string,{stringValue?:string;integerValue?:string;booleanValue?:boolean}>}>()
-      return { revision:doc.updateTime, data:Object.fromEntries(Object.entries(doc.fields).map(([k,v]) =>
-        [k, v.stringValue ?? v.booleanValue ?? Number(v.integerValue)])) }
+      return decode(await r.json<FireDoc>())
+    },
+    async entries(order,limit,after) {
+      const direction = order === 'recent' ? 'DESCENDING' : 'ASCENDING'
+      const fields = order === 'recent' ? ['registeredAt','__name__'] : ['__name__']
+      const structuredQuery = {from:[{collectionId:'hallOfFame'}],limit,
+        orderBy:fields.map(fieldPath=>({field:{fieldPath},direction})),
+        ...(after && {startAt:{before:false,values:[{referenceValue:root+'/hallOfFame/'+after}]}})}
+      const r = await fetch(base+':runQuery',{method:'POST',headers,body:JSON.stringify({structuredQuery})})
+      requireValue(r.ok,'hall_unavailable')
+      return (await r.json<{document?:FireDoc}[]>()).flatMap(({document})=>document ?
+        [{uid:document.name.split('/').pop()!,...decode(document)}] : [])
     },
     async commit(rows) {
       const writes = rows.map(({ path, data, revision }) => ({

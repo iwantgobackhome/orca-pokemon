@@ -12,7 +12,9 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `account.refresh` | Empty | Refreshes the verification claim after the user follows the email link. Returns the UID. |
 | `account.status` | Empty | `{uid, verified, online, replaced, error, levelRule}`. An error includes its code and optional Room context. |
 | `multiplayer.connect` | Empty | Opens the Lobby on the active installation. |
-| `hall.entry`, `hall.recent` | `{uid}` / Empty or `{uid, registeredAt}` | Public entry or null / next eight registrations in descending registration order. |
+| `hall.entry`, `hall.recent` | `{uid}` / Optional `{uid, registeredAt}` cursor and optional `limit` (1–8) | Public entry or null / up to eight registrations in descending registration order. |
+| `hall.today` | Empty | Today's published entries in selection order. Each includes a `similar` flag calculated from the viewer's first three eligible party members. |
+| `hall.ranking` | Empty or `{rankScore, wins, registeredAt, uid}` | Up to eight entries with at least five defenses. Pass the last entry's four ordering fields for the next page. |
 | `hall.register` | `{clears}` | Registers the verified account's saved champion party for that clear. |
 | `hall.challenge` | `{uid, version}` | Starts a local Lv.50 battle against the selected entry with the first three eligible party members. |
 | `hall.notices`, `hall.seen` | Empty / `{seq}` | Up to 20 unread defense results in sequence / acknowledges through that sequence. |
@@ -29,8 +31,8 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `multiplayer.rooms` | Empty | `{battle: string[], trade: string[]}` with cached Room IDs. |
 | `battle.invite` | `{to, levelRule?}` | Sends a battle invite. The signed save remembers `free` or `fifty` for the next invite. |
 | `battle.answer`, `trade.answer` | `{roomId, accept}` | Accepts or declines the invitation. Acceptance opens the Room. |
-| `battle.team` | `{roomId, uids}` | Three distinct owned Pokémon IDs. The worker sends their battle snapshots. |
-| `battle.move` | `{roomId, seq, move}` | Uses the displayed sequence. Moves are `{type: "attack", moveType}`, `{type: "switch", slot}`, `{type: "guard"}`, or `{type: "ultimate"}`. |
+| `battle.team` | `{roomId, uids}` | Three distinct owned Pokémon IDs. The worker projects the signed save into a protocol 2 team frame with a required boolean `keyStone` and each member’s optional `megaStones`. The opponent sees the roster with its unspent stones omitted. |
+| `battle.move` | `{roomId, seq, move}` | Uses the displayed sequence. Attack, guard and ultimate may include `mega` (`mega`, `x`, `y`, or `z`). Switch takes only a slot. The Room validates choices against the registered team and applies both evolutions before move order. |
 | `battle.replace` | `{roomId, slot}` | Chooses a zero-based replacement slot. |
 | `battle.auto` | `{roomId, enabled}` | Toggles automatic decisions for this trainer. |
 | `battle.forfeit` | `{roomId}` | Forfeits the battle. |
@@ -41,7 +43,9 @@ An empty payload can be omitted or sent as `null`. Commands without a result ret
 | `trade.cancel`, `trade.current` | `{roomId}` | Cancels an open exchange / returns the latest trade frame or `null`. |
 | `trade.pending` | Empty | Retries delivery for this device and returns the discovered `{roomId, tradeId}` pairs. |
 | `trade.claim` | `{confirm: true}` | After explicit user confirmation, transfers outstanding claims to this active device and starts recovery. |
-| `records.get` | `{friendUid}` | Win/loss/draw totals for each rule and the most recent ten games with that friend. |
+| `records.get` | `{friendUid}` | Win/loss/draw totals and the latest ten matches. A match with an evolution includes `megas: [{side, fighter}]` in the caller’s perspective. The fighter contains the species, appearance, stone, artwork ID when needed, types and ability. Older records can omit this field. |
+
+Protocol 2 is required on both Lobby and Room sockets. An older hello receives `protocol_mismatch` and closes with code 1008. A turn with a Mega choice carries the usual `battle.move` sequence. Both recipients receive a separate `mega` event for each evolution, with a perspective-relative side and the new fighter in `incoming`. A reconnect receives the current forms and the remaining options. The Room never attaches a Mega choice to an automatic or timed-out move.
 
 Before confirmation a trade frame lists all eligible species IDs in `evolutionOptions`. A fork has `evolvesTo: null` until commit. The committed frame and local save choose the same sorted target using the trade ID, including Huntail or Gorebyss for Clamperl.
 
@@ -59,4 +63,4 @@ A verified account with a trainer profile connects after save startup. On Lobby 
 
 The signed write removes the outgoing Pokémon, inserts the received Pokémon, applies any evolution, and records the trade ID. The worker attempts the priority cloud upload before sending `trade.applied`. A connection loss between those operations is recoverable through the same path. The signed local trade remains durable if the cloud is offline. After correcting a save conflict or an unavailable outgoing Pokémon, call `trade.pending` to retry.
 
-The plugin, relay, and Firebase CLI use `orca-pokemon-e2277`. From `firebase/`, `firebase deploy --only firestore:rules` selects the checked-in [Firestore rules](../firebase/firestore.rules). After relay deployment, set its HTTPS origin in [config.ts](../src/multiplayer/config.ts). The [relay contract](../server/README.md) describes the socket and HTTP messages.
+The plugin, relay, and Firebase CLI use `orca-pokemon-e2277`. From `firebase/`, `firebase deploy --only firestore:rules,firestore:indexes` deploys the rules and ranking index. The relay publishes daily challengers at 15:00 UTC. See the [relay contract](../server/README.md) and [deployment notes](multiplayer.md#전당-저장-및-배포).

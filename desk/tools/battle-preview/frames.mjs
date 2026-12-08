@@ -14,6 +14,7 @@ import { createGame } from '../../../src/engine/index.ts'
 import { addPokemon } from '../../../src/engine/progression.ts'
 import { legendOpponents } from '../../../src/engine/battle/opponents.ts'
 import { deskBattleFeed } from '../../../src/host/desk.ts'
+import { startHall } from '../../../src/engine/battle/hall.ts'
 import dex from '../../../data/pokedex.json' with {type:'json'}
 
 const desk=fileURLToPath(new URL('../../',import.meta.url))
@@ -59,7 +60,7 @@ if(process.argv[2]==='prepare'){
   const won=raidMatch.snapshot(11000)
   Object.assign(won.battle,raidBattle,{trainer:trainerSnapshot(opponent,'won'),outcome:[coordinateLine]})
   writeFileSync(path.join(out,'anonymous-won.json'),JSON.stringify(projection()(won,time)))
-  const friend={id:'friend-1',mode:'friend',name:'보리',className:'QA 엔지니어',look:{job:'qa',variant:2},
+  const friend={id:'friend-1',mode:'friend',name:'보리',className:'QA 엔지니어',title:'친구 배틀',theme:'',look:{job:'qa',variant:2},
     lines:{greeting:'오늘도 같이 힘내자!',defeat:'다음에 또 만나!',victory:'즐거운 배틀이었어!'}}
   const match=mockGame('battle-won')
   const shinyAlly={...match.snapshot(0)}
@@ -91,6 +92,28 @@ if(process.argv[2]==='prepare'){
     }
   }
   const team = (speciesId,level) => [{speciesId,level,ivs:Array(6).fill(15)}]
+  const hallGame=createGame(time)
+  for(const id of [149,7,25]) addPokemon(hallGame,id,50,time)
+  hallGame.party=Object.keys(hallGame.box)
+  const hall=startHall(hallGame,{uid:friend.id,name:friend.name,look:friend.look,lines:friend.lines,version:1,keyStone:false,
+    party:[6,9,3].map(id=>({...team(id,50)[0],friendship:80}))},
+    {account:'visitor',owner:friend.id,version:1,attempt:'12345678-1234-4321-8765-123456789abc'},dex,time,5)
+  const hallFrame=projection()(deskBattleFeed(dex).snapshot(hall,[]),time)
+  for (const side of ['ally','foe']) keys.add(hallFrame.battle[side].art)
+  writeFileSync(path.join(out,'hall-intro.json'),JSON.stringify(hallFrame))
+  const id='friend-dragonite', live=deskBattleFeed(dex)
+  const before=startBattle({id,seed:5,ally:team(149,50),opponent:{...friend,party:team(6,50)}},dex)
+  before.ally.friendMega={keyStone:true,stones:[['mega']]}
+  before.foe.friendMega={keyStone:true,stones:[['x']]}
+  const both=applyTurn(before,{ally:{type:'guard',mega:'mega'},foe:{type:'guard',mega:'x'}},dex)
+  live.snapshot(hallGame,[])
+  for(const [stage,state,events] of [['intro',before,[]],['turn',both.state,both.events]]) {
+    live.friendBattle(id,{type:stage==='intro'?'battle.start':'battle.turn',seq:state.seq,phase:'turn',opponent:friend,
+      deadline:time+30000,view:toBattleView(state,dex),events})
+    const frame=projection()(live.snapshot(hallGame,[]),time)
+    for(const side of ['ally','foe']) keys.add(frame.battle[side].art)
+    writeFileSync(path.join(out,id+'-'+stage+'.json'),JSON.stringify(frame))
+  }
   const duel = startBattle({id:'preview-forms',seed:10,ally:team(681,75),
     opponent:{...friend,mode:'friend',party:team(778,25)}},dex)
   const changed = applyTurn(duel,{ally:{type:'attack',moveType:'steel'},foe:{type:'attack',moveType:'fairy'}})
@@ -139,6 +162,11 @@ if(process.argv[2]==='prepare'){
     execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','mega-'+name+'.gif'),
       '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   }
+}else if(process.argv[2]==='export-hall'){
+  const shots=path.join(desk,'..','docs','media','preview','hall-discovery')
+  mkdirSync(shots,{recursive:true})
+  for(const name of ['hall-header','friend-ally-mega-flash','friend-foe-mega-flash'])
+    writeFileSync(path.join(shots,'desk-'+name+'.png'),screenshot(readFileSync(path.join(out,name+'.rgb'))))
 }else if(process.argv[2]==='export-friend'){
   const shots=path.join(desk,'..','.orca','desk-shots')
   mkdirSync(shots,{recursive:true})
@@ -178,4 +206,4 @@ if(process.argv[2]==='prepare'){
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
   execFileSync(python,[path.join(desk,'tools','make_gif.py'),frames,path.join(desk,'media','battle-turn.gif'),
     '--scale','0.5','--dt-ms','100'],{stdio:'inherit'})
-}else throw Error('Use prepare, export, export-megas, export-forms, export-friend or export-anonymous')
+}else throw Error('Use prepare, export, export-megas, export-forms, export-friend, export-hall or export-anonymous')

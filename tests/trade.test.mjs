@@ -28,7 +28,7 @@ test('bound stones travel with the confirmed offer through trade evolution and l
   const offer = tradeOffer(left,uid), legacy = tradeOffer(right,otherUid)
   assert.notEqual(offer.megaStones,left.box[uid].megaStones)
   assert.deepEqual(offer.megaStones,['mega'])
-  assert.ok(!('megaStones' in teamMember(left,uid)))
+  assert.deepEqual(teamMember(left,uid).megaStones,['mega'])
   assert.ok(!('megaStones' in legacy))
   const exchange = (state,sent,received) => applyCommittedTrade(state,{status:'committed',tradeId:'stone-trade',
     offers:{ally:sent,foe:received},received:{...received,origin:{trainer:'단풍',tradedAt:now}}},dex)

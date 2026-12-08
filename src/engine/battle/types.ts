@@ -42,6 +42,7 @@ export type BattleView = {
   moveHints: Record<string, number>; allyRemaining: number; foeRemaining: number; gauge: number
   ultimateHint?: AttackHint & { resonant: boolean }
   megaOptions?: { stone: MegaStone; name: string; types: string[]; ability?: string; moveHints: Record<string, number>; ultimateHint: AttackHint & { resonant: boolean } }[]
+  megaUsed?: boolean
   lastLine: string; phase: BattlePhase; auto: boolean; seq: number; guardsLeft: number; foeGuardsLeft: number
   replacementChoices?: (Fighter & { slot: number })[]
   openingForms?: Partial<Record<Side, string>>
@@ -54,6 +55,7 @@ export type Battler = Fighter & Partial<Record<Stages, number>> & { uid?: string
   multiplier?: number; legacyHpLevel?: number; legacyHpSpeciesId?: number; earnedExp?: number; levelsGained?: number }
 export type Side = 'ally' | 'foe'
 export type Team = { members: Battler[]; active: number; gauge: number; endured: boolean; guardsLeft?: number
+  friendMega?: { keyStone: boolean; stones: MegaStone[][] }
   seen?: number[]; switchedOutOn?: number[]; heldTurns?: number; publicCharge?: number }
 export type BattleState = {
   hall?: HallAttempt & { stones: MegaStone[][] }
@@ -77,7 +79,8 @@ export type BattleState = {
 }
 export type Move = { type: 'attack'; moveType: string } | { type: 'guard' } | { type: 'ultimate' }
   | { type: 'switch'; slot: number }
-export type BattleAction = (Exclude<Move, { type: 'switch' }> & { mega?: MegaStone }) | Extract<Move, { type: 'switch' }>
+export type TurnAction = (Exclude<Move, { type: 'switch' }> & { mega?: MegaStone }) | Extract<Move, { type: 'switch' }>
+export type BattleAction = TurnAction
   | { type: 'replace'; slot: number } | { type: 'auto' } | { type: 'setAuto'; enabled: boolean }
 export type ExpEvent = { kind: 'exp'; side: 'ally'; uid: string; name: string; amount: number; leveledUp: boolean
   level: number; exp: number; nextLevelExp: number | null; hp: number; maxHp: number; line: string; levelLine?: string }

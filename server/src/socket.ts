@@ -3,7 +3,7 @@ import { maxBytes, parseFrame, protocol, RelayError, requireValue, uid, type Wir
 
 export type Env = { LOBBY: DurableObjectNamespace; ROOM: DurableObjectNamespace; FIREBASE_PROJECT_ID: string; HALL_SERVICE_ACCOUNT?: string }
 export type Session = { deviceId: string; sessionEpoch: number }
-export type Attachment = { target: string; uid?: string; expires?: number; arrivals: number[]; session?: Session; tokenKey?: ArrayBuffer }
+export type Attachment = { target: string; uid?: string; expires?: number; protocol?: number; arrivals: number[]; session?: Session; tokenKey?: ArrayBuffer }
 export function stub(ns: DurableObjectNamespace, name: string) { return ns.get(ns.idFromName(name)) }
 export async function internal<T>(object: DurableObjectStub, path: string, payload: unknown): Promise<T> {
   const response = await object.fetch('https://internal/' + path, { method: 'POST', body: JSON.stringify(payload) })
@@ -68,15 +68,17 @@ export abstract class SocketObject {
           const who = await this.services.verify(msg.token, this.env.FIREBASE_PROJECT_ID)
           requireValue(!a.uid || who.uid === a.uid, 'unauthorized')
           const session = await this.authorize(ws, who, msg.token, msg.deviceId, msg)
-          ws.serializeAttachment({ ...this.session(ws), ...who, session })
+          ws.serializeAttachment({ ...this.session(ws), ...who, session, protocol })
           await this.connected(ws, who)
         } else {
           requireValue(a.uid && (a.expires ?? 0) > Date.now(), 'hello_required')
+          if (a.protocol !== protocol) throw new RelayError('protocol_mismatch', 'Update the plugin to protocol ' + protocol + '.')
           await this.message(ws, a.uid, msg)
         }
       } catch (error) {
         emit(ws, failure(error))
-        if (msg.type === 'hello' || !a.uid || (a.expires ?? 0) <= Date.now()) ws.close(1008, 'Authentication required')
+        if (error instanceof RelayError && error.code === 'protocol_mismatch') ws.close(1008,'Plugin update required')
+        else if (msg.type === 'hello' || !a.uid || (a.expires ?? 0) <= Date.now()) ws.close(1008, 'Authentication required')
       }
     })
   }

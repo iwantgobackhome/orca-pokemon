@@ -13,17 +13,17 @@ const unavailable = () => new MultiplayerError('POKEMON_UNAVAILABLE', '교환하
 export function teamMember(game: GameState, uid: string): Member {
   const p = game.box[uid]
   if (!Object.hasOwn(game.box, uid) || p.encrypted || isTraining(game, uid)) throw unavailable()
+  if ('megaStones' in p && !validTradeStones(p.speciesId, p.megaStones, p.form)) throw unavailable()
   return { speciesId: p.speciesId, level: p.level, ivs: allyIvs(p), friendship: p.friendship,
-    ...(p.form !== undefined && { form: p.form }), ...(p.shiny !== undefined && { shiny: p.shiny }) }
+    ...(p.form !== undefined && { form: p.form }), ...(p.shiny !== undefined && { shiny: p.shiny }),
+    ...(p.megaStones?.length && { megaStones: [...p.megaStones] }) }
 }
 
 export function tradeOffer(game: GameState, uid: string): Offer {
   if (!sendTradedPokemon(game, uid)) throw unavailable()
   const p = game.box[uid]
   const exp = game.expVersion === 2 ? rescaleExp(p.exp, nextLevelExp(p.level, p.speciesId), legacyNextLevelExp(p.level)) : p.exp
-  if ('megaStones' in p && !validTradeStones(p.speciesId, p.megaStones, p.form)) throw unavailable()
-  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }),
-    ...(p.megaStones?.length && { megaStones: [...p.megaStones] }) }
+  return { ...teamMember(game, uid), sourceUid: uid, caughtAt: p.caughtAt, exp, ...(p.ball && { ball: p.ball }) }
 }
 
 export function outgoingUid(game: GameState, offer: Offer, catalog?: Species[]): string {

@@ -10,14 +10,15 @@ const frames = new Map(Object.entries(manifest.desk.frames)
 const named = new Map([...Object.entries(manifest.league), ...Object.entries(manifest.legends)])
 
 export function trainerSnapshot(opponent, phase) {
-  const friend = opponent.mode === 'friend'
+  const friend = opponent.mode === 'friend' || opponent.mode === 'hall'
   const fixed = !friend && named.has(opponent.id)
   const anonymous = opponent.mode === 'anonymous'
   const id = friend ? opponent.look?.job : fixed ? opponent.id : anonymous ? 'anonymous' : jobs.get(opponent.className)
   if (!id) return null
   if (friend && !(Object.hasOwn(manifest.jobs,id) && manifest.jobs[id].variants.includes(opponent.look.variant))) return null
   const name = opponent.name
-  const title = friend ? manifest.jobs[id].className : ({gym:'관장',elite:'사천왕',champion:'챔피언'})[opponent.mode] || opponent.className
+  const title = opponent.mode === 'hall' ? opponent.className || '전당 트레이너' :
+    friend ? manifest.jobs[id].className : ({gym:'관장',elite:'사천왕',champion:'챔피언'})[opponent.mode] || opponent.className
   const result = phase==='won' ? opponent.lines.defeat : phase==='lost' ? opponent.lines.victory : ''
   const trainer = {id,pose:(fixed || anonymous) && phase==='won'?'lose':'idle',
     challengeLine:anonymous?'어나니머스 '+AMBUSH_TIERS[opponent.tier ?? 'high'].label+' '+name+' 등장!':title+' '+name+subject(name)+' 승부를 걸어왔다!',resultLine:result}

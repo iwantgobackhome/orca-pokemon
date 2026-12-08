@@ -40,7 +40,7 @@ async function connect(path: string) {
 }
 async function join(uid: string, route = '/lobby/' + uid, deviceId = uid + '-pc', epoch?: number) {
   const c = await connect(route)
-  c.send({ type: 'hello', token: uid, protocol: 1, deviceId, sessionEpoch: epoch })
+  c.send({ type: 'hello', token: uid, protocol: 2, deviceId, sessionEpoch: epoch })
   return c
 }
 async function lobby(uid: string, deviceId?: string) {
@@ -76,14 +76,30 @@ async function http(path: string, deviceId: string, uid = 'alice', body?: unknow
   return SELF.fetch('https://local' + address, { method: body === undefined ? 'GET' : 'POST',
     headers: { Authorization: 'Bearer ' + trainer(uid), 'X-Device-Id': deviceId }, body: JSON.stringify(body) })
 }
+it('persists the actual Mega form and opposite perspectives in both trainers’ recent records', async () => {
+  const r=await accepted('battle')
+  const leftTeam=[{...team[0],speciesId:678,form:'암컷',megaStones:['mega']},...team.slice(1)]
+  r.left.send({type:'team',keyStone:true,team:leftTeam})
+  r.right.send({type:'team',keyStone:false,team})
+  await r.left.wait('battle.start'); await r.right.wait('battle.start')
+  r.left.send({type:'battle.move',seq:0,move:{type:'guard',mega:'mega'}})
+  r.right.send({type:'battle.move',seq:0,move:{type:'guard'}})
+  await r.left.wait('battle.turn',{seq:1})
+  r.left.send({type:'battle.forfeit'})
+  await r.left.wait('battle.end'); await r.right.wait('battle.end')
+  for(const [who,friend,side] of [['alice','bob','ally'],['bob','alice','foe']]){
+    const records=await (await http('/records/'+friend,who+'-pc',who)).json()
+    expect(records).toMatchObject({recent:[{megas:[{side,fighter:{mega:'mega',megaArtId:10326,ability:'trace',types:['psychic']}}]}]})
+  }
+})
 it('requires hello, token, correct lobby, device, protocol, text size, and applies the socket rate limit', async () => {
   expect(env.FIREBASE_PROJECT_ID).toBe('demo-orca-pokemon')
   for (const [msg, code] of [
     [{ type: 'invite' }, 'hello_required'],
-    [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 1 }, 'unauthorized'],
-    [{ type: 'hello', deviceId: 'd', token: 'bob', protocol: 1 }, 'unauthorized'],
-    [{ type: 'hello', token: 'alice', protocol: 1 }, 'unauthorized'],
-    [{ type: 'hello', deviceId: 'd', token: 'alice', protocol: 2 }, 'protocol_mismatch'],
+    [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 2 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'bob', protocol: 2 }, 'unauthorized'],
+    [{ type: 'hello', token: 'alice', protocol: 2 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'alice', protocol: 1 }, 'protocol_mismatch'],
     [{ type: 'hello', token: 'a'.repeat(17_000) }, 'message_too_large'],
   ] as const) {
     const c = await connect('/lobby/alice')
@@ -94,7 +110,7 @@ it('requires hello, token, correct lobby, device, protocol, text size, and appli
   for (let i = 0; i < 10; i++) c.send({ type: 'unknown' })
   expect(await c.wait('error', { code: 'rate_limit' })).toBeDefined()
   expect((await http('/trades/pending', 'bad', 'unauthorized')).status).toBe(401)
-  expect(await (await SELF.fetch('https://local/health')).json()).toEqual({ ok: true, protocol: 1 })
+  expect(await (await SELF.fetch('https://local/health')).json()).toEqual({ ok: true, protocol: 2 })
   expect((await SELF.fetch('https://local/notice', { method: 'POST' })).status).toBe(404)
 })
 it('delivers only friend invites and online presence; one Room alarm expires the invite at 60 seconds', async () => {
@@ -108,7 +124,7 @@ it('delivers only friend invites and online presence; one Room alarm expires the
 })
 it('takes over the Lobby, refuses stale epochs and the new device in the old battle, auto-plays then forfeits', async () => {
   const r = await accepted('battle')
-  r.left.send({ type: 'team', team }); r.right.send({ type: 'team', team })
+  r.left.send({ type: 'team', keyStone: false, team }); r.right.send({ type: 'team', keyStone: false, team })
   const start = await r.left.wait('battle.start')
   expect(start.opponent).toMatchObject({ name: 'bob', mode: 'friend', className: '안드로이드 개발자',
     look: { job: 'android', variant: 2 }, lines: { greeting: '안녕!' } })
@@ -153,7 +169,7 @@ it('handles authenticated Room actions locally until the durable takeover notice
   await runInDurableObject(object, (_lobby, state) => {
     state.storage.sql.exec('UPDATE profile SET sessionEpoch=sessionEpoch+1')
   })
-  r.left.send({ type: 'hello', token: 'alice', protocol: 1, deviceId: 'alice-pc', sessionEpoch: 1 })
+  r.left.send({ type: 'hello', token: 'alice', protocol: 2, deviceId: 'alice-pc', sessionEpoch: 1 })
   await r.left.wait('trade.state', { revision: 0 })
   r.left.send({ type: 'trade.offer', offer })
   expect(await r.left.wait('trade.state', { revision: 1 })).toMatchObject({ offers: { ally: offer } })
@@ -246,8 +262,8 @@ it('plays a real friend battle through a chosen replacement, knockout and W/L re
   const r = await accepted('battle', 'free')
   const strong = team.map(member => ({ ...member, speciesId: 150, level: 100 }))
   const weak = team.map(member => ({ ...member, speciesId: 13, level: 1, friendship: 0 }))
-  r.left.send({ type: 'team', team: strong })
-  r.right.send({ type: 'team', team: weak })
+  r.left.send({ type: 'team', keyStone: false, team: strong })
+  r.right.send({ type: 'team', keyStone: false, team: weak })
   const start = await r.left.wait('battle.start')
   expect(start.view).toMatchObject({ mode: 'friend', ally: { level: 100 }, foe: { level: 1 }, gauge: 0 })
   let seq = Number(start.seq)
@@ -275,7 +291,7 @@ it('replays an accepted Room only to its current epoch and rejects a displaced l
   await reconnect.wait('session.replaced')
   const old = await join('alice', undefined, 'alice-pc', 1)
   await old.wait('error', { code: 'session_replaced' })
-  newDevice.send({ type: 'hello', token: 'alice', protocol: 1, deviceId: 'laptop', sessionEpoch: 2 })
+  newDevice.send({ type: 'hello', token: 'alice', protocol: 2, deviceId: 'laptop', sessionEpoch: 2 })
   await newDevice.wait('session.ready', { sessionEpoch: 2 })
 })
 it('falls back to permitted trainer art and bounded dialogue', () => {

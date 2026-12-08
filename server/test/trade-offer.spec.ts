@@ -18,5 +18,6 @@ it('rejects malformed stones, duplicate keys and stones from a different family'
     expect(() => parseOffer({ ...offer, speciesId: 4, megaStones })).toThrow('invalid_offer')
   }
   expect(() => parseOffer({ ...offer, speciesId: 25, megaStones: ['mega'] })).toThrow('invalid_offer')
-  expect(() => parseTeam([{ ...team[0], megaStones: ['mega'] }, ...team.slice(1)])).toThrow('invalid_snapshot')
+  expect(parseTeam([{ ...team[0], megaStones: ['mega'] }, ...team.slice(1)])[0].megaStones).toEqual(['mega'])
+  expect(() => parseTeam([{ ...team[0], megaStones: ['z'] }, ...team.slice(1)])).toThrow('invalid_snapshot')
 })

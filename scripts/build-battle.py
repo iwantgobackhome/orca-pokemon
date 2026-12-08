@@ -122,6 +122,15 @@ def render_back(data, side=128, frame_limit=16, quality=61):
     return encode(frames, starts, elapsed, bounds, side, limit, quality), count, elapsed
 
 
+def back_still(data):
+    """Keep the decoded first pose and its original canvas, including transparency."""
+    with Image.open(io.BytesIO(data), formats=("WEBP",)) as source:
+        first = source.convert("RGBA")
+    output = io.BytesIO()
+    first.save(output, format="WEBP", lossless=True, exact=True, method=4)
+    return output.getvalue()
+
+
 def back_stats(data):
     with Image.open(io.BytesIO(data), formats=("WEBP",)) as image:
         duration = 0
@@ -241,6 +250,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true", help="Validate shipped files offline")
     parser.add_argument("--back", action="store_true", help="Rebuild both battle backs instead of fronts")
+    parser.add_argument("--back-stills", action="store_true", help="Build rear posters offline from the bundled animations")
     parser.add_argument("--offline", action="store_true", help="Only use previously cached sources")
     parser.add_argument("--cache", type=Path, default=Path(tempfile.gettempdir()) / "orca-battle-sources")
     parser.add_argument("--output", type=Path, help="Front directory, or the parent of both back directories")
@@ -252,23 +262,33 @@ def main():
     ids = list(dict.fromkeys(args.ids)) or list(range(1, 1026))
     if args.jobs < 1 or any(id < 1 or id > 1025 for id in ids):
         parser.error("Use positive --jobs and National Dex IDs from 1 to 1025")
-    if args.back:
+    if args.back or args.back_stills:
         shiny = json.loads((ROOT / "data/shiny-sources.json").read_bytes())
         for suffix, index, hash_field in (("", manifest, "webpSha256"), ("-shiny", shiny, "sha256")):
             directory = (args.output or TARGET.parent) / ("battle-back" + suffix)
             if args.verify and not args.ids:
                 expected = {f"{n}.webp" for n in ids if index["species"][str(n)]["back"]}
+                expected |= {name.replace(".webp","-still.webp") for name in expected}
                 if {p.name for p in directory.glob("*.webp")} != expected:
                     raise ValueError(f"Incorrect inventory in {directory}")
             def rebuild_back(n):
                 row = index["species"][str(n)]["back"]
                 if row is None:
                     return
+                path = directory / f"{n}.webp"
+                poster = directory / f"{n}-still.webp"
+                if args.back_stills:
+                    expected = back_still(path.read_bytes())
+                    if args.verify:
+                        if poster.read_bytes() != expected:
+                            raise ValueError(f"#{n}: rear poster differs from first frame")
+                    else:
+                        write_atomic(poster, expected)
+                    return
                 collection = manifest["sources"][row["source"]]
                 tail = ("back/shiny/" if suffix else "back/") + f"{n}.webp"
                 if row["url"] != collection["baseUrl"] + "/" + tail:
                     raise ValueError(f"#{n}: unexpected back URL")
-                path = directory / f"{n}.webp"
                 if args.verify:
                     output = path.read_bytes()
                 else:
@@ -285,6 +305,9 @@ def main():
                     raise ValueError(f"#{n}: back WebP differs from manifest")
                 if not args.verify:
                     write_atomic(path, output)
+                    write_atomic(poster, back_still(output))
+                elif poster.read_bytes() != back_still(output):
+                    raise ValueError(f"#{n}: rear poster differs from first frame")
             with ThreadPoolExecutor(args.jobs) as pool:
                 list(pool.map(rebuild_back, ids))
             print(f"Verified {directory.name}")

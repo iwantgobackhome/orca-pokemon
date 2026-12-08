@@ -3,7 +3,7 @@ import type { GameState, MegaStone, Species, StatSpread } from '../types.ts'
 import { speciesIndex } from '../evolution.ts'
 import { attackCategory, statsFor } from '../stats.ts'
 import { battleDex } from './stats.ts'
-import type { BattleState, Battler } from './types.ts'
+import type { BattleState, Battler, Side } from './types.ts'
 
 type MegaForm = (typeof data)[number] & { stone: MegaStone; stats: StatSpread }
 const forms = data as MegaForm[]
@@ -35,15 +35,16 @@ export function megaStats(fighter: Pick<Battler,'level'|'ivs'|'stats'|'hp'|'maxH
   return {stats, maxHp, hp, types:[...species.types], category:attackCategory(species)}
 }
 
-export function availableMegas(battle: BattleState, box?: GameState['box'], keyStone?: GameState['keyStone']) {
-  if (!keyStone || battle.auto || battle.opponent.mode === 'friend' || !['turn','intro'].includes(battle.phase) ||
-      battle.ally.members.some(member => member.mega)) return []
-  const active = battle.ally.members[battle.ally.active]
+export function availableMegas(battle: BattleState, box?: GameState['box'], keyStone?: GameState['keyStone'], side: Side = 'ally') {
+  const team = battle[side]
+  if (battle.auto || !['turn','intro'].includes(battle.phase) || team.members.some(member => member.mega)) return []
+  const active = team.members[team.active]
   const owner = active.uid ? box?.[active.uid] : undefined
-  const stones = owner?.megaStones
-  if (!active.hp || owner?.speciesId !== active.speciesId || !stones) return []
+  const stones = battle.opponent.mode === 'friend' ? team.friendMega?.keyStone && team.friendMega.stones[team.active] :
+    keyStone && owner?.speciesId === active.speciesId && owner.form === active.form && owner.megaStones
+  if (!active.hp || !stones) return []
   return (bySpecies.get(active.speciesId) ?? []).filter(form =>
-    stones.includes(form.stone) && megaForm(active.speciesId, form.stone, owner.form) === form)
+    stones.includes(form.stone) && megaForm(active.speciesId, form.stone, active.form) === form)
 }
 
 export const megaById = new Map(forms.map(form => [form.pokemonId, form]))
