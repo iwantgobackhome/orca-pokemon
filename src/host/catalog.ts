@@ -11,6 +11,7 @@ import { isoWeek, weeklySnapshot } from '../engine/weekly.ts'
 import { consumableCatalog, localDay, silverCapsRemaining } from '../engine/shop.ts'
 import { AMBUSH_TIERS, ambushTerms, anonymousOpponent, anonymousOutcome, encryptedName, lockedDays, hostageInBattle, ransomPrice } from '../engine/battle/anonymous.ts'
 import { lossCapFor } from '../engine/battle/opponents.ts'
+import { finalLegendId } from '../engine/battle/legends.ts'
 import { abilityName, speciesAbility } from '../engine/battle/abilities.ts'
 import { formData } from '../engine/battle/forms.ts'
 import { megaArtId, megaById, megaForm } from '../engine/battle/mega.ts'
@@ -350,6 +351,7 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
         badge: row.badge, difficulty: row.difficulty, greeting: row.lines.greeting,
         levels: row.party.map(p => p.level), level: row.party.length ? Math.max(...row.party.map(p => p.level)) : null,
         ...(row.mode === 'legend' && {silhouette: row.silhouette, defeated: row.defeated}),
+        ...(row.id === finalLegendId && {finalBoss: true}),
         ...(row.tier && { tier: row.tier, tierLabel: AMBUSH_TIERS[row.tier].label }),
         levelOffset: row.tier ? AMBUSH_TIERS[row.tier].levelOffset : row.difficulty ? TRAINER_OFFSET[row.difficulty] : 0,
         lossCap: lossCapFor(row),

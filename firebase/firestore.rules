@@ -41,7 +41,8 @@ service cloud.firestore {
         && bounded(s.badges, 0, 8) && bounded(s.championWins, 0, 9007199254740991)
         && bounded(s.legendsDefeated, 0, 10) && bounded(s.dexCaught, 0, 1025)
         && bounded(s.shinyCaught, 0, 1025) && bounded(s.anonymousWins, 0, 9007199254740991)
-        && bounded(s.achievementsEarned, 0, 31);
+        // Keep this bound aligned with achievements in src/engine/achievements.ts.
+        && bounded(s.achievementsEarned, 0, 32);
     }
     function validMember(party, index, keys) {
       let p = party[index];

@@ -142,6 +142,7 @@ function legendCard(row) {
 }
 function battleList(board) {
   const {opponents,league,results}=board;
+  const finalBoss=opponents.find(row=>row.finalBoss);
   const trainers=opponents.filter(r=>r.mode==='trainer'), gyms=opponents.filter(r=>r.mode==='gym');
   const next=gyms[league.badges], run=opponents.filter(r=>r.mode==='elite' || r.mode==='champion');
   const medals=gyms.map((row,i)=>{
@@ -166,7 +167,9 @@ function battleList(board) {
     <section class="battle-block">${titleRow('사천왕과 챔피언',countTag(league.eliteWins+' / 5 연승'))}
     <div class="league-path">${path}</div><p class="battle-help">${league.badges<8 ? '배지 8개를 모으면 리그 5연전이 열려요.' : board.clearedThisWeek ? '이번 주 클리어 · 다음 주 월요일 재도전' : '리그 '+league.clears+'회 클리어 · 패배하면 첫 상대부터 다시 시작해요.'}</p></section>
     <section class="battle-block legend-section">${titleRow('전설의 트레이너',countTag('이번 주'))}
-    <div class="legend-deck">${opponents.filter(row=>row.mode==='legend').map(legendCard).join('')}</div></section>`;
+    <div class="legend-deck">${opponents.filter(row=>row.mode==='legend' && !row.finalBoss).map(legendCard).join('')}</div></section>
+    ${finalBoss ? `<section class="battle-block final-legend-section">${titleRow('마지막 도전',countTag(finalBoss.silhouette ? '잠김' : '상시'))}
+    <div class="legend-deck">${legendCard(finalBoss)}</div><p class="battle-help">${escapeHtml(finalBoss.reason || '매주 첫 승리 상금 1,000코인')}</p></section>` : ''}`;
 }
 function trainerQuote(row,line,pose='idle',tierLabel=row.tierLabel) {
   return `<div class="battle-quote"${attr('type',row.theme)}>${portrait(row,pose)}<div><small>${jobIcon(row.className)} ${escapeHtml(row.className)}</small>

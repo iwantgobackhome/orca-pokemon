@@ -122,7 +122,7 @@ test('a cosmetic title can be omitted, set or removed only by the owner', async 
 test('public stats and all six party slots enforce bounds, public fields and ownership', async () => {
   const { alice, bob } = await players()
   const path = doc(alice, 'trainers/alice')
-  const stats = { badges:8, championWins:4, legendsDefeated:3, dexCaught:1025, shinyCaught:12, anonymousWins:2, achievementsEarned:31 }
+  const stats = { badges:8, championWins:4, legendsDefeated:3, dexCaught:1025, shinyCaught:12, anonymousWins:2, achievementsEarned:32 }
   const member = { speciesId:774, level:100, shiny:true, form:'코어의 모습', buddy:true }
   const party = [member, ...Array(5).fill({ speciesId:6, level:1, megaCapable:true })]
   const full = Array.from({length:6}, (_,i) => ({ ...member, buddy:i===0, megaCapable:false }))
@@ -132,7 +132,7 @@ test('public stats and all six party slots enforce bounds, public fields and own
   await assertFails(updateDoc(doc(bob, 'trainers/alice'), { stats, party:[] }))
   for (const invalid of [null, { badges:1 }, { ...stats, badges:9 }, { ...stats, championWins:-1 },
     { ...stats, legendsDefeated:1.5 }, { ...stats, shinyCaught:'2' }, { ...stats, dexCaught:1026 },
-    { ...stats, anonymousWins:false }, { ...stats, achievementsEarned:32 }, { ...stats, private:0 }])
+    { ...stats, anonymousWins:false }, { ...stats, achievementsEarned:33 }, { ...stats, private:0 }])
     await assertFails(updateDoc(path, { stats:invalid }))
   for (const invalid of [Array(7).fill(member), {}, ['private'], [{ level:1 }], [{ ...member, speciesId:0 }],
     [{ ...member, level:101 }], [{ ...member, form:'닉네임' }], [{ ...member, shiny:1 }], [{ ...member, buddy:'yes' }],

@@ -7,6 +7,7 @@ import { candidates, createAmbush, generateTrainers, leagueOpponents, legendOppo
 import { anonymousOpponent } from '../src/engine/battle/anonymous.ts'
 import { addPokemon, createGame } from '../src/engine/progression.ts'
 import { randomStream, seedFor } from '../src/engine/battle/random.ts'
+import { finalLegend } from '../src/engine/battle/legends.ts'
 
 const totals = new Map()
 const count = 1000
@@ -97,6 +98,10 @@ function recordBalanceSeed(i) {
   }
   record('league-run', run, entered)
   const legendSeed = seedFor('legend-simulation/' + i)
+  const boss = finalLegend()
+  for (const {name, party} of legendTeams) {
+    record(name === 'A' ? boss.id : boss.id + '/' + name, fight(party, boss, legendSeed))
+  }
   for (let pair = 0; pair < 5; pair++) {
     for (const legend of legends[pair * 7 + i % 7]) {
       for (const {name, party} of legendTeams) {

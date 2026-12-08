@@ -7,6 +7,11 @@ import megas from '../data/megas.json' with { type: 'json' }
 import { createGame, diagnoseGame, transition, transitionWithEvents, validateGame } from '../src/engine/index.ts'
 import { addPokemon, nextLevelExp } from '../src/engine/progression.ts'
 import { candidates, legendOpponents, lossCapFor, prizeFor } from '../src/engine/battle/opponents.ts'
+import { coveringReserves, finalLegendId } from '../src/engine/battle/legends.ts'
+import { aiTier } from '../src/engine/battle/ai.ts'
+import { typeEffectiveness } from '../src/engine/battle/rules.ts'
+import { randomStream, seedFor } from '../src/engine/battle/random.ts'
+import { typeNames } from '../src/engine/environment.ts'
 import { dailyKoDivisor, koExp, MAX_KO_EXP } from '../src/engine/battle/experience.ts'
 import { attackCategory, statsFor } from '../src/engine/stats.ts'
 import { opponentIvs } from '../src/engine/battle/stats.ts'
@@ -33,7 +38,7 @@ function act(game, move, now = at) {
 }
 // Play out the last weak opponent with the real turn reducer. A faster
 // opponent can still knock out the lead and force a replacement first.
-function lastTurn(game, win, now = at) {
+function lastTurn(game, win, now = at, play = act) {
   const b = structuredClone(game.battle)
   const side = win ? b.foe : b.ally
   for (const member of side.members) member.hp = 0
@@ -47,7 +52,7 @@ function lastTurn(game, win, now = at) {
   while (result.state.battle.phase === 'turn') {
     const team = result.state.battle.ally
     // A guard would block the finishing hit, so the losing side attacks from 1 HP too.
-    result = act(result.state, team.members[team.active].hp ? { type: 'attack', moveType: team.members[team.active].types[0] } :
+    result = play(result.state, team.members[team.active].hp ? { type: 'attack', moveType: team.members[team.active].types[0] } :
       { type: 'replace', slot: team.members.findIndex(member => member.hp > 0) }, now)
     assert.ok(result.state.battle.seq < b.seq + 20)
   }
@@ -76,7 +81,7 @@ test('legend rotation uses ISO weeks and repeats five fixed pairs, including acr
   const g = player()
   for (let i = 0; i < 70; i++) {
     const date = new Date(2025, 11, 29 + i, 12).getTime()
-    const rows = listChallenges(g, dex, date).filter(r => r.mode === 'legend')
+    const rows = listChallenges(g, dex, date).filter(r => r.mode === 'legend' && r.id !== finalLegendId)
     assert.deepEqual(rows.map(r => r.id), pairs[Math.floor(i / 7) % 5].map(id => 'legend-' + id))
     for (const row of rows) {
       assert.deepEqual([row.available,row.silhouette,row.reason,row.party], [false,true,'리그를 클리어하면 도전할 수 있어요.',[]])
@@ -91,7 +96,7 @@ test('each legend keeps its ace and signature Mega in a stable daily trio at lev
   const variety = new Map()
   for (let i = 0; i < 35; i++) {
     const morning = new Date(2025,11,29+i,0).getTime(), night = new Date(2025,11,29+i,23,59).getTime()
-    for (const row of listChallenges(g,dex,morning).filter(r => r.mode === 'legend')) {
+    for (const row of listChallenges(g,dex,morning).filter(r => r.mode === 'legend' && r.id !== finalLegendId)) {
       const {ace, pool, mega} = legends.find(l => l.id === row.id)
       assert.ok(row.available && !row.silhouette)
       const ids = row.party.map(p => p.speciesId)
@@ -139,12 +144,61 @@ test('legend losses permit retries and both weekly wins settle independently of 
   assert.deepEqual(both.legend,{week:isoWeek(localDay(sunday)),beaten:[one.id,two.id],defeated:[one.id,two.id]})
   assert.deepEqual(both.league,g.league)
   assert.equal(beginChallenge(both,one.id,dex,monday,1),both)
-  const next = listChallenges(both,dex,monday).filter(r=>r.mode==='legend')
+  const next = listChallenges(both,dex,monday).filter(r=>r.mode==='legend' && r.id!==finalLegendId)
   assert.ok(next.every(r=>r.available && !r.defeated))
   const later = finish(both,next[0].id,true,monday)
   assert.deepEqual(later.legend.beaten,[next[0].id])
-  const returns = listChallenges(later,dex,new Date(2026,1,2,12).getTime()).filter(r=>r.mode==='legend')
+  const returns = listChallenges(later,dex,new Date(2026,1,2,12).getTime()).filter(r=>r.mode==='legend' && r.id!==finalLegendId)
   assert.ok(returns.every(r=>r.available && r.defeated && !r.silhouette))
+})
+
+test('rosters cover shared weaknesses and the league has no universal type weakness', () => {
+  for (const row of legends.filter(r=>r.pool)) {
+    for (const partner of row.partners ?? [row.mega]) {
+      const types = id => id === row.mega ? megas.find(m=>m.speciesId===id && m.stone==='mega').types : dex[id-1].types
+      const shared = Object.keys(typeNames).filter(t=>[row.ace,partner].every(id=>typeEffectiveness(t,types(id))>1))
+      const picks = coveringReserves(row.ace,partner,row.mega,row.pool.filter(id=>id!==partner))
+      assert.ok(picks.length>0)
+      for (const id of picks) assert.ok(!shared.length || shared.some(t=>typeEffectiveness(t,types(id))<1),row.id)
+    }
+  }
+  for (const row of leagueOpponents().filter(r=>r.mode!=='gym')) {
+    for (const type of Object.keys(typeNames)) {
+      const factors=row.party.map(p=>typeEffectiveness(type,dex[p.speciesId-1].types))
+      assert.ok(factors.filter(x=>x>1).length<2 || factors.some(x=>x<1),row.id+'/'+type)
+    }
+  }
+})
+
+test('the final trainer requires ten distinct wins, pays once each ISO week and awards the first-win title', () => {
+  const game=player(100), ids=legends.filter(row=>row.pair!==undefined).map(row=>row.id)
+  const sunday=new Date(2026,0,4,23,59).getTime(), monday=new Date(2026,0,5,0,1).getTime()
+  game.league={badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}
+  game.legend={week:'2026-W01',beaten:[],defeated:ids.slice(1)}
+  game.wallet={balance:5000,purchaseSeq:0,date:localDay(sunday),dayTokens:0}
+  assert.equal(beginChallenge(game,finalLegendId,dex,sunday,1),game)
+  assert.equal(validateGame({...game,legend:{...game.legend,defeated:[...game.legend.defeated,finalLegendId]}}),false)
+  game.legend.defeated=ids
+  game.legend.beaten=ids.slice(0,2)
+  const start=beginChallenge(game,finalLegendId,dex,sunday,1)
+  assert.equal(validateGame(start),true)
+  assert.deepEqual(start.battle.foe.members.map(m=>[m.speciesId,m.level,m.friendship,...m.ivs]),
+    [493,483,717].map(id=>[id,100,255,31,31,31,31,31,31]))
+  assert.equal(aiTier(start.battle.opponent,'foe'),'expert')
+  const loss=lastTurn(start,false,sunday).state
+  assert.equal(loss.battle.reward.coinsLost,300)
+  const play=(state,action,now)=>transitionWithEvents(state,{type:'battle.act',id:state.battle.id,seq:state.battle.seq,action},dex,now,()=>.9)
+  const win=lastTurn(beginChallenge(loss,finalLegendId,dex,sunday,42),true,sunday,play).state
+  assert.equal(win.battle.reward.coins,1000)
+  assert.deepEqual(win.legend.beaten,[...ids.slice(0,2),finalLegendId])
+  assert.equal(win.achievements.unlocked['minimax-1'],sunday)
+  assert.equal(beginChallenge(win,finalLegendId,dex,sunday,9),win)
+  const again=lastTurn(beginChallenge(win,finalLegendId,dex,monday,42),true,monday,play).state
+  assert.equal(again.battle.reward.coins,1000)
+  assert.deepEqual(again.legend.beaten,[finalLegendId])
+  assert.deepEqual(again.legend.defeated,ids)
+  assert.equal(again.legend.finalDefeated,true)
+  assert.equal(again.achievements.unlocked['minimax-1'],sunday)
 })
 
 test('legacy signed saves load and active legend battles resume with strictly bounded progress', async () => {
@@ -175,6 +229,26 @@ test('legacy signed saves load and active legend battles resume with strictly bo
   const invalidBattle = structuredClone(turn)
   invalidBattle.battle.opponent.id = 'legend-hopper'
   assert.equal(validateGame(invalidBattle),false)
+})
+
+test('a signed Hopper encounter with the former signature and daily reserve resumes and settles', async () => {
+  const env=fakeGoogle(), pc=legacyDevice(env), old=await pc.save.load()
+  const date=new Date(2025,11,29,12).getTime(), day=localDay(date), id='legend-hopper'
+  const game={...old,league:{badges:8,eliteWins:0,clears:1,lastClearWeek:'2025-W52'}}
+  const begun=beginChallenge(game,id,dex,date,25)
+  const pool=[795,794,637,145,988,994,596], roll=randomStream(seedFor(day+'/'+id)).next
+  const party=[649,212,pool[Math.floor(roll()*pool.length)]].map(speciesId=>({speciesId,level:100,friendship:255}))
+  const opponent={...begun.battle.opponent,signatureMega:212,party}
+  const battle=startBattle({id:begun.battle.id,ally:game.party.slice(0,3).map(uid=>game.box[uid]),opponent,seed:25},dex)
+  const saved={...begun,battle:{...battle,startedDay:day}}
+  await pc.save.write(saved,old)
+  const resumed=await device(env,pc.host).save.load()
+  assert.deepEqual(resumed,saved)
+  assert.equal(diagnoseGame(act(resumed,{type:'auto'},date).state),null)
+  assert.equal(lastTurn(resumed,false,date).state.battle.phase,'lost')
+  const wrong=structuredClone(resumed)
+  wrong.battle.opponent.signatureMega=718
+  assert.equal(validateGame(wrong),false)
 })
 
 test('all ten signatures change on first deployment, keep Mega stats across switches and revert at battle end', () => {
@@ -830,7 +904,7 @@ test('gym order and repeats, five-fight progression saved between opponents, cha
   for (const o of roster) {
     assert.equal(o.party.length, 3)
     assert.ok(o.badge && o.className && Object.values(o.lines).every(Boolean))
-    assert.ok(o.party.every(member => dex[member.speciesId - 1].types.includes(o.theme)))
+    assert.ok(o.party.filter(member => dex[member.speciesId - 1].types.includes(o.theme)).length >= (o.mode==='gym' ? 3 : 2))
   }
   let g = player(75)
   assert.equal(beginChallenge(g, gymIds[1], dex, at, 1), g)

@@ -26,7 +26,7 @@ def entries(group):
             rank = {"gym": "관장", "elite": "사천왕", "champion": "챔피언"}[row["mode"]]
             rows.append((row["name"], rank + " · " + TYPES[row["theme"]], manifest["league"][row["id"]]["files"]["idle"]))
     if group in ("legends", "desk"):
-        legends = sorted(read_json(DATA / "legends.json"), key=lambda row: row["pair"])
+        legends = sorted((row for row in read_json(DATA / "legends.json") if "pair" in row), key=lambda row: row["pair"])
         if group == "legends":
             # One column per weekly pair, with its partners in the two rows.
             legends = legends[::2] + legends[1::2]

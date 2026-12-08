@@ -32,7 +32,8 @@ test('public summary counts caught species and exports only visible party fields
   assert.deepEqual(party, [{ speciesId:774, level:12, shiny:true, form:'코어의 모습' }, { speciesId:6, level:10, buddy:true, megaCapable:true },
     { speciesId:4, level:13 }, { speciesId:13, level:14 }, { speciesId:25, level:15 }])
   assert.ok(validParty(party) && validStats(stats))
-  assert.ok(validStats({ ...stats, achievementsEarned:achievements.length, legendsDefeated:legends.length }))
+  assert.ok(validStats({ ...stats, achievementsEarned:achievements.length, legendsDefeated:legends.filter(r=>r.pair!==undefined).length }))
+  assert.equal(validStats({ ...stats, achievementsEarned:achievements.length + 1 }),false)
   delete members[1].encrypted
   assert.equal(profileSummary(state).party.length, 6)
 })
