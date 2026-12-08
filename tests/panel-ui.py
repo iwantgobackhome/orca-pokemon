@@ -3753,6 +3753,25 @@ def check_auto_catch(page, base):
     expect(page.locator("#auto-status")).to_have_text("자동 포획 중")
     print("PASS: Auto catch switch and settings persist, manual selection takes priority, and a worker throw plays the capture animation.")
 
+    page.set_viewport_size({"width":320, "height":680})
+    page.goto(base+"?scene=special-encounter")
+    switch.click()
+    expect(page.locator("#auto-status")).to_have_text("특별 무리 · 직접 던져주세요")
+    expect(page.locator(".catch-card")).to_contain_text("1.5배")
+    expect(page.locator(".catch-card .minor")).to_contain_text("마스터볼")
+    check_width(page)
+    page.get_by_role("navigation").get_by_role("button",name="파티").click()
+    link=page.locator("#wild-link")
+    expect(link).to_have_text("특별 무리 뮤츠 · 자동 포획 일시정지 · 직접 던지기 ›")
+    check_width(page)
+    link.click()
+    page.locator('.ball-option[data-ball="masterBall"]').click()
+    expect(page.locator("#auto-status")).to_have_text("특별 무리 · 직접 던져주세요")
+    page.get_by_role("button",name="볼 던지기").press("Enter")
+    expect(page.locator(".catch-card")).to_have_count(0)
+    assert game_snapshot(page)["state"]["dex"]["150"]=="caught"
+    print("PASS: A held special encounter is visible on both panel views at 320px and can be caught manually.")
+
 
 def check_sidebar_layout(page, base):
     tabs = page.get_by_role("navigation")

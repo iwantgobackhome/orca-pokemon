@@ -30,11 +30,14 @@ test('auto policy reserves Master Balls, spends Quick Balls only on opening, and
   game.items.ball=0
   assert.equal(choose(),'greatBall')
   game.items.ball=5
-  for (const patch of [{level:6},{shiny:true},{speciesId:150},{speciesId:activeEvent(now).featured[0]},{speciesId:7}]) {
+  for (const patch of [{level:6},{shiny:true},{speciesId:activeEvent(now).featured[0]},{speciesId:7}]) {
     const previous=game.encounter
     game.encounter={...previous,...patch}
     if (patch.speciesId) game.dex[patch.speciesId]=patch.speciesId===7?'seen':'caught'
     assert.equal(choose(),'ultraBall', JSON.stringify(patch))
+    const caught=transition(game,autoEvent(game),catalog,now,()=>0)
+    assert.equal(caught.items.ultraBall,game.items.ultraBall-1)
+    assert.ok(caught.journal.some(entry=>entry.kind==='caught' && entry.speciesId===game.encounter.speciesId))
     game.encounter=previous
   }
   game.encounter.shiny=true
@@ -49,6 +52,28 @@ test('auto policy reserves Master Balls, spends Quick Balls only on opening, and
   game.encounter.hasThrown=false
   game.items.quickBall=0
   assert.equal(autoCatchPlan(game,catalog,now).status,'empty')
+})
+
+test('special encounters hold even a queued throw and expire without spending a ball', () => {
+  const game=wild()
+  game.settings={autoCatch:{...enabled}}
+  game.encounter.shiny=true
+  const queued=autoEvent(game)
+  game.encounter.speciesId=150
+  for (const preferRare of [true,false]) {
+    game.settings.autoCatch.preferRare=preferRare
+    assert.deepEqual(autoCatchPlan(game,catalog,now),{status:'held'})
+    const held=transition(game,queued,catalog,now,()=>0)
+    assert.equal(throwCount(held),0)
+    assert.deepEqual(held.items,game.items)
+  }
+  const expired=transition(game,{type:'tick'},catalog,game.encounter.expiresAt,()=>0)
+  assert.equal(expired.encounter,null)
+  assert.equal(expired.lastResult.kind,'expired')
+  assert.deepEqual(expired.items,game.items)
+  game.items={ball:0,greatBall:0,ultraBall:0,quickBall:0,masterBall:1}
+  assert.equal(autoCatchPlan(game,catalog,now).status,'held')
+  assert.equal(autoCatchPlan(game,catalog,game.encounter.expiresAt).status,'empty')
 })
 
 test('legacy saves, bounded settings and host-only throws', () => {
