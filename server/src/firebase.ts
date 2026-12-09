@@ -61,6 +61,14 @@ export function createVerifier(request: Fetch = fetch, now = Date.now): Verify {
   }
 }
 
+export async function activeSaveDevice(project:string, owner:string, token:string, device:string, request:Fetch=fetch) {
+  const url='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(project)+'/databases/(default)/documents/sessions/'+encodeURIComponent(owner)+'?mask.fieldPaths=deviceId'
+  const response=await request(url,{headers:{Authorization:'Bearer '+token}})
+  requireValue(response.ok,'session_unavailable')
+  const doc=await response.json<{fields?:{deviceId?:{stringValue?:string}}}>()
+  requireValue(doc.fields?.deviceId?.stringValue===device,'session_replaced')
+}
+
 export function createDirectory(request: Fetch = fetch) {
   function trainer(project: string, id: string) {
     requireValue(uid(id), 'invalid_uid')

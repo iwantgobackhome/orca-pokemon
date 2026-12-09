@@ -12,6 +12,8 @@ import {
   setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 
+import { frozenRules } from '../server/scripts/freeze-receipts.mjs'
+
 let env
 before(async () => {
   const port = Number(process.env.FIRESTORE_EMULATOR_HOST?.split(':').at(-1) ?? 8080)
@@ -27,6 +29,29 @@ const aliceCode = 'ABCD-EFGH', bobCode = 'K7QM-2XPA'
 const look = { job: 'frontend', variant: 1 }
 const lines = { greeting: '안녕!', victory: '이겼다!', defeat: '다음에 만나!' }
 const dbFor = (uid, verified = true) => env.authenticatedContext(uid, { email_verified: verified }).firestore()
+test('cutover rules keep owner reads and freeze root and chunk create/update/delete',async()=>{
+  const [host,port]=(process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080').split(':')
+  const source=await readFile(new URL('./firestore.rules',import.meta.url),'utf8')
+  const freeze=await initializeTestEnvironment({projectId:'demo-receipt-freeze',firestore:{host,port:Number(port),rules:frozenRules(source)}})
+  try {
+    const db=freeze.authenticatedContext('alice',{email_verified:true}).firestore()
+    const root={format:'orca-pokemon/save/v1',layout:'inline',digest:'f'.repeat(64),deviceId:'pc',savedAt:1,size:1,payload:'eA=='}
+    const chunk={index:0,hash:'f'.repeat(64),data:'eA=='}
+    await freeze.withSecurityRulesDisabled(async c=>{
+      await setDoc(doc(c.firestore(),'saves/alice'),root)
+      await setDoc(doc(c.firestore(),'saves/alice/chunks/0'),chunk)
+    })
+    for(const path of ['saves/alice','saves/alice/chunks/0']) {
+      await assertSucceeds(getDoc(doc(db,path)))
+      await assertFails(deleteDoc(doc(db,path)))
+    }
+    await assertFails(updateDoc(doc(db,'saves/alice'),{savedAt:2}))
+    await assertFails(updateDoc(doc(db,'saves/alice/chunks/0'),{data:'eQ=='}))
+    await assertFails(setDoc(doc(db,'saves/alice/chunks/1'),{...chunk,index:1}))
+    const bob=freeze.authenticatedContext('bob',{email_verified:true}).firestore()
+    await assertFails(setDoc(doc(bob,'saves/bob'),root))
+  } finally {await freeze.cleanup()}
+})
 test('Hall entries are public to verified players, receipts belong to defenders, and all client writes are denied', async () => {
   const main='hallOfFame/alice', receipt=main+'/results/1_bob'
   await env.withSecurityRulesDisabled(async ctx=>{

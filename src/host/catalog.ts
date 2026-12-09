@@ -291,6 +291,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
     return [p.uid, {
       ...(effective.artId !== row.id && { appearance: { name: effective.name, detailName: row.name + ' (' + p.form + ')',
         artId: effective.artId, types: effective.types, stats: effective.stats, baseTotal: effective.stats.reduce((a,b) => a+b,0) } }),
+      multiplayerEligible: !!p.receipt,
+      ...(p.pendingBirth && { receiptPending: true }),
       trainingStoneReward: trainingStoneReward(p),
       ...(trainingStones(p.speciesId, p.form).length === 2 && { trainingStoneOptions: trainingStones(p.speciesId, p.form) }),
       ...(restriction && { trainingRestriction: restriction }),
@@ -378,7 +380,8 @@ export function snapshot(state: GameState, catalog: Species[], sync: SyncStatus,
       ...(battle.opponent.mode === 'anonymous' && battle.reward && { outcome: anonymousOutcome(state,battle,catalog).map(e=>e.line) }),
     }) : null,
     battleBoard: buddy ? jsonValue({
-      hallCandidate: state.hall?.candidate ?? null,
+      hallCandidate: state.hall?.candidate ? {account:state.hall.candidate.account,clears:state.hall.candidate.clears,
+        party:state.hall.candidate.party,keyStone:state.hall.candidate.keyStone, eligible:!!state.hall.candidate.proofs?.every(p=>p.receipt || state.box[p.uid]?.caughtAt===p.caughtAt && state.box[p.uid]?.receipt)} : null,
       league: leagueProgress(state), results: state.trainerDay?.date === today ? state.trainerDay.results : {},
       gauge: state.battleGauge ?? 0, clearedThisWeek: state.league?.lastClearWeek === isoWeek(today),
       opponents: state.battle && !(ambush && ['won','lost'].includes(state.battle.phase)) ? [] : listChallenges(state, catalog, now).map(row => ({

@@ -13,10 +13,11 @@ import type { TrainerLook } from '../../multiplayer/look.ts'
 
 export { HALL_PRIZE }
 export type HallMember = Pick<Pokemon, 'speciesId' | 'level' | 'friendship' | 'form' | 'shiny' | 'megaStones'> & { ivs: StatSpread }
-export type HallCandidate = { account: string; clears: number; party: HallMember[]; keyStone: boolean }
-export type HallEntry = Omit<HallCandidate, 'account'> & { uid: string; version: number; registeredAt: number
+export type HallProof = { uid: string; caughtAt: number; capMask?:number; receipt?:string }
+export type HallCandidate = { proofs?:HallProof[]; account: string; clears: number; party: HallMember[]; keyStone: boolean }
+export type HallEntry = Omit<HallCandidate, 'account'|'proofs'> & { receiptsVersion?:1; uid: string; version: number; registeredAt: number
   name: string; look: TrainerLook; lines: Dialogue; title?: string; wins: number; losses: number }
-export type HallAttempt = { account: string; owner: string; version: number; attempt: string }
+export type HallAttempt = { ticket?:string; account: string; owner: string; version: number; attempt: string }
 export type HallResult = HallAttempt & { won: boolean }
 export type HallProgress = { candidate?: HallCandidate; pending?: HallResult[]; seen?: { account: string; seq: number } }
 
@@ -61,7 +62,7 @@ export function validHallParty(v: unknown): v is HallMember[] {
 export function validHallAttempt(v: unknown): v is HallAttempt {
   if (!v || typeof v !== 'object') return false
   const a = v as HallAttempt
-  return hallUid(a.account) && hallUid(a.owner) && a.account !== a.owner && Number.isSafeInteger(a.version) && a.version >= 1 &&
+  return (a.ticket===undefined || typeof a.ticket==='string' && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(a.ticket)) && hallUid(a.account) && hallUid(a.owner) && a.account !== a.owner && Number.isSafeInteger(a.version) && a.version >= 1 &&
     typeof a.attempt === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(a.attempt)
 }
 export function winningParty(game: GameState, roster: string[]): HallMember[] {
@@ -100,14 +101,14 @@ function selectDefenders(entry: HallEntry, challengers: Pokemon[], seed: number)
   return chosen
 }
 export function startHall(game: GameState, entry: HallEntry, attempt: HallAttempt, catalog: Species[], now: number, seed: number, uids?: string[]) {
-  const eligible = battleParty(game)
+  const eligible = battleParty(game).filter(id=>!attempt.ticket || !!game.box[id].receipt)
   const party = uids === undefined ? eligible.slice(0, 3) : uids
   if (!Array.isArray(party) || party.length !== 3 || new Set(party).size !== 3 || [...party].some(uid => !eligible.includes(uid)))
     throw Object.assign(new Error('출전 가능한 파티원 3마리를 골라 주세요.'), { code: 'invalid_params' })
   if (game.battle && ['intro','turn'].includes(game.battle.phase) || !validHallAttempt(attempt) ||
       attempt.owner !== entry.uid || attempt.version !== entry.version || !validHallParty(entry.party))
     throw new Error('출전 가능한 파티원 3마리와 전당 등록 정보를 확인해 주세요.')
-  const defenders = selectDefenders(entry,eligible.map(uid=>game.box[uid]),seed)
+  const defenders = selectDefenders(entry,(attempt.ticket ? party : eligible).map(uid=>game.box[uid]),seed)
   const battle = startBattle({ id: 'battle-' + game.nextId, ally: party.map(uid => game.box[uid]), seed, levelRule: 'free',
     opponent: { id: entry.uid, name: entry.name, mode: 'hall', title: '명예의 전당', className: '전당 트레이너',
       theme: formOf(catalog[defenders[0].speciesId - 1], defenders[0].form).types[0], lines: entry.lines, party: defenders, look: entry.look } }, catalog)

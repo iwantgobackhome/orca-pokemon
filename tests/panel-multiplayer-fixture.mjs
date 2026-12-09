@@ -27,6 +27,8 @@ const roomPair=(ally,foe)=>({ally,foe})
 const grace=()=>roomPair(null,null)
 export function multiplayerFixture(model,catalog) {
   const {scene,state}=model
+  if (scene.startsWith('mp-')) for (const p of Object.values(state.box)) p.receipt=Buffer.from(p.uid).toString('base64url')+'.'+'f'.repeat(64)
+  if (state.hall?.candidate && scene.startsWith('mp-')) state.hall.candidate.proofs=state.hall.candidate.party.map((_,i)=>{const p=state.box[state.party[i]] ?? state.box[state.buddy];return {uid:p.uid,caughtAt:p.caughtAt,receipt:p.receipt}})
   const now=()=>Date.now()+model.clockOffset
   const account={uid:scene==='mp-account' ? null : uid,verified:!['mp-account','mp-verify'].includes(scene),online:true,replaced:false,error:null,levelRule:'fifty'}
   let profile=trainer(uid,'단풍','K7QM-2XPA','frontend',1)
@@ -41,7 +43,7 @@ export function multiplayerFixture(model,catalog) {
   const species=scene==='mp-hall-arena' || scene==='mp-hall-list' ? [6,131,25,448,149,94] : [6,131,25]
   const hallParty=species.map((speciesId,i)=>({speciesId,level:72-i*3,friendship:122,ivs:[25,31,26,30,24,30],
     ...(i===0 && {megaStones:['x'],shiny:true})}))
-  const entry={...profiles.get(peer),party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
+  const entry={...profiles.get(peer),receiptsVersion:1,party:hallParty,keyStone:true,version:2,registeredAt:since,wins:3,losses:1,clears:2}
   let notices=scene==='mp-hall-notice' ? [{name:'여울',defended:true,seq:3},{name:'봄꽃',defended:false,seq:4}] : []
   const entries=scene==='mp-hall-empty' ? [] : [entry,{...entry,uid:'trainer-bom',name:'봄꽃',look:{job:'android',variant:0},title:'관동 박사',wins:1,losses:2}]
   if (scene==='mp-hall-discovery' || scene==='mp-hall-arena') {
@@ -154,7 +156,7 @@ export function multiplayerFixture(model,catalog) {
         await model.session.multiplayerWrite(uid,new AbortController().signal,g=>{
           assert.equal(g.hall.candidate.clears,input.clears)
           const { candidate,...hall }=g.hall
-          entries.push({...profile,party:candidate.party,keyStone:candidate.keyStone,clears:candidate.clears,
+          entries.push({...profile,receiptsVersion:1,party:candidate.party,keyStone:candidate.keyStone,clears:candidate.clears,
             version:1,wins:0,losses:0,registeredAt:now()})
           return {...g,hall}
         })

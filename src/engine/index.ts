@@ -48,6 +48,9 @@ export { journalText } from './journal.ts'
 export { advance, frames, floorView, replay } from './isekai/sim.ts'
 export { maps, risk, floorPath, nextDestination } from './isekai/maps.ts'
 
+import { gate, makeSource, replayBirth, stream } from './receipts.ts'
+import type { SeedBook } from './receipt-types.ts'
+
 export function markShinyEncounter(state: GameState) {
   if (!state.encounter) return
   state.encounter.shiny = true
@@ -56,39 +59,43 @@ export function markShinyEncounter(state: GameState) {
   if (state.lastResult?.kind === 'encounter') state.lastResult.shiny = true
 }
 
-function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number) {
+function rollEncounter(state: GameState, catalog: Species[], now: number, rng: () => number, book?: SeedBook) {
   // Callers record the roll (a tool call or a token roll) only after it.
-  if (canEncounter(state, now) && rng() < ENCOUNTER_CHANCE) {
+  if (!canEncounter(state, now)) return
+  const source = makeSource(state, now, book, 'wild')
+  const rolls = source && gate(source)
+  if (rolls ? rolls.encounter : rng() < ENCOUNTER_CHANCE) {
     const chance = ambushChance(state)
-    if (chance && rng() < chance) {
-      const invitationRoll = randomStream(Math.floor(rng() * 0x100000000)).next
+    if (chance && (rolls ? rolls.ambush : rng() < chance)) {
+      const invitationRoll = randomStream(Math.floor((rolls ? rolls.invitation : rng()) * 0x100000000)).next
       if (createAmbush(state, catalog, now, invitationRoll)) return
     }
     const active = activeEvent(now)
-    const wild = drawWildPokemon(state, catalog, now, rng, active)
+    const birth = source && replayBirth(source,catalog)
+    const wild = source ? birth && {species:speciesIndex(catalog).byId.get(birth.speciesId)!,level:birth.level,form:birth.form} : drawWildPokemon(state, catalog, now, rng, active)
     if (wild) {
       const progress = state.anonymous
       if (progress?.coordinates && coordinatesApply(state, catalog, active)) progress.coordinates--
       const { species, level } = wild
-      const form = regionalForm(species, wild.form) ?? pickForm(species, rng)
+      const form = regionalForm(species, wild.form) ?? (birth ? species.forms?.find(f=>f.name===birth.form) : pickForm(species, rng))
       const captureRate = species.special && active?.featured.includes(species.id) ? FEATURED_CAPTURE_RATE : form?.captureRate ?? species.captureRate
       const { weather, timeOfDay } = encounterEnvironment(state, now)
       state.encounter = { id: 'wild-' + state.nextId++, speciesId: species.id, level, expiresAt: now + ENCOUNTER_MS,
-        captureRate, hasThrown: false, weather, timeOfDay, ...(form ? { form: form.name } : {}) }
+        captureRate, hasThrown: false, weather, timeOfDay, ...(source && { source }), ...(form ? { form: form.name } : {}) }
       state.dex[species.id] ??= 'seen'
       registerForm(state, species.id, form?.name, 'seen')
       state.cooldownUntil = now + COOLDOWN_MS
       state.lastResult = { kind: 'encounter', message: '야생 포켓몬을 만났어요! ' + formOf(species, form?.name).name }
       const streakReady = (state.successStreak ?? 0) >= SHINY_STREAK
-      if (rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
+      if (birth ? birth.shiny : rng() < SHINY_ODDS * (streakReady ? 2 : 1)) markShinyEncounter(state)
       recordJournal(state, now, 'encounter', state.encounter)
       if (streakReady) state.successStreak = 0
     }
   }
 }
 
-function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string) {
-  rollEncounter(state, catalog, now, rng)
+function onTool(state: GameState, catalog: Species[], now: number, rng: () => number, name: string, book?: SeedBook) {
+  rollEncounter(state, catalog, now, rng, book)
   state.toolsSinceCompletion = toolsSinceCompletion(state) + 1
   state.counters.tools++
   recordTool(state, toolGroup(name))
@@ -97,10 +104,10 @@ function onTool(state: GameState, catalog: Species[], now: number, rng: () => nu
   trainingSignal(state, 'tool', now)
 }
 
-function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number) {
+function onTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number, book?: SeedBook, owner?:string) {
   const today = localDay(now)
   const before = creditedDayTokens(state.wallet, today)
-  const earned = collectTokens(state, sessions, catalog, now, rng)
+  const earned = collectTokens(state, sessions, catalog, now, rng,owner)
   if (state.starterId === null) return
   const after = creditedDayTokens(state.wallet, today)
   recordWork(state, now, earned, [TOKENS_PER_ROLL, 10 * TOKENS_PER_ROLL].some(mark => before < mark && after >= mark))
@@ -117,12 +124,12 @@ function onTokens(state: GameState, sessions: { id: string; total: number }[], c
   // A long absence cannot bank more than a few minutes of rolls.
   gauge.tokens = rolls > MAX_TOKEN_ROLLS ? 0 : total % TOKENS_PER_ROLL
   for (let i = 0; i < Math.min(rolls, MAX_TOKEN_ROLLS); i++) {
-    rollEncounter(state, catalog, now, rng)
+    rollEncounter(state, catalog, now, rng, book)
     gauge.rolls = Math.min(Number.MAX_SAFE_INTEGER, gauge.rolls + 1)
   }
 }
 
-function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number) {
+function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>, catalog: Species[], now: number, rng: () => number, owner?:string) {
   const wild = state.encounter
   // A queued timer (including a rebased save write) must still own this exact attempt.
   if (event.source === 'auto') {
@@ -159,7 +166,9 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
   wild.throws = throwCount(state) + 1
   if (event.source !== 'auto') wild.manual = true
   wild.hasThrown = true
-  if (chance === 1 || rng() < chance) {
+  const source=wild.source?.owner===owner ? wild.source : undefined
+  const throwRng = source ? stream(source.seed,'throw',wild.throws) : rng
+  if (chance === 1 || throwRng() < chance) {
     const family = familyById.get(wild.speciesId)
     let message = '잡았어요! ' + name
     if (state.dex[wild.speciesId] === 'caught' && family !== undefined) {
@@ -170,12 +179,13 @@ function onThrow(state: GameState, event: Extract<GameEvent, { type: 'throw' }>,
         message += ' 같은 계열의 사탕 1개를 얻었어요.'
       }
     }
-    const caught = addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, rng)
+    const caught = addPokemon(state, wild.speciesId, wild.level ?? 1, now, wild.form, wild.shiny, source ? stream(source.seed,'wild','ivs') : rng)
+    if (source) caught.pendingBirth = {source,caughtAt:now,birth:{speciesId:caught.speciesId,level:caught.level,shiny:!!caught.shiny,ivs:caught.ivs!,...(caught.form && {form:caught.form})}}
     caught.ball = event.ball
     recordJournal(state, now, 'caught', wild)
     state.encounter = null
     state.lastResult = { kind: 'caught', message, ...roll, ...(wild.shiny !== undefined && { shiny: wild.shiny }) }
-  } else if (rng() < fleeChance(byId.get(wild.speciesId))) {
+  } else if (throwRng() < fleeChance(byId.get(wild.speciesId))) {
     recordJournal(state, now, 'fled', wild)
     state.encounter = null
     state.lastResult = { kind: 'fled', message: '볼에서 빠져나와 도망갔어요.', ...roll }
@@ -258,7 +268,7 @@ export function transition(previous: GameState, event: GameEvent, catalog: Speci
   return transitionWithEvents(previous, event, catalog, now, rng).state
 }
 
-export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number) {
+export function transitionWithEvents(previous: GameState, event: GameEvent, catalog: Species[], now: number, rng: () => number, book?: SeedBook, owner=book?.owner) {
   previous = migrateExp(previous)
   let events: BattleEvent[] = []
   if (event.type === 'guide.seen') {
@@ -381,13 +391,15 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         break
       }
       state.starterId = species.id
-      addPokemon(state, species.id, 5, now, undefined, undefined, rng)
-      addEgg(state, catalog, now, rng)
+      const source = makeSource(state,now,book,'starter',species.id)
+      const starter = addPokemon(state, species.id, 5, now, undefined, undefined, source ? stream(source.seed,'starter','ivs') : rng)
+      if (source) starter.pendingBirth = {source,caughtAt:now,birth:{speciesId:species.id,level:5,shiny:false,ivs:starter.ivs!}}
+      addEgg(state, catalog, now, rng, makeSource(state,now,book,'firstEgg'))
       state.research = generateResearch(state, catalog, today, now, rng)
       state.lastResult = { kind: 'starter', message: '함께 모험을 시작해요! ' + species.name }
       break
     }
-    case 'tool': onTool(state, catalog, now, rng, event.name); break
+    case 'tool': onTool(state, catalog, now, rng, event.name, book); break
     case 'buy':
       if ('product' in event) buyProduct(state, event.product, event.expectedPurchaseSeq, now)
       else buyBall(state, event.ball, event.expectedPurchaseSeq)
@@ -402,14 +414,14 @@ export function transitionWithEvents(previous: GameState, event: GameEvent, cata
         state.encounter.manual = true
       break
     case 'throw':
-      if (!expired) onThrow(state, event, catalog, now, rng)
+      if (!expired) onThrow(state, event, catalog, now, rng,owner)
       break
     case 'done': pickup = onDone(state, event.id, event.outcome, now, today, rng); break
-    case 'tokens': onTokens(state, event.sessions, catalog, now, rng); break
+    case 'tokens': onTokens(state, event.sessions, catalog, now, rng, book,owner); break
     case 'workspace':
       if (validId(event.id) && !state.visitedWorkspaces.includes(event.id)) {
         state.visitedWorkspaces.push(event.id)
-        if (state.starterId !== null && addEgg(state, catalog, now, rng)) {
+        if (state.starterId !== null && state.eggs.length < 3 && addEgg(state, catalog, now, rng, makeSource(state,now,book,'egg'))) {
           state.lastResult = { kind: 'egg', message: '새 작업 공간에서 알을 발견했어요!' }
         }
       }

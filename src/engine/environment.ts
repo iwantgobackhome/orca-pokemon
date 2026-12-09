@@ -21,8 +21,8 @@ const TIME_SLOTS = [
   ['ghost'], ['dragon'], ['ice'], ['flying'], ['grass', 'bug'], ['electric', 'steel'],
   ['fire', 'normal'], ['ground', 'rock'], ['water', 'fighting'], ['psychic', 'poison'], ['fairy'], ['dark'],
 ]
-export function timeSlotTypes(now: number): readonly string[] {
-  return TIME_SLOTS[Math.floor(new Date(now).getHours() / 2)]
+export function timeSlotTypes(now: number, utc = false): readonly string[] {
+  return TIME_SLOTS[Math.floor((utc ? new Date(now).getUTCHours() : new Date(now).getHours()) / 2)]
 }
 export const WEATHER_NAMES = { clear: '맑음', rain: '비', partlyCloudy: '구름 조금', cloudy: '흐림', windy: '강풍', snow: '눈', fog: '안개' }
 export const TIME_NAMES = { dawn: '새벽', day: '낮', dusk: '해질녘', night: '밤' }
@@ -57,8 +57,8 @@ export function validWeatherSettings(value: unknown): value is WeatherSettings {
     (!Object.hasOwn(value, 'city') || validCity(value.city))
 }
 
-export function timeOfDay(now: number): TimeOfDay {
-  const hour = new Date(now).getHours()
+export function timeOfDay(now: number, utc = false): TimeOfDay {
+  const hour = utc ? new Date(now).getUTCHours() : new Date(now).getHours()
   if (hour < 5 || hour >= 20) return 'night'
   if (hour < 8) return 'dawn'
   return hour < 17 ? 'day' : 'dusk'

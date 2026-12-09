@@ -198,21 +198,22 @@ function teamPool(row) {
 function chooseBattleTeam(row) {
   if (!row) return;
   teamOpponent=row;
-  selectedTeam=teamPool(row).filter(eligibleTeamMember).slice(0,3);
+  selectedTeam=teamPool(row).filter(uid=>eligibleTeamMember(uid) && (row.mode!=='hall' || game.state.box[uid].multiplayerEligible)).slice(0,3);
   logExpanded=false;
   navigate('battle');
   $('battle').focus({preventScroll:true});
 }
 function teamPicker(row) {
   const pool=teamPool(row);
-  selectedTeam=selectedTeam.filter(uid=>pool.includes(uid) && eligibleTeamMember(uid));
+  selectedTeam=selectedTeam.filter(uid=>pool.includes(uid) && eligibleTeamMember(uid) && (row.mode!=='hall' || game.state.box[uid].multiplayerEligible));
   const choices=pool.map(uid=>{
     const p=game.state.box[uid], order=selectedTeam.indexOf(uid);
     if(p.encrypted)return '<button class="team-choice" type="button" disabled>'+encryptedArt(p)+'<span>'+escapeHtml(p.encrypted.name)+'<small>Lv.?? · 암호화됨</small></span></button>';
-    const eligible=eligibleTeamMember(uid);
+    const unsigned=row.mode==='hall' && !p.multiplayerEligible;
+    const eligible=!unsigned && eligibleTeamMember(uid);
     return `<button type="button" class="team-choice" data-action="battle-pick"${attr('uid',uid)} aria-pressed="${order>=0}"
       ${disabled(!eligible || order<0 && selectedTeam.length===3 || pendingAction)}>${art(p.speciesId,'',p.shiny,p.appearance?.artId ?? p.artId)}
-      <span><strong>${escapeHtml(memberName(p))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${!eligible ? '수련 중' : order<0 ? '＋' : order+1}</b></button>`;
+      <span><strong>${escapeHtml(memberName(p))}</strong><small>Lv. ${p.level}${p.shiny ? ' <span class="shiny-chip">이로치</span>' : ''}</small></span><b>${unsigned ? '교환·대전 불가' : !eligible ? '수련 중' : order<0 ? '＋' : order+1}</b></button>`;
   }).join('');
   return titleRow('출전 팀 선택',countTag(selectedTeam.length+'/3'))+teamOpponentPreview(row)+
     ((row.mode==='elite' || row.mode==='champion') && !game.battleBoard.league.roster ? '<p class="battle-help">이번 경기를 시작하면 현재 파티가 리그 5연전 명단으로 고정돼요.</p>' : '')+

@@ -56,6 +56,7 @@ export function useItem(state: GameState, event: Extract<GameEvent, { type: 'ite
     if (ivs[stat] === 31) return reject('선택한 능력치의 개체치가 이미 31이에요.')
     ivs[stat] = 31
     applyCaps(state, member, ivs, catalog)
+    member.capMask = (member.capMask ?? 0) | (1 << stat)
     effect = name + '의 ' + statNames[stat] + ' 개체치를 31로 올렸어요.'
   }
   state.consumables[item] = expectedCount - 1

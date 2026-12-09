@@ -4,6 +4,9 @@ import { typeWeights } from './tools.ts'
 export { TOOL_TYPES, toolGroup, typeWeights } from './tools.ts'
 import { activeEvent, seasonAt } from './season.ts'
 import { speciesIndex, wildStageAt, wildNodeAt } from './evolution.ts'
+import { timeOfDay } from './environment.ts'
+import { toolBaseline } from './tools.ts'
+import type { ReceiptContext } from './receipt-types.ts'
 import { formOf, regionalOdds } from './regional.ts'
 import eggGroups from '../../data/egg-groups.json' with { type: 'json' }
 import { ANONYMOUS, ambushChance } from './battle/anonymous.ts'
@@ -82,12 +85,58 @@ const paradox = new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,10
 // At low levels, drawing directly from the eligible ordinary species is equivalent
 // to rerolling a Paradox pick, without consuming the special or event shares.
 export function encounterDrawOdds(state: GameState, catalog: Species[], now: number, level: number, active = activeEvent(now)): Record<number, number> {
+  if (state.starterId === null) return Object.fromEntries(catalog.map(s => [s.id, 0]))
+  return contextOdds(receiptContext(state, now), catalog, now, level, active)
+}
+
+export function receiptContext(state: GameState, now: number): ReceiptContext {
+  return { recent: [...state.recentTools], baseline: { ...toolBaseline(state) }, reference: partyReferenceLevel(state),
+    offset: -new Date(now).getTimezoneOffset(), weather: encounterEnvironment(state, now).weather, ambush: ambushChance(state),
+    unlocked: herdUnlocked(state), coordinates: !!state.anonymous?.coordinates, big: (state.bigTaskBoostUntil ?? 0) > now,
+    bug: state.bugBoostUntil > now, streak: (state.successStreak ?? 0) >= 5 }
+}
+
+type Traits = { ids: Map<Species, number>; forms: Map<Species, Map<string, Species>> }
+const traitIndexes = new WeakMap<Species[], Traits>()
+export function staticTraits(catalog: Species[]) {
+  let traits = traitIndexes.get(catalog)
+  if (traits) return traits
+  traits = { ids: new Map(), forms: new Map() }
+  const groups = new Map<string, number>()
+  const add = (row: Species) => {
+    const k = JSON.stringify([row.types, !!(row.legendary || row.mythical || row.sublegendary)])
+    if (!groups.has(k)) groups.set(k, groups.size)
+    traits!.ids.set(row, groups.get(k)!)
+  }
+  for (const row of catalog) {
+    add(row)
+    const forms = new Map<string, Species>()
+    for (const f of row.regionalForms ?? []) {
+      const resolved = formOf(row, f.name)
+      add(resolved)
+      forms.set(f.name, resolved)
+    }
+    traits.forms.set(row, forms)
+  }
+  traitIndexes.set(catalog, traits)
+  return traits
+}
+
+export type OddsCache = Map<string, Record<number, number>>
+export function contextOdds(c: ReceiptContext, catalog: Species[], now: number, level: number,
+    active: ReturnType<typeof activeEvent>, cache?: OddsCache): Record<number, number> {
+  const wall = now + c.offset * 60000
+  const env = {weather:c.weather, timeOfDay:timeOfDay(wall,true)}
+  const slot = timeSlotTypes(wall,true), season = seasonAt(wall,true), featured = active?.featured ?? []
+  const key = cache && JSON.stringify([c.recent,c.baseline,env,slot,season,active?.event.id,featured,level >= PARADOX_LEVEL,c.unlocked,c.coordinates,c.ambush,c.big,c.bug])
+  if (key && cache?.has(key)) return cache.get(key)!
   const table: Record<number, number> = {}
-  const weights = typeWeights(state)
-  const env = encounterEnvironment(state, now)
-  const slot = timeSlotTypes(now)
-  const season = seasonAt(now), featured = active?.featured ?? []
-  const bigTask = (state.bigTaskBoostUntil ?? 0) > now
+  const weights = typeWeights({ recentTools:c.recent,toolBaseline:c.baseline })
+  const traits = staticTraits(catalog), values: number[] = []
+  const weightFor = (row: Species) => {
+    const index = traits.ids.get(row)!
+    return values[index] ??= encounterWeight(row, weights, environmentMultiplier(row, env.weather, slot, c.big, season, active?.event), c.bug)
+  }
   let ordinary = 0
   let special = 0
   let featuredSpecialCount = 0
@@ -101,11 +150,9 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
       featuredSpecialCount++
       continue
     }
-    const weightFor = (row: Species) => encounterWeight(row, weights,
-      environmentMultiplier(row, env.weather, slot, bigTask, season, active?.event), state.bugBoostUntil > now)
     const base = weightFor(species)
     const capped = species.regionalForms ? regionalOdds(species, env.weather, env.timeOfDay).reduce((total, { form, chance }) =>
-      total + chance * (weightFor(formOf(species, form.name)) - base), base) : base
+      total + chance * (weightFor(traits.forms.get(species)!.get(form.name)!) - base), base) : base
     // Apply the spotlight after the environment cap so featured species always get the full 3×.
     const weight = isFeatured ? 3 * capped : capped
     table[species.id] = weight
@@ -113,19 +160,20 @@ export function encounterDrawOdds(state: GameState, catalog: Species[], now: num
     else ordinary += weight
   }
   // Event guests have their own share from the first roll and never draw from the unlocked 1% pool.
-  const unlocked = herdUnlocked(state) && special > 0
+  const unlocked = c.unlocked && special > 0
   const eventShare = featuredSpecialCount ? (ordinary || unlocked ? FEATURED_SPECIAL_SHARE : 1) : 0
-  const herdShare = coordinatesApply(state, catalog, active) ? ANONYMOUS.specialShare : 0.01
+  const herdShare = c.coordinates && c.unlocked && !featured.length && ordinary > 0 ? ANONYMOUS.specialShare : 0.01
   const specialShare = unlocked ? (ordinary ? herdShare : 1 - eventShare) : 0
   const ordinaryShare = 1 - eventShare - specialShare
-  const wildChance = ENCOUNTER_CHANCE * (1 - ambushChance(state))
+  const wildChance = ENCOUNTER_CHANCE * (1 - c.ambush)
   for (const species of catalog) {
     let probability: number
     if (species.special && featured.includes(species.id)) probability = eventShare / featuredSpecialCount
     else if (species.special) probability = specialShare * table[species.id] / special
     else probability = ordinary ? ordinaryShare * table[species.id] / ordinary : 0
-    table[species.id] = state.starterId === null ? 0 : wildChance * probability
+    table[species.id] = wildChance * probability
   }
+  if (key) cache?.set(key, table)
   return table
 }
 
@@ -146,11 +194,15 @@ export function minimumWildLevel(species: Species, catalog: Species[], reference
 }
 
 export function drawWildPokemon(state: GameState, catalog: Species[], now: number, rng: () => number, active = activeEvent(now)) {
-  const reference = partyReferenceLevel(state)
+  return drawWildFromContext(receiptContext(state, now), catalog, now, rng, active)
+}
+export function drawWildFromContext(c: ReceiptContext, catalog: Species[], now: number, rng: () => number,
+    active: ReturnType<typeof activeEvent>, cache?: OddsCache) {
+  const reference = c.reference
   let level = 1 + Math.floor(rng() ** 1.5 * maxWildLevel(reference))
-  const source = drawSpecies(catalog, encounterDrawOdds(state, catalog, now, level, active), rng)
+  const source = drawSpecies(catalog, contextOdds(c, catalog, now, level, active, cache), rng)
   if (!source) return
-  const env = encounterEnvironment(state, now)
+  const env = { weather:c.weather,timeOfDay:timeOfDay(now+c.offset*60000,true) }
   let form: string | undefined
   if (source.regionalForms?.length) {
     let roll = rng()
@@ -237,10 +289,13 @@ export function eggPool(catalog: Species[]) {
 }
 
 export function eggSpecies(state: GameState, catalog: Species[], now: number, rng: () => number) {
+  return drawEggSpecies(catalog,state.recentTools,toolBaseline(state),state.bugBoostUntil > now,rng)
+}
+export function drawEggSpecies(catalog: Species[], recent: ReceiptContext['recent'], baseline: ReceiptContext['baseline'], bug: boolean, rng: () => number) {
   const pool = eggPool(catalog)
-  const weights = typeWeights(state)
+  const weights = typeWeights({recentTools:recent,toolBaseline:baseline})
   const table = Object.fromEntries(pool.map(species => [
-    species.id, speciesWeight(species, weights, state.bugBoostUntil > now),
+    species.id, speciesWeight(species, weights, bug),
   ]))
   return drawSpecies(pool, table, rng)
 }

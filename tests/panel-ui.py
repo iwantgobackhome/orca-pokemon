@@ -817,6 +817,16 @@ def check_dex_evolution(page, base):
     print("PASS: Pokédex family roots, branch grid, keyboard navigation and masked evolution hints at 320/420px.")
 
 
+def check_receipt_team(page, base):
+    page.set_viewport_size({"width": 360, "height": 760})
+    page.goto(base + "?scene=mp-team&unsigned=1")
+    unsigned = page.locator('[data-action="mp-pick"]').filter(has_text="교환·대전 불가")
+    expect(unsigned).to_be_disabled()
+    expect(page.locator('[data-action="mp-pick"]:enabled').first).to_be_visible()
+    check_width(page)
+    screenshot(page, "receipt-disabled-team")
+
+
 def check_stats(page, base):
     page.set_viewport_size({"width":360, "height":760})
     page.goto(base+"?scene=stats")
@@ -837,6 +847,10 @@ def check_stats(page, base):
 
     base_stats = [45,49,49,65,65,45]
     page.locator('.party-grid .member').filter(has_text="이상해씨").click()
+    label = dialog.get_by_text("교환·대전 불가", exact=True)
+    expect(label).to_be_visible()
+    label.scroll_into_view_if_needed()
+    screenshot(page, "receipt-unsigned-member")
     table = dialog.get_by_role("table", name="능력치", exact=True)
     expect(table).to_be_hidden()
     themes("summary")
@@ -5700,6 +5714,7 @@ if __name__ == "__main__":
                 multiplayer = browser.new_page(locale="ko-KR")
                 multiplayer.on("pageerror", lambda exc: errors.append(str(exc)))
                 check_friend_megas(multiplayer, url)
+                check_receipt_team(multiplayer, url)
                 check_hall(multiplayer, url)
                 check_arena_hall(multiplayer, url)
                 check_league_roster(multiplayer, url)

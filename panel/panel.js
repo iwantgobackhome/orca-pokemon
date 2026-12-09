@@ -1605,6 +1605,7 @@ function memberDialog(uid) {
     '</span><strong class="member-title">'+ballIcon(caughtBall,ballNames[caughtBall])+place+'</strong><span class="detail-level">레벨 '+member.level+'</span> '+
     (tier ? '<span class="tier-badge">'+escapeHtml(tier.name)+'</span>' : '')+tagList(member.appearance?.types ?? species.get(member.speciesId)?.types)+
     (member.form && !member.appearance ? '<p class="minor">'+escapeHtml(member.form)+'</p>' : '')+'</div></div>'+memberMeters(member)+
+    (!member.multiplayerEligible ? '<p class="minor">교환·대전 불가'+(member.receiptPending ? ' · 영수증 발급 대기' : '')+'</p>' : '')+
     (tier ? '<p class="tier-next">'+(tier.next===null ? '최고 단계' : '다음 친밀도 단계까지 '+num(tier.next-member.friendship))+'</p>' : '')+
     statDetails(member.appearance?.stats ?? species.get(member.speciesId)?.stats,member)+(training ? '' : candyControls(uid,candy,member)+evolutions+itemControls(member,itemIntent))+
     btn('발자취 보기','training-history',data)+

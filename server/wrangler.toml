@@ -1,6 +1,7 @@
 name = "orca-pokemon-relay"
 main = "src/index.ts"
 compatibility_date = "2026-01-28"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 
@@ -21,3 +22,11 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Lobby", "Room"]
+
+[[durable_objects.bindings]]
+name = "OWNERSHIP"
+class_name = "Ownership"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Ownership"]

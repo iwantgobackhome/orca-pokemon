@@ -415,7 +415,7 @@ async function openPeerProfile(uid) {
 function hallRegisterButton() {
   const candidate=game?.battleBoard?.hallCandidate;
   return candidate && mp.account?.verified && candidate.account===mp.account.uid ?
-    mpButton('전당 등록','hall-confirm','','primary',mpUnavailable()) : '';
+    mpButton(candidate.eligible ? '전당 등록' : '교환·대전 불가','hall-confirm','','primary',mpUnavailable() || !candidate.eligible) : '';
 }
 const arenaHallTabs=['today','own','ranking'];
 const hallAvailable=()=>!!(game && mp.account?.uid && mp.account.verified && !mpUnavailable());
@@ -429,8 +429,8 @@ function loadHallNotices() {
 }
 const hallRecord=entry=>'방어 '+entry.wins+'승 '+entry.losses+'패';
 function hallChallengeButton(entry) {
-  return mpButton('도전하기','hall-challenge',attr('uid',entry.uid)+attr('version',entry.version)+
-    mpHint(entry.name+' 파티에 도전하기'),'primary');
+  return mpButton(entry.receiptsVersion===1 ? '도전하기' : '교환·대전 불가','hall-challenge',attr('uid',entry.uid)+attr('version',entry.version)+
+    mpHint(entry.name+' 파티에 도전하기'),'primary',entry.receiptsVersion!==1);
 }
 function openHallPicker(uid,version) {
   if (!hallAvailable()) return;
@@ -621,6 +621,7 @@ function tradeRestriction(p) {
   const {party,buddy}=game.state;
   const reasons=[];
   if (game.battleBoard?.league.roster?.includes(p.uid)) reasons.push('리그 도전 중');
+  if (!p.multiplayerEligible) reasons.push('교환·대전 불가');
   if (p.encrypted) reasons.push('암호화됨');
   if (buddy===p.uid) reasons.push('동행 중');
   if (party.length===1 && party[0]===p.uid) reasons.push('마지막 파티원');
@@ -701,11 +702,11 @@ function graceNotice(f) {
     '<p class="mp-banner mp-warning">'+(s==='ally' ? '다시 연결 중' : '친구 연결 대기 중')+' '+mpClock(f.reconnectDeadline[s],'재접속 유예')+'</p>').join('');
 }
 function teamView(f) {
-  mp.picks=mp.picks.filter(id=>game.state.box[id] && !game.state.box[id].encrypted);
+  mp.picks=mp.picks.filter(id=>game.state.box[id]?.multiplayerEligible && !game.state.box[id].encrypted);
   const choices=[...new Set([...game.state.party,...mp.picks])].filter(uid=>!game.state.box[uid].encrypted).map(uid=>{
     const p=game.state.box[uid], n=mp.picks.indexOf(uid);
-    return `<button class="team-choice" type="button" data-timed data-action="mp-pick" ${attr('uid',uid)} aria-pressed="${n>=0}"${disabled(f.submitted || n<0 && mp.picks.length===3)}>
-      ${art(p.speciesId,'',p.shiny)}<span>${escapeHtml(memberLabel(p))}</span><b>${n<0 ? '＋' : n+1}</b></button>`;
+    return `<button class="team-choice" type="button" data-timed data-action="mp-pick" ${attr('uid',uid)} aria-pressed="${n>=0}"${disabled(!p.multiplayerEligible || f.submitted || n<0 && mp.picks.length===3)}>
+      ${art(p.speciesId,'',p.shiny)}<span>${escapeHtml(memberLabel(p))}${p.multiplayerEligible ? '' : '<small>교환·대전 불가</small>'}</span><b>${n<0 ? '＋' : n+1}</b></button>`;
   }).join('');
   const boxed=Object.values(game.state.box).filter(p=>!p.encrypted && !game.state.party.includes(p.uid) && !mp.picks.includes(p.uid));
   return (f.opponent ? trainerQuote(f.opponent,f.opponent.lines.greeting) : '')+
@@ -713,7 +714,7 @@ function teamView(f) {
     '<div class="mp-banner"><span title="먼저 고른 포켓몬이 선두에 서요.">'+(mpRules[f.levelRule] || '친구 대전')+'</span>'+mpClock(f.deadline,'팀 등록')+'</div>'+
     (f.submitted ? '<p>팀을 등록했어요. 친구를 기다려요.</p>' : f.reconnectDeadline?.ally ? '<p>다시 연결되면 팀을 등록할 수 있어요.</p>' : '<div class="team-grid">'+choices+'</div>'+
     (boxed.length ? '<label class="mp-form">보관함에서 추가<span class="mp-select"><select id="mp-box-pick"'+disabled(mp.picks.length===3)+'><option value="">포켓몬 선택</option>'+
-      boxed.map(p=>'<option value="'+escapeHtml(p.uid)+'">'+escapeHtml(memberLabel(p))+'</option>').join('')+'</select></span></label>' : '')+
+      boxed.map(p=>'<option value="'+escapeHtml(p.uid)+'"'+disabled(!p.multiplayerEligible)+'>'+escapeHtml(memberLabel(p))+(p.multiplayerEligible?'':' · 교환·대전 불가')+'</option>').join('')+'</select></span></label>' : '')+
     mpTimed('팀 등록','team','','primary',mp.picks.length!==3))+'</section>';
 }
 function renderFriendBattle() {
@@ -864,7 +865,7 @@ async function handleMultiplayer(button) {
       renderMultiplayer(); break;
     case 'mp-hall-confirm': {
       const c=game.battleBoard?.hallCandidate;
-      if (!c || c.account!==mp.account.uid) break;
+      if (!c?.eligible || c.account!==mp.account.uid) break;
       showModal('우승 파티 전당 등록',peerParty(c.party)+'<p>다른 트레이너가 이 파티에 도전할 수 있어요. 다음 우승 때 파티를 바꿀 수 있어요.</p>'+
         mpButton('전당 등록하기','hall-register',attr('clears',c.clears),'primary'),{kind:'mp-hall-register'});
       break;

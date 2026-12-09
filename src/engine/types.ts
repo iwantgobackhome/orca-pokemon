@@ -1,6 +1,7 @@
 import type { Ambush, BattleAction, BattleState, GaugeCredit, LeagueProgress, LegendProgress, TrainerDay } from './battle/types.ts'
 import type { Footprint, IsekaiState } from './isekai/contract.ts'
 import type { GuideId } from './guides.ts'
+import type { PendingBirth, Source, Proof } from './receipt-types.ts'
 import type { HallProgress } from './battle/hall.ts'
 
 export type Ball = 'ball' | 'greatBall' | 'ultraBall' | 'quickBall' | 'masterBall'
@@ -36,7 +37,7 @@ export type RegionalForm = { name: string; region: Region; artId: number; types:
 export type EvolutionRule = { to: number; level: number; friendship: number; trade?: true; tradeWith?: number;
   originalItem?: string; fromForm?: string; toForm?: string }
 
-export type Pokemon = {
+export type Pokemon = Proof & { pendingBirth?: PendingBirth
   uid: string
   speciesId: number
   level: number
@@ -56,13 +57,13 @@ export type Pokemon = {
 }
 
 // Relay v1 stores exp in units of the legacy level threshold.
-export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt' | 'megaStones'> & { ivs: StatSpread }
+export type TradeSnapshot = Pick<Pokemon, 'speciesId' | 'level' | 'exp' | 'form' | 'shiny' | 'ball' | 'caughtAt' | 'megaStones' | 'receipt' | 'capMask'> & { ivs: StatSpread }
 export const APPLIED_TRADE_LIMIT = 200
 
-export type Egg = { id: string; speciesId: number; tokens: number; form?: string }
+export type Egg = { source?: Source; id: string; speciesId: number; tokens: number; form?: string }
 export type EncryptedPokemon = Pokemon & { encrypted: { takenAt: number } }
 // Older signed v1 saves may omit hasThrown, newer inventory counts and the wallet.
-export type Encounter = { id: string; speciesId: number; level?: number; expiresAt: number; captureRate: number; hasThrown?: boolean; throws?: number; manual?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
+export type Encounter = { source?: Source; id: string; speciesId: number; level?: number; expiresAt: number; captureRate: number; hasThrown?: boolean; throws?: number; manual?: boolean; form?: string; shiny?: boolean; weather?: Weather; timeOfDay?: TimeOfDay }
 export type AutoCatchSettings = { enabled: boolean; preferRare: boolean; maxThrows: number }
 export type GameResult = { kind: string; message: string; chance?: number; timing?: number; ball?: Ball; shiny?: boolean; at?: number; researchBonus?: boolean; ambushToll?: number; buddyCue?: { key: string; index: number } }
 export type WorkNotice = 'firstToolOfDay' | 'idleReturn' | 'thinking' | 'tokenMilestone'
@@ -102,6 +103,8 @@ export const journalKinds = ['encounter', 'caught', 'fled', 'expired', 'hatch', 
   'research', 'research.auto', 'friendship', 'pickup', 'weekly', 'ambush.expired', 'encrypted', 'decrypted', 'achievement', 'achievement.claim'] as const
 export type JournalEntry = { at: number; kind: typeof journalKinds[number]; speciesId?: number; form?: string; shiny?: boolean; toll?: number; keyPrice?: number; achievementId?: string; claimCount?: number }
 export type GameState = {
+  receiptCursor?: { owner: string; slot: number; attempts: number; day: number; eggs: number }
+  legacyReceiptsFor?: string
   version: 1
   guides?: { seen: GuideId[] }
   expVersion?: 2

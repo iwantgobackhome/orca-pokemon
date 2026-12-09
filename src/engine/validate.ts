@@ -24,6 +24,8 @@ import { DAILY_KO_COUNT_CAP, MAX_KO_EXP } from './battle/experience.ts'
 import { attackCategory, statsFor, validIvs } from './stats.ts'
 import { speciesIndex } from './evolution.ts'
 import { oldHpMultiplier } from './battle/stats.ts'
+import { validSource, validPending } from './receipts.ts'
+import { validReceipt, validMask } from './receipt-types.ts'
 import { ARCEUS_ID, arceusTypePool } from './battle/matchup.ts'
 import type { LeagueProgress, LegendProgress, Opponent, Team, TrainerDay } from './battle/types.ts'
 import { BATTLE_LOG_LIMIT, GUARDS_PER_BATTLE } from './battle/types.ts'
@@ -171,6 +173,9 @@ function isekaiIssue(value: unknown, box: GameState['box'], party: string[], bat
 
 export function pokemonFieldIssue(value: Record<string, unknown>, uid: string, species?: Species, legacyExp = false) {
   if (value.uid !== uid) return 'uid'
+  if ('receipt' in value && !validReceipt(value.receipt)) return 'receipt'
+  if ('capMask' in value && !validMask(value.capMask)) return 'capMask'
+  if ('pendingBirth' in value && (!validPending(value.pendingBirth) || 'receipt' in value || value.pendingBirth.caughtAt !== value.caughtAt)) return 'pendingBirth'
   if (Object.hasOwn(value, 'battleForm')) return 'battleForm'
   if (!speciesId(value.speciesId)) return 'speciesId'
   if (!validForm(value, species)) return 'form'
@@ -563,9 +568,11 @@ function battleIssue(state: Record<string, unknown>, box: Record<string, unknown
   if ('hall' in state) {
     const h = state.hall
     if (!hasOnly(h, ['candidate','pending','seen'])) return 'hall'
-    if ('candidate' in h && (!hasOnly(h.candidate,['account','clears','party','keyStone']) ||
+    if ('candidate' in h && (!hasOnly(h.candidate,['account','clears','party','keyStone','proofs']) ||
         !hallUid(h.candidate.account) || !integer(h.candidate.clears,1) || h.candidate.clears !== (league as LeagueProgress)?.clears ||
-        typeof h.candidate.keyStone !== 'boolean' || !validHallParty(h.candidate.party))) return 'hall.candidate'
+        typeof h.candidate.keyStone !== 'boolean' || !validHallParty(h.candidate.party) ||
+        'proofs' in h.candidate && (!Array.isArray(h.candidate.proofs) || h.candidate.proofs.length!==h.candidate.party.length ||
+          !h.candidate.proofs.every(p=>hasOnly(p,['uid','caughtAt','receipt','capMask']) && typeof p.uid==='string' && /^p-[0-9]+$/.test(p.uid) && integer(p.caughtAt) && (p.receipt===undefined || validReceipt(p.receipt)) && (p.capMask===undefined || validMask(p.capMask)))))) return 'hall.candidate'
     if ('pending' in h && (!Array.isArray(h.pending) || !h.pending.every(p => validHallAttempt(p) &&
         'won' in p && typeof p.won === 'boolean') || new Set(h.pending.map(p => p.attempt)).size !== h.pending.length)) return 'hall.pending'
     if ('seen' in h && (!hasOnly(h.seen,['account','seq']) || !hallUid(h.seen.account) || !integer(h.seen.seq))) return 'hall.seen'
@@ -799,6 +806,11 @@ function gameFieldIssue(value: unknown): string | null {
   const lastResult = resultIssue(value.lastResult)
   if (lastResult) return lastResult
 
+  if ('receiptCursor' in value) {
+    const c=value.receiptCursor
+    if (!hasOnly(c,['owner','slot','attempts','day','eggs']) || !hallUid(c.owner) || !integer(c.slot) || !integer(c.attempts,0,0xffffffff) || !integer(c.day) || !integer(c.eggs,0,10)) return 'receiptCursor'
+  }
+  if ('legacyReceiptsFor' in value && !hallUid(value.legacyReceiptsFor)) return 'legacyReceiptsFor'
   const { box, party, buddy, dex, encounter, eggs, starterId, nextId } = value
   if (!record(box)) return 'box'
   if (!validDex(dex)) return 'dex'
@@ -851,10 +863,12 @@ function gameFieldIssue(value: unknown): string | null {
     eggIds.add(egg.id)
     if (!speciesId(egg.speciesId)) return 'eggs[' + i + '].speciesId'
     if (!integer(egg.tokens, 0, EGG_TOKENS - 1)) return 'eggs[' + i + '].tokens'
+    if ('source' in egg && (!validSource(egg.source) || !['egg','firstEgg'].includes(egg.source.kind))) return 'eggs['+i+'].source'
     if (!validForm(egg)) return 'eggs[' + i + '].form'
   }
   if (encounter === null) return null
   if (!record(encounter)) return 'encounter'
+  if ('source' in encounter && (!validSource(encounter.source) || encounter.source.kind !== 'wild')) return 'encounter.source'
   if (!issuedId(encounter.id, 'wild-', nextId)) return 'encounter.id'
   if (!speciesId(encounter.speciesId) || !dex[encounter.speciesId]) return 'encounter.speciesId'
   if (!validShiny(encounter)) return 'encounter.shiny'

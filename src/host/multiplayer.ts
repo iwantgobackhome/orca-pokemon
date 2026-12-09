@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { evolutionRules } from '../engine/evolution.ts'
 import { formOf } from '../engine/regional.ts'
 import type { createMultiplayer, TrainerLook, TrainerLines } from '../multiplayer/index.ts'
@@ -6,7 +7,7 @@ import { relayBaseUrl } from '../multiplayer/config.ts'
 import { tokenClaims } from '../multiplayer/token.ts'
 import { connectRelay, type TransportOptions, type RelayListener } from '../multiplayer/relay.ts'
 import { MultiplayerError } from '../multiplayer/rest.ts'
-import { outgoingUid, teamMember, tradeOffer } from '../multiplayer/trades.ts'
+import { outgoingUid, signedMember, tradeOffer } from '../multiplayer/trades.ts'
 import type { BattleFrame, Invite, LevelRule, Move, TradeState } from '../multiplayer/protocol.ts'
 import type { gameSession } from './game.ts'
 import type { deskBattleFeed } from './desk.ts'
@@ -95,6 +96,10 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       while (!current.signal.aborted && canPublish(account)) {
         const result = (await game.open()).hall?.pending?.find(p => p.account === account)
         if (!result) break
+        if (!result.ticket) {
+          await game.multiplayerWrite(account,current.signal,g=>({...g,hall:{...g.hall,pending:g.hall?.pending?.filter(p=>p.account!==account || !!p.ticket)}}))
+          continue
+        }
         const receipt = await current.hallResult(result)
         if (!receipt || (receipt.prizeAttempt !== null && typeof receipt.prizeAttempt !== 'string')) throw offline()
         await game.multiplayerWrite(account,current.signal,g => acknowledgeHall(g,result,receipt.prizeAttempt,Date.now()))
@@ -305,12 +310,18 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       return {after,limit:p.limit===undefined ? hallPageSize : boundedInt(p.limit,1,hallPageSize)}
     }, async ({after,limit}) => (await client.hallRecent(after,limit)).map(publicHall)),
     'hall.register': request(input => ({clears:boundedInt(fields(input,['clears']).clears,1,Number.MAX_SAFE_INTEGER)}), async ({clears}) => {
-      const current = active(), account = client.provider.uid()!, candidate = (await game.open()).hall?.candidate
+      const current = active(), account = client.provider.uid()!, state=await game.open(), candidate = state.hall?.candidate
       if (!candidate || candidate.account !== account || candidate.clears !== clears)
         throw new MultiplayerError('HALL_CHANGED','최근 챔피언 우승 파티를 다시 확인해 주세요.')
       await ownProfile()
       current.signal.throwIfAborted()
-      const {version} = await current.hallRegister(candidate)
+      const party=candidate.party.map((p,i)=>{
+        const proof=candidate.proofs?.[i], live=proof && state.box[proof.uid]
+        const receipt=proof?.receipt ?? (live?.caughtAt===proof?.caughtAt && live?.receipt)
+        if (!receipt) throw new MultiplayerError('RECEIPT_REQUIRED','교환·대전 불가')
+        return {...p,receipt,capMask:proof?.capMask ?? 0}
+      })
+      const {version} = await current.hallRegister({...candidate,party})
       if (!Number.isSafeInteger(version) || version < 1) throw offline()
       await game.multiplayerWrite(account,current.signal,g => {
         if (g.hall?.candidate?.account !== account || g.hall.candidate.clears !== clears) return g
@@ -329,7 +340,12 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
         throw new MultiplayerError('HALL_CHANGED','전당 등록이 바뀌었어요. 목록을 새로고침해 주세요.')
       const state = await game.open()
       if (state.battle && ['intro','turn'].includes(state.battle.phase)) throw new MultiplayerError('IN_BATTLE','진행 중인 배틀을 먼저 마쳐 주세요.')
-      await game.startHall(entry,account,current.signal,uids)
+      const picked=uids ?? battleParty(state).filter(id=>state.box[id].receipt).slice(0,3)
+      if (picked.length!==3 || picked.some(id=>!battleParty(state).includes(id))) throw new MultiplayerError('invalid_params','출전 가능한 파티원 3마리를 골라 주세요.')
+      const party=picked.map(id=>signedMember(state,id))
+      const attempt=randomUUID()
+      const {ticket}=await current.hallChallenge({owner:uid,version,attempt,party})
+      await game.startHall(entry,account,current.signal,picked,{attempt,ticket,members:party})
     }),
     'hall.notices': request(empty, async () => {
       const account = client.provider.uid()
@@ -400,7 +416,7 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     'battle.answer': answerRequest,
     'battle.team': request(roster, async p => {
       const current = active(), state = await game.open()
-      current.room(p.roomId, { type: 'team', keyStone: !!state.keyStone, team: p.uids.map(uid => teamMember(state, uid)) })
+      current.room(p.roomId, { type: 'team', keyStone: !!state.keyStone, team: p.uids.map(uid => signedMember(state, uid)) })
     }),
     'battle.move': request(move, ({ roomId, seq, move }) => active().room(roomId, { type: 'battle.move', seq, move })),
     'battle.replace': request(input => {
@@ -425,7 +441,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
       const { roomId, uid } = fields(input, ['roomId', 'uid'])
       return { roomId: identifier(roomId), uid: identifier(uid) }
     }, async p => {
-      const current = active(), offer = tradeOffer(await game.open(), p.uid)
+      const current = active(), state=await game.open()
+      const offer=tradeOffer(state,p.uid)
+      signedMember(state,p.uid)
       for (const [room, uid] of reserved) {
         if (uid === p.uid && room !== p.roomId) throw new MultiplayerError('ALREADY_OFFERED', '다른 교환에서 제시한 포켓몬입니다.')
       }
@@ -438,7 +456,9 @@ export function multiplayerPanel(client: Client, game: Game, hooks: Hooks, optio
     }, async p => {
       const current = active(), state = await game.open(), displayed = trades.get(p.roomId)
       if (!displayed?.offers.ally || displayed.status !== 'offered' || displayed.revision !== p.revision) invalidRequest()
-      tradeOffer(state, outgoingUid(state, displayed.offers.ally))
+      const uid=outgoingUid(state, displayed.offers.ally)
+      tradeOffer(state, uid)
+      signedMember(state,uid)
       current.room(p.roomId, { type: 'trade.confirm', revision: p.revision })
     }),
     'trade.cancel': request(roomId, id => active().room(id, { type: 'trade.cancel' })),
