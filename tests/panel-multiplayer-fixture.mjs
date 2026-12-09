@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { startBattle, toBattleView, applyTurn } from '../src/engine/battle/combat.ts'
 import { teamMember, tradeOffer } from '../src/multiplayer/trades.ts'
 import { tradeEvolution } from '../src/engine/evolution.ts'
@@ -25,7 +26,7 @@ const friendRow=id=>{
 const opponent={id:peer,name:profiles.get(peer).name,trainerTitle:profiles.get(peer).title,titleTier:profiles.get(peer).titleTier,className:'백엔드 개발자',mode:'friend',look:{job:'backend',variant:2},lines,title:'친구 배틀',theme:''}
 const roomPair=(ally,foe)=>({ally,foe})
 const grace=()=>roomPair(null,null)
-export function multiplayerFixture(model,catalog) {
+export function multiplayerFixture(model,catalog,params) {
   const {scene,state}=model
   if (scene.startsWith('mp-')) for (const p of Object.values(state.box)) p.receipt=Buffer.from(p.uid).toString('base64url')+'.'+'f'.repeat(64)
   if (state.hall?.candidate && scene.startsWith('mp-')) state.hall.candidate.proofs=state.hall.candidate.party.map((_,i)=>{const p=state.box[state.party[i]] ?? state.box[state.buddy];return {uid:p.uid,caughtAt:p.caughtAt,receipt:p.receipt}})
@@ -53,7 +54,8 @@ export function multiplayerFixture(model,catalog) {
   }
   if (scene==='mp-hall-arena') entries.push({...entry,...profile,wins:4,losses:3})
   const presentation=e=>({...e,party:e.party.map(p=>({...p,name:catalog[p.speciesId-1].name}))})
-  const offer={...teamMember(state,state.buddy),speciesId:366,exp:0,level:17,ivs:[31,30,29,24,22,19],ball:'greatBall',caughtAt:since}
+  const offer={...teamMember(state,state.buddy),speciesId:params.has('noEvolution') ? 147 : 366,exp:0,level:17,
+    ivs:[31,30,29,24,22,19],shiny:params.has('shiny'),ball:params.get('receiveBall') ?? 'greatBall',caughtAt:since}
   function invite(kind,incoming=true) {
     return {type:'invite',kind,roomId,from:incoming ? peer : uid,to:incoming ? uid : peer,fromName:incoming ? opponent.name : profile.name,
       status:'invited',rules:{levelRule:account.levelRule},deadline:now()+60_000}
@@ -97,12 +99,15 @@ export function multiplayerFixture(model,catalog) {
   function exchange(own=false) {
     trade={type:'trade.state',roomId,status:own ? 'offered' : 'open',revision:own ? 2 : 1,tradeId:null,deadline:now()+120_000,
       peer:{uid:peer,name:opponent.name},confirmed:roomPair(false,own),applied:false,offers:roomPair(own ? tradeOffer(state,outgoing.uid) : null,offer),
-      evolutionOptions:[367,368],evolvesTo:null,received:null}
+      evolutionOptions:offer.speciesId===366 ? [367,368] : [],evolvesTo:null,received:null}
   }
   async function commit() {
-    const tradeId='preview-exchange'
+    const tradeId=randomUUID()
     trade={...trade,status:'committed',tradeId,deadline:null,confirmed:roomPair(true,true),received:{...offer,origin:{trainer:opponent.name,tradedAt:now()}},
       evolvesTo:tradeEvolution(offer.speciesId,trade.offers.ally.speciesId,catalog,tradeId)}
+    if (!params.has('deferReceipt')) await applyReceipt()
+  }
+  async function applyReceipt() {
     await model.session.applyTrade(trade,uid,new AbortController().signal)
     trade.applied=true
   }
@@ -212,7 +217,13 @@ export function multiplayerFixture(model,catalog) {
       case 'battle.auto': battle.auto=input.enabled; return null
       case 'battle.replace': assert.ok(battle.replacementSlots.includes(input.slot)); match.ally.active=input.slot; frame('battle.turn',[]); return null
       case 'battle.forfeit': end('forfeit','lose'); return null
-      case 'trade.current': assert.equal(input.roomId,roomId); return trade
+      case 'trade.current': {
+        assert.equal(input.roomId,roomId)
+        if (!trade?.received) return trade
+        const speciesId=trade.evolvesTo ?? trade.received.speciesId
+        return {...trade,received:{...trade.received,name:catalog[trade.received.speciesId-1].name},
+          resultMember:{speciesId,name:catalog[speciesId-1].name,shiny:trade.received.shiny}}
+      }
       case 'trade.offer':
         trade.offers.ally=tradeOffer(model.state,input.uid); trade.revision++; trade.status='offered'
         trade.confirmed=roomPair(false,false); return null
@@ -224,6 +235,7 @@ export function multiplayerFixture(model,catalog) {
       case 'trade.pending': return []
       case 'trade.claim': assert.equal(input.confirm,true); claimed=true; exchange(true); await commit(); return [{roomId,tradeId:trade.tradeId}]
       case 'fixture.mp':
+        if (input.event==='apply-receipt') await applyReceipt()
         if (input.event==='hall-reregister') {
           entry.version++
           entry.party=entry.party.map(p=>({...p,level:p.level+1}))
