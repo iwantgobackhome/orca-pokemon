@@ -68,6 +68,11 @@ describe('catch credentials', () => {
     const response = await (await post(id, 'issue', { entries })).json<{ results: { receipt: string }[] }>()
     expect(response.results).toHaveLength(4)
     for (const [i, { receipt }] of response.results.entries()) {
+      const {source,caughtAt}=entries[i]
+      const args=source.kind==='wild' ? [slotOf(source.at)] : source.kind==='egg' ? [dayOf(source.at),source.index] : []
+      const original=mac(env,'origin',id,source.kind,...args)
+      const replayed=replayBirth(source,catalog)!
+      expect(receipt).toBe(sign(env,birthCredential(env,id,original,replayed,caughtAt)))
       expect(authenticateMember(env, id, { ...entries[i].birth, friendship: 70, receipt }).birth).toEqual(
         entries[i].birth
       )

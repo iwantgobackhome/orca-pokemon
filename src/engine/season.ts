@@ -28,6 +28,10 @@ const zodiac: Record<string, number[] | undefined> = {
   2029: [255], 2030: [58, 506], 2031: [498],
 }
 
+// All official spotlight lists, including the year-dependent zodiac guests.
+export const calendarGuests: readonly number[][] = [[], ...events.flatMap(e => Array.isArray(e.featured) ? [e.featured] : []),
+  ...Object.values(zodiac).filter((ids): ids is number[] => !!ids)]
+
 export function seasonAt(now: number, utc = false): keyof typeof seasons {
   const date = new Date(now)
   const month = (utc ? date.getUTCMonth() : date.getMonth()) + 1

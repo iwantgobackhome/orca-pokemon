@@ -24,6 +24,25 @@ function verifier() {
   return { verify: createVerifier(request, () => now), request }
 }
 describe('Firebase ID tokens', () => {
+  it('imports only the requested kid and drops previously imported keys at JWKS expiry', async () => {
+    let clock = now
+    const changed = await crypto.subtle.generateKey({ ...alg, modulusLength:2048, publicExponent:new Uint8Array([1,0,1]) },true,['sign','verify']) as CryptoKeyPair
+    const replacement = await crypto.subtle.exportKey('jwk', changed.publicKey) as JsonWebKey
+    let current = publicKey
+    const upstream = vi.fn(async () => Response.json({keys:[{ ...current,kid:'one' }, {kty:'RSA',kid:'unused'}]},
+      {headers:{'cache-control':'max-age=60'}}))
+    const verify = createVerifier(upstream, () => clock), jwt = await token()
+    await Promise.all([verify(jwt,project),verify(jwt,project)])
+    await expect(verify(await token({}, {kid:'unused'}),project)).rejects.toThrow()
+    expect(upstream).toHaveBeenCalledTimes(1)
+    current = replacement
+    clock += 61000
+    await expect(verify(jwt,project)).rejects.toThrow()
+    const unsigned = jwt.slice(0,jwt.lastIndexOf('.'))
+    const rotated = unsigned+'.'+encode(new Uint8Array(await crypto.subtle.sign(alg,changed.privateKey,new TextEncoder().encode(unsigned))))
+    await expect(verify(rotated,project)).resolves.toMatchObject({uid:'alice'})
+    expect(upstream).toHaveBeenCalledTimes(2)
+  })
   it('verifies a local RS256 key and shares its cached JWKS across callers', async () => {
     const { verify, request } = verifier()
     const jwt = await token()

@@ -61,12 +61,14 @@ export function createWorker(verify: Verify = firebase.verify,
         else {
           requireValue(Array.isArray(body.entries) && body.entries.length>=1 && body.entries.length<=5,'invalid_batch')
           const cache=new Map()
-          reply={results:body.entries.map(entry=>{
-            try {return {receipt:issueBirth(env,owner,entry,now,cache)}} catch(e) {
+          const results = []
+          for (const entry of body.entries) {
+            try { results.push({receipt:await issueBirth(env,owner,entry,now,cache)}) } catch(e) {
               if (!(e instanceof RelayError) || e.code==='receipts_unconfigured') throw e
-              return {error:e.code}
+              results.push({error:e.code})
             }
-          })}
+          }
+          reply = {results}
         }
         return Response.json(reply,{headers:{'Cache-Control':'no-store'}})
       }

@@ -1,6 +1,6 @@
 import type { GameState, Species, TimeOfDay, Weather, WeatherCity, WeatherSettings } from './types.ts'
 import pokedex from '../../data/pokedex.json' with { type: 'json' }
-import { activeEvent, SEASON_FACTOR, seasonAt, seasons, type SeasonalEvent } from './season.ts'
+import { activeEvent, events, SEASON_FACTOR, seasonAt, seasons, type SeasonalEvent } from './season.ts'
 
 export const HOUR_MS = 3_600_000
 export const REAL_WEATHER_MAX_AGE = 3 * HOUR_MS
@@ -90,12 +90,36 @@ export function encounterEnvironment(state: GameState, now: number) {
 
 export function environmentMultiplier(species: Species, weather: Weather, slot: readonly string[], bigTask: boolean,
     season?: keyof typeof seasons, event?: SeasonalEvent) {
-  const weatherFactor = species.types.some(t => WEATHER_TYPES[weather].includes(t)) ? WEATHER_FACTORS[weather] : 1
-  const timeFactor = species.types.some(t => slot.includes(t)) ? TIME_FACTOR : 1
-  const bigTaskFactor = bigTask && (species.legendary || species.mythical || species.sublegendary) ? 4 : 1
-  const seasonFactor = season && species.types.some(t => seasons[season].types.includes(t)) ? SEASON_FACTOR : 1
-  const eventFactor = event && species.types.some(t => event.boost.types.includes(t)) ? event.boost.factor : 1
-  return Math.max(weatherFactor, timeFactor) * bigTaskFactor * seasonFactor * eventFactor
+  return Math.max(weatherBoost(species, weather), timeBoost(species, slot)) *
+    (bigTask ? taskBoost(species) : 1) * seasonalBoost(species, season) * eventBoost(species, event)
+}
+
+const weatherBoost = (s: Species, weather: Weather) =>
+  s.types.some(t => WEATHER_TYPES[weather].includes(t)) ? WEATHER_FACTORS[weather] : 1
+const timeBoost = (s: Species, slot: readonly string[]) => s.types.some(t => slot.includes(t)) ? TIME_FACTOR : 1
+const taskBoost = (s: Species) => s.legendary || s.mythical || s.sublegendary ? 4 : 1
+const seasonalBoost = (s: Species, season?: keyof typeof seasons) =>
+  season && s.types.some(t => seasons[season].types.includes(t)) ? SEASON_FACTOR : 1
+const eventBoost = (s: Species, event?: SeasonalEvent) =>
+  event && s.types.some(t => event.boost.types.includes(t)) ? event.boost.factor : 1
+
+// The six tool-group weights vary per encounter. Weather, clock, seasonal and
+// calendar affinities depend only on the immutable species/type groups.
+export function environmentTables(groups: Species[]) {
+  const weather = Object.fromEntries(kinds.map(k => [k, groups.map(s => weatherBoost(s, k))]))
+  const time = new Map(TIME_SLOTS.map(slot => [slot as readonly string[], groups.map(s => timeBoost(s, slot))]))
+  const season = Object.fromEntries((Object.keys(seasons) as (keyof typeof seasons)[])
+    .map(k => [k, groups.map(s => seasonalBoost(s, k))]))
+  const task = groups.map(taskBoost)
+  const normal = groups.map(() => 1)
+  const calendar = new WeakMap<SeasonalEvent, number[]>(events.map(e => [e, groups.map(s => eventBoost(s,e))]))
+  return (w: Weather, t: readonly string[], k: keyof typeof seasons, big: boolean, e?: SeasonalEvent) => {
+    const weatherRow = weather[w], timeRow = time.get(t)!, seasonRow = season[k], taskRow = big ? task : normal
+    let eventRow = e && calendar.get(e)
+    if (e && !eventRow) calendar.set(e, eventRow = groups.map(s => eventBoost(s, e)))
+    const eventValues = eventRow ?? normal
+    return (i: number) => Math.max(weatherRow[i], timeRow[i]) * taskRow[i] * seasonRow[i] * eventValues[i]
+  }
 }
 
 export function toolsSinceCompletion(state: GameState) {

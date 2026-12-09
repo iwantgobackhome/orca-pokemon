@@ -27,17 +27,22 @@ import {
 } from './receipt-types.ts'
 
 export function stream(seed: string, ...domain: (string | number)[]) {
-  let offset = 8,
-    block = 0,
-    bytes: Buffer
+  return domainStream(seed, domain)
+}
+
+function domainStream(seed: string, domain: (string | number)[], first?: ArrayBuffer) {
+  let offset = first ? 0 : 8,
+    block = first ? 1 : 0,
+    bytes: DataView | undefined = first ? new DataView(first) : undefined
   return () => {
     if (offset === 8) {
-      bytes = createHmac('sha256', Buffer.from(seed, 'hex'))
+      const digest = createHmac('sha256', Buffer.from(seed, 'hex'))
         .update(JSON.stringify([...domain, block++]))
         .digest()
+      bytes = new DataView(digest.buffer, digest.byteOffset, digest.byteLength)
       offset = 0
     }
-    return bytes.readUInt32BE(offset++ * 4) / 2 ** 32
+    return bytes!.getUint32(offset++ * 4, false) / 2 ** 32
   }
 }
 export function makeSource(
@@ -84,41 +89,51 @@ export function makeSource(
     ...(choice && { choice })
   }
 }
-export function gate(source: Source) {
-  const next = stream(source.seed, 'gate', source.index)
+export function gate(source: Source, next = stream(source.seed, 'gate', source.index)) {
   return { encounter: next() < ENCOUNTER_CHANCE, ambush: next() < source.context.ambush, invitation: next() }
 }
-export function replayBirth(source: Source, catalog: Species[], cache?: OddsCache): Birth | undefined {
-  const { kind, context: c, seed, at } = source
+export type BirthPurpose = 'gate' | 'draw' | 'form' | 'shiny' | 'ivs'
+export type BirthBlocks = Partial<Record<BirthPurpose, ArrayBuffer>>
+export const birthDomain = (source: Source, purpose: BirthPurpose) =>
+  purpose === 'gate' ? ['gate', source.index] : [source.kind, purpose]
+
+export function replayBirth(
+  source: Source,
+  catalog: Species[],
+  cache?: OddsCache,
+  firstBlocks?: BirthBlocks
+): Birth | undefined {
+  const { kind, context: c, at } = source
+  const rollFor = (purpose: BirthPurpose) =>
+    domainStream(source.seed, birthDomain(source, purpose), firstBlocks?.[purpose])
   let species: Species | undefined,
     form: string | undefined,
     level = 1
   if (kind === 'wild') {
-    const roll = gate(source)
+    const roll = gate(source, rollFor('gate'))
     if (!roll.encounter || roll.ambush) return
     const active = activeEvent(at + c.offset * 60000, undefined, true)
-    const wild = drawWildFromContext(c, catalog, at, stream(seed, 'wild', 'draw'), active, cache)
+    const wild = drawWildFromContext(c, catalog, at, rollFor('draw'), active, cache)
     if (!wild) return
     species = wild.species
     level = wild.level
-    form = regionalForm(species, wild.form)?.name ?? pickForm(species, stream(seed, 'wild', 'form'))?.name
+    form = regionalForm(species, wild.form)?.name ?? pickForm(species, rollFor('form'))?.name
   } else if (kind === 'starter') {
     if (![1, 4, 7].includes(source.choice ?? 0)) return
     species = catalog.find((s) => s.id === source.choice)
     level = 5
   } else {
-    species = drawEggSpecies(catalog, c.recent, c.baseline, c.bug, stream(seed, kind, 'draw'))
-    if (species) form = pickForm(species, stream(seed, kind, 'form'))?.name
+    species = drawEggSpecies(catalog, c.recent, c.baseline, c.bug, rollFor('draw'))
+    if (species) form = pickForm(species, rollFor('form'))?.name
   }
   if (!species) return
-  const shiny =
-    kind !== 'starter' && stream(seed, kind, 'shiny')() < SHINY_ODDS * (kind === 'wild' && c.streak ? 2 : 1)
+  const shiny = kind !== 'starter' && rollFor('shiny')() < SHINY_ODDS * (kind === 'wild' && c.streak ? 2 : 1)
   return {
     speciesId: species.id,
     level,
     shiny,
     ...(form && { form }),
-    ivs: rollIvs(species.id, stream(seed, kind, 'ivs'))
+    ivs: rollIvs(species.id, rollFor('ivs'))
   }
 }
 

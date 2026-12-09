@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
-import dex from '../../data/pokedex.json'
+import dex from '../../data/pokedex.json' with { type: 'json' }
 import type { Species, Pokemon } from '../../src/engine/types'
 import {
   dayOf,
@@ -9,18 +9,28 @@ import {
   validReceipt,
   validSeed,
   type Birth,
+  type Source,
   type PendingBirth
 } from '../../src/engine/receipt-types'
-import { validPending, replayBirth } from '../../src/engine/receipts'
+import {
+  birthDomain,
+  type BirthBlocks,
+  type BirthPurpose,
+  validPending,
+  replayBirth
+} from '../../src/engine/receipts'
 import { descendsFrom } from '../../src/engine/evolution'
 import { validAppearance } from '../../src/engine/regional'
-import { staticTraits, type OddsCache } from '../../src/engine/odds'
+import { calendarGuests } from '../../src/engine/season'
+import { staticTraits, prepareEggPool, type OddsCache } from '../../src/engine/odds'
 import { integer, object, requireValue, uid, type Member } from './protocol'
 import type { Env } from './socket'
 
 export const catalog = dex as Species[]
 // Immutable form/type grouping belongs to isolate initialization, outside the request budget.
-staticTraits(catalog)
+const drawTraits = staticTraits(catalog)
+for (const featured of calendarGuests) drawTraits.plan(featured, false)
+prepareEggPool(catalog)
 export type Credential = {
   v: 1
   kid?: number
@@ -33,10 +43,12 @@ export type Credential = {
 }
 type Keys = Pick<Env, 'RECEIPT_KEY' | 'RECEIPT_KEY_SCHEDULE' | 'FIREBASE_PROJECT_ID'>
 const json = (v: unknown) => JSON.stringify(v)
+const message = (env: Keys, purpose: string, fields: unknown[]) =>
+  json([1, env.FIREBASE_PROJECT_ID, purpose, ...fields])
 export function mac(env: Keys, purpose: string, ...fields: unknown[]) {
   requireValue(validSeed(env.RECEIPT_KEY), 'receipts_unconfigured')
   return createHmac('sha256', Buffer.from(env.RECEIPT_KEY, 'hex'))
-    .update(json([1, env.FIREBASE_PROJECT_ID, purpose, ...fields]))
+    .update(message(env, purpose, fields))
     .digest('hex')
 }
 const equalTag = (a: string, b: string) =>
@@ -62,10 +74,16 @@ function signingEra(env: Keys, slot: number) {
     (input && cachedSchedule?.eras.findLast((e) => e.fromSlot <= slot)) || { fromSlot: 0, key: env.RECEIPT_KEY }
   )
 }
+function memberPayload(c: Credential, kid: number) {
+  const bytes = encoder.encode(json({ ...c, kid }))
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+}
 export function sign(env: Keys, c: Credential) {
   const era = signingEra(env, c.at)
-  c = { ...c, kid: era.fromSlot }
-  const payload = Buffer.from(json(c)).toString('base64url')
+  const payload = memberPayload(c, era.fromSlot)
   return (
     payload + '.' + mac({ FIREBASE_PROJECT_ID: env.FIREBASE_PROJECT_ID, RECEIPT_KEY: era.key }, 'member', payload)
   )
@@ -89,8 +107,11 @@ export function credential(env: Keys, value: unknown, owner: string): Credential
   requireValue(c.owner === owner, 'wrong_owner')
   return c
 }
+function grantEra(env: Keys, kind: string, id: number[]) {
+  return signingEra(env, kind === 'wild' ? id[0] : kind === 'egg' ? id[0] * 480 : 0)
+}
 export function grant(env: Keys, owner: string, kind: string, ...id: number[]) {
-  const era = signingEra(env, kind === 'wild' ? id[0] : kind === 'egg' ? id[0] * 480 : 0)
+  const era = grantEra(env, kind, id)
   return mac({ FIREBASE_PROJECT_ID: env.FIREBASE_PROJECT_ID, RECEIPT_KEY: era.key }, 'seed', owner, kind, ...id)
 }
 export function book(env: Keys, owner: string, now: number) {
@@ -122,7 +143,67 @@ export function birthCredential(
     anchor: [birth.speciesId, birth.form ?? null]
   }
 }
-export function issueBirth(env: Keys, owner: string, input: unknown, now: number, cache: OddsCache) {
+const encoder = new TextEncoder()
+const hmac = { name: 'HMAC', hash: 'SHA-256' }
+const importedSecrets = new Map<string, CryptoKey>()
+const hexByte = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+const nibble = new Uint8Array(128)
+for (let i = 0; i < 16; i++) nibble['0123456789abcdef'.charCodeAt(i)] = i
+// All callers have validated a 32-byte lowercase hexadecimal value.
+function rawKey(hex: string) {
+  const bytes = new Uint8Array(32)
+  for (let i = 0; i < 32; i++) bytes[i] = nibble[hex.charCodeAt(i * 2)] * 16 + nibble[hex.charCodeAt(i * 2 + 1)]
+  return bytes
+}
+const importSeed = (hex: string) => crypto.subtle.importKey('raw', rawKey(hex), hmac, false, ['sign', 'verify'])
+async function serverKey(hex: string) {
+  const cached = importedSecrets.get(hex)
+  if (cached) return cached
+  requireValue(validSeed(hex), 'receipts_unconfigured')
+  const key = await importSeed(hex)
+  if (importedSecrets.size >= 16) importedSecrets.clear()
+  importedSecrets.set(hex, key)
+  return key
+}
+async function verifyGrant(env: Keys, owner: string, kind: string, id: number[], supplied: string) {
+  const key = await serverKey(grantEra(env, kind, id).key)
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    rawKey(supplied),
+    encoder.encode(message(env, 'seed', [owner, kind, ...id]))
+  )
+}
+const purposes: Record<Source['kind'], readonly BirthPurpose[]> = {
+  wild: ['gate', 'draw', 'form', 'shiny', 'ivs'],
+  starter: ['ivs'],
+  egg: ['draw', 'form', 'shiny', 'ivs'],
+  firstEgg: ['draw', 'form', 'shiny', 'ivs']
+}
+const domainBytes = new Map<string, Uint8Array>()
+for (const [kind, list] of Object.entries(purposes)) {
+  for (const purpose of list) {
+    if (purpose !== 'gate') domainBytes.set(kind + '/' + purpose, encoder.encode(json([kind, purpose, 0])))
+  }
+}
+async function randomBlocks(source: Source) {
+  // Slot/ticket seeds are per member. They never enter the isolate's secret cache.
+  const key = await importSeed(source.seed)
+  const blocks: BirthBlocks = {}
+  for (const purpose of purposes[source.kind]) {
+    const data =
+      domainBytes.get(source.kind + '/' + purpose) ?? encoder.encode(json([...birthDomain(source, purpose), 0]))
+    blocks[purpose] = await crypto.subtle.sign('HMAC', key, data)
+  }
+  return blocks
+}
+async function signedHex(key: CryptoKey, data: string) {
+  const bytes = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(data)))
+  let hex = ''
+  for (const b of bytes) hex += hexByte[b]
+  return hex
+}
+export async function issueBirth(env: Keys, owner: string, input: unknown, now: number, cache: OddsCache) {
   requireValue(validPending(input), 'invalid_birth')
   const { source, caughtAt, birth } = input as PendingBirth
   requireValue(
@@ -133,11 +214,12 @@ export function issueBirth(env: Keys, owner: string, input: unknown, now: number
   )
   if (source.kind === 'starter') requireValue(caughtAt === source.at, 'invalid_birth')
   if (source.kind !== 'wild')
-    requireValue(equalTag(source.slotSeed!, grant(env, owner, 'wild', slotOf(source.at))), 'invalid_grant')
+    requireValue(await verifyGrant(env, owner, 'wild', [slotOf(source.at)], source.slotSeed!), 'invalid_grant')
   const args =
     source.kind === 'wild' ? [slotOf(source.at)] : source.kind === 'egg' ? [dayOf(source.at), source.index] : []
-  requireValue(equalTag(source.seed, grant(env, owner, source.kind, ...args)), 'invalid_grant')
-  const expected = replayBirth(source, catalog, cache)
+  requireValue(await verifyGrant(env, owner, source.kind, args, source.seed), 'invalid_grant')
+  const blocks = await randomBlocks(source)
+  const expected = replayBirth(source, catalog, cache, blocks)
   requireValue(
     expected &&
       expected.speciesId === birth.speciesId &&
@@ -147,7 +229,14 @@ export function issueBirth(env: Keys, owner: string, input: unknown, now: number
       expected.ivs.every((iv, i) => iv === birth.ivs[i]),
     'birth_mismatch'
   )
-  return sign(env, birthCredential(env, owner, mac(env, 'origin', owner, source.kind, ...args), expected, caughtAt))
+  const origin = await signedHex(
+    await serverKey(env.RECEIPT_KEY),
+    message(env, 'origin', [owner, source.kind, ...args])
+  )
+  const c = birthCredential(env, owner, origin, expected, caughtAt),
+    era = signingEra(env, c.at)
+  const payload = memberPayload(c, era.fromSlot)
+  return payload + '.' + (await signedHex(await serverKey(era.key), message(env, 'member', [payload])))
 }
 
 export function reachable(from: [number, string | null], to: Pick<Pokemon, 'speciesId' | 'form'>): boolean {

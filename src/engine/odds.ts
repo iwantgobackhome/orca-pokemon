@@ -1,8 +1,8 @@
-import type { Ball, Encounter, GameResult, GameState, Species } from './types.ts'
-import { encounterEnvironment, environmentMultiplier, timeSlotTypes } from './environment.ts'
+import type { Ball, Encounter, GameResult, GameState, Species, Weather, TimeOfDay } from './types.ts'
+import { encounterEnvironment, environmentTables, timeSlotTypes, WEATHER_TYPES } from './environment.ts'
 import { typeWeights } from './tools.ts'
 export { TOOL_TYPES, toolGroup, typeWeights } from './tools.ts'
-import { activeEvent, seasonAt } from './season.ts'
+import { activeEvent, calendarGuests, seasonAt } from './season.ts'
 import { speciesIndex, wildStageAt, wildNodeAt } from './evolution.ts'
 import { timeOfDay } from './environment.ts'
 import { toolBaseline } from './tools.ts'
@@ -86,7 +86,8 @@ const paradox = new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,10
 // to rerolling a Paradox pick, without consuming the special or event shares.
 export function encounterDrawOdds(state: GameState, catalog: Species[], now: number, level: number, active = activeEvent(now)): Record<number, number> {
   if (state.starterId === null) return Object.fromEntries(catalog.map(s => [s.id, 0]))
-  return contextOdds(receiptContext(state, now), catalog, now, level, active)
+  const { weights, order } = contextOdds(receiptContext(state, now), catalog, now, level, active)
+  return Object.fromEntries(catalog.map((s,i) => [s.id, weights[order[i]]]))
 }
 
 export function receiptContext(state: GameState, now: number): ReceiptContext {
@@ -96,69 +97,121 @@ export function receiptContext(state: GameState, now: number): ReceiptContext {
     bug: state.bugBoostUntil > now, streak: (state.successStreak ?? 0) >= 5 }
 }
 
-type Traits = { ids: Map<Species, number>; forms: Map<Species, Map<string, Species>> }
+type RegionalWeight = { group: number; chance: number }
+type RegionalRow = { index: number; base: number; choices: Record<string, RegionalWeight[]> }
+type WeightClass = { base: number; special: boolean; boost: number }
+type DrawPlan = { order: Uint16Array; ordinary: Uint16Array; special: Uint16Array; classes: WeightClass[]; guests: number }
+// Class 0 is excluded and class 1 is a fixed-share special guest. Other
+// classes share one raw weight and one denominator. Row order is retained.
+function makePlan(catalog: Species[], groupByRow: Uint16Array, featured: readonly number[], low: boolean): DrawPlan {
+  const order = new Uint16Array(catalog.length), ordinary: number[] = [], special: number[] = []
+  const classes: WeightClass[] = [], ids = new Map<number,number>(), spotlight = new Set(featured)
+  let guests = 0
+  for (let i = 0; i < catalog.length; i++) {
+    const row = catalog[i], highlighted = spotlight.has(row.id)
+    if (low && !row.special && paradox.has(row.id)) continue // class 0 has zero weight
+    if (highlighted && row.special) { order[i] = 1; guests++; continue }
+    const key = groupByRow[i]*4 + Number(!!row.special)*2 + Number(highlighted)
+    let id = ids.get(key)
+    if (id === undefined) {
+      id = 2 + classes.length
+      classes.push({ base:groupByRow[i], special:!!row.special, boost:highlighted ? 3 : 1 })
+      ids.set(key,id)
+    }
+    order[i] = id
+    if (row.special) special.push(id)
+    else ordinary.push(id)
+  }
+  return { order, ordinary:Uint16Array.from(ordinary), special:Uint16Array.from(special), classes, guests }
+}
+type Traits = { typeNames: string[]; typesByGroup: number[][]; regional: RegionalRow[]
+  plan: (featured: readonly number[], low:boolean) => DrawPlan; environment: ReturnType<typeof environmentTables> }
+const calendarKeys = new Set(calendarGuests.map(ids => ids.join(',')))
 const traitIndexes = new WeakMap<Species[], Traits>()
 export function staticTraits(catalog: Species[]) {
-  let traits = traitIndexes.get(catalog)
-  if (traits) return traits
-  traits = { ids: new Map(), forms: new Map() }
-  const groups = new Map<string, number>()
-  const add = (row: Species) => {
-    const k = JSON.stringify([row.types, !!(row.legendary || row.mythical || row.sublegendary)])
-    if (!groups.has(k)) groups.set(k, groups.size)
-    traits!.ids.set(row, groups.get(k)!)
+  const cached = traitIndexes.get(catalog)
+  if (cached) return cached
+  const groups: Species[] = [], ids = new Map<string, number>()
+  function group(row: Species) {
+    const key = JSON.stringify([row.types, !!(row.legendary || row.mythical || row.sublegendary)])
+    let i = ids.get(key)
+    if (i === undefined) { i = groups.length; ids.set(key, i); groups.push(row) }
+    return i
   }
-  for (const row of catalog) {
-    add(row)
-    const forms = new Map<string, Species>()
-    for (const f of row.regionalForms ?? []) {
-      const resolved = formOf(row, f.name)
-      add(resolved)
-      forms.set(f.name, resolved)
+  const groupByRow = new Uint16Array(catalog.length), regional: RegionalRow[] = []
+  for (const [i,species] of catalog.entries()) {
+    groupByRow[i] = group(species)
+    if (!species.regionalForms?.length) continue
+    const formGroups = new Map(species.regionalForms.map(f => [f.name, group(formOf(species, f.name))]))
+    const choices: Record<string, RegionalWeight[]> = {}
+    for (const weather of Object.keys(WEATHER_TYPES) as Weather[]) {
+      for (const time of ['dawn','day','dusk','night'] as TimeOfDay[]) {
+        choices[weather+'/'+time] = regionalOdds(species,weather,time).map(r => ({ group:formGroups.get(r.form.name)!, chance:r.chance }))
+      }
     }
-    traits.forms.set(row, forms)
+    regional.push({index:i,base:groupByRow[i],choices})
   }
+  const typeNames = [...new Set(groups.flatMap(s => s.types))]
+  const typesByGroup = groups.map(s => s.types.map(t => typeNames.indexOf(t)))
+  regional.forEach((row,j) => { groupByRow[row.index] = groups.length+j })
+  const plans = new Map<string, [DrawPlan, DrawPlan]>()
+  function plan(featured: readonly number[], low: boolean) {
+    const key = featured.join(',')
+    let pair = plans.get(key)
+    if (!pair) {
+      if (!calendarKeys.has(key)) return makePlan(catalog,groupByRow,featured,low)
+      pair = [makePlan(catalog,groupByRow,featured,false), makePlan(catalog,groupByRow,featured,true)]
+      plans.set(key,pair)
+    }
+    return pair[low ? 1 : 0]
+  }
+  const traits = { typeNames, typesByGroup, regional, plan, environment: environmentTables(groups) }
   traitIndexes.set(catalog, traits)
   return traits
 }
 
-export type OddsCache = Map<string, Record<number, number>>
-export function contextOdds(c: ReceiptContext, catalog: Species[], now: number, level: number,
-    active: ReturnType<typeof activeEvent>, cache?: OddsCache): Record<number, number> {
+type DrawTable = { weights: Float64Array; order: Uint16Array; total: number }
+function orderedSum(order: Uint16Array, weights: Float64Array) {
+  let total = 0
+  for (let i=0; i<order.length; i++) total += weights[order[i]]
+  return total
+}
+export type OddsCache = Map<string, DrawTable>
+function contextOdds(c: ReceiptContext, catalog: Species[], now: number, level: number,
+    active: ReturnType<typeof activeEvent>, cache?: OddsCache): DrawTable {
   const wall = now + c.offset * 60000
   const env = {weather:c.weather, timeOfDay:timeOfDay(wall,true)}
   const slot = timeSlotTypes(wall,true), season = seasonAt(wall,true), featured = active?.featured ?? []
   const key = cache && JSON.stringify([c.recent,c.baseline,env,slot,season,active?.event.id,featured,level >= PARADOX_LEVEL,c.unlocked,c.coordinates,c.ambush,c.big,c.bug])
   if (key && cache?.has(key)) return cache.get(key)!
-  const table: Record<number, number> = {}
   const weights = typeWeights({ recentTools:c.recent,toolBaseline:c.baseline })
-  const traits = staticTraits(catalog), values: number[] = []
-  const weightFor = (row: Species) => {
-    const index = traits.ids.get(row)!
-    return values[index] ??= encounterWeight(row, weights, environmentMultiplier(row, env.weather, slot, c.big, season, active?.event), c.bug)
+  const traits = staticTraits(catalog)
+  const environment = traits.environment(env.weather, slot, season, c.big, active?.event)
+  const typeValues = traits.typeNames.map(t => (weights.get(t) ?? 1) * (c.bug && t === 'bug' ? 3 : 1))
+  const values = new Float64Array(traits.typesByGroup.length + traits.regional.length)
+  for (let i = 0; i < traits.typesByGroup.length; i++) {
+    const types = traits.typesByGroup[i]
+    let sum = 0
+    for (let j = 0; j < types.length; j++) sum += typeValues[types[j]]
+    values[i] = Math.min(4, sum / types.length * environment(i))
   }
-  let ordinary = 0
-  let special = 0
-  let featuredSpecialCount = 0
-  for (const species of catalog) {
-    if (!species.special && paradox.has(species.id) && level < PARADOX_LEVEL) {
-      table[species.id] = 0
-      continue
-    }
-    const isFeatured = featured.includes(species.id)
-    if (isFeatured && species.special) {
-      featuredSpecialCount++
-      continue
-    }
-    const base = weightFor(species)
-    const capped = species.regionalForms ? regionalOdds(species, env.weather, env.timeOfDay).reduce((total, { form, chance }) =>
-      total + chance * (weightFor(traits.forms.get(species)!.get(form.name)!) - base), base) : base
-    // Apply the spotlight after the environment cap so featured species always get the full 3×.
-    const weight = isFeatured ? 3 * capped : capped
-    table[species.id] = weight
-    if (species.special) special += weight
-    else ordinary += weight
+  const regionKey = env.weather+'/'+env.timeOfDay
+  for (let j=0; j<traits.regional.length; j++) {
+    const row = traits.regional[j], base = values[row.base]
+    let adjusted = base
+    for (const option of row.choices[regionKey]) adjusted += option.chance * (values[option.group] - base)
+    values[traits.typesByGroup.length+j] = adjusted
   }
+  const plan = traits.plan(featured,level < PARADOX_LEVEL)
+  const classWeights = new Float64Array(plan.classes.length+2)
+  for (let i=0; i<plan.classes.length; i++) {
+    const group = plan.classes[i]
+    classWeights[i+2] = group.boost * values[group.base]
+  }
+  // Reuse identical probabilities. Still add each row in its original order:
+  // multiplying a group by its count would change floating-point boundaries.
+  const ordinary = orderedSum(plan.ordinary,classWeights), special = orderedSum(plan.special,classWeights)
+  const featuredSpecialCount = plan.guests
   // Event guests have their own share from the first roll and never draw from the unlocked 1% pool.
   const unlocked = c.unlocked && special > 0
   const eventShare = featuredSpecialCount ? (ordinary || unlocked ? FEATURED_SPECIAL_SHARE : 1) : 0
@@ -166,15 +219,15 @@ export function contextOdds(c: ReceiptContext, catalog: Species[], now: number, 
   const specialShare = unlocked ? (ordinary ? herdShare : 1 - eventShare) : 0
   const ordinaryShare = 1 - eventShare - specialShare
   const wildChance = ENCOUNTER_CHANCE * (1 - c.ambush)
-  for (const species of catalog) {
-    let probability: number
-    if (species.special && featured.includes(species.id)) probability = eventShare / featuredSpecialCount
-    else if (species.special) probability = specialShare * table[species.id] / special
-    else probability = ordinary ? ordinaryShare * table[species.id] / ordinary : 0
-    table[species.id] = wildChance * probability
+  classWeights[1] = plan.guests ? wildChance * (eventShare / plan.guests) : 0
+  for (let i=0; i<plan.classes.length; i++) {
+    const raw = classWeights[i+2]
+    const probability = plan.classes[i].special ? specialShare * raw / special : ordinary ? ordinaryShare * raw / ordinary : 0
+    classWeights[i+2] = wildChance * probability
   }
-  if (key) cache?.set(key, table)
-  return table
+  const result = { weights:classWeights, order:plan.order, total:orderedSum(plan.order,classWeights) }
+  if (key) cache?.set(key, result)
+  return result
 }
 
 function maxWildLevel(reference: number) {
@@ -200,7 +253,8 @@ export function drawWildFromContext(c: ReceiptContext, catalog: Species[], now: 
     active: ReturnType<typeof activeEvent>, cache?: OddsCache) {
   const reference = c.reference
   let level = 1 + Math.floor(rng() ** 1.5 * maxWildLevel(reference))
-  const source = drawSpecies(catalog, contextOdds(c, catalog, now, level, active, cache), rng)
+  const table = contextOdds(c, catalog, now, level, active, cache)
+  const source = pickWeighted(catalog, (_,i) => table.weights[table.order[i]], table.total, rng)
   if (!source) return
   const env = { weather:c.weather,timeOfDay:timeOfDay(now+c.offset*60000,true) }
   let form: string | undefined
@@ -266,12 +320,14 @@ export function encounterOdds(state: GameState, catalog: Species[], now: number)
 
 // Input units can be probabilities or arbitrary positive weights.
 export function drawSpecies(catalog: Species[], weights: Record<number, number>, rng: () => number): Species | undefined {
-  const total = catalog.reduce((sum, s) => sum + weights[s.id], 0)
+  return pickWeighted(catalog, s => weights[s.id], catalog.reduce((sum,s)=>sum+weights[s.id],0), rng)
+}
+function pickWeighted(catalog: Species[], weightAt: (s:Species,i:number)=>number, total:number, rng:()=>number) {
   if (total <= 0) return undefined
   let target = rng() * total
   let last: Species | undefined
-  for (const species of catalog) {
-    const weight = weights[species.id]
+  for (let i = 0; i < catalog.length; i++) {
+    const species = catalog[i], weight = weightAt(species,i)
     if (weight <= 0) continue
     last = species
     target -= weight
@@ -280,19 +336,25 @@ export function drawSpecies(catalog: Species[], weights: Record<number, number>,
   return last // Floating-point rounding at the last boundary.
 }
 
-export function eggPool(catalog: Species[]) {
+const eggPools = new WeakMap<Species[], Species[]>()
+export function prepareEggPool(catalog: Species[]) {
+  const cached = eggPools.get(catalog)
+  if (cached) return cached
   const { familyById } = speciesIndex(catalog)
   const groups: Record<number, string[]> = eggGroups
   const fertile = new Set(catalog.filter(s => groups[s.id]?.some(group => group !== 'no-eggs' && group !== 'ditto'))
     .map(s => familyById.get(s.id)))
-  return catalog.filter(s => !s.special && s.baseStage !== false && fertile.has(s.id) && familyById.get(s.id) === s.id)
+  const pool = catalog.filter(s => !s.special && s.baseStage !== false && fertile.has(s.id) && familyById.get(s.id) === s.id)
+  eggPools.set(catalog,pool)
+  return pool
 }
+export function eggPool(catalog: Species[]) { return [...prepareEggPool(catalog)] }
 
 export function eggSpecies(state: GameState, catalog: Species[], now: number, rng: () => number) {
   return drawEggSpecies(catalog,state.recentTools,toolBaseline(state),state.bugBoostUntil > now,rng)
 }
 export function drawEggSpecies(catalog: Species[], recent: ReceiptContext['recent'], baseline: ReceiptContext['baseline'], bug: boolean, rng: () => number) {
-  const pool = eggPool(catalog)
+  const pool = prepareEggPool(catalog)
   const weights = typeWeights({recentTools:recent,toolBaseline:baseline})
   const table = Object.fromEntries(pool.map(species => [
     species.id, speciesWeight(species, weights, bug),

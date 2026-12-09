@@ -1,8 +1,6 @@
 // Node 24, server/package-lock.json. Run --workerd on Linux for process CPU.
 import { createRequire } from 'node:module'
-import { readFile } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
+import { workerdClock } from './receipt-process-clock.mjs'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -44,49 +42,6 @@ const prefix =
   })
 const jwt = prefix + '.' + sign('RSA-SHA256', Buffer.from(prefix), privateKey).toString('base64url')
 const profiles = fixture.workload()
-// Linux exposes a nanosecond-resolution CPU clock for an entire process,
-// including its threads. Read only the workerd descendant of this Miniflare.
-// The reader is outside the Worker and never consumes its CPU allowance.
-async function workerdClock() {
-  const children = (await readFile('/proc/' + process.pid + '/task/' + process.pid + '/children', 'utf8'))
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-  const matches = []
-  for (const pid of children) {
-    if ((await readFile('/proc/' + pid + '/comm', 'utf8')).trim() === 'workerd') matches.push(pid)
-  }
-  if (matches.length !== 1) throw Error('Expected one workerd child, found ' + matches.length)
-  const reader = spawn(
-    'python3',
-    [
-      '-u',
-      '-c',
-      [
-        'import ctypes, sys, time',
-        'clock = ctypes.c_int()',
-        'error = ctypes.CDLL(None).clock_getcpuclockid(int(sys.argv[1]), ctypes.byref(clock))',
-        'if error: raise OSError(error, "workerd process CPU clock")',
-        'for line in sys.stdin: print(time.clock_gettime_ns(clock.value))'
-      ].join('\n'),
-      matches[0]
-    ],
-    { stdio: ['pipe', 'pipe', 'inherit'] }
-  )
-  const lines = createInterface({ input: reader.stdout })[Symbol.asyncIterator]()
-  return {
-    async now() {
-      reader.stdin.write('\n')
-      const { value, done } = await lines.next()
-      if (done) throw Error('workerd CPU clock unavailable')
-      return Number(value) / 1e6
-    },
-    close() {
-      reader.stdin.end()
-    }
-  }
-}
-
 function percentile(values, p) {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.ceil(p * sorted.length) - 1]

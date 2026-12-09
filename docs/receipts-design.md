@@ -58,22 +58,77 @@
 5. 셸에 같은 `FIREBASE_PROJECT_ID`, 해당 Firestore를 읽을 수 있는 OAuth 액세스 토큰 `GOOGLE_OAUTH_ACCESS_TOKEN`, 릴레이 주소와 이관 키를 설정한다. 예를 들어 인증된 운영자 계정으로 PowerShell에서 `$env:GOOGLE_OAUTH_ACCESS_TOKEN = gcloud auth print-access-token`을 사용한다. 루트에서 `node server/scripts/freeze-receipts.mjs --apply <T의-ISO-UTC-문자열>`을 실행한다. T 이전 생성 문서만 순회하고 서버 버전·청크/전체 해시·크기 제한·게임 스키마를 검증한다. 오류 시 업로드를 계속 동결하고 원인을 해소한 후 **같은 T**로 재실행한다. 서로 다른 스냅샷 조합은 거절된다. 계정별 예상 행수와 계정 수를 확인하고 seal한 뒤에는 추가할 수 없다. 대량 서명도 이 명단만 사용한다.
 6. 계정·멤버 합계와 sealed 응답을 확인하고 `firebase/`에서 `firebase deploy --only firestore:rules --project <PROJECT>`로 원래 저장 규칙을 복원한다. 새 플러그인을 배포하고 기존·신규 계정에서 수령/미서명 표시와 교환·대전·전당을 확인한다. `server/`에서 `npx wrangler secret delete MIGRATION_KEY`로 이관 관리 경로를 닫는다. 원장과 서명키는 유지한다. 전환 후에 연결한 계정의 과거 오프라인 개체는 일괄 서명 대상이 아니다.
 
-## 요청 CPU와 무료 한도
+## 발급 요청 CPU
 
-아래는 Intel Core Ultra 7 255U, WSL2/Linux에서 10회 준비 후 크기별 61개 요청을 보낸 결과다. 실제 `POST /receipts/issue`의 JSON·본문 제한 검사, RS256 Firebase 토큰 검증, 활성 PC 응답 파싱, HMAC 시드/출생 재생/서명, HTTP 응답 직렬화를 포함한다. JWK와 Firestore는 로컬 fixture가 응답한다. 외부 네트워크 대기와 운영 Cloudflare 계측은 포함하지 않는다. Linux workerd 수치는 Miniflare 직접 소켓 요청 전후의 해당 프로세스 CPU 시계이며 표의 단위는 중앙값 / p95 밀리초다.
+**로컬 workerd에서 5건의 첫 요청 p95는 22.01ms에서 11.20ms로 줄었다.** 독립 재측정에서도 10.41ms였다. 1건과 2건은 두 실행 모두 무료 Worker의 10ms 아래였다. 5건 상한의 운영 출시는 여전히 스테이징의 계상 CPU 확인이 필요하다.
 
-| 입력 | 배치 | Node 24.14.1 | workerd 1.20260128.0 |
-| --- | ---: | ---: | ---: |
-| 반복 | 1 | 1.25 / 4.89 | 1.93 / 6.61 |
-| 반복 | 2 | 1.26 / 3.99 | 1.35 / 2.42 |
-| 반복 | 5 | 2.54 / 6.27 | 1.87 / 3.80 |
-| 변동 | 1 | 0.96 / 2.22 | 1.44 / 2.20 |
-| 변동 | 2 | 0.86 / 1.85 | 1.34 / 2.42 |
-| 변동 | 5 | 1.92 / 3.39 | 2.07 / 3.52 |
+다음은 `d52a9bb4`와 변경본을 같은 PC에서 순서를 바꿔가며 실행한 **핸들러 스레드 CPU**다. 단위는 밀리초다. 각 버전·크기에서 41개의 새 workerd 프로세스에 첫 요청을 한 번씩 보내고, 각 프로세스의 9~12번째 요청도 측정했다. 같은 요청에서 두 버전의 영수증 바이트가 일치하는지 검사했다.
 
-**첫 요청은 출시 확인 항목이다.** 새 workerd 프로세스 21개에서 첫 인증 요청(각 5마리)을 독립 측정한 결과 중앙값 28.34ms, **p95 48.99ms**였다(최소 22.64, 최대 53.88). `--workerd --first-only`를 새 프로세스에서 21회 실행하면 같은 조건을 재현한다. 위 workerd 실행에서 새 프로세스의 첫 인증 요청(5마리)은 47.94ms였다. 별도 새 프로세스에서 먼저 `/health`를 호출하면 그 요청은 0.95ms, 이어진 첫 인증 요청은 25.28ms였다. 그 실행의 변동 5건 워밍업 후 p95는 2.10ms였다. 단순 상태 조회만으로 첫 인증 비용이 사라지지 않는다. 이 값은 로컬 프로세스 전체 CPU로, 운영 계정에 계상되는 isolate CPU와 측정 범위가 다르다. 무료 한도 내 실행을 보장하기 전에 운영자가 별도 승인된 스테이징에서 차가운 인증 경로의 계상 CPU·1102 오류를 확인해야 한다. `--workerd --prime-health`로 상태 조회를 먼저 한 조건을 재현한다.
+| 배치 | 첫 요청 중앙값 전 → 후 | 첫 요청 p95 전 → 후 | 반복 요청 p95 전 → 후 | 변경본 독립 재측정 p95 (첫 / 반복) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 7.64 → 3.77 | 12.52 → 6.60 | 2.06 → 1.53 | 6.17 / 1.94 |
+| 2 | 10.21 → 5.06 | 15.81 → 7.70 | 3.50 → 1.88 | 8.09 / 1.85 |
+| 5 | 12.98 → 6.29 | 22.01 → 11.20 | 4.69 → 2.85 | 10.41 / 2.31 |
 
-도감·지역 폼의 정적 특성을 분류하고 요청 안에서만 동일 입력/레벨 대역의 가중치 표를 재사용한다. 30건은 6회, 60건은 12회에 나눠 요청한다. 최초 설계 스파이크(커밋 `51afaf3d`)에서는 변동 입력 10건의 workerd p95가 7.97~12.56ms여서 5건 상한을 택했다. 재측정은 `npm ci --prefix server` 후 `node scripts/receipt-cpu-benchmark.mjs`와 Linux에서 `node scripts/receipt-cpu-benchmark.mjs --workerd`로 한다. 운영에서는 Worker CPU 분포·거부율·Firestore/DO 사용량을 함께 확인한다. [벤치마크](../scripts/receipt-cpu-benchmark.mjs)
+### 시작 시간과 요청 CPU의 경계
+
+Cloudflare는 전역 코드의 파싱·실행에 1초의 startup 한도를 두며 검증 실패 시 10021을 반환한다. 무료 Worker의 10ms는 호출에서 사용자 코드를 실행한 CPU에 적용된다. 네트워크·DB 응답을 기다리는 시간은 제외된다. 핸들러가 처음 호출할 때 실행하는 지연 초기화와 키 가져오기는 호출 경로에 남으므로 전역 선언 여부만으로 비용을 구분할 수 없다. 실제 계상 값과 1102 여부는 Cloudflare의 CPU Time per execution·trace에서 확인한다. [Worker startup time](https://developers.cloudflare.com/workers/platform/limits/#worker-startup-time) · [CPU time](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) · [호출별 CPU 통계](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
+
+이전의 **48.99ms**는 다른 21개 프로세스에서 HTTP 전송 전부터 응답을 읽은 뒤까지 **workerd의 모든 스레드**를 센 p95였다. 그 표본에는 단계별 시계가 없어 48.99ms 자체의 내역은 복원할 수 없다. 같은 이전 코드의 이번 5건 실험에서는 바깥 구간 전체 p95가 **36.19ms**, 핸들러 진입~종료 사이 전체 프로세스가 **32.47ms**, 실제 핸들러 스레드가 **22.01ms**였다. 이 구간에서 다른 스레드가 사용한 CPU의 p95는 11.60ms, 핸들러 구간 바깥의 p95는 6.56ms였다. 서로 다른 표본에서 정해질 수 있는 분위수들을 더하지 않는다.
+
+변경본의 같은 세 p95는 **17.84 / 16.67 / 11.20ms**였다. 전역 모듈 평가의 스레드 CPU p95는 38.70 → 54.53ms였고, 두 버전 모두 그 구간과 실제 첫 요청의 겹침은 **0ms**였다. 번들 파싱은 첫 전역 표식 전에도 일어난다. 표식 전 프로세스 CPU에는 workerd 자체 기동과 Miniflare 서비스 초기화도 들어가므로 이를 도감 파싱 비용이나 Cloudflare의 startup_time_ms로 간주하지 않았다. 별도로 두 실제 릴레이 번들을 로컬 Wrangler 4.61.1의 `check startup --workerBundle`로 분석했다. 비압축 esbuild 모듈은 약 1.185MB에서 0.854MB로 줄었다. 변경본의 시작 프로파일에도 `makePlan`과 환경 가중치 준비가 나타났다.
+
+### 어느 단계가 줄었나
+
+같은 방식으로 새 프로세스 21개씩에 단계 표식을 추가한 **첫 5건**의 스레드 CPU다. 각 행은 하위 단계를 뺀 중앙값 / p95다. HMAC 행은 표본별로 관련 구간을 합친 뒤 분위수를 계산했다. 단계별 추적은 계측 비용이 있으므로 10ms 비교에는 위의 입구·출구만 계측한 실행을 사용한다.
+
+| 구간 | 이전 (ms) | 변경 후 (ms) |
+| --- | ---: | ---: |
+| 시작 · 번들 도감 리터럴 평가 | 3.21 / 5.84 | 1.57 / 2.91 |
+| 시작 · 기타 데이터 리터럴 평가 | 3.23 / 4.79 | 2.20 / 3.57 |
+| 시작 · 정적 타입·환경·지역 폼 표 | 1.67 / 3.61 | 7.23 / 10.73 |
+| 시작 · 달력·레벨별 추첨 순서 준비 | 0 | 6.57 / 10.20 |
+| 시작 · 진화 그래프 생성 | 4.68 / 8.64 | 4.49 / 6.34 |
+| 요청 · 진화 그래프 재생성 | 3.51 / 6.49 | 0 |
+| 요청 · JWKS fixture 응답 / RSA 키 import (각각) | 0.12 / 0.25 · 0.14 / 0.26 | 0.14 / 0.24 · 0.16 / 0.25 |
+| 요청 · RSA 서명 검증 | 0.18 / 0.36 | 0.19 / 0.34 |
+| 요청 · 나머지 JWT/JWKS 디코딩·검사 | 0.72 / 1.25 | 0.81 / 1.37 |
+| 요청 · Firestore 활성 PC 검사·응답 처리 | 0.15 / 0.42 | 0.20 / 0.41 |
+| 요청 · 본문 크기 제한·UTF-8·JSON 파싱 | 0.24 / 0.66 | 0.27 / 0.58 |
+| 요청 · 출생 입력 스키마 | 0.53 / 0.80 | 0.49 / 0.72 |
+| 요청 · grant·원본·난수 HMAC와 영수증 서명 | 4.50 / 6.51 | 1.22 / 2.09 |
+| 요청 · 확률표 계산 | 5.47 / 6.77 | 1.77 / 2.29 |
+| 요청 · 나머지 출생 재생 | 2.91 / 3.82 | 1.44 / 2.16 |
+| 요청 · 라우팅·기타 발급 처리·응답 생성 | 1.78 / 2.50 | 2.71 / 3.58 |
+
+- esbuild는 도감 JSON을 JS 리터럴로 번들링한다. 기존 릴레이의 서로 다른 JSON import 속성이 동일 파일을 두 객체로 만들었고, 참조 기반 인덱스 캐시가 첫 발급에서 빗나갔다. import 속성을 통일해 전역의 진화 그래프 하나를 재사용한다.
+- 환경·지역 폼 가중치, 레벨과 달력에 따른 일반/특별/featured 행 순서, 알의 종 풀을 릴레이 시작 시 준비한다. 실제 도구 EMA와 날씨는 요청마다 반영한다. 같은 가중치 클래스는 확률을 한 번만 계산하고, 합산과 추첨은 기존 도감 순서대로 한다. 변경 전의 float64 확률값 861,000개와 대조했다.
+- 기존 JWKS 캐시는 갱신 때 조건에 맞는 모든 RSA 키를 import했다. 변경본은 TTL과 알 수 없는 kid의 재조회 제한을 지키면서 요청된 kid의 CryptoKey만 가져와 같은 키 세트 안에서 재사용한다. 모든 토큰의 서명·만료·대상·이메일 검증과 활성 기기 조회는 계속 수행한다.
+- 기존 요청은 `node:crypto.createHmac`에 키 바이트를 건넸다. 애플리케이션의 명시적 `subtle.importKey` 호출은 RSA에만 있었다. 변경본의 발급기는 Web Crypto를 사용한다. 서버 비밀키 캐시는 현재 키 재료를 기준으로 최대 16개, 개체 시드 키는 해당 출생 재생에 한정된다. 변경본의 HMAC 키 import는 위 HMAC 행 안에서 0.24 / 0.37ms였다. 키 바인딩이 교체되면 새 키를 사용한다. [바인딩 갱신과 전역 캐시](https://developers.cloudflare.com/workers/runtime-apis/bindings/)
+
+### 10ms 초과 시 선택지
+
+**작은 배치를 우선 적용하는 방법.** 2건 상한의 첫 요청 p95는 7.70ms, 재측정은 8.09ms로 약 1.9~2.3ms가 남았다. 5마리는 2+2+1의 세 요청이 되고 각 요청이 인증·활성 기기 확인을 수행한다. 클라이언트는 다음 요청이 같은 isolate에 배치될지 알 수 없다. 엄격한 상한이 필요하면 요청을 나누는 정책을 서버·클라이언트가 함께 적용해야 한다.
+
+**5건을 한 번에 보내는 방법.** 별도 로컬 실험에서 경량 Worker가 하나의 SQLite Durable Object로 전달하고, DO가 실제 인증·기기 확인·발급 경로 전체를 실행했다. 새 프로세스 31개에서 첫 5건의 p95는 전달 부분 **3.19ms**, DO 처리 **11.92ms**였다. 로컬 단일 프로세스에서 중첩된 DO 구간을 빼서 전달 측 시간을 구했다. 운영 도입 시 발급 배치당 DO 요청이 1개 늘며 이 실험은 DO 행을 쓰지 않는다. 무료 플랜의 DO 요청은 하루 10만 건이고 DO의 기본 CPU 한도는 요청당 30초다. 분리 경로는 벤치마크 전용이며 현재 릴레이의 5건 상한과 저장 형식은 유지한다. [DO 한도](https://developers.cloudflare.com/durable-objects/platform/limits/) · [DO 요금](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+### 재측정
+
+Linux의 C 컴파일러, Python 3, Node 24, `server/package-lock.json` 의존성을 사용한다. 이번 실행은 Intel Core Ultra 7 255U의 WSL2, Node 24.14.1, workerd 1.20260128.0에서 수행했다. 로컬 workerd 콘솔이 단계 표식을 출력하는 순간, 측정 전용 라이브러리가 Linux `CLOCK_THREAD_CPUTIME_ID`와 `CLOCK_PROCESS_CPUTIME_ID`를 함께 읽는다. 한 번에 실행하는 요청은 하나이며 시작과 종료가 같은 스레드인지 검사한다. CPU는 호스팅된 isolate의 과금 계측과 다르다. 실제 RS256 검증기를 쓰며 JWKS/Firestore 원격 응답만 로컬 fixture로 대체한다. 동기 데이터 리터럴 평가, 백그라운드 스레드, 네트워크 대기를 한 경과 시간으로 합산하지 않는다. [측정기](../scripts/receipt-cold-profile.mjs) · [로컬 CPU 표식](../scripts/receipt-cpu-clock.c) · [workerd의 콘솔 출력 구현](https://github.com/cloudflare/workerd/blob/v1.20260128.0/src/workerd/io/worker.c++)
+
+```sh
+npm ci --prefix server
+cc -O2 -shared -fPIC scripts/receipt-cpu-clock.c -o /tmp/receipt-clock.so
+export RECEIPT_CLOCK_SO=/tmp/receipt-clock.so TZ=UTC
+baseline=$(mktemp -d)
+git archive d52a9bb4 -- server/src src data scripts/receipt-replay-fixture.mjs | tar -x -C "$baseline"
+RECEIPT_COMPARE_DIR="$baseline" RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2,5 node scripts/receipt-cold-profile.mjs
+RECEIPT_COMPARE_DIR="$baseline" RECEIPT_SAMPLES=21 node scripts/receipt-cold-profile.mjs --phases
+RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2,5 node scripts/receipt-cold-profile.mjs
+RECEIPT_SAMPLES=31 RECEIPT_BATCHES=5 node scripts/receipt-cold-profile.mjs --split
+```
+
+## 무료 한도와 사용자 수
 
 | 하루 1인당 예시 | 비용 | 이 항목만 무료 한도를 전부 쓰는 경우 |
 | --- | --- | ---: |
