@@ -26,6 +26,7 @@ export function receiveTradedPokemon(game: GameState, snapshot: TradeSnapshot, p
     uid, speciesId, level, exp, caughtAt, ivs, friendship: 70, partyExpRemainder: 0,
     origin: { trainer: partner.trainer, tradedAt: now },
     ...(ball !== undefined && { ball }), ...(shiny !== undefined && { shiny }), ...(form !== undefined && { form }),
+    ...(snapshot.receipt && {receipt:snapshot.receipt}), ...(snapshot.capMask && {capMask:snapshot.capMask}),
     ...(snapshot.megaStones && { megaStones: [...snapshot.megaStones] }),
   }
   if (pokemonFieldIssue(member, uid, source, true)) return null

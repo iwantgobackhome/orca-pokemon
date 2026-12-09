@@ -1,12 +1,14 @@
 import { engine, type Engine } from './engine-adapter'
 import { firebase, type Identity } from './firebase'
 import { GRACE, MatchController, megaRecord, newMatch, result, type Match } from './match'
-import { other, pair, sides, requireValue, RelayError, type Invite, type Kind, type LevelRule, type Pair, type Player, type Side, type Wire } from './protocol'
+import { other, pair, sides, requireValue, RelayError, type Invite, type Kind, type Member, type LevelRule, type Pair, type Player, type Side, type Wire } from './protocol'
 import { SocketObject, emit, failure, internal, stub, type Env, type Session } from './socket'
+import { rights } from './ownership'
+import { team, offer } from './validation'
 import { TradeLedger } from './trade'
 
 type RoomData = { id: string; kind: Kind; rule: LevelRule; players: Pair<Player>; sessions: Pair<Session | null>;
-  retired?: Partial<Pair<number>>; deadline: number;
+  retired?: Partial<Pair<number>>; submittedProofs?: Partial<Pair<Member[]>>; deadline: number;
   status: 'invited' | 'accepted' | 'declined' | 'expired'; match?: Match }
 export type Notice = { type: 'invite' | 'record' | 'pending' | 'applied' | 'closed'; roomId: string; payload: Wire }
 type Delivery = { n: number; uid: string; notice: string; attempts: number; due: number }
@@ -46,7 +48,7 @@ export class Room extends SocketObject {
   private next(r: RoomData) {
     if (r.status === 'invited') return r.deadline
     if (r.status !== 'accepted') return null
-    return r.kind === 'battle' ? this.match(r).next() : this.ledger.next()
+    return r.kind === 'battle' ? this.match(r).next() : this.ledger.row.status==='confirmed' ? this.ledger.row.deadline : this.ledger.next()
   }
   private mutate(fn: (r: RoomData, send: (side: Side, msg: Wire) => void) => void) {
     const messages: [string, string, Wire][] = []
@@ -139,7 +141,33 @@ export class Room extends SocketObject {
       }
     }
   }
+  private async finishTransfer() {
+    const r=this.read()
+    if (r?.kind!=='trade' || r.status!=='accepted') return
+    const row=this.ledger.row
+    if (row.status!=='confirmed' || !row.trade_id) return
+    let receipts:Pair<string>|null
+    try {
+      receipts=await rights(this.env,'transfer',{id:row.trade_id,owners:[r.players.ally.uid,r.players.foe.uid],
+        offers:[JSON.parse(row.ally!),JSON.parse(row.foe!)]})
+    } catch(error) {
+      if (!(error instanceof RelayError) || !['wrong_owner','member_mismatch','duplicate_member','invalid_receipt','receipt_required','invalid_trade'].includes(error.code)) {
+        this.sql.exec("UPDATE trade SET deadline=? WHERE status='confirmed'",this.now()+5000)
+        return
+      }
+      receipts=null
+    }
+    this.mutate((current,send)=>{
+      if (!this.ledger.finish(row.trade_id!,receipts)) return
+      for (const side of sides) {
+        if (receipts) this.pending(current,side)
+        else this.notify(current,side,'closed',{type:'closed'})
+      }
+      this.tradeViews(current,send)
+    })
+  }
   private async settle() {
+    await this.finishTransfer()
     await this.schedule()
     this.sending ??= this.deliver().finally(() => { this.sending = undefined })
     await this.sending
@@ -267,17 +295,48 @@ export class Room extends SocketObject {
     const now = this.now()
     this.advance(now)
     try {
+      if (msg.type==='team') {
+        const failed=await this.ctx.blockConcurrencyWhile(async()=>{
+          try {
+            const r=this.read()
+            requireValue(r?.match?.phase==='team' && !r.match.end && typeof msg.keyStone==='boolean','wrong_phase')
+            const side=this.side(r,uid), peer=other(side), members=team(msg.team)
+            this.allowed(r,side,session)
+            requireValue(!r.match.teams[side],'wrong_phase')
+            const rosters=[{owner:uid,members}]
+            if (r.match.teams[peer]) {
+              const previous=r.submittedProofs?.[peer]
+              requireValue(previous,'receipt_required')
+              rosters.push({owner:r.players[peer].uid,members:previous})
+            }
+            await rights(this.env,'teams',{rosters})
+            this.advance(this.now())
+            this.mutate((current,send)=>{
+              this.match(current,send).action(side,{...msg,team:members.map(({receipt,capMask,...p})=>p)},this.now())
+              if (current.match!.phase==='team') (current.submittedProofs ??= {})[side]=members
+              else delete current.submittedProofs
+            })
+          } catch(error) { return {error} }
+        })
+        if (failed) throw failed.error
+        return
+      }
+      if (msg.type==='trade.offer') {
+        const current=this.read()
+        requireValue(current?.status==='accepted' && current.kind==='trade','wrong_phase')
+        this.allowed(current,this.side(current,uid),session)
+        const members=[offer(msg.offer)]
+        await rights(this.env,'gate',{owner:uid,members})
+        this.advance(this.now())
+      }
       this.mutate((r, send) => {
         const s = this.side(r, uid)
         this.allowed(r, s, session)
-        if (r.match) return this.match(r, send).action(s, msg, now)
+        if (r.match) return this.match(r, send).action(s, msg, this.now())
         const before = this.ledger.row
         this.ledger.action(s, msg, now)
         const after = this.ledger.row
-        this.tradeViews(r, send)
-        if (before.status !== 'committed' && after.status === 'committed') {
-          for (const side of sides) this.pending(r, side)
-        }
+        if (after.status!=='confirmed') this.tradeViews(r, send)
         if (!before[`${s}_applied`] && after[`${s}_applied`]) this.notify(r, s, 'applied', { type: 'trade.applied', tradeId: after.trade_id })
       })
     } finally { await this.settle() }

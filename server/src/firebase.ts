@@ -9,11 +9,16 @@ type Jwk = JsonWebKey & { kid: string }
 
 function bytes(part: string) {
   requireValue(/^[A-Za-z0-9_-]+$/.test(part), 'unauthorized')
-  return Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+  const decoded = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
+  const result = new Uint8Array(decoded.length)
+  for (let i = 0; i < decoded.length; i++) result[i] = decoded.charCodeAt(i)
+  return result
 }
+const jwtDecoder = new TextDecoder(), jwtEncoder = new TextEncoder()
 const signatureAlgorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
 export function createVerifier(request: Fetch = fetch, now = Date.now): Verify {
-  let keys = new Map<string, CryptoKey>()
+  type PublicKey = { jwk: Jwk; imported?: Promise<CryptoKey> }
+  let keys = new Map<string, PublicKey>()
   let expires = 0
   let fetched = -Infinity
   let loading: Promise<void> | undefined
@@ -21,10 +26,10 @@ export function createVerifier(request: Fetch = fetch, now = Date.now): Verify {
     const response = await request(jwksUrl)
     requireValue(response.ok, 'auth_service_unavailable')
     const body = await response.json<{ keys: Jwk[] }>()
-    const active = new Map<string, CryptoKey>()
+    const active = new Map<string, PublicKey>()
     for (const key of body.keys) {
       if (key.kty === 'RSA' && key.kid && (!key.alg || key.alg === 'RS256') && (!key.use || key.use === 'sig')) {
-        active.set(key.kid, await crypto.subtle.importKey('jwk', key, signatureAlgorithm, false, ['verify']))
+        active.set(key.kid, { jwk: key })
       }
     }
     requireValue(active.size, 'auth_service_unavailable')
@@ -38,16 +43,21 @@ export function createVerifier(request: Fetch = fetch, now = Date.now): Verify {
       const parts = token.split('.')
       requireValue(project && parts.length === 3, 'unauthorized')
       const [head, body, sig] = parts
-      const decode = (part: string): unknown => JSON.parse(new TextDecoder().decode(bytes(part)))
+      const decode = (part: string): unknown => JSON.parse(jwtDecoder.decode(bytes(part)))
       const header = decode(head)
       requireValue(object(header) && header.alg === 'RS256' && typeof header.kid === 'string', 'unauthorized')
       if (now() >= expires || (!keys.has(header.kid) && now() - fetched >= 60_000)) {
         loading ??= refresh().finally(() => { loading = undefined })
         await loading
       }
-      const key = keys.get(header.kid)
-      requireValue(key && await crypto.subtle.verify(signatureAlgorithm, key, bytes(sig),
-        new TextEncoder().encode(head + '.' + body)), 'unauthorized')
+      const entry = keys.get(header.kid)
+      requireValue(entry, 'unauthorized')
+      // Refresh replaces the entire keyset. Concurrent requests for this kid
+      // share only its key import; each token still gets its own RSA verification.
+      entry.imported ??= crypto.subtle.importKey('jwk', entry.jwk, signatureAlgorithm, false, ['verify'])
+      const key = await entry.imported
+      requireValue(await crypto.subtle.verify(signatureAlgorithm, key, bytes(sig),
+        jwtEncoder.encode(head + '.' + body)), 'unauthorized')
       const claims = decode(body)
       const seconds = Math.floor(now() / 1000)
       requireValue(object(claims) && claims.aud === project && claims.iss === 'https://securetoken.google.com/' + project &&
@@ -59,6 +69,14 @@ export function createVerifier(request: Fetch = fetch, now = Date.now): Verify {
       throw new RelayError('unauthorized')
     }
   }
+}
+
+export async function activeSaveDevice(project:string, owner:string, token:string, device:string, request:Fetch=fetch) {
+  const url='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(project)+'/databases/(default)/documents/sessions/'+encodeURIComponent(owner)+'?mask.fieldPaths=deviceId'
+  const response=await request(url,{headers:{Authorization:'Bearer '+token}})
+  requireValue(response.ok,'session_unavailable')
+  const doc=await response.json<{fields?:{deviceId?:{stringValue?:string}}}>()
+  requireValue(doc.fields?.deviceId?.stringValue===device,'session_replaced')
 }
 
 export function createDirectory(request: Fetch = fetch) {

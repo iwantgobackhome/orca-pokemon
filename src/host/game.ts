@@ -6,8 +6,8 @@ import { rebaseTokens } from '../engine/progression.ts'
 import { awardAchievements } from '../engine/achievements.ts'
 import { GameValidationError, SaveError, upgradeGame } from '../save/format.ts'
 import type { Ball, WeatherCity } from '../engine/types.ts'
-import { applyCommittedTrade } from '../multiplayer/trades.ts'
-import type { LevelRule, TradeState } from '../multiplayer/protocol.ts'
+import { applyCommittedTrade, signedMember } from '../multiplayer/trades.ts'
+import type { LevelRule, Member, TradeState } from '../multiplayer/protocol.ts'
 import { throwCount } from '../engine/auto-catch.ts'
 import type { BattleEvent } from '../engine/battle/types.ts'
 import type { BattleStartRequest, RecallRequest } from './requests.ts'
@@ -21,7 +21,8 @@ type ThrowPlayback = { id: string; encounterId: string; ball: Ball; timing: numb
 
 /** All reducer calls and publication pass through this queue, including cloud restores. */
 export function gameSession(save: GameSave, catalog: Species[], changed: (state: GameState, event?: GameEvent, previous?: GameState, evolved?: boolean, events?: BattleEvent[]) => void,
-    clock: () => number = Date.now, rng: () => number = Math.random, hallAccount: () => string | null = () => null) {
+    clock: () => number = Date.now, rng: () => number = Math.random, hallAccount: () => string | null = () => null,
+    seedBook?: () => import('../engine/receipt-types.ts').SeedBook | undefined) {
   const pausedError = () => new SaveError(save.currentStatus?.status === 'displaced' ? save.currentStatus.message : '활성 PC와 저장본을 확인해 주세요.')
   let tokenGeneration = 0
   let game: GameState | null = null
@@ -126,7 +127,7 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
       const generation = save.takeoverGeneration ?? 0
       const rebase = event.type === 'tokens' && tokenGeneration !== generation
       const { state: next, events } = rebase ? { state: rebaseTokens(previous, event.sessions), events: [] } :
-        transitionWithEvents(previous, event.type === 'battle.act' ? { ...event, championAccount: hallAccount() ?? undefined } : event, catalog, now, rng)
+        transitionWithEvents(previous, event.type === 'battle.act' ? { ...event, championAccount: hallAccount() ?? undefined } : event, catalog, now, rng, seedBook?.(), hallAccount() ?? undefined)
       if (previous === next) return previous
       if (!validateGame(next)) {
         previous = await recover(next)
@@ -186,8 +187,10 @@ export function gameSession(save: GameSave, catalog: Species[], changed: (state:
   }
   return {
     multiplayerWrite,
-    startHall: (entry: HallEntry, account: string, signal: AbortSignal, uids?: string[]) => multiplayerWrite(account, signal, game =>
-      startHall(game, entry, { owner: entry.uid, version: entry.version, account, attempt: randomUUID() }, catalog, clock(), Math.floor(rng() * 0x100000000), uids)),
+    startHall: (entry: HallEntry, account: string, signal: AbortSignal, uids?: string[], auth?: {attempt:string;ticket:string; members:Member[]}) => multiplayerWrite(account, signal, game => {
+      if (auth && (!uids || uids.some((id,i)=>!isDeepStrictEqual(signedMember(game,id),auth.members[i])))) throw new SaveError('출전 명단이 바뀌었습니다.')
+      return startHall(game, entry, { owner: entry.uid, version: entry.version, account, attempt: auth?.attempt ?? randomUUID(), ...(auth && {ticket:auth.ticket}) }, catalog, clock(), Math.floor(rng() * 0x100000000), uids)
+    }),
     applyTrade: (trade: TradeState, account: string, signal: AbortSignal) =>
       multiplayerWrite(account, signal, game => applyCommittedTrade(game, trade, catalog), trade),
     rememberRule: (levelRule: LevelRule, account: string, signal: AbortSignal) => multiplayerWrite(account, signal, game =>

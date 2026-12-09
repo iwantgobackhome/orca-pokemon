@@ -136,6 +136,7 @@ export class Lobby extends SocketObject {
     const session = this.session(ws).session!
     const profile = this.active(session)
     if (msg.type === 'invite') {
+      requireValue(msg.kind!=='trade' || this.env.TRADE_DRAIN!=='1','trade_draining')
       requireValue(uid(msg.to) && msg.to !== id && (msg.kind === 'battle' || msg.kind === 'trade'))
       const rule = object(msg.rules) ? msg.rules.levelRule : undefined
       requireValue(msg.kind === 'trade' || rule === 'free' || rule === 'fifty', 'invalid_level_rule')

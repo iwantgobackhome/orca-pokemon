@@ -8,6 +8,7 @@ type Row = { status: Status; trade_id: string | null; deadline: number; committe
   ally: string | null; foe: string | null; ally_confirmed: number; foe_confirmed: number; ally_applied: number; foe_applied: number }
 export class TradeLedger {
   constructor(private sql: SqlStorage) {
+    sql.exec('CREATE TABLE IF NOT EXISTS received(id INTEGER PRIMARY KEY,ally TEXT,foe TEXT)')
     sql.exec(`CREATE TABLE IF NOT EXISTS trade (
       id INTEGER PRIMARY KEY CHECK (id=1), status TEXT NOT NULL, trade_id TEXT UNIQUE, deadline INTEGER NOT NULL,
       committed_at INTEGER, revision INTEGER NOT NULL DEFAULT 0, ally TEXT, foe TEXT,
@@ -48,22 +49,29 @@ export class TradeLedger {
     this.sql.exec(`UPDATE trade SET ${side}_confirmed=1`)
     if (row[`${other(side)}_confirmed`]) {
       // The caller encloses both transitions and pending-index notifications in one SQLite transaction.
-      this.sql.exec("UPDATE trade SET status='confirmed'")
-      this.sql.exec("UPDATE trade SET status='committed',trade_id=?,committed_at=? WHERE status='confirmed'", crypto.randomUUID(), now)
+      this.sql.exec("UPDATE trade SET status='confirmed',trade_id=?,committed_at=?,deadline=?", crypto.randomUUID(), now, now+2000)
     }
+  }
+  finish(id:string, receipts: Pair<string> | null) {
+    const row=this.row
+    if (row.status!=='confirmed' || row.trade_id!==id) return false
+    if (receipts) this.sql.exec('INSERT OR REPLACE INTO received VALUES(1,?,?)',receipts.ally,receipts.foe)
+    this.sql.exec('UPDATE trade SET status=? WHERE id=1',receipts?'committed':'cancelled')
+    return true
   }
   view(side: Side, players: Pair<Player>, roomId: string): TradeState {
     const row = this.row, enemy = other(side)
     const read = (s: Side): Offer | null => row[s] ? JSON.parse(row[s]!) : null
     const own = read(side), peer = read(enemy)
     // Only the owner needs its save key for recovery and explicit device claims.
-    if (peer) delete peer.sourceUid
+    if (peer) {delete peer.sourceUid; delete peer.receipt}
+    const receipts=row.status==='committed' ? this.sql.exec<Pair<string>>('SELECT ally,foe FROM received WHERE id=1').toArray()[0] : undefined
     const theirs = peer
     return { type: 'trade.state', roomId, status: row.status, tradeId: row.trade_id, revision: row.revision,
       peer: { uid: players[enemy].uid, name: players[enemy].name },
       offers: pair(own, theirs), confirmed: pair(!!row[`${side}_confirmed`], !!row[`${enemy}_confirmed`]),
       applied: !!row[`${side}_applied`], deadline: this.next(), ...evolutionPreview(theirs?.speciesId, own?.speciesId, row.trade_id, theirs?.form),
-      received: row.status === 'committed' && theirs ? { ...theirs,
+      received: row.status === 'committed' && theirs ? { ...theirs, ...(receipts && {receipt:receipts[side]}),
         friendship: 70, origin: { trainer: players[enemy].name, tradedAt: row.committed_at! } } : null }
   }
 }

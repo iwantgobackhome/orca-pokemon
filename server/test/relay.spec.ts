@@ -1,3 +1,4 @@
+import { birthCredential, sign, mac } from '../src/receipts'
 import { chooseTradeEvolution } from '../../src/engine/evolution'
 import { env, SELF, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -24,8 +25,18 @@ async function connect(path: string) {
   let wake: () => void = () => {}
   ws.addEventListener('message', e => { messages.push(JSON.parse(String(e.data))); wake() })
   ws.accept()
-  return { ws, send: (msg: Wire) => ws.send(JSON.stringify({ ...msg,
-    ...(typeof msg.to === 'string' && { to: trainer(msg.to) }), ...(typeof msg.token === 'string' && { token: trainer(msg.token) }) })),
+  let owner=''
+  function signed(value:unknown, i:number) {
+    const m=value as typeof offer & {receipt?:string;form?:string;shiny?:boolean}
+    if (!m || m.receipt!==undefined || !Array.isArray(m.ivs)) return m
+    const c=birthCredential(env,owner,mac(env,'test-member',owner,i,m.speciesId),{speciesId:m.speciesId,level:m.level,shiny:!!m.shiny,ivs:m.ivs,...(m.form && {form:m.form})},m.caughtAt ?? 0)
+    return {...m,receipt:sign(env,c)}
+  }
+  return { ws, send: (msg: Wire) => {
+    if (typeof msg.token==='string') owner=trainer(msg.token)
+    ws.send(JSON.stringify({ ...msg,
+    ...(Array.isArray(msg.team) && {team:msg.team.map(signed)}), ...(msg.offer!==undefined && {offer:signed(msg.offer,0)}),
+    ...(typeof msg.to === 'string' && { to: trainer(msg.to) }), ...(typeof msg.token === 'string' && { token: trainer(msg.token) }) }))},
     async wait(type: string, subset: Record<string, unknown> = {}) {
     const matches = (msg: Wire) => msg.type === type && Object.entries(subset).every(([k, v]) => msg[k] === v)
     for (;;) {
@@ -40,7 +51,7 @@ async function connect(path: string) {
 }
 async function join(uid: string, route = '/lobby/' + uid, deviceId = uid + '-pc', epoch?: number) {
   const c = await connect(route)
-  c.send({ type: 'hello', token: uid, protocol: 3, deviceId, sessionEpoch: epoch })
+  c.send({ type: 'hello', token: uid, protocol: 4, deviceId, sessionEpoch: epoch })
   return c
 }
 async function lobby(uid: string, deviceId?: string) {
@@ -67,6 +78,24 @@ async function accepted(kind: string, levelRule = 'fifty') {
   if (kind === 'battle') expect(peer.opponent).toMatchObject({ name: 'alice', trainerTitle: '도감 연구원' })
   return { ...r, left, right }
 }
+it('rejects the old owner in another Room after commit and carries capped IVs to the receiver',async()=>{
+  const first=await accepted('trade')
+  const capped={...offer,capMask:1,ivs:[31,2,3,4,5,6]}
+  first.left.send({type:'trade.offer',offer:capped})
+  first.right.send({type:'trade.offer',offer:{...offer,speciesId:7}})
+  await first.left.wait('trade.state',{status:'offered'})
+  first.left.send({type:'trade.confirm',revision:2}); first.right.send({type:'trade.confirm',revision:2})
+  const committed=await first.right.wait('trade.state',{status:'committed'})
+  expect(committed.received).toMatchObject({capMask:1,ivs:capped.ivs,receipt:expect.any(String)})
+  first.left.send({type:'trade.applied',tradeId:committed.tradeId})
+  first.right.send({type:'trade.applied',tradeId:committed.tradeId})
+  await first.left.wait('trade.state',{applied:true});await first.right.wait('trade.state',{applied:true})
+  const second=await accepted('trade')
+  second.left.send({type:'trade.offer',offer:capped})
+  await second.left.wait('error',{code:'wrong_owner'})
+  second.right.send({type:'trade.offer',offer:{...capped,receipt:(committed.received as typeof offer & {receipt:string}).receipt}})
+  await second.right.wait('trade.state',{revision:1})
+})
 async function advance(stub: DurableObjectStub, time: number) {
   await runInDurableObject(stub, instance => { (instance as Room).time = time })
   expect(await runDurableObjectAlarm(stub)).toBe(true)
@@ -96,9 +125,9 @@ it('requires hello, token, correct lobby, device, protocol, text size, and appli
   expect(env.FIREBASE_PROJECT_ID).toBe('demo-orca-pokemon')
   for (const [msg, code] of [
     [{ type: 'invite' }, 'hello_required'],
-    [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 3 }, 'unauthorized'],
-    [{ type: 'hello', deviceId: 'd', token: 'bob', protocol: 3 }, 'unauthorized'],
-    [{ type: 'hello', token: 'alice', protocol: 3 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'bad', protocol: 4 }, 'unauthorized'],
+    [{ type: 'hello', deviceId: 'd', token: 'bob', protocol: 4 }, 'unauthorized'],
+    [{ type: 'hello', token: 'alice', protocol: 4 }, 'unauthorized'],
     [{ type: 'hello', deviceId: 'd', token: 'alice', protocol: 1 }, 'protocol_mismatch'],
     [{ type: 'hello', token: 'a'.repeat(17_000) }, 'message_too_large'],
   ] as const) {
@@ -110,7 +139,7 @@ it('requires hello, token, correct lobby, device, protocol, text size, and appli
   for (let i = 0; i < 10; i++) c.send({ type: 'unknown' })
   expect(await c.wait('error', { code: 'rate_limit' })).toBeDefined()
   expect((await http('/trades/pending', 'bad', 'unauthorized')).status).toBe(401)
-  expect(await (await SELF.fetch('https://local/health')).json()).toEqual({ ok: true, protocol: 3 })
+  expect(await (await SELF.fetch('https://local/health')).json()).toEqual({ ok: true, protocol: 4 })
   expect((await SELF.fetch('https://local/notice', { method: 'POST' })).status).toBe(404)
 })
 it('delivers only friend invites and online presence; one Room alarm expires the invite at 60 seconds', async () => {
@@ -169,7 +198,7 @@ it('handles authenticated Room actions locally until the durable takeover notice
   await runInDurableObject(object, (_lobby, state) => {
     state.storage.sql.exec('UPDATE profile SET sessionEpoch=sessionEpoch+1')
   })
-  r.left.send({ type: 'hello', token: 'alice', protocol: 3, deviceId: 'alice-pc', sessionEpoch: 1 })
+  r.left.send({ type: 'hello', token: 'alice', protocol: 4, deviceId: 'alice-pc', sessionEpoch: 1 })
   await r.left.wait('trade.state', { revision: 0 })
   r.left.send({ type: 'trade.offer', offer })
   expect(await r.left.wait('trade.state', { revision: 1 })).toMatchObject({ offers: { ally: offer } })
@@ -291,7 +320,7 @@ it('replays an accepted Room only to its current epoch and rejects a displaced l
   await reconnect.wait('session.replaced')
   const old = await join('alice', undefined, 'alice-pc', 1)
   await old.wait('error', { code: 'session_replaced' })
-  newDevice.send({ type: 'hello', token: 'alice', protocol: 3, deviceId: 'laptop', sessionEpoch: 2 })
+  newDevice.send({ type: 'hello', token: 'alice', protocol: 4, deviceId: 'laptop', sessionEpoch: 2 })
   await newDevice.wait('session.ready', { sessionEpoch: 2 })
 })
 it('falls back to permitted trainer art and bounded dialogue', () => {

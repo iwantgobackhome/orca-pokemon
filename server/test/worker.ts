@@ -1,3 +1,4 @@
+export { Ownership } from '../src/ownership'
 import { createWorker } from '../src/index'
 import { Room as RelayRoom } from '../src/room'
 import { Lobby as RelayLobby } from '../src/lobby'

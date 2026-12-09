@@ -18,6 +18,7 @@ import { HOUR_MS, REAL_WEATHER_MAX_AGE } from './engine/environment.ts'
 import { WORK_GAP } from './engine/work-activity.ts'
 import { searchCities, weatherPoller } from './host/weather.ts'
 import { multiplayerPanel } from './host/multiplayer.ts'
+import { receiptSync } from './multiplayer/receipt-sync.ts'
 import { createMultiplayer, MultiplayerError } from './multiplayer/index.ts'
 import type { TransportOptions } from './multiplayer/relay.ts'
 import { autoCatchPlan, throwCount } from './engine/auto-catch.ts'
@@ -259,8 +260,10 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
     }
     notify()
   }
-  const session = gameSession(save, catalog, published, Date.now, Math.random,
-    () => save.claimed ? client.provider.uid() : save.offlineVerified ? save.offlineUid : null)
+  const receiptAccount=()=>save.claimed ? client.provider.uid() : save.offlineVerified ? save.offlineUid : null
+  const receipts=receiptSync(client.provider,client.deviceId,catalog,orca.storage,receiptAccount,()=>save.claimed && !save.progressPaused,multiplayerOptions.transport)
+  await receipts.restore().catch(()=>{})
+  const session = gameSession(save, catalog, published, Date.now, Math.random,receiptAccount,receipts.seedBook)
   const panes = deskPanes(orca.host)
 
   async function refreshWeather(game: GameState) {
@@ -273,16 +276,20 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
 
   async function runSync(operation: () => Promise<GameState | null>) {
     try {
+      if (save.claimed && operation!==save.startup) await receipts.flush(session).catch(()=>{})
       const result = operation()
       if (!closed && save.progressPaused && !wasPaused) suspendActivity()
       if (await result && !closed) await session.reload()
     } finally { await updateStatus() }
+    if (save.claimed && !closed) background('포획 시드',receipts.refresh())
     return syncState
   }
 
   async function pollHostUpdates() {
     if (closed || save.progressPaused) return
     const generation = save.takeoverGeneration
+    if (save.claimed) background('포획 시드',receipts.refresh())
+    if (receipts.retryDue()) background('포획 영수증 재시도',runSync(save.uploadChanged))
     let phase = '정기 진행 조회'
     try {
       const state = await session.get()
@@ -474,7 +481,7 @@ export async function activateWorker(orca: OrcaWorkerApi, loadLink?: () => Promi
       await device?.stop()
     } finally {
       await session.settled()
-      try { await save.uploadChanged() } finally { save.dispose() }
+      try { if (save.claimed) await receipts.flush(session).catch(()=>{}); await save.uploadChanged() } finally { receipts.close(); save.dispose() }
     }
   }
   // A corrupt save remains available for inspection; the handlers still show its error.

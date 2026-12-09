@@ -48,6 +48,7 @@ async function fixture(t, withPending, outage = {}) {
   const outgoing = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   const twin = addPokemon(started, 4, 9, now, undefined, false, () => .25)
   if (outage.megaStones) outgoing.megaStones = outage.megaStones
+  for (const member of Object.values(started.box)) member.receipt=Buffer.from(member.uid).toString('base64url')+'.'+'a'.repeat(64)
   const own = tradeOffer(started, outgoing.uid)
   if (outage.training) {
     started.party = started.party.filter(uid => uid !== outgoing.uid)
@@ -80,6 +81,8 @@ async function fixture(t, withPending, outage = {}) {
     }
   })
   const transport = { baseUrl: 'https://relay.test', socket: wire.socket, async fetch(url, init) {
+    if (String(url).includes('/receipts/')) return Response.json({data:[],after:null})
+    if (String(url).endsWith('/hall/challenge')) return Response.json({ticket:'a'.repeat(64)+'.'+'b'.repeat(64)})
     httpCalls.push({ url, init })
     if (url.endsWith('/hall/result')) {
       if (outage.resultOffline) throw new TypeError('network')
@@ -154,7 +157,7 @@ test('the mounted Hall challenge rejects invalid selections and saves a team in 
 })
 
 test('the mounted worker retries the signed Hall outbox on reconnect and pays only the authenticated challenger',async t=>{
-  const own={account:'A',owner:'B',version:2,won:true,attempt:crypto.randomUUID()}
+  const own={ticket:'a'.repeat(64)+'.'+'b'.repeat(64),account:'A',owner:'B',version:2,won:true,attempt:crypto.randomUUID()}
   const other={...own,account:'C',attempt:crypto.randomUUID()}
   const outage={hall:[own,other],resultOffline:true}, f=await fixture(t,false,outage)
   await f.req('account.signIn',{email:'alice@example.test',password:'password'})
@@ -544,6 +547,7 @@ test('a failed or ambiguous local exchange stays pending without removing either
   const swap = await f.find('/room/' + roomId)
   const own = { ...f.trade.offers.ally }
   delete own.sourceUid
+  delete own.receipt
   swap.emit({ ...f.trade, offers: { ...f.trade.offers, ally: own } })
   await t.waitFor(async () => assert.equal((await f.req('account.status')).error?.code, 'POKEMON_UNAVAILABLE'))
   assert.equal(f.acks.length, 0)

@@ -138,8 +138,8 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
   const finished = battle.phase === 'won' || battle.phase === 'lost'
   if (battle.opponent.mode === 'hall' && battle.hall) {
     if (!finished) return { state: { ...game, battle }, events }
-    const { account, owner, version, attempt } = battle.hall
-    const result = { account, owner, version, attempt, won: battle.phase === 'won' }
+    const { account, owner, version, attempt, ticket } = battle.hall
+    const result = { account, owner, version, attempt, ...(ticket && {ticket}),won: battle.phase === 'won' }
     return { state: { ...game, battle, hall: { ...game.hall, pending: [...game.hall?.pending ?? [], result] } }, events }
   }
   const faint = events.findIndex(e => e.kind === 'faint' && e.side === 'foe')
@@ -163,8 +163,10 @@ export function playBattleAction(game: GameState, id: string, seq: number, actio
     battle.reward = settle(state, battle, catalog, now, payouts)
     if (battle.opponent.mode === 'champion' && battle.phase === 'won' && (championAccount || state.hall?.candidate)) {
       state.hall = { ...state.hall }
+      const roster=game.league?.roster ?? battle.ally.members.map(p=>p.uid!)
       if (championAccount) state.hall.candidate = { account: championAccount, clears: state.league!.clears,
-        keyStone: !!state.keyStone, party: winningParty(state, game.league?.roster ?? battle.ally.members.map(p=>p.uid!)) }
+        proofs:roster.map(uid=>{const p=state.box[uid]; return {uid,caughtAt:p.caughtAt,...(p.capMask && {capMask:p.capMask}),...(p.receipt && {receipt:p.receipt})}}),
+        keyStone: !!state.keyStone, party: winningParty(state, roster) }
       else delete state.hall.candidate
     }
     events.splice(events.length - 1, 0, ...payouts)

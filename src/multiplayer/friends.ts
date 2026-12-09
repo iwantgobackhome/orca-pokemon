@@ -120,13 +120,13 @@ export function firestoreFriends(config: FirebaseConfig, request: Rest, getSessi
     if (!object(doc) || typeof doc.name !== 'string') return badResponse()
     return hallData(doc.name.split('/').pop(),fields(doc))
   }
-  function hallData(uid: unknown, {snapshot, version, registeredAt, wins, losses, clears}: Record<string,unknown>): HallEntry {
+  function hallData(uid: unknown, {snapshot, version, registeredAt, wins, losses, clears,receiptsVersion}: Record<string,unknown>): HallEntry {
     if (typeof snapshot !== 'string') return badResponse()
     const p = JSON.parse(snapshot)
     if (!object(p) || !hallUid(p.uid) || p.uid !== uid || !validHallParty(p.party) || !validLook(p.look) ||
         !validLines(p.lines) || typeof p.name !== 'string' || typeof p.keyStone !== 'boolean' ||
         (p.title !== undefined && typeof p.title !== 'string') || ![version,registeredAt,wins,losses,clears].every(Number.isSafeInteger)) return badResponse()
-    return { uid:p.uid, party:p.party, name:p.name, keyStone:p.keyStone, look:p.look, lines:p.lines, ...(p.title && {title:p.title}),
+    return { ...(receiptsVersion===1 && {receiptsVersion:1 as const}),uid:p.uid, party:p.party, name:p.name, keyStone:p.keyStone, look:p.look, lines:p.lines, ...(p.title && {title:p.title}),
       version:Number(version), registeredAt:Number(registeredAt), wins:Number(wins), losses:Number(losses), clears:Number(clears) }
   }
   async function getProfile(db: Db, uid: string): Promise<TrainerProfile | null> {

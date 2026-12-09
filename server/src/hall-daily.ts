@@ -15,7 +15,7 @@ function shuffleKey(text: string) {
 export function dailyPicks(rows: HallRow[], time: number) {
   const day = hallDay(time)
   const candidates = rows.flatMap(({uid,data})=>{
-    if (!hallUid(uid) || !Number.isSafeInteger(data.registeredAt) || Number(data.registeredAt) < time-maxAge ||
+    if (data.receiptsVersion!==1 || !hallUid(uid) || !Number.isSafeInteger(data.registeredAt) || Number(data.registeredAt) < time-maxAge ||
         Number(data.registeredAt)>time || typeof data.snapshot!=='string') return []
     let p
     try { p = JSON.parse(data.snapshot) } catch { return [] }

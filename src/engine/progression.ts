@@ -1,5 +1,7 @@
 import { formOf } from './regional.ts'
 import type { GameState, Pokemon, Species } from './types.ts'
+import { replayBirth, stream } from './receipts.ts'
+import type { Source } from './receipt-types.ts'
 import { eggSpecies, pickForm, SHINY_ODDS } from './odds.ts'
 import { toolBaseline } from './tools.ts'
 import { MAX_LEVEL, nextLevelExp } from './growth.ts'
@@ -95,13 +97,14 @@ export function addPokemon(state: GameState, speciesId: number, level: number, n
   return state.box[uid]
 }
 
-export function addEgg(state: GameState, catalog: Species[], now: number, rng: () => number) {
+export function addEgg(state: GameState, catalog: Species[], now: number, rng: () => number, source?: Source) {
   if (state.eggs.length >= 3) return false
-  const species = eggSpecies(state, catalog, now, rng)
+  const birth = source && replayBirth(source,catalog)
+  const species = birth ? speciesIndex(catalog).byId.get(birth.speciesId) : eggSpecies(state, catalog, now, rng)
   if (!species) return false
-  const form = pickForm(species, rng)
+  const form = birth ? birth.form : pickForm(species, rng)?.name
   state.eggs.push({ id: 'egg-' + state.nextId++, speciesId: species.id, tokens: 0,
-    ...(form ? { form: form.name } : {}) })
+    ...(source && {source}), ...(form ? { form } : {}) })
   return true
 }
 
@@ -133,7 +136,7 @@ export function rebaseTokens(state: GameState, sessions: { id: string; total: nu
   return { ...state, tokenBaseline }
 }
 
-export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number): number {
+export function collectTokens(state: GameState, sessions: { id: string; total: number }[], catalog: Species[], now: number, rng: () => number, owner?:string): number {
   let earned = 0
   const totals = sessionTotals(sessions)
   if (!totals.size) return 0
@@ -185,8 +188,10 @@ export function collectTokens(state: GameState, sessions: { id: string; total: n
   for (const egg of state.eggs) {
     egg.tokens = Math.min(EGG_TOKENS, egg.tokens + earned)
     if (egg.tokens < EGG_TOKENS) continue
-    const shiny = rng() < SHINY_ODDS
-    addPokemon(state, egg.speciesId, 1, now, egg.form, shiny, rng)
+    const source = egg.source?.owner===owner ? egg.source : undefined
+    const shiny = (source ? stream(source.seed,source.kind,'shiny')() : rng()) < SHINY_ODDS
+    const hatchedMember = addPokemon(state, egg.speciesId, 1, now, egg.form, shiny, source ? stream(source.seed,source.kind,'ivs') : rng)
+    if (source) hatchedMember.pendingBirth = {source,caughtAt:now,birth:{speciesId:egg.speciesId,level:1,shiny,ivs:hatchedMember.ivs!,...(egg.form && {form:egg.form})}}
     recordJournal(state, now, 'hatch', { speciesId: egg.speciesId, shiny })
     const row = speciesIndex(catalog).byId.get(egg.speciesId)
     const name = row ? formOf(row, egg.form).name : '포켓몬'

@@ -63,6 +63,47 @@ type Write = { update: { name: string, fields: Fields }, currentDocument?: { upd
 type SessionDoc = { deviceId: string; epoch: number; updateTime: string }
 type Row = { found?: { name: string, fields: Fields, updateTime: string }, missing?: string, readTime?: string }
 
+export async function decodeRemoteSave(root:string,rows:Row[],readParts:(documents:string[],readTime:string)=>Promise<Row[]>,validate:Validate): Promise<RemoteSave|null> {
+  if (!Array.isArray(rows) || rows.length !== 1) throw new SaveError(invalid)
+  if (rows[0]?.missing === root) return null
+  const doc = rows[0]?.found
+  const f = doc?.fields
+  const size = Number(f?.size?.integerValue)
+  const expected = f?.digest?.stringValue
+  if (!doc?.updateTime || doc.name !== root || f?.format?.stringValue !== format || !expected || !digestPattern.test(expected) ||
+      !Number.isSafeInteger(size) || size < 1 || size > maxBytes || !f.deviceId?.stringValue || f.deviceId.stringValue.length > 64 ||
+      !Number.isSafeInteger(Number(f.savedAt?.integerValue))) throw new SaveError(invalid)
+  let encoded: string
+  let chunks = 0
+  if (f.layout?.stringValue === 'inline' && !f.chunks && typeof f.payload?.stringValue === 'string') {
+    encoded = f.payload.stringValue
+    if (encoded.length > sliceLength) throw new SaveError(invalid)
+  } else if (f.layout?.stringValue === 'chunks' && !f.payload && rows[0].readTime) {
+    const hashes = f.chunks?.arrayValue?.values?.map(v => v.stringValue)
+    if (!hashes?.length || hashes.length > 8 || !hashes.every(h => h && digestPattern.test(h))) throw new SaveError(invalid)
+    chunks = hashes.length
+    const documents = hashes.map((_, i) => root + '/chunks/' + i)
+    const parts: Row[] = await readParts(documents, rows[0].readTime)
+    if (!Array.isArray(parts) || parts.length !== chunks) throw new SaveError(invalid)
+    const byName = new Map(parts.map(row => [row.found?.name, row.found?.fields]))
+    encoded = documents.map((name, i) => {
+      const chunk = byName.get(name)
+      const data = chunk?.data?.stringValue
+      if (!data || data.length > sliceLength || Number(chunk.index?.integerValue) !== i ||
+          chunk.hash?.stringValue !== hashes[i] || hash(data) !== hashes[i]) throw new SaveError(invalid)
+      return data
+    }).join('')
+  } else throw new SaveError(invalid)
+  if (encoded.length !== 4 * Math.ceil(size / 3)) throw new SaveError(invalid)
+  const bytes = Buffer.from(encoded, 'base64')
+  if (bytes.length !== size || bytes.toString('base64') !== encoded) throw new SaveError(invalid)
+  let game: unknown
+  try { game = JSON.parse((await inflate(bytes, { maxOutputLength: maxBytes })).toString('utf8')) } catch { throw new SaveError(invalid) }
+  checkGame(game, validate)
+  if (digest(game) !== expected) throw new SaveError(invalid)
+  return { game, digest: expected, chunks, updateTime: doc.updateTime }
+}
+
 export function firestore(connection: SaveConnection, uid: string, fetcher: SaveFetch, signal: AbortSignal, validate: Validate) {
   const { provider } = connection
   if (!/^[a-zA-Z0-9-]+$/.test(provider.projectId) || !uid || uid.includes('/')) throw new SaveError('저장 계정을 확인할 수 없습니다.')
@@ -144,46 +185,8 @@ export function firestore(connection: SaveConnection, uid: string, fetcher: Save
   }
 
   async function read(): Promise<RemoteSave | null> {
-    // batchGet supplies a readTime so numbered chunks can be read from exactly this same snapshot.
-    const rows: Row[] = await request('batchGet', { documents: [root] })
-    if (!Array.isArray(rows) || rows.length !== 1) throw new SaveError(invalid)
-    if (rows[0]?.missing === root) return null
-    const doc = rows[0]?.found
-    const f = doc?.fields
-    const size = Number(f?.size?.integerValue)
-    const expected = f?.digest?.stringValue
-    if (!doc?.updateTime || doc.name !== root || f?.format?.stringValue !== format || !expected || !digestPattern.test(expected) ||
-        !Number.isSafeInteger(size) || size < 1 || size > maxBytes || !f.deviceId?.stringValue || f.deviceId.stringValue.length > 64 ||
-        !Number.isSafeInteger(Number(f.savedAt?.integerValue))) throw new SaveError(invalid)
-    let encoded: string
-    let chunks = 0
-    if (f.layout?.stringValue === 'inline' && !f.chunks && typeof f.payload?.stringValue === 'string') {
-      encoded = f.payload.stringValue
-      if (encoded.length > sliceLength) throw new SaveError(invalid)
-    } else if (f.layout?.stringValue === 'chunks' && !f.payload && rows[0].readTime) {
-      const hashes = f.chunks?.arrayValue?.values?.map(v => v.stringValue)
-      if (!hashes?.length || hashes.length > 8 || !hashes.every(h => h && digestPattern.test(h))) throw new SaveError(invalid)
-      chunks = hashes.length
-      const documents = hashes.map((_, i) => root + '/chunks/' + i)
-      const parts: Row[] = await request('batchGet', { documents, readTime: rows[0].readTime })
-      if (!Array.isArray(parts) || parts.length !== chunks) throw new SaveError(invalid)
-      const byName = new Map(parts.map(row => [row.found?.name, row.found?.fields]))
-      encoded = documents.map((name, i) => {
-        const chunk = byName.get(name)
-        const data = chunk?.data?.stringValue
-        if (!data || data.length > sliceLength || Number(chunk.index?.integerValue) !== i ||
-            chunk.hash?.stringValue !== hashes[i] || hash(data) !== hashes[i]) throw new SaveError(invalid)
-        return data
-      }).join('')
-    } else throw new SaveError(invalid)
-    if (encoded.length !== 4 * Math.ceil(size / 3)) throw new SaveError(invalid)
-    const bytes = Buffer.from(encoded, 'base64')
-    if (bytes.length !== size || bytes.toString('base64') !== encoded) throw new SaveError(invalid)
-    let game: unknown
-    try { game = JSON.parse((await inflate(bytes, { maxOutputLength: maxBytes })).toString('utf8')) } catch { throw new SaveError(invalid) }
-    checkGame(game, validate)
-    if (digest(game) !== expected) throw new SaveError(invalid)
-    return { game, digest: expected, chunks, updateTime: doc.updateTime }
+    const rows: Row[] = await request('batchGet', {documents:[root]})
+    return decodeRemoteSave(root,rows,(documents,readTime)=>request('batchGet',{documents,readTime}),validate)
   }
 
   async function write(game: GameState, prior: RemoteSave | null): Promise<RemoteSave> {

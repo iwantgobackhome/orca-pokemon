@@ -570,6 +570,10 @@ async function fixture(scene,params=new URLSearchParams()) {
     await model.session.action({type:'achievement.claim',id:'dex-300'})
   }
   if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
+  if (params.has('unsigned') && model.multiplayer) {
+    const member=model.state.box[model.state.party.find(id=>!model.state.box[id].encrypted)]
+    delete member.receipt
+  }
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
 }

@@ -23,8 +23,8 @@ export async function writeHall(db: HallStore, action: 'register'|'result', acto
     if (register) {
       const clears = Number(input.clears), priorClears = Number(previous?.data.clears ?? 0)
       requireValue(clears >= priorClears,'outdated_entry')
-      if (clears === priorClears) return {version}
-      const data = { version:version+1, registeredAt:now, clears, ...defenseRecord(Number(previous?.data.wins ?? 0),
+      if (clears === priorClears && previous?.data.receiptsVersion===1) return {version}
+      const data = { version:version+1, receiptsVersion:1, registeredAt:now, clears, ...defenseRecord(Number(previous?.data.wins ?? 0),
         Number(previous?.data.losses ?? 0)), snapshot:JSON.stringify({ ...actor, keyStone:input.keyStone, party:input.party }) }
       if (await db.commit([{path,data,revision:previous?.revision}])) return { version:version+1 }
     } else {

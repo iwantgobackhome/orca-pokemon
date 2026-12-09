@@ -156,7 +156,8 @@ export function connectRelay(client: Client, listener: RelayListener, options: T
     room: (id: string, message: RoomCommand) => send(id, message),
     records: (friend: string) => http<Records>('/records/' + encodeURIComponent(friend)),
     hallRegister: ({party,clears,keyStone}: HallCandidate) => http<{version:number}>('/hall/register',{party,clears,keyStone}),
-    hallResult: ({owner,version,attempt,won}: HallResult) => http<{prizeAttempt:string|null}>('/hall/result',{owner,version,attempt,won}),
+    hallChallenge: (payload:object) => http<{ticket:string}>('/hall/challenge',payload),
+    hallResult: ({owner,version,attempt,won,ticket}: HallResult) => http<{prizeAttempt:string|null}>('/hall/result',{owner,version,attempt,won,ticket}),
     async pending(claim = false) {
       const { trades } = await http<{ trades: TradeState[] }>(claim ? '/trades/claim' : '/trades/pending', claim ? {confirm:true} : undefined)
       if (!Array.isArray(trades)) badResponse()

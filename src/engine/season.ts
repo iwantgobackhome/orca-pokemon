@@ -28,8 +28,13 @@ const zodiac: Record<string, number[] | undefined> = {
   2029: [255], 2030: [58, 506], 2031: [498],
 }
 
-export function seasonAt(now: number): keyof typeof seasons {
-  const month = new Date(now).getMonth() + 1
+// All official spotlight lists, including the year-dependent zodiac guests.
+export const calendarGuests: readonly number[][] = [[], ...events.flatMap(e => Array.isArray(e.featured) ? [e.featured] : []),
+  ...Object.values(zodiac).filter((ids): ids is number[] => !!ids)]
+
+export function seasonAt(now: number, utc = false): keyof typeof seasons {
+  const date = new Date(now)
+  const month = (utc ? date.getUTCMonth() : date.getMonth()) + 1
   if (month <= 2 || month === 12) return 'winter'
   if (month <= 5) return 'spring'
   return month <= 8 ? 'summer' : 'autumn'
@@ -50,9 +55,9 @@ function featuredForPeriod(event: SeasonalEvent, end: string) {
   return []
 }
 
-export function activeEvent(now: number, definitions = events) {
-  const date = new Date(now), year = date.getFullYear()
-  const today = year + '-' + [date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+export function activeEvent(now: number, definitions = events, utc = false) {
+  const date = new Date(now), year = utc ? date.getUTCFullYear() : date.getFullYear()
+  const today = year + '-' + (utc ? [date.getUTCMonth() + 1, date.getUTCDate()] : [date.getMonth() + 1, date.getDate()]).map(n => String(n).padStart(2, '0')).join('-')
   let active: { event: SeasonalEvent; daysRemaining: number; featured: number[] } | null = null
   for (const event of definitions) {
     if (active && event.priority <= active.event.priority) continue

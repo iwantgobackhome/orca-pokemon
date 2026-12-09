@@ -1,3 +1,4 @@
+import { validReceipt, validMask } from '../../src/engine/receipt-types'
 import { validAppearance } from '../../src/engine/regional'
 import type { Ball, StatSpread } from '../../src/engine/types'
 import { isMegaStone } from '../../src/engine/types'
@@ -5,9 +6,9 @@ import { validBoundStones } from '../../src/engine/battle/mega'
 import { maxExperience, speciesById } from './engine-adapter'
 import { integer, object, RelayError, requireValue, type Member, type Move, type Offer } from './protocol'
 
-function member(value: unknown, trade: boolean): Member {
+export function member(value: unknown, trade: boolean): Member {
   requireValue(object(value), 'invalid_snapshot')
-  const keys = ['speciesId', 'level', 'form', 'shiny', 'ivs', 'friendship', 'megaStones']
+  const keys = ['speciesId', 'level', 'form', 'shiny', 'ivs', 'friendship', 'megaStones','receipt','capMask']
   if (trade) keys.push('exp', 'caughtAt', 'ball', 'sourceUid')
   requireValue(Object.keys(value).every(k => keys.includes(k)), 'invalid_snapshot')
   const { speciesId, level, friendship = trade ? 70 : undefined, ivs, form, shiny } = value
@@ -16,7 +17,8 @@ function member(value: unknown, trade: boolean): Member {
   const species = speciesById.get(speciesId)
   requireValue(species && (form === undefined || validAppearance(species, form)) &&
     (shiny === undefined || typeof shiny === 'boolean'), 'invalid_snapshot')
-  const snapshot: Member = { speciesId, level, friendship, ivs: ivs as StatSpread, ...(typeof form === 'string' && { form }),
+  requireValue((value.receipt===undefined || validReceipt(value.receipt)) && (value.capMask===undefined || validMask(value.capMask)), 'invalid_snapshot')
+  const snapshot: Member = { ...(typeof value.receipt==='string' && {receipt:value.receipt}), ...(typeof value.capMask==='number' && {capMask:value.capMask}),speciesId, level, friendship, ivs: ivs as StatSpread, ...(typeof form === 'string' && { form }),
     ...(shiny !== undefined && { shiny }) }
   if ('megaStones' in value) {
     requireValue(validBoundStones(speciesId, value.megaStones, form), trade ? 'invalid_offer' : 'invalid_snapshot')

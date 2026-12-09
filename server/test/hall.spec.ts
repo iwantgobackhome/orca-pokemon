@@ -1,3 +1,5 @@
+import { env } from 'cloudflare:test'
+import { birthCredential, sign, mac } from '../src/receipts'
 import { describe, expect, it } from 'vitest'
 import { writeHall } from '../src/hall'
 import { dailyPicks, publishHallDaily } from '../src/hall-daily'
@@ -97,13 +99,19 @@ describe('Hall of Fame relay',()=>{
     const worker=createWorker(async token=>{
       requireValue(token==='alice' || token==='bob','unauthorized')
       return {uid:token,expires:Date.now()+60000}
-    },{store:async()=>db, profile:async(_project,uid)=>player(uid)})
+    },{store:async()=>db, profile:async(_project,uid)=>player(uid)},async()=>{})
     const post=async(action:string,token:string,input:object)=>worker.fetch!(new Request('https://relay.test/hall/'+action,{
-      method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(input)}),{} as Env,{} as ExecutionContext)
+      method:'POST',headers:{Authorization:'Bearer '+token,'X-Device-Id':'pc'},body:JSON.stringify(input)}),env,{} as ExecutionContext)
     expect((await post('register','unverified',registration)).status).toBe(401)
-    expect(await (await post('register','alice',registration)).json()).toEqual({version:1})
+    const signedParty=(owner:string)=>party.map((p,i)=>({...p,receipt:sign(env,birthCredential(env,owner,mac(env,'hall-test',owner,i),
+      {speciesId:p.speciesId,shiny:false,ivs:p.ivs,level:p.level},0))}))
+    expect((await post('register','alice',registration)).status).toBe(400)
+    expect(await (await post('register','alice',{...registration,party:signedParty('alice')})).json()).toEqual({version:1})
     const attempt=crypto.randomUUID()
-    expect(await (await post('result','bob',{owner:'alice',attempt,version:1,won:true})).json()).toEqual({prizeAttempt:attempt})
+    expect((await post('challenge','bob',{owner:'alice',attempt,version:1,party})).status).toBe(400)
+    const {ticket}=await (await post('challenge','bob',{owner:'alice',attempt,version:1,party:signedParty('bob')})).json<{ticket:string}>()
+    expect((await post('result','bob',{owner:'alice',attempt,version:1,won:true})).status).toBe(400)
+    expect(await (await post('result','bob',{owner:'alice',attempt,version:1,won:true,ticket})).json()).toEqual({prizeAttempt:attempt})
     expect((await db.get('hallOfFame/alice/results/1_bob'))?.data.challenger).toBe('bob')
   })
   it('derives ownership from identity, validates the snapshot, and replaces only for a newer clear',async()=>{

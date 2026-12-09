@@ -1,13 +1,13 @@
 import type { Ball, MegaStone, StatSpread } from '../engine/types.ts'
 import type { BattleView, TurnAction, Side, Dialogue, Fighter } from '../engine/battle/types.ts'
 
-export const protocol = 3
+export const protocol = 4
 export const maxBytes = 16 * 1024
 export type { TurnAction as Move, Side }
 export type Kind = 'battle' | 'trade'
 export type LevelRule = 'free' | 'fifty'
 export type Pair<T> = Record<Side, T>
-export type Member = { speciesId: number; level: number; ivs: StatSpread; friendship: number; form?: string; shiny?: boolean; megaStones?: MegaStone[] }
+export type Member = { receipt?: string; capMask?: number; speciesId: number; level: number; ivs: StatSpread; friendship: number; form?: string; shiny?: boolean; megaStones?: MegaStone[] }
 export type Offer = Member & { exp: number; ball?: Ball; caughtAt: number; sourceUid?: string }
 export type MegaRecord = { side: Side; fighter: Fighter }
 export type Hello = { type: 'hello'; token: string; protocol: number; deviceId: string; sessionEpoch?: number }

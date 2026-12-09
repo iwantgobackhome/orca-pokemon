@@ -21,6 +21,18 @@ function player(...others) {
   return game
 }
 
+test('a later trusted cap can settle the confirmed receipt without changing the incoming snapshot', () => {
+  const game = player(64), uid = game.party[1], p = game.box[uid]
+  p.receipt = 'YQ.' + 'a'.repeat(64)
+  const frozen = structuredClone(tradeOffer(game, uid))
+  p.ivs[0] = 31
+  p.capMask = 1
+  assert.equal(outgoingUid(game, frozen, dex), uid)
+  assert.notEqual(frozen.ivs[0], 31)
+  p.ivs[1] = 30
+  assert.throws(() => outgoingUid(game, frozen, dex))
+})
+
 test('bound stones travel with the confirmed offer through trade evolution and legacy peers omit the field', () => {
   const left = player(64), right = player(25)
   const uid = left.party[1], otherUid = right.party[1]

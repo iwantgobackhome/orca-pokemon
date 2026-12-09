@@ -84,6 +84,22 @@ export function evolutionRules(species: Species, form?: string) {
   return (species.evolvesTo ?? []).filter(rule => rule.fromForm === before)
 }
 
+/** Reachability from the last verified permanent form, including branch and regional edges. */
+export function descendsFrom(catalog: Species[], from: [number,string|null], to: Pick<Pokemon,'speciesId'|'form'>) {
+  const index = speciesIndex(catalog).byId, seen = new Set<string>()
+  function visit(id: number, form?: string): boolean {
+    if (id === to.speciesId && form === to.form) return true
+    const species = index.get(id), key = stageKey(id, form)
+    if (!species || seen.has(key) || id === eternalFlower.speciesId && form === eternalFlower.form) return false
+    seen.add(key)
+    return evolutionRules(species, form).some(rule => {
+      const target = index.get(rule.to)
+      return !!target && visit(rule.to, rule.toForm ?? (target.forms?.some(f => f.name === form) ? form : undefined))
+    })
+  }
+  return visit(from[0], from[1] ?? undefined)
+}
+
 export function evolutionChoices(state: GameState, uid: string, catalog: Species[]) {
   if (!Object.hasOwn(state.box, uid) || isTraining(state, uid)) return []
   const member = state.box[uid]
