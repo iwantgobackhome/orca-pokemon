@@ -13,7 +13,7 @@ const hallEmpty={friends:'아직 등록된 친구 파티가 없어요.',today:'�
 function multiplayerState() {
   return {account:null, profile:undefined, friends:[], incoming:[], online:[], invites:[], battles:new Map(), trades:new Map(),
     section:'friends', battleId:null, tradeId:null, waitingRoom:null, picks:[], peers:new Map(), loadingPeers:new Set(), directoryError:'', statusError:'', lastProblem:'',
-    hallTab:'friends',hallPages:{},
+    hallTab:'friends',hallPages:{}, viewedTrades:new Map(),
     hallNotices:[], hallNoticeRead:false, dismissed:new Set(), busy:false, editing:null};
 }
 let mp=multiplayerState(), mpRefreshJob=null, mpRefreshAgain=false, mpDirectoryDue=false;
@@ -141,6 +141,15 @@ async function readMultiplayer(readDirectory) {
     return new Map(entries.filter(([,frame])=>frame));
   };
   const [battles,trades]=await Promise.all([readRooms('battle',rooms.battle,mp.battles),readRooms('trade',rooms.trade,mp.trades)]);
+  // The relay can deliver the commit before this PC has received the Pokémon.
+  // Read once per applied trade, including rooms restored by a later claim.
+  await Promise.all([...trades.values()].filter(f=>f.applied && f.tradeId && !mp.viewedTrades.has(f.tradeId)).map(async f=>{
+    const key=tradeViewKey(account.uid,f.tradeId);
+    let seen=false;
+    try { seen=sessionStorage.getItem(key)==='1'; } catch {}
+    try { seen ||= await window.orca.storage.get(key)===true; } catch {}
+    mp.viewedTrades.set(f.tradeId,seen);
+  }));
   const selected=mp.battleId;
   const old=mp.battles.get(selected);
   mp.battles=battles; mp.trades=trades;
@@ -261,7 +270,9 @@ function renderMultiplayer() {
     else if (mp.profile===undefined) content+=mp.directoryError ? '' : '<p class="minor">프로필을 불러오는 중…</p>';
     else content+=mp.section==='hall' ? hallView() : mp.section==='profile' ? profileView() : mp.section==='trade' ? tradeView() : friendsView();
   }
+  const focusedInContent=$('mp-content').contains(document.activeElement);
   replace('mp-content',content);
+  syncTradeScene(focusedInContent);
   if (hallScroll!==undefined && $('hall-tabs')) $('hall-tabs').scrollLeft=hallScroll;
   if (hallFocus && $('hall-tabs')) {
     const tab=$('hall-tab-'+mp.hallTab);
@@ -643,6 +654,103 @@ function offerCard(side,f) {
     <small>${p ? escapeHtml(['Lv.'+p.level,p.form,ballNames[p.ball]].filter(Boolean).join(' · ')) : ''}</small>
     <div>${p ? offerAppraisal(p.ivs) : ''}</div><div>${p ? '<span class="badge"'+attr('confirmed',confirmed)+'>'+(confirmed ? '확정 완료' : '확정 전')+'</span>' : ''}</div></div>`;
 }
+const tradeViewKey=(uid,id)=>'pokemon.panel.tradeSeen.'+uid+'.'+id;
+let tradePlayback=null;
+function syncTradeScene(focusSkip) {
+  const f=mp.trades.get(mp.tradeId);
+  const result=$('mp-content').querySelector('.mp-trade-result');
+  const ready=mpHere() && !document.hidden && result && f?.applied && f.received && f.offers.ally;
+  if (tradePlayback && (!ready || tradePlayback.frame!==f)) tradePlayback.finish();
+  if (!ready || tradePlayback || mp.viewedTrades.get(f.tradeId)!==false) return;
+  mp.viewedTrades.set(f.tradeId,true);
+  const key=tradeViewKey(mp.account.uid,f.tradeId);
+  // The frame can reload mid-scene. Mark the start, including a skipped scene.
+  try { sessionStorage.setItem(key,'1'); } catch {}
+  void window.orca.storage?.set(key,true).catch(()=>{});
+  playTradeScene(f,focusSkip);
+}
+function playTradeScene(f,focusSkip) {
+  const sent=f.offers.ally, received=f.received;
+  const name=p=>shinyName(p.name ?? mpSpecies(p.speciesId),p.shiny);
+  const ball=p=>Object.hasOwn(ballNames,p.ball) ? p.ball : 'ball';
+  const peer=received.origin.trainer;
+  const scene=document.createElement('section');
+  scene.className='card mp-trade-scene';
+  // These members have been caught locally. The worker can supply their shiny pixels
+  // in installed panels whose image policy only permits data URLs.
+  const picture=p=>'<picture>'+art(p.speciesId,'',p.shiny,p.artId)+'</picture>';
+  const traveler=(p,side)=>'<span class="mp-traveler '+side+'">'+picture(p)+ballIcon(ball(p))+'</span>';
+  const label=(p,owner)=>'<span><small>'+escapeHtml(owner)+'</small><strong>'+escapeHtml(name(p))+'</strong>'+
+    '<small>'+ballNames[ball(p)]+'</small></span>';
+  scene.innerHTML='<div class="section-head"><h3>포켓몬 교환</h3><button type="button" class="text-button">건너뛰기</button></div>'+
+    '<div class="mp-transfer"><div class="mp-transfer-line"></div>'+traveler(sent,'outgoing')+traveler(received,'incoming')+
+    '<div class="mp-arrival">'+picture(received)+'<span class="mp-opening">'+ballIcon(ball(received)).repeat(2)+'</span></div></div>'+
+    '<div class="mp-transfer-labels">'+label(sent,'나')+label(received,peer)+'</div>'+
+    '<p class="mp-transfer-caption" role="status"></p>';
+  const content=$('mp-content');
+  content.before(scene);
+  content.hidden=true;
+  for (const img of scene.querySelectorAll('img[data-shiny]')) void showShinySprite(img);
+  if (focusSkip) scene.querySelector('button').focus({preventScroll:true});
+  const caption=scene.querySelector('.mp-transfer-caption');
+  const appearance=scene.querySelector('.mp-arrival');
+  const target=f.resultMember ?? {...received,speciesId:f.evolvesTo,name:mpSpecies(f.evolvesTo),artId:null};
+  const evolution=f.evolvesTo && evolutionFigure({from:received.speciesId,to:f.evolvesTo},
+    name(received)+' → '+name(target),received,target).catch(()=>null);
+  let timer;
+  function finish() {
+    if (tradePlayback?.frame!==f) return;
+    clearTimeout(timer);
+    buddyMotion.removeEventListener('change',motionChanged);
+    document.removeEventListener('visibilitychange',visibilityChanged);
+    const focused=scene.contains(document.activeElement);
+    scene.remove();
+    content.hidden=false;
+    tradePlayback=null;
+    if (focused && mpHere()) content.querySelector('[data-action="mp-trade-back"]')?.focus({preventScroll:true});
+  }
+  function phase(key,text) {
+    scene.dataset.phase=key;
+    caption.textContent=text;
+  }
+  async function evolve() {
+    if (!evolution) { finish(); return; }
+    buddyMotion.removeEventListener('change',motionChanged);
+    // Keep the result reachable even if the image bridge stalls.
+    timer=setTimeout(finish,2200);
+    const figure=await evolution;
+    if (tradePlayback?.frame!==f) return;
+    if (!figure || !mpHere() || document.hidden) { finish(); return; }
+    const cue=newEvolutionScene();
+    cue.append(figure);
+    scene.querySelector('.mp-transfer').replaceChildren(cue);
+    phase('evolution','교환 진화');
+    clearTimeout(timer);
+    timer=setTimeout(finish,buddyMotion.matches ? 850 : 2200);
+  }
+  function arrive() {
+    phase(buddyMotion.matches ? 'fade' : 'arrival',name(received)+' 등장!');
+    if (received.shiny) playShinyCue(appearance);
+    timer=setTimeout(evolve,buddyMotion.matches ? 520 : 1400);
+  }
+  function motionChanged() {
+    if (buddyMotion.matches && scene.dataset.phase!=='evolution') {
+      clearTimeout(timer);
+      arrive();
+    }
+  }
+  function visibilityChanged() { if (document.hidden) finish(); }
+  tradePlayback={frame:f,finish};
+  scene.onclick=finish;
+  buddyMotion.addEventListener('change',motionChanged);
+  document.addEventListener('visibilitychange',visibilityChanged);
+  if (buddyMotion.matches) { arrive(); return; }
+  phase('recall','각자의 볼로 돌아가요');
+  timer=setTimeout(()=>{
+    phase('cross','두 포켓몬이 자리를 바꿔요');
+    timer=setTimeout(arrive,1100);
+  },950);
+}
 function tradeView() {
   const id=mp.tradeId, f=mp.trades.get(id);
   const recovery='<section class="card stack"><h3>미수령 교환</h3><div class="mp-actions">'+
@@ -662,9 +770,8 @@ function tradeView() {
     const p=f.received, target=f.evolvesTo || p?.speciesId;
     const result=f.resultMember ?? (p && {...p,speciesId:target});
     return '<div class="card mp-trade-result"><h3>'+(f.applied ? '교환을 마쳤어요!' : '교환이 확정됐어요')+'</h3>'+
-      (p ? publicPartyArt(result)+'<strong>'+escapeHtml(shinyName(result.name ?? mpSpecies(target),p.shiny))+'</strong><p>'+
+      (p ? (f.applied ? art(target,'',p.shiny,result.artId) : publicPartyArt(result))+'<strong>'+escapeHtml(shinyName(result.name ?? mpSpecies(target),p.shiny))+'</strong><p>'+
         trainerTitle(mp.peers.get(f.peer?.uid)?.title,mp.peers.get(f.peer?.uid)?.titleTier)+' '+escapeHtml(p.origin.trainer)+' 님에게 받았어요.</p>' : '')+
-      (f.evolvesTo ? '<p>'+escapeHtml(p.name ?? mpSpecies(p.speciesId))+' → '+escapeHtml(result?.name ?? mpSpecies(target))+' · 교환 진화</p>' : '')+
       '<p class="minor">'+(f.applied ? '보관함에서 만날 수 있어요.' : '이 기기에 저장하고 있어요.')+'</p>'+back+'</div>'+(!f.applied ? recovery : '');
   }
   const opts=Object.values(game.state.box).map(p=>{
@@ -754,7 +861,7 @@ function multiplayerBusyControls() {
   }
   if (!mp.busy) return;
   const selector='#multiplayer button, #mp-invites button, #arena-hall [data-action], #detail[data-view^="mp-"] button, '+(mp.battleId || teamOpponent?.mode==='hall' ? '#battle button' : '[data-action="mp-room"]');
-  for (const b of document.querySelectorAll(selector)) if (!b.disabled) {
+  for (const b of document.querySelectorAll(selector)) if (!b.disabled && !b.closest('.mp-trade-scene')) {
     b.disabled=true;
     b.dataset.mpBusy='';
   }

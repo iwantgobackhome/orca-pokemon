@@ -5106,6 +5106,111 @@ def check_hall_discovery(page, base):
         page.remove_listener("request",observe)
     print("PASS: Hall discovery tabs, cache and refresh, paged rankings and keyboard horizontal scrolling at 300px in both themes.")
 
+def check_trade_animation(page, base):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    page.set_viewport_size({"width": 390, "height": 760})
+    scene = page.locator(".mp-trade-scene")
+    result = page.locator(".mp-trade-result")
+    confirm = page.locator('[data-action="mp-confirm-trade"]')
+
+    def seek(ms):
+        scene.evaluate("(s,ms)=>s.getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=ms})", ms)
+
+    def shot(name):
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            page.locator("#multiplayer").screenshot(path=SHOTS / f"trade-{name}.png", animations="allow")
+
+    def begin(query, reduced=False):
+        page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+        page.goto(base + "?scene=mp-trade&" + query)
+        expect(confirm).to_be_enabled()
+        page.evaluate("async()=>{await refreshMultiplayer();await mp.directoryJob}")
+        confirm.press("Enter")
+        if "deferReceipt" in query:
+            expect(result).to_be_visible()
+            expect(result).to_contain_text("교환이 확정됐어요")
+            expect(scene).to_have_count(0)
+            page.evaluate("orca.plugin.request('fixture.mp',{event:'apply-receipt'})")
+        expect(scene).to_be_visible()
+        expect(result).to_be_hidden()
+
+    begin("sendBall=ultraBall&receiveBall=quickBall&noEvolution&deferReceipt")
+    expect(scene).to_have_attribute("data-phase", "recall")
+    expect(scene.locator(".outgoing .ultraBall")).to_have_count(1)
+    expect(scene.locator(".incoming .quickBall")).to_have_count(1)
+    page.clock.run_for(950)
+    expect(scene).to_have_attribute("data-phase", "cross")
+    def ball_x(side):
+        return scene.locator(f".{side} .pokeball").bounding_box()["x"]
+    seek(0)
+    assert ball_x("outgoing") < ball_x("incoming")
+    seek(1100)
+    assert ball_x("incoming") < ball_x("outgoing")
+    seek(500)
+    check_width(page)
+    shot("crossing")
+    page.evaluate("document.documentElement.classList.add('dark')")
+    shot("crossing-dark")
+    # A worker refresh, including a game snapshot, preserves the running scene.
+    old_scene = scene.element_handle()
+    page.evaluate("async()=>{await refreshMultiplayer();await refresh()}")
+    assert old_scene.evaluate("s=>s.isConnected")
+    page.clock.run_for(1100)
+    expect(scene).to_have_attribute("data-phase", "arrival")
+    expect(scene.locator(".mp-arrival img")).to_have_attribute("data-sprite", "147")
+    expect(scene.locator(".mp-opening .quickBall")).to_have_count(2)
+    expect(scene.locator(".shiny-fx")).to_have_count(0)
+    seek(850)
+    page.evaluate("document.documentElement.classList.remove('dark')")
+    shot("received")
+    page.clock.run_for(1400)
+    expect(result).to_be_visible()
+    expect(scene).to_have_count(0)
+    # Exercise Orca's durable marker even in a fresh frame storage session.
+    page.evaluate("sessionStorage.clear()")
+    page.reload()
+    expect(result).to_be_visible()
+    expect(scene).to_have_count(0)
+
+    begin("shiny&sendBall=ball&receiveBall=masterBall&images=data")
+    page.clock.run_for(2050)
+    expect(scene.locator(".mp-arrival .shiny-fx i")).to_have_count(8)
+    expect(scene.locator(".mp-opening .masterBall")).to_have_count(2)
+    expect_shiny_art(scene.locator(".mp-arrival img"), "sprites/dex-shiny/366.png")
+    seek(460)
+    shot("shiny")
+    page.clock.run_for(1400)
+    expect(scene.locator(".evolution-scene")).to_be_visible()
+    expect(scene.locator(".evolution-before")).to_have_attribute("data-sprite", "366")
+    expect(scene.locator(".evolution-after")).to_have_attribute("data-sprite", re.compile("367|368"))
+    seek(1380)
+    shot("evolution")
+    scene.get_by_role("button", name="건너뛰기").press("Enter")
+    expect(result).to_be_visible()
+    expect(result.get_by_role("button")).to_be_focused()
+    page.clock.run_for(3000)
+    expect(page.locator(".evolution-scene")).to_have_count(0)
+
+    page.set_viewport_size({"width": 320, "height": 720})
+    begin("shiny&receiveBall=greatBall", reduced=True)
+    expect(scene).to_have_attribute("data-phase", "fade")
+    expect(scene.locator(".mp-traveler").first).to_be_hidden()
+    expect(scene.locator(".shiny-fx i")).to_have_count(0)
+    expect(scene.locator(".mp-arrival")).to_have_css("animation-name", "mp-trade-fade")
+    seek(210)
+    check_width(page)
+    shot("reduced")
+    scene.locator(".mp-transfer").evaluate("s=>s.click()")
+    expect(result).to_be_visible()
+    page.clock.run_for(3200)
+    expect(page.locator(".evolution-scene")).to_have_count(0)
+    print("PASS: Trade recall, crossing, release, shiny stars, evolution, skip, reduced motion and once-only playback.")
+
+
 def check_multiplayer(page, base):
     scenarios = 0
     for theme, width in (("light", 320), ("dark", 320), ("dark", 360)):
@@ -5414,10 +5519,10 @@ def check_multiplayer(page, base):
         expect(page.locator("#mp-content h3 .trainer-title.tier-bronze")).to_have_text("그린 빌더")
         shot("trade", "#multiplayer")
         frame("friend-confirm")
-        expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
         expect(page.locator(".evolution-scene")).to_be_visible()
         shot("evolution", ".evolution-scene")
         expect(page.locator(".evolution-scene")).to_be_hidden()
+        expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
         shot("trade-result", "#multiplayer")
 
         visit("pending")
@@ -5429,6 +5534,8 @@ def check_multiplayer(page, base):
         act("claim-confirm").click()
         expect(act("room")).to_have_count(1)
         act("room").click()
+        expect(page.locator(".mp-trade-scene")).to_be_visible()
+        page.get_by_role("button", name="건너뛰기").click()
         expect(page.locator(".mp-trade-result")).to_contain_text("교환을 마쳤어요")
 
         visit("active")
@@ -5707,6 +5814,10 @@ if __name__ == "__main__":
                 check_friend_profiles(multiplayer, url)
                 check_multiplayer(multiplayer, url)
                 multiplayer.close()
+                trade = browser.new_page(locale="ko-KR")
+                trade.on("pageerror", lambda exc: errors.append(str(exc)))
+                check_trade_animation(trade, url)
+                trade.close()
                 run(page, url)
                 page.close()
                 battle = browser.new_page(locale="ko-KR")

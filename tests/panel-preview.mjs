@@ -524,6 +524,8 @@ async function fixture(scene,params=new URLSearchParams()) {
       state.anonymous={wins:0,losses:1}
     }
     state.party=scene.startsWith('mp-trade') ? [state.buddy] : Object.keys(state.box)
+    if (scene==='mp-trade' && params.has('sendBall'))
+      Object.values(state.box).find(p=>p.uid!==state.buddy && !p.encrypted).ball=params.get('sendBall')
     if (scene==='mp-mega') {
       state.isekai={runs:[],attempts:{},guideSeen:['first-stone']}
       const lead=addPokemon(state,6,50,now,undefined,params.has('shiny'),()=>.5)
@@ -569,7 +571,7 @@ async function fixture(scene,params=new URLSearchParams()) {
     await model.session.action({type:'title.select',id:'kanto-151'})
     await model.session.action({type:'achievement.claim',id:'dex-300'})
   }
-  if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog)
+  if (scene.startsWith('mp-') || scene==='achievements') model.multiplayer=multiplayerFixture(model,catalog,params)
   if (scene==='mp-trade-result') await model.multiplayer('trade.claim',{confirm:true})
   return model
 }

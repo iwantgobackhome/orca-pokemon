@@ -2188,14 +2188,15 @@ async function evolutionSprite(id,phase,shiny,artId) {
   await image.decode();
   return image;
 }
-async function evolutionFigure({uid,from,to},message,previous) {
-  const current=game.state.box[uid], shiny=current?.shiny;
+async function evolutionFigure({uid,from,to},message,previous,current=game.state.box[uid]) {
+  const shiny=current?.shiny;
   const [before,after]=await Promise.all([
-    evolutionSprite(from,'before',shiny,previous?.appearance?.artId), evolutionSprite(to,'after',shiny,current?.appearance?.artId),
+    evolutionSprite(from,'before',shiny,previous?.appearance?.artId ?? previous?.artId),
+    evolutionSprite(to,'after',shiny,current?.appearance?.artId ?? current?.artId),
     ...[from,to].map(id=>loadSpecies(id).catch(()=>null)),
   ]);
   const figure=document.createElement('figure');
-  figure.dataset.uid=uid;
+  if (uid) figure.dataset.uid=uid;
   const stage=document.createElement('span');
   stage.className='evolution-sprites';
   stage.append(before,after);
@@ -2204,29 +2205,34 @@ async function evolutionFigure({uid,from,to},message,previous) {
   figure.append(stage,caption);
   return figure;
 }
+function newEvolutionScene() {
+  const scene=document.createElement('div');
+  scene.className='evolution-scene';
+  scene.setAttribute('role','status');
+  return scene;
+}
 function presentEvolution(previous,result) {
   const cue=result.evolution, state=result.state;
   const stillKnown=({uid,from,to})=>state.box[uid]?.speciesId===to && state.dex[from]==='caught' && state.dex[to]==='caught';
   if (evolutionScene && (!cue || evolutionScene.dataset.event!==cue.id || !cue.changes.every(stillKnown))) clearEvolutionScene();
-  if (!cue || seenEvolutions.has(cue.id)) return;
+  // The exchange room presents its evolution after the received Pokémon appears.
+  if (!cue || cue.trade || seenEvolutions.has(cue.id)) return;
   seenEvolutions.add(cue.id);
   if (!previous || document.hidden) return;
   const changes=cue.changes.filter(change=>{
     const {uid,from,to}=change, member=previous.state.box[uid];
     if (battlePlayback?.events.some(e=>e.kind==='evolve' && e.uid===uid && e.incoming.speciesId===to)) return false;
-    if (cue.trade) return !member && from!==to && stillKnown(change);
     return from!==to && stillKnown(change) && member?.speciesId===from && member.caughtAt===state.box[uid].caughtAt &&
       previous.state.dex[from]==='caught';
   });
   if (!changes.length) return;
-  const scene=document.createElement('div');
-  scene.className='evolution-scene'; scene.hidden=true;
+  const scene=newEvolutionScene();
+  scene.hidden=true;
   scene.dataset.event=cue.id;
   eventStack().prepend(scene);
   evolutionScene=scene;
   evolutionTimer=setTimeout(clearEvolutionScene,3000);
   const message=$('detail').open && ['candy','item.use'].includes(state.lastResult?.kind) ? state.lastResult.message : '';
-  scene.setAttribute('role','status');
   Promise.all(changes.map(change=>evolutionFigure(change,message,previous.state.box[change.uid]))).then(figures=>{
     if (evolutionScene!==scene) return;
     scene.append(...figures);
