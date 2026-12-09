@@ -340,6 +340,8 @@ for (const { name: revision } of variants)
             Object.keys(group[0].exclusive).map((name) => [name, stats(group.map((r) => r.exclusive[name]))])
           ),
           handler: stats(group.map((r) => r.inclusive.handler)),
+          ...(phases && { firebaseAndDevice: stats(group.map((r) => r.inclusive.auth + r.inclusive.device)),
+            rsaImportAndVerify: stats(group.map((r) => (r.inclusive['rsa-key'] ?? 0) + r.inclusive['rsa-verify'])) }),
           processDuringHandler: stats(group.map((r) => r.inclusive.handlerProcess)),
           outer: stats(group.map((r) => r.total)),
           crypto: stats(

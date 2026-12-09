@@ -11,7 +11,7 @@ import { gate, replayBirth } from '../src/engine/receipts.ts'
 import { slotOf, slotMs } from '../src/engine/receipt-types.ts'
 export const bindings = { FIREBASE_PROJECT_ID: 'receipt-spike', RECEIPT_KEY: '12'.repeat(32) }
 const owner = 'benchmark-trainer'
-export function workload() {
+export function workload(keys = bindings) {
   const last = slotOf(Date.now()) - 1,
     profiles = {}
   for (const mode of ['repeat', 'churn']) {
@@ -32,7 +32,7 @@ export function workload() {
         at,
         index: 0,
         context: receiptContext(state, at),
-        seed: grant(bindings, owner, 'wild', slot)
+        seed: grant(keys, owner, 'wild', slot)
       }
       while (true) {
         const roll = gate(source)

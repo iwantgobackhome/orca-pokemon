@@ -60,6 +60,38 @@
 
 ## 발급 요청 CPU
 
+### Cloudflare Free 스테이징 실측 · 2026-12-09
+
+**첫 요청의 Cloudflare CPU p95는 1마리 12ms, 2마리 10ms였다.** 반복 요청에서는 각각 4ms와 6ms였다. 유효한 영수증 응답 204개 중 203개의 tail 기록을 수집했고, 관측된 `exceededCpu`는 0건이었다.
+
+| 발급 건수 | isolate 상태 | HTTP 200 / tail 표본 | cpuTime p50 | cpuTime p95 | 최대 | exceededCpu |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 첫 요청 | 21 / 21 | 5ms | 12ms | 13ms | 0 |
+| 1 | 반복 | 99 / 99 | 1ms | 4ms | 6ms | 0 |
+| 2 | 첫 요청 | 21 / 21 | 7ms | 10ms | 13ms | 0 |
+| 2 | 반복 | 63 / 62 | 2ms | 6ms | 10ms | 0 |
+
+실행기 시각 06:20~06:25 UTC에 별도 workers.dev Worker에서 요청별 `wrangler tail --format json`의 `cpuTime`과 `outcome`을 읽었다. 요청은 HKG 144개, NRT 60개였다. 34회 측정 라운드에 서로 다른 코드 버전을 배포했고, 응답의 버전과 isolate 내 호출 순번을 대조했다. 새 isolate의 1번째 호출만 첫 요청으로 분류했다. 두 그룹에서 각각 21개의 고유한 첫 호출을 확인했다. 탐색·배포 전파 확인 요청은 표에서 제외했다.
+
+204개 응답 모두 HTTP 200이었고 서명된 영수증 바이트가 로컬 기준값과 일치했다. 유실된 기록은 2건 반복 그룹의 6번째 호출 하나다. 그 요청의 CPU와 outcome은 미확인이다. 알려진 62개 값에서 누락값을 최솟값 또는 최댓값으로 넣어도 63개 표본의 nearest-rank p50/p95는 2/6ms다. 표의 최대는 관측값이다. 한도를 넘는 CPU가 기록되더라도 여유 CPU 이월 때문에 반드시 호출 오류가 발생하지는 않는다. [호출별 실측 자료](measurements/receipt-staging-2026-12-09.jsonl) · [Cloudflare CPU 지표](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
+
+**인증 비용은 별도로 봐야 한다.** 스테이징 전용 Bearer 헤더를 검사한 후, 고정 fixture UID로 실제 `/receipts/issue`의 본문 파싱·가중치 계산·난수 재생·HMAC 서명·응답 생성을 수행했다. Firebase JWT 검증과 Firestore 기기 조회는 이 배포에서 대체했다. 같은 코드의 로컬 workerd 인증·기기 경로는 로컬 RSA 키와 Firestore 응답 fixture로 별도 측정했다. 아래 합은 계획용 산술값이며 전체 운영 요청의 실측 분위수는 아니다.
+
+| 발급·상태 | 로컬 JWT + 기기 확인 p50 / p95 | 스테이징 + 로컬 비용 p50 / p95 |
+| --- | ---: | ---: |
+| 1 · 첫 요청 | 1.74 / 2.91ms | 6.74 / 14.91ms |
+| 1 · 반복 | 0.40 / 0.80ms | 1.40 / 4.80ms |
+| 2 · 첫 요청 | 1.67 / 2.56ms | 8.67 / 12.56ms |
+| 2 · 반복 | 0.48 / 0.90ms | 2.48 / 6.90ms |
+
+로컬 각 크기에서 첫 요청 21개와 반복 84개를 사용했다. 첫 요청의 RSA 키 import와 서명 검증만 합친 p50은 각각 0.37/0.43ms였다. 운영 동결 전에는 **인증까지 포함한 첫 요청**의 CPU 여유를 별도로 판단해야 한다.
+
+임시 Worker `orca-pokemon-relay-cpu-test-0578468a0c`에만 호출 로그를 활성화하고, 시드·영수증 HMAC용 새 스테이징 루트 키와 별도의 새 접근 토큰을 설정했다. Cloudflare 버전 메타데이터에서 스테이징 키·토큰과 두 일반 변수만 확인했다. Cron 0개, DO 바인딩·마이그레이션 0개였다. 종료 시 Worker를 삭제했고, 독립적인 배포 목록 조회에서도 Cloudflare 오류 `10007`(Worker 없음)을 확인했다. 생성된 DO는 없다. 운영 릴레이와 Firestore에는 배포·읽기·쓰기를 수행하지 않았다. [스테이징 진입점](../server/bench/cpu-worker.ts) · [운영 경로 격리 테스트](../server/test/receipt-stage.spec.ts)
+
+스테이징 측정을 다시 승인한 경우 루트에서 `npm ci --prefix server` 후 `node server/scripts/measure-receipt-stage.mjs --run`을 실행한다. 이 명령은 새로운 무작위 이름의 Worker를 생성·삭제한다. 출력하는 임시 결과 파일에는 요청 경로·Ray·순번·HTTP 상태와 선택된 tail 지표가 기록된다. [스테이징 측정기](../server/scripts/measure-receipt-stage.mjs)
+
+### 로컬 프로파일
+
 **로컬 workerd에서 5건의 첫 요청 p95는 22.01ms에서 11.20ms로 줄었다.** 독립 재측정에서도 10.41ms였다. 1건과 2건은 두 실행 모두 무료 Worker의 10ms 아래였다. 현재 클라이언트와 릴레이의 발급 상한은 요청당 2건이다. 아래 5건 행은 상한을 정하기 전 측정값이다.
 
 다음은 `d52a9bb4`와 변경본을 같은 PC에서 순서를 바꿔가며 실행한 **핸들러 스레드 CPU**다. 단위는 밀리초다. 각 버전·크기에서 41개의 새 workerd 프로세스에 첫 요청을 한 번씩 보내고, 각 프로세스의 9~12번째 요청도 측정했다. 같은 요청에서 두 버전의 영수증 바이트가 일치하는지 검사했다.
