@@ -35,6 +35,7 @@ export type SeedBook = {
   eggs: string[]
 }
 export type Proof = { receipt?: string; capMask?: number }
+export const issueBatchLimit = 2
 export const slotMs = 180000
 export const dayMs = 86400000
 export const slotOf = (at: number) => Math.floor(at / slotMs)

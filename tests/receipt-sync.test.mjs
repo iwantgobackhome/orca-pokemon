@@ -5,7 +5,7 @@ import { createGame } from '../src/engine/progression.ts'
 import { receiptSync } from '../src/multiplayer/receipt-sync.ts'
 import { slotOf, dayOf } from '../src/engine/receipt-types.ts'
 
-test('issuance splits at five, resumes after a lost second response, and skips empty queues', async () => {
+test('issuance splits at two, resumes after a lost second response, and skips empty queues', async () => {
   const at = Date.now(),
     game = createGame(at),
     sizes = [],
@@ -14,7 +14,7 @@ test('issuance splits at five, resumes after a lost second response, and skips e
     failed = false
   state.starterId = 1
   state.legacyReceiptsFor = 'A'
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 5; i++) {
     const uid = 'p-' + i
     state.box[uid] = { uid, pendingBirth: { source: { owner: 'A', index: i }, birth: {}, caughtAt: at } }
   }
@@ -39,7 +39,7 @@ test('issuance splits at five, resumes after a lost second response, and skips e
         assert.equal(init.headers['X-Device-Id'], 'pc')
         const { entries } = JSON.parse(init.body)
         sizes.push(entries.length)
-        if (entries[0].source.index === 5 && !failed) {
+        if (entries[0].source.index === 2 && !failed) {
           failed = true
           throw Error('offline')
         }
@@ -48,10 +48,10 @@ test('issuance splits at five, resumes after a lost second response, and skips e
     }
   )
   await assert.rejects(client.flush(session), /offline/)
-  assert.equal(Object.values(state.box).filter((p) => p.receipt).length, 5)
+  assert.equal(Object.values(state.box).filter((p) => p.receipt).length, 2)
   await client.flush(session)
   await client.flush(session)
-  assert.deepEqual(sizes, [5, 5, 5, 2])
+  assert.deepEqual(sizes, [2, 2, 2, 1])
   assert.ok(Object.values(state.box).every((p) => p.receipt === tag && !p.pendingBirth))
   client.close()
 })

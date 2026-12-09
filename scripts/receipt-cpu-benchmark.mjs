@@ -1,4 +1,5 @@
 // Node 24, server/package-lock.json. Run --workerd on Linux for process CPU.
+import { issueBatchLimit } from '../src/engine/receipt-types.ts'
 import { createRequire } from 'node:module'
 import { workerdClock } from './receipt-process-clock.mjs'
 import { generateKeyPairSync, sign } from 'node:crypto'
@@ -104,10 +105,10 @@ try {
   }
   const firstTime = clock ? await clock.now() : performance.now(),
     firstCpu = process.cpuUsage()
-  await send(profiles.churn.slice(0, 5))
+  await send(profiles.churn.slice(0, issueBatchLimit))
   const delta = process.cpuUsage(firstCpu)
   console.log(
-    'first authenticated batch of 5',
+    'first authenticated batch of '+issueBatchLimit,
     (clock
       ? (await clock.now()) - firstTime
       : worker
@@ -118,7 +119,7 @@ try {
   const modes = process.argv.includes('--first-only') ? [] : Object.entries(profiles)
   if (modes.length) console.log('input batch median_ms p95_ms')
   for (const [mode, rows] of modes) {
-    for (const n of [1, 2, 5]) {
+    for (let n = 1; n <= issueBatchLimit; n++) {
       const samples = []
       for (let j = -10; j < 61; j++) {
         const index = ((j + 10) * 7) % rows.length,

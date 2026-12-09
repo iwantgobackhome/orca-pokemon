@@ -6,7 +6,7 @@ Run `npm ci`, `npm test`, and `npm run check` from this directory using Node 22.
 
 ## Catch receipts and cutover
 
-Protocol 4 requires a current ownership credential for both trade parties, three friend-battle members, every Hall registration member and each Hall challenger. Configure the permanent 32-byte lowercase hex secret `RECEIPT_KEY` and apply the `v2` SQLite Durable Object migration for `OWNERSHIP`. The one-off `MIGRATION_KEY` is separate. Devices send a Firebase token and `X-Device-Id` to `POST /receipts/{seeds,eggs,issue,legacy}`. Issuance accepts at most five catches. The shared ledger makes transfers and redelivery idempotent across Rooms. Hall challengers obtain a team-bound ticket at `POST /hall/challenge` before submitting a result. Follow the v3 trade drain, save upload freeze, manifest seal and unfreeze in the [operator runbook](../docs/receipts-design.md#출시-절차).
+Protocol 4 requires a current ownership credential for both trade parties, three friend-battle members, every Hall registration member and each Hall challenger. Configure the permanent 32-byte lowercase hex secret `RECEIPT_KEY` and apply the `v2` SQLite Durable Object migration for `OWNERSHIP`. The one-off `MIGRATION_KEY` is separate. Devices send a Firebase token and `X-Device-Id` to `POST /receipts/{seeds,eggs,issue,legacy}`. Issuance accepts one or two catches per request and rejects larger batches before replay. The shared ledger makes transfers and redelivery idempotent across Rooms. Hall challengers obtain a team-bound ticket at `POST /hall/challenge` before submitting a result. Follow the v3 trade drain, save upload freeze, manifest seal and unfreeze in the [operator runbook](../docs/receipts-design.md#출시-절차).
 
 ## Client contract
 

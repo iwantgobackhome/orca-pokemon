@@ -1,6 +1,7 @@
 // Linux/workerd only. See docs/receipts-design.md for the two-pass procedure.
 import { workerdClock } from './receipt-process-clock.mjs'
 import assert from 'node:assert/strict'
+import { issueBatchLimit } from '../src/engine/receipt-types.ts'
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
@@ -17,14 +18,14 @@ const { build } = requireServer('esbuild'),
   { Miniflare } = requireServer('miniflare')
 const phases = process.argv.includes('--phases')
 const count = Number(process.env.RECEIPT_SAMPLES ?? 31)
-const batches = (process.env.RECEIPT_BATCHES ?? '1,5').split(',').map(Number)
+const batches = (process.env.RECEIPT_BATCHES ?? '1,2').split(',').map(Number)
 const library = process.env.RECEIPT_CLOCK_SO
 assert(
   process.platform === 'linux' &&
     library &&
     Number.isInteger(count) &&
     count > 0 &&
-    batches.every((n) => n >= 1 && n <= 5)
+    batches.every((n) => Number.isInteger(n) && n >= 1 && n <= issueBatchLimit)
 )
 const options = {
   absWorkingDir: root,

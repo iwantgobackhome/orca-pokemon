@@ -22,7 +22,7 @@
 
 ## API와 저장
 
-모든 일반 발급 요청은 Firebase ID 토큰과 `X-Device-Id`를 사용한다. Worker가 프로젝트·서명·이메일 인증·만료를 확인하고 Firestore의 현재 활성 기기를 검사한다. 계정 변경이나 동기화 충돌 시 발급을 보류한다. 요청은 최대 16 KiB, 발급은 한 요청에 1~5마리다.
+모든 일반 발급 요청은 Firebase ID 토큰과 `X-Device-Id`를 사용한다. Worker가 프로젝트·서명·이메일 인증·만료를 확인하고 Firestore의 현재 활성 기기를 검사한다. 계정 변경이나 동기화 충돌 시 발급을 보류한다. 요청은 최대 16 KiB, 발급은 한 요청에 1~2마리다. 3마리 이상은 `invalid_batch`로 거절한다.
 
 | POST 경로 | 요청 → 응답 |
 | --- | --- |
@@ -34,7 +34,7 @@
 | `/hall/challenge` | 상대 UID·등록 버전·시도 ID·출전 명단 3마리 → 팀 지문을 포함한 서버 티켓. 검증된 등록 버전만 선택할 수 있다. |
 | `/hall/result` | 최초와 같은 계정·상대·버전·시도 ID, 티켓과 결과를 제출한다. 전당 순위·상금에 기존 멱등성 규칙을 적용한다. |
 
-`source`에는 owner, kind, 획득 시각 at, 해당 시드, 시도/티켓 index, 조우 컨텍스트가 들어간다. 스타터에는 choice, 야생 이외에는 획득 당시의 slotSeed가 추가된다. `birth`는 실제 등장/부화 종, 폼, 일반색/이로치, 태생 IV, 최초 레벨이다. 시드가 있던 조우·알과 포획된 멤버가 같은 로컬 저장 트랜잭션에 출처를 보존한다. 30분 변경 업로드·수동/우선 동기화 때 미발급 항목만 5개씩 요청하고 재시도 가능한 실패는 남긴다. 7일이 지난 야생·스타터와 미래 시각은 거절한다. 오래 보관한 알은 획득 슬롯·알 시드로 검증한다. [형식](../src/engine/receipt-types.ts) · [서버 발급기](../server/src/receipts.ts)
+`source`에는 owner, kind, 획득 시각 at, 해당 시드, 시도/티켓 index, 조우 컨텍스트가 들어간다. 스타터에는 choice, 야생 이외에는 획득 당시의 slotSeed가 추가된다. `birth`는 실제 등장/부화 종, 폼, 일반색/이로치, 태생 IV, 최초 레벨이다. 시드가 있던 조우·알과 포획된 멤버가 같은 로컬 저장 트랜잭션에 출처를 보존한다. 30분 변경 업로드·수동/우선 동기화 때 미발급 항목만 최대 2개씩 요청하고 재시도 가능한 실패는 남긴다. 7일이 지난 야생·스타터와 미래 시각은 거절한다. 오래 보관한 알은 획득 슬롯·알 시드로 검증한다. [형식](../src/engine/receipt-types.ts) · [서버 발급기](../server/src/receipts.ts)
 
 영수증은 `base64url(JSON({v,origin,owner,generation,birth,at,anchor})).hexHmac`이다. `at`은 포획 슬롯이고 `anchor`는 소유 세대의 기준 종/폼이다. 프로젝트와 목적별 도메인을 구분해 서버 비밀키에서 시드·원본 ID·영수증 MAC을 파생한다. UID가 다른 사람은 해당 증표를 제출할 수 없다. 시드에서 서명키를 얻을 수 없다. 원본 식별자를 유지하기 위해 **출시한 RECEIPT_KEY는 보존**한다. 난수·영수증 키를 순환할 때는 선택적 비밀값 RECEIPT_KEY_SCHEDULE에 오름차순 JSON 배열 `[{"fromSlot":12345678,"key":"64자리 소문자 hex"}]`을 추가한다. 활성 시점은 이미 내려준 20개 슬롯보다 뒤로 두고 과거 항목은 보관한다. 인증서의 kid는 포획 슬롯 기준 키 시작점이다. 작업공간 알은 발급 UTC 일자 시작 슬롯 기준, 스타터와 첫 알은 고정 키를 사용한다.
 
@@ -60,7 +60,7 @@
 
 ## 발급 요청 CPU
 
-**로컬 workerd에서 5건의 첫 요청 p95는 22.01ms에서 11.20ms로 줄었다.** 독립 재측정에서도 10.41ms였다. 1건과 2건은 두 실행 모두 무료 Worker의 10ms 아래였다. 5건 상한의 운영 출시는 여전히 스테이징의 계상 CPU 확인이 필요하다.
+**로컬 workerd에서 5건의 첫 요청 p95는 22.01ms에서 11.20ms로 줄었다.** 독립 재측정에서도 10.41ms였다. 1건과 2건은 두 실행 모두 무료 Worker의 10ms 아래였다. 현재 클라이언트와 릴레이의 발급 상한은 요청당 2건이다. 아래 5건 행은 상한을 정하기 전 측정값이다.
 
 다음은 `d52a9bb4`와 변경본을 같은 PC에서 순서를 바꿔가며 실행한 **핸들러 스레드 CPU**다. 단위는 밀리초다. 각 버전·크기에서 41개의 새 workerd 프로세스에 첫 요청을 한 번씩 보내고, 각 프로세스의 9~12번째 요청도 측정했다. 같은 요청에서 두 버전의 영수증 바이트가 일치하는지 검사했다.
 
@@ -106,11 +106,11 @@ Cloudflare는 전역 코드의 파싱·실행에 1초의 startup 한도를 두�
 - 기존 JWKS 캐시는 갱신 때 조건에 맞는 모든 RSA 키를 import했다. 변경본은 TTL과 알 수 없는 kid의 재조회 제한을 지키면서 요청된 kid의 CryptoKey만 가져와 같은 키 세트 안에서 재사용한다. 모든 토큰의 서명·만료·대상·이메일 검증과 활성 기기 조회는 계속 수행한다.
 - 기존 요청은 `node:crypto.createHmac`에 키 바이트를 건넸다. 애플리케이션의 명시적 `subtle.importKey` 호출은 RSA에만 있었다. 변경본의 발급기는 Web Crypto를 사용한다. 서버 비밀키 캐시는 현재 키 재료를 기준으로 최대 16개, 개체 시드 키는 해당 출생 재생에 한정된다. 변경본의 HMAC 키 import는 위 HMAC 행 안에서 0.24 / 0.37ms였다. 키 바인딩이 교체되면 새 키를 사용한다. [바인딩 갱신과 전역 캐시](https://developers.cloudflare.com/workers/runtime-apis/bindings/)
 
-### 10ms 초과 시 선택지
+### 채택한 배치 상한
 
-**작은 배치를 우선 적용하는 방법.** 2건 상한의 첫 요청 p95는 7.70ms, 재측정은 8.09ms로 약 1.9~2.3ms가 남았다. 5마리는 2+2+1의 세 요청이 되고 각 요청이 인증·활성 기기 확인을 수행한다. 클라이언트는 다음 요청이 같은 isolate에 배치될지 알 수 없다. 엄격한 상한이 필요하면 요청을 나누는 정책을 서버·클라이언트가 함께 적용해야 한다.
+**요청당 최대 2건.** 2건 상한의 첫 요청 p95는 7.70ms, 재측정은 8.09ms로 약 1.9~2.3ms가 남았다. 5마리는 2+2+1의 세 요청이 되고 각 요청이 인증·활성 기기 확인을 수행한다. 클라이언트는 다음 요청이 같은 isolate에 배치될지 알 수 없다. 모든 동기화에서 이 상한을 적용하고 성공한 배치만 대기열에서 제거한다.
 
-**5건을 한 번에 보내는 방법.** 별도 로컬 실험에서 경량 Worker가 하나의 SQLite Durable Object로 전달하고, DO가 실제 인증·기기 확인·발급 경로 전체를 실행했다. 새 프로세스 31개에서 첫 5건의 p95는 전달 부분 **3.19ms**, DO 처리 **11.92ms**였다. 로컬 단일 프로세스에서 중첩된 DO 구간을 빼서 전달 측 시간을 구했다. 운영 도입 시 발급 배치당 DO 요청이 1개 늘며 이 실험은 DO 행을 쓰지 않는다. 무료 플랜의 DO 요청은 하루 10만 건이고 DO의 기본 CPU 한도는 요청당 30초다. 분리 경로는 벤치마크 전용이며 현재 릴레이의 5건 상한과 저장 형식은 유지한다. [DO 한도](https://developers.cloudflare.com/durable-objects/platform/limits/) · [DO 요금](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+**5건을 한 번에 보내는 방법.** 별도 로컬 실험에서 경량 Worker가 하나의 SQLite Durable Object로 전달하고, DO가 실제 인증·기기 확인·발급 경로 전체를 실행했다. 새 프로세스 31개에서 첫 5건의 p95는 전달 부분 **3.19ms**, DO 처리 **11.92ms**였다. 로컬 단일 프로세스에서 중첩된 DO 구간을 빼서 전달 측 시간을 구했다. 운영 도입 시 발급 배치당 DO 요청이 1개 늘며 이 실험은 DO 행을 쓰지 않는다. 무료 플랜의 DO 요청은 하루 10만 건이고 DO의 기본 CPU 한도는 요청당 30초다. 분리 경로는 벤치마크 전용이며 실제 발급 릴레이는 요청당 2건을 처리한다. [DO 한도](https://developers.cloudflare.com/durable-objects/platform/limits/) · [DO 요금](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
 ### 재측정
 
@@ -122,10 +122,10 @@ cc -O2 -shared -fPIC scripts/receipt-cpu-clock.c -o /tmp/receipt-clock.so
 export RECEIPT_CLOCK_SO=/tmp/receipt-clock.so TZ=UTC
 baseline=$(mktemp -d)
 git archive d52a9bb4 -- server/src src data scripts/receipt-replay-fixture.mjs | tar -x -C "$baseline"
-RECEIPT_COMPARE_DIR="$baseline" RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2,5 node scripts/receipt-cold-profile.mjs
+RECEIPT_COMPARE_DIR="$baseline" RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2 node scripts/receipt-cold-profile.mjs
 RECEIPT_COMPARE_DIR="$baseline" RECEIPT_SAMPLES=21 node scripts/receipt-cold-profile.mjs --phases
-RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2,5 node scripts/receipt-cold-profile.mjs
-RECEIPT_SAMPLES=31 RECEIPT_BATCHES=5 node scripts/receipt-cold-profile.mjs --split
+RECEIPT_SAMPLES=41 RECEIPT_BATCHES=1,2 node scripts/receipt-cold-profile.mjs
+RECEIPT_SAMPLES=31 RECEIPT_BATCHES=2 node scripts/receipt-cold-profile.mjs --split
 ```
 
 ## 무료 한도와 사용자 수
@@ -133,7 +133,8 @@ RECEIPT_SAMPLES=31 RECEIPT_BATCHES=5 node scripts/receipt-cold-profile.mjs --spl
 | 하루 1인당 예시 | 비용 | 이 항목만 무료 한도를 전부 쓰는 경우 |
 | --- | --- | ---: |
 | 8시간·30분당 2포획 | 약 57분마다 시드·알 9회씩 + 발급 16회 = Worker 34요청·활성 PC 34문서 읽기 | Worker 2,941명, Firestore 1,470명 |
-| 24시간·야생 480개 | 시드·알 약 26회씩 + 발급 96회 = 148요청·148읽기 | Worker 675명, Firestore 337명 |
+| 8시간·야생 160개 | 시드·알 약 9회씩 + 발급 80회 = 98요청·98읽기 | Worker 1,020명, Firestore 510명 |
+| 24시간·야생 480개 | 시드·알 약 26회씩 + 발급 240회 = 292요청·292읽기 | Worker 342명, Firestore 171명 |
 | 8시간·하루 변경 업로드 20회(inline) | 기존 세션·세이브 약 42읽기/41쓰기. 위 34읽기 포함 약 76읽기 | 읽기 657명, 쓰기 487명 |
 | DO | 시간당 티켓 조회, 계정·일자 권리 1행, 최초 사용 원본 1행, 전당·양팀 게이트와 교환당 두 소유권 갱신+거래 이력. Room·Lobby·alarm이 같은 한도를 사용한다. | SQLite 하루 10만 요청·10만 행 쓰기·500만 행 읽기 |
 

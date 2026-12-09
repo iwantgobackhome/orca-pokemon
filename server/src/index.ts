@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 import { Ownership, rights } from './ownership'
 import { book, boundedJson, challengeTicket, issueBirth, mac } from './receipts'
 import { object } from './protocol'
+import { issueBatchLimit } from '../../src/engine/receipt-types'
 import { activeSaveDevice, firebase, type Verify } from './firebase'
 import { Lobby } from './lobby'
 import { Room } from './room'
@@ -59,7 +60,7 @@ export function createWorker(verify: Verify = firebase.verify,
         else if (path==='/receipts/eggs') reply=await rights(env,'eggs',{owner})
         else if (path==='/receipts/legacy') reply=await rights(env,'legacy',{owner,after:body.after ?? ''})
         else {
-          requireValue(Array.isArray(body.entries) && body.entries.length>=1 && body.entries.length<=5,'invalid_batch')
+          requireValue(Array.isArray(body.entries) && body.entries.length>=1 && body.entries.length<=issueBatchLimit,'invalid_batch')
           const cache=new Map()
           const results = []
           for (const entry of body.entries) {

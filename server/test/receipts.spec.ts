@@ -65,9 +65,16 @@ describe('catch credentials', () => {
     expect(validateGame(state)).toBe(true)
     const entries = Object.values(state.box).map((p) => p.pendingBirth!)
     expect(entries.map((e) => e.source.kind)).toEqual(['starter', 'firstEgg', 'egg', 'wild'])
-    const response = await (await post(id, 'issue', { entries })).json<{ results: { receipt: string }[] }>()
-    expect(response.results).toHaveLength(4)
-    for (const [i, { receipt }] of response.results.entries()) {
+    async function issue(part: typeof entries) {
+      const response = await post(id, 'issue', {entries:part})
+      expect(response.status).toBe(200)
+      const {results} = await response.json<{results:{receipt:string}[]}>()
+      expect(results).toHaveLength(part.length)
+      return results
+    }
+    const first = await issue(entries.slice(0,2))
+    const results = [...first, ...await issue(entries.slice(2))]
+    for (const [i, { receipt }] of results.entries()) {
       const {source,caughtAt}=entries[i]
       const args=source.kind==='wild' ? [slotOf(source.at)] : source.kind==='egg' ? [dayOf(source.at),source.index] : []
       const original=mac(env,'origin',id,source.kind,...args)
@@ -77,12 +84,17 @@ describe('catch credentials', () => {
         entries[i].birth
       )
     }
-    expect(await (await post(id, 'issue', { entries })).json()).toEqual(response)
+    expect(await issue(entries.slice(0,2))).toEqual(first)
+    expect(await issue(entries.slice(0,1))).toEqual(first.slice(0,1))
     const bad = { ...entries[3], birth: { ...entries[3].birth, shiny: !entries[3].birth.shiny } }
     expect(await (await post(id, 'issue', { entries: [bad] })).json()).toMatchObject({
       results: [{ error: 'birth_mismatch' }]
     })
-    expect((await post(id, 'issue', { entries: Array(6).fill(bad) })).status).toBe(400)
+    for (const invalid of [[],entries.slice(0,3)]) {
+      const response = await post(id,'issue',{entries:invalid})
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({code:'invalid_batch'})
+    }
     expect((await post(id, 'seeds', {}, 'retired-pc')).status).toBe(400)
     expect((await post(owner(), 'issue', { entries: [entries[0]] })).status).toBe(200)
     expect(await (await post(owner(), 'issue', { entries: [entries[0]] })).json()).toMatchObject({

@@ -7,7 +7,7 @@ import type { gameSession } from '../host/game.ts'
 import { relayBaseUrl } from './config.ts'
 import type { TransportOptions } from './relay.ts'
 import type { SaveHost } from '../save/local.ts'
-import { dayOf, slotOf, validReceipt, validSeed, type Birth, type SeedBook } from '../engine/receipt-types.ts'
+import { dayOf, slotOf, issueBatchLimit, validReceipt, validSeed, type Birth, type SeedBook } from '../engine/receipt-types.ts'
 
 export function receiptSync(
   provider: FirebaseAuthProvider,
@@ -70,8 +70,8 @@ export function receiptSync(
     if (!owner || !online()) return
     const game = await session.open()
     const queued = Object.values(game.box).filter((p) => p.pendingBirth?.source.owner === owner && !p.receipt)
-    for (let i = 0; i < queued.length; i += 5) {
-      const batch = queued.slice(i, i + 5)
+    for (let i = 0; i < queued.length; i += issueBatchLimit) {
+      const batch = queued.slice(i, i + issueBatchLimit)
       const { results } = await post<{ results: { receipt?: string; error?: string }[] }>(owner, 'issue', {
         entries: batch.map((p) => p.pendingBirth)
       })
